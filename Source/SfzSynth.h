@@ -73,8 +73,17 @@ public:
         set): File(). Slow for a big library: not on the message thread. */
     static juce::File unpackDownload (const juce::File& zipFile, juce::String& error);
     /** The file a setup means by a name and a path: the path if it is there,
-        else the installed instrument of that name. None: File(). */
-    static juce::File find (const juce::File& settingsFolder, const juce::String& name, const juce::String& path);
+        else the installed instrument of that name, else one to stand in for it
+        (standInFor), named in `standIn` when given. None: File(). */
+    static juce::File find (const juce::File& settingsFolder, const juce::String& name, const juce::String& path, juce::String* standIn = nullptr);
+    /** An installed instrument to play in place of one this computer lacks:
+        the same library here under another name -- the sounds package's
+        Accurate-Salamander Grand Piano for a sound's SalamanderGrandPianoV3 --
+        told by a word the wanted name shares with a library's name that is
+        not a kind of sound or a playing style. Of that library, the instrument
+        whose name shares most with the wanted one, plain before styled.
+        nullptr when nothing fits. */
+    static const Instrument* standInFor (const juce::String& wanted, const juce::Array<Instrument>& installed);
 
     /** A synth at this rate with the instrument loaded, or null (and `error` set). */
     static std::unique_ptr<SfzSynth> create (double sampleRate, int blockSize, const juce::File& instrument, juce::String& error);

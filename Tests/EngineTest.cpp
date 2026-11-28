@@ -5079,6 +5079,33 @@ int main()
                 CHECK (left.size() == 1 && left[0].startsWith ("Missing Delay"));
                 CHECK (opened.mappings.size() == 1 && opened.mappings[0].number == 93 && opened.mappings[0].effect == 0);
 
+                /* An instrument the sound names that is not here, when the same
+                   library is, under another name (a word they share): it stands
+                   in, and the sound says so. Nothing in common: not here, and said so. */
+                {
+                    SlotDef want;
+                    want.plugin.name = "MovedFeltPianoV2";
+                    want.plugin.pluginFormatName = SamplerPluginFormat::getFormatName();
+                    want.plugin.fileOrIdentifier = "/nowhere/MovedFeltPianoV2.sfz";
+                    ProgramDef q;
+                    q.name = "Stand In";
+                    q.slots.push_back (want);
+                    const auto qFile = moved.getChildFile (String ("Stand In") + SoundFiles::extension);
+                    CHECK (SoundFiles::write (qFile, q, "Pianos & Keys", "", soundErr));
+                    ProgramDef got;
+                    StringArray left2, standIns;
+                    CHECK (SoundFiles::read (qFile, settingsDir, engine.getPluginHost(), got, left2, soundErr, nullptr, &standIns));
+                    CHECK (left2.isEmpty() && standIns.size() == 1 && standIns[0] == "Felt Piano (Moved Pack) plays in place of MovedFeltPianoV2");
+                    CHECK (got.slots.size() == 1 && File (got.slots[0].plugin.fileOrIdentifier) == moved.getChildFile ("Felt/Felt Piano.sfz"));
+                    want.plugin.name = "Bosendorfer290";
+                    q.slots[0] = want;
+                    left2.clear();
+                    standIns.clear();
+                    CHECK (SoundFiles::write (qFile, q, "Pianos & Keys", "", soundErr));
+                    CHECK (SoundFiles::read (qFile, settingsDir, engine.getPluginHost(), got, left2, soundErr, nullptr, &standIns));
+                    CHECK (left2.size() == 1 && left2[0].startsWith ("Bosendorfer290") && standIns.isEmpty());
+                }
+
                 // Opened into a program, it plays; saved back out of it, it is the same program.
                 opened.effects.clear();
                 opened.mappings.clear();

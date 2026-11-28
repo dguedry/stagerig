@@ -5145,22 +5145,23 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
 {
     const auto settingsFolder = settings.getFile().getParentDirectory();
     ProgramDef def;
-    StringArray left;
+    StringArray left, standIns;
     String error;
     Array<PluginDescription> missing;
-    if (! SoundFiles::read (file, settingsFolder, engine.getPluginHost(), def, left, error, &missing))
+    if (! SoundFiles::read (file, settingsFolder, engine.getPluginHost(), def, left, error, &missing, &standIns))
     {
         showStatus (error);
         return;
     }
-    auto put = [this, inputIndex, program, file, def, left, missing]
+    auto put = [this, inputIndex, program, file, def, left, missing, standIns]
     {
         engine.replaceProgram (inputIndex, program, def);
         programsPanel->refresh();       // its name and group in the boxes below the list
         markDirty();
         if (left.isEmpty())
         {
-            showStatus ("Program " + String (program).paddedLeft ('0', 3) + " is now " + def.name + ". Change anything: it is your program now.");
+            showStatus ("Program " + String (program).paddedLeft ('0', 3) + " is now " + def.name
+                        + (standIns.isEmpty() ? String (". Change anything: it is your program now.") : ". " + standIns.joinIntoString ("; ") + "."));
             return;
         }
         /* What is missing, and -- for the free plugins whose packages StageRig

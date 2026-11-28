@@ -127,8 +127,8 @@ Library::Entry Library::describe (const File& soundFile, Result& error)
     {
         if (d.name.isEmpty()) return;
         for (const auto& p : e.plugins) if (p.name == d.name && p.format == d.pluginFormatName) return;
-        // An SFZ's id is its file's name: the path is this computer's, the name finds it on another
-        const auto id = d.pluginFormatName == "SFZ" ? File (d.fileOrIdentifier).getFileName() : d.fileOrIdentifier;
+        // A path is this computer's (and names its user): the file's name goes, and finds the plugin on another
+        const auto id = File::isAbsolutePath (d.fileOrIdentifier) ? File (d.fileOrIdentifier).getFileName() : d.fileOrIdentifier;
         e.plugins.add ({ d.name, d.pluginFormatName, d.manufacturerName, id });
     };
     auto effects = [&] (const var& chain)

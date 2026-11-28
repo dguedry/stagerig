@@ -382,7 +382,11 @@ maker's page; a paid plugin (someone's Kontakt instrument) is simply missing.
 **+ Add instrument... ▸ Ready sound ▸ Community library...** opens the sounds
 other players have shared -- at <https://stagerig.org/library> in a browser,
 or in this window. Each says what it plays through and marks what this
-computer does not have, before you fetch it. **Use in <program>** puts it in
+computer does not have, before you fetch it. Near enough counts: a sampled
+instrument the sound names that this computer has under another name -- a
+Salamander piano, when the sounds package's Accurate-Salamander Grand Piano
+is here -- plays in its place and the status line says so, and a plugin the
+sound names by a path on the computer it was made on is found by its name. **Use in <program>** puts it in
 the program you were on (and keeps it under Ready sound, in `My sounds/
 Community`); **Keep for later** only keeps it. **Install what it needs** does
 the same as above for its missing free plugins.

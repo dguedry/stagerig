@@ -32,6 +32,40 @@ bool SoundFiles::pluginExists (const PluginDescription& d, const File& settingsF
     return false;
 }
 
+bool SoundFiles::findPlugin (PluginDescription& d, const File& settingsFolder, PluginHost& host, String* standIn)
+{
+    if (standIn != nullptr) standIn->clear();
+    const auto wanted = d.name;
+    if (isSampler (d))
+    {
+        String s;
+        const auto f = SfzSynth::find (settingsFolder, d.name, d.fileOrIdentifier, &s);
+        if (f == File()) return false;
+        if (s.isNotEmpty())
+        {
+            d = SamplerPluginFormat::describe (f);
+            if (standIn != nullptr) *standIn = s + " plays in place of " + wanted;
+        }
+        return true;
+    }
+    if (pluginExists (d, settingsFolder, host)) return true;
+    // The same plugin as this computer knows it: under its own path, or failing that in another format
+    const auto types = host.getKnownPlugins().getTypes();
+    int same = -1, any = -1;
+    for (int i = 0; i < types.size(); ++i)
+    {
+        if (! types[i].name.equalsIgnoreCase (d.name)) continue;
+        if (types[i].pluginFormatName == d.pluginFormatName) { same = i; break; }
+        if (any < 0) any = i;
+    }
+    const int at = same >= 0 ? same : any;
+    if (at < 0 || ! pluginExists (types[at], settingsFolder, host)) return false;
+    if (same < 0 && standIn != nullptr)
+        *standIn = wanted + " plays as " + types[at].pluginFormatName + ", not " + d.pluginFormatName + ": its settings may not have carried over";
+    d = types[at];
+    return true;
+}
+
 bool SoundFiles::write (const File& file, const ProgramDef& program, const String& kind, const String& about, String& error)
 {
     auto p = program;
@@ -61,7 +95,7 @@ bool SoundFiles::write (const File& file, const ProgramDef& program, const Strin
 }
 
 bool SoundFiles::read (const File& file, const File& settingsFolder, PluginHost& host,
-                       ProgramDef& program, StringArray& left, String& error, Array<PluginDescription>* missing)
+                       ProgramDef& program, StringArray& left, String& error, Array<PluginDescription>* missing, StringArray* standIns)
 {
     const auto v = JSON::parse (file.loadFileAsString());
     if (! v.isObject() || (int) v.getProperty ("stagerigSound", 0) < 1 || ! v.getProperty ("program", var()).isObject())
@@ -87,12 +121,24 @@ bool SoundFiles::read (const File& file, const File& settingsFolder, PluginHost&
         {
             auto& e = arr->getReference (i);
             if (! isPluginEffect (e)) continue;
-            auto ok = [&] (const var& x) { return pluginExists (EffectDef::fromVar (x).plugin, settingsFolder, host); };
+            // Here, or here as this computer has it (findPlugin): then `x` is re-pointed at what was found
+            auto ok = [&] (var& x)
+            {
+                auto def = EffectDef::fromVar (x);
+                String s;
+                if (! findPlugin (def.plugin, settingsFolder, host, &s)) return false;
+                if (s.isNotEmpty() || def.plugin.fileOrIdentifier != EffectDef::fromVar (x).plugin.fileOrIdentifier)
+                {
+                    x = def.toVar();
+                    if (s.isNotEmpty() && standIns != nullptr) standIns->add (s);
+                }
+                return true;
+            };
             if (ok (e)) continue;
             const auto wanted = EffectDef::fromVar (e).plugin.name;
             var standIn;            // a copy: the stand-ins live inside `e`, which it replaces
             if (auto* alts = e.getProperty ("orElse", var()).getArray())
-                for (const auto& alt : *alts)
+                for (auto alt : *alts)
                     if (isPluginEffect (alt) && ok (alt)) { standIn = alt; break; }
             if (! standIn.isVoid())
                 e = standIn;
@@ -127,11 +173,14 @@ bool SoundFiles::read (const File& file, const File& settingsFolder, PluginHost&
         if (s.kind != SlotDef::Kind::plugin) continue;
         if (isSampler (s.plugin) && ! File::isAbsolutePath (s.plugin.fileOrIdentifier))
             s.plugin.fileOrIdentifier = here.getChildFile (s.plugin.fileOrIdentifier).getFullPathName();
-        if (! pluginExists (s.plugin, settingsFolder, host))
+        String standIn;
+        if (! findPlugin (s.plugin, settingsFolder, host, &standIn))
         {
             left.add (s.plugin.name + (isSampler (s.plugin) ? " (a sampled instrument that is not on this computer)" : " (not installed)"));
             if (missing != nullptr) missing->add (s.plugin);
         }
+        else if (standIn.isNotEmpty() && standIns != nullptr)
+            standIns->add (standIn);
     }
     if (program.name.isEmpty()) program.name = v.getProperty ("name", file.getFileNameWithoutExtension()).toString();
     return true;

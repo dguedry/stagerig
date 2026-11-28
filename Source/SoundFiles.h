@@ -47,13 +47,24 @@ struct SoundFiles
     /** Reads a sound into `program`, ready to put in place: stand-ins chosen,
         sampled instruments found. `left` lists what will not play here (an
         instrument whose plugin is missing, an effect left out), for the player;
-        `missing`, if given, gets those plugins' descriptions, for installing them. */
+        `missing`, if given, gets those plugins' descriptions, for installing them;
+        `standIns`, if given, sentences on what plays in place of something the
+        sound named (findPlugin), for the status line. */
     static bool read (const juce::File&, const juce::File& settingsFolder, PluginHost&,
                       ProgramDef& program, juce::StringArray& left, juce::String& error,
-                      juce::Array<juce::PluginDescription>* missing = nullptr);
+                      juce::Array<juce::PluginDescription>* missing = nullptr, juce::StringArray* standIns = nullptr);
 
-    /** Whether the plugin a description names is on this computer. */
+    /** Whether the plugin a description names is on this computer (a sampled
+        instrument: or one that stands in for it, SfzSynth::find). */
     static bool pluginExists (const juce::PluginDescription&, const juce::File& settingsFolder, PluginHost&);
+
+    /** The plugin a description names, or one to play in its place: a sampled
+        instrument's stand-in (SfzSynth::standInFor); a plugin this computer
+        knows under another path (a sound made elsewhere names that computer's
+        paths), or failing that in another format. `d` becomes what was found.
+        `standIn`, if given, gets a sentence when what plays is not quite what
+        was named, else stays empty. False: nothing here fits. */
+    static bool findPlugin (juce::PluginDescription& d, const juce::File& settingsFolder, PluginHost&, juce::String* standIn = nullptr);
 };
 
 } // namespace perf

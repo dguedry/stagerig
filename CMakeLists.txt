@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.22)
-# Version: CI passes the tag (v1.2.3 -> 1.2.3); local builds use the default.
-set(STAGERIG_VERSION "0.1.108" CACHE STRING "StageRig version")
+# The version. CI and packagers pass -DSTAGERIG_VERSION= (the tag, v1.2.3 -> 1.2.3); a local build
+# uses this line, which the release workflow bumps. Not a cache entry, so a build folder never keeps an old one.
+if(NOT DEFINED STAGERIG_VERSION)
+set(STAGERIG_VERSION "0.1.108")
+endif()
 project(StageRig VERSION ${STAGERIG_VERSION} LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)

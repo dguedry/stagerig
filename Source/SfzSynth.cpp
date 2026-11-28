@@ -242,13 +242,72 @@ Array<SfzSynth::Instrument> SfzSynth::installedInstruments (const File& settings
     return found;
 }
 
-File SfzSynth::find (const File& settingsFolder, const String& name, const String& path)
+File SfzSynth::find (const File& settingsFolder, const String& name, const String& path, String* standIn)
 {
+    if (standIn != nullptr) standIn->clear();
     if (path.isNotEmpty() && File::isAbsolutePath (path) && File (path).existsAsFile()) return File (path);
-    if (name.isNotEmpty())
-        for (const auto& i : installedInstruments (settingsFolder))
-            if (i.name.equalsIgnoreCase (name)) return i.file;
+    if (name.isEmpty()) return {};
+    const auto installed = installedInstruments (settingsFolder);
+    for (const auto& i : installed)
+        if (i.name.equalsIgnoreCase (name)) return i.file;
+    if (const auto* s = standInFor (name, installed))
+    {
+        if (standIn != nullptr) *standIn = s->name + " (" + s->library + ")";
+        return s->file;
+    }
     return {};
+}
+
+namespace
+{
+    // "SalamanderGrandPianoV3" -> salamander grand piano v3: split where the case turns and at anything not a letter or digit
+    StringArray nameWords (const String& name)
+    {
+        String spaced;
+        juce_wchar prev = 0;
+        for (const auto c : name)
+        {
+            if (! CharacterFunctions::isLetterOrDigit (c)) spaced << ' ';
+            else
+            {
+                if (prev != 0 && CharacterFunctions::isLowerCase (prev) && CharacterFunctions::isUpperCase (c)) spaced << ' ';
+                spaced << String::charToString (c);
+            }
+            prev = c;
+        }
+        auto words = StringArray::fromTokens (spaced.toLowerCase(), " ", "");
+        words.removeEmptyStrings();
+        return words;
+    }
+}
+
+const SfzSynth::Instrument* SfzSynth::standInFor (const String& wanted, const Array<Instrument>& installed)
+{
+    const auto want = nameWords (wanted);
+    // The words that could be a library's name: five letters or more, not a kind of sound, not a playing style
+    StringArray telling;
+    for (const auto& w : want)
+    {
+        String family, style;
+        splitStyle (w, family, style);
+        if (w.length() >= 5 && categoryOf (w) == "Other" && style.isEmpty()) telling.add (w);
+    }
+    if (telling.isEmpty()) return nullptr;
+    const Instrument* best = nullptr;
+    int bestScore = 0;
+    for (const auto& i : installed)
+    {
+        const auto lib = nameWords (i.library);
+        bool named = false;
+        for (const auto& w : telling) named = named || lib.contains (w);
+        if (! named) continue;
+        const auto fam = nameWords (i.family);
+        int shared = 0;
+        for (const auto& w : fam) shared += want.contains (w) ? 1 : 0;
+        const int score = 100 + shared * 10 - (fam.size() - shared) * 2 - styleRank (i.style);
+        if (best == nullptr || score > bestScore) { best = &i; bestScore = score; }
+    }
+    return best;
 }
 
 std::unique_ptr<SfzSynth> SfzSynth::create (double sampleRate, int blockSize, const File& instrument, String& error)

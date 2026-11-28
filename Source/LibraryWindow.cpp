@@ -157,16 +157,13 @@ private:
             bool known = false;
             for (auto* f : ctx.host->getFormatManager().getFormats()) known |= f->getName() == p.format;
             if (! known) yes = true;              // a built-in: the General MIDI player, a MIDI effect
-            else if (p.id.isNotEmpty())
+            else
             {
-                // As opening the sound will judge it: by the plugin itself, scanned or not
+                // As opening the sound will judge it: the plugin itself, or the same one as this computer has it
                 PluginDescription d;
                 d.name = p.name; d.pluginFormatName = p.format; d.manufacturerName = p.maker; d.fileOrIdentifier = p.id;
-                yes = SoundFiles::pluginExists (d, ctx.settingsFolder, *ctx.host);
+                yes = SoundFiles::findPlugin (d, ctx.settingsFolder, *ctx.host);
             }
-            else
-                for (const auto& d : ctx.host->getKnownPlugins().getTypes())
-                    if (d.name == p.name && d.pluginFormatName == p.format) { yes = true; break; }
         }
         haveCache[key] = yes;
         return yes;
