@@ -9,6 +9,7 @@ Build-Depends:
  pkgconf,
  libclap-dev,
  libasound2-dev,
+ libcurl4-openssl-dev,
  libjack-jackd2-dev,
  libx11-dev,
  libxrandr-dev,
@@ -38,6 +39,7 @@ Depends:
  libxinerama1,
  libxcursor1,
  libgl1,
+ libcurl4t64 | libcurl4,
 Recommends:
  pipewire-jack | libjack-jackd2-0,
  x11vnc,

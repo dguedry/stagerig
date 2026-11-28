@@ -111,11 +111,21 @@ target_sources(StageRig PRIVATE
 
 target_include_directories(StageRig PRIVATE Source)
 
+# The community library speaks HTTPS through libcurl, which JUCE loads when it
+# is first used: its headers are needed to build, and a computer without
+# libcurl only goes without the library.
+find_path(CURL_HEADER_DIR curl/curl.h)
+if(NOT CURL_HEADER_DIR)
+    message(FATAL_ERROR "curl/curl.h not found: install libcurl4-openssl-dev (Debian, Ubuntu) or libcurl-devel (Fedora)")
+endif()
+target_include_directories(StageRig PRIVATE ${CURL_HEADER_DIR})
+
 target_compile_definitions(StageRig PRIVATE
     JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:StageRig,JUCE_PRODUCT_NAME>"
     JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:StageRig,JUCE_VERSION>"
     JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
+    JUCE_USE_CURL=1
+    JUCE_LOAD_CURL_SYMBOLS_LAZILY=1
     JUCE_ALSA=1
     JUCE_JACK=1
     JUCE_JACK_CLIENT_NAME="StageRig"
@@ -333,7 +343,7 @@ set(CPACK_PACKAGE_FILE_NAME "stagerig-${PROJECT_VERSION}-${CMAKE_SYSTEM_PROCESSO
 set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 set(CPACK_DEBIAN_PACKAGE_SECTION "sound")
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
-set(CPACK_DEBIAN_PACKAGE_DEPENDS "libx11-6, libxext6, libxrandr2, libxinerama1, libxcursor1, libgl1")
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "libx11-6, libxext6, libxrandr2, libxinerama1, libxcursor1, libgl1, libcurl4t64 | libcurl4")
 set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "pipewire-jack | libjack0 | libjack-jackd2-0, pipewire-alsa | pulseaudio-utils")
 set(CPACK_DEBIAN_PACKAGE_SUGGESTS "calf-plugins, yabridge")
 
@@ -341,7 +351,7 @@ set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
 set(CPACK_RPM_PACKAGE_LICENSE "GPL-3.0-or-later")
 set(CPACK_RPM_PACKAGE_GROUP "Applications/Multimedia")
 set(CPACK_RPM_PACKAGE_URL "${CPACK_PACKAGE_HOMEPAGE_URL}")
-set(CPACK_RPM_PACKAGE_REQUIRES "libX11, libXext, libXrandr, libXinerama, libXcursor, mesa-libGL")
+set(CPACK_RPM_PACKAGE_REQUIRES "libX11, libXext, libXrandr, libXinerama, libXcursor, mesa-libGL, libcurl")
 set(CPACK_RPM_PACKAGE_SUGGESTS "pipewire-jack-audio-connection-kit, lv2-calf-plugins")
 # the icon and applications dirs belong to the filesystem/hicolor packages
 set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION

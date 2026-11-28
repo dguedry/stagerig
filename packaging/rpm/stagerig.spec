@@ -29,6 +29,7 @@ BuildRequires:  pkgconfig
 BuildRequires:  clap-devel
 %endif
 BuildRequires:  alsa-lib-devel
+BuildRequires:  libcurl-devel
 BuildRequires:  pipewire-jack-audio-connection-kit-devel
 BuildRequires:  libX11-devel
 BuildRequires:  libXrandr-devel
@@ -79,6 +80,7 @@ Provides:       bundled(stb_vorbis)
 Provides:       bundled(wavpack)
 
 Requires:       hicolor-icon-theme
+Requires:       libcurl
 Recommends:     pipewire-jack-audio-connection-kit
 Recommends:     x11vnc
 Recommends:     python3-websockify

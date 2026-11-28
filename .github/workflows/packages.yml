@@ -80,7 +80,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build \
-            libasound2-dev libjack-jackd2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev \
+            libasound2-dev libcurl4-openssl-dev libjack-jackd2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev \
             libxext-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev ladspa-sdk \
             calf-plugins xvfb dpkg-dev file
       - name: Version
@@ -113,7 +113,7 @@ jobs:
       - name: Build dependencies
         run: |
           dnf install -y git cmake ninja-build gcc-c++ rpm-build \
-            alsa-lib-devel pipewire-jack-audio-connection-kit-devel libX11-devel libXrandr-devel \
+            alsa-lib-devel libcurl-devel pipewire-jack-audio-connection-kit-devel libX11-devel libXrandr-devel \
             libXinerama-devel libXcursor-devel libXext-devel freetype-devel fontconfig-devel \
             mesa-libGL-devel ladspa-devel lv2-calf-plugins xorg-x11-server-Xvfb procps-ng libatomic
       - uses: actions/checkout@v4
