@@ -405,6 +405,14 @@ nothing else. The settings of its plugins go with it; the plugins themselves
 do not, so share sounds made with free plugins where you can. **Report...**
 tells the library's keepers about a sound that should not be there.
 
+A sound you shared says *shared by you*. Pick it, signed in, and two buttons
+take Report's place: **Update with this program...** puts the program you
+are on in its place, for everyone, keeping its stars and downloads (the form
+offers its name, kind and sentence, to keep or change), and **Remove it...**
+takes it out of the library. Players who already fetched it keep their copy
+either way. The same can be done at <https://stagerig.org/library>: **Edit**
+on your sound changes its words, or replaces its file with one you saved.
+
 ### Grouping programs
 
 Each program can carry a group: **Organs**, **Strings**, **Brass**, whatever

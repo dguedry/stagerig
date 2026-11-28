@@ -69,8 +69,16 @@ public:
     void signOut();
 
     /** Shares the sound in `file` (a .stagerig-sound), as the entry describes
-        it (name, kind, about, plugins). */
+        it (name, kind, about, plugins). The file goes with the entry's name,
+        kind and sentence written into it, so what is listed and what opens agree. */
     void share (const juce::File& file, Entry entry, std::function<void (juce::Result, juce::String id)> done);
+
+    /** Puts the sound in `file` in place of one you shared (entry.id): the
+        file and all that describes it change; its id, stars and downloads stay. */
+    void replace (const juce::File& file, Entry entry, Done done);
+
+    /** Takes a sound you shared out of the library. */
+    void remove (const juce::String& id, Done done);
 
     /** Stars a sound, or takes the star back. */
     void star (const juce::String& id, bool on, Done done);
@@ -89,8 +97,10 @@ public:
     // --- the wire, for the test ------------------------------------------------------
     /** An entry as the API lists it. */
     static Entry entryFromJson (const juce::var&);
-    /** What POST /v1/sounds is sent for an entry and its file's text. */
+    /** What POST /v1/sounds (and PUT /v1/sounds/{id}) is sent for an entry and its file's text. */
     static juce::var shareBody (const Entry&, const juce::String& fileText, const juce::String& version);
+    /** The file's text with the entry's name, kind and sentence written into it. */
+    static juce::String fileTextFor (const juce::String& fileText, const Entry&);
 
 private:
     struct Config;
@@ -105,6 +115,7 @@ private:
         JSON for the writing ones. Returns the status, -1 for no answer, and
         the answer's text. The session goes along when there is one. */
     int call (const juce::String& path, const juce::String& method, const juce::String& body, juce::String& response) const;
+    int send (const juce::File& file, const Entry&, const juce::String& path, const juce::String& method, juce::String& response, juce::String& why) const;
     static int request (const juce::String& url, const juce::String& method, const juce::String& body,
                         const juce::String& contentType, const juce::StringArray& headers, juce::String& response);
     static int requestToFile (const juce::String& url, const juce::File& dest);

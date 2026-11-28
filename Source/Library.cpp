@@ -109,6 +109,18 @@ var Library::shareBody (const Entry& e, const String& fileText, const String& ve
                   { "file", fileText } });
 }
 
+String Library::fileTextFor (const String& fileText, const Entry& e)
+{
+    auto v = JSON::parse (fileText);
+    auto* o = v.getDynamicObject();
+    if (o == nullptr) return fileText;
+    o->setProperty ("name", e.name.substring (0, 60));
+    o->setProperty ("kind", e.kind);
+    if (e.about.isNotEmpty()) o->setProperty ("about", e.about.substring (0, 300)); else o->removeProperty ("about");
+    if (auto* program = v.getProperty ("program", var()).getDynamicObject()) program->setProperty ("name", e.name.substring (0, 60));
+    return JSON::toString (v);
+}
+
 Library::Entry Library::describe (const File& soundFile, Result& error)
 {
     Entry e;
@@ -255,7 +267,7 @@ void Library::list (std::function<void (Result, Array<Entry>)> done)
         Array<Entry> entries;
         const auto parsed = JSON::parse (response);           // owns the rows for as long as they are read
         auto* rows = parsed.getProperty ("sounds", var()).getArray();
-        if (status != 200 && status != 401 || rows == nullptr)
+        if ((status != 200 && status != 401) || rows == nullptr)
         {
             onMessageThread ([done, status, response] { done (Result::fail (errorText (status, response)), {}); });
             return;
@@ -417,22 +429,52 @@ void Library::signIn (Done done)
 //==============================================================================
 // Writing
 //==============================================================================
+// A share or a replacement: the file as the entry describes it, posted; the status and the answer.
+int Library::send (const File& file, const Entry& entry, const String& path, const String& method, String& response, String& why) const
+{
+    if (! isSignedIn()) { why = "Sign in first"; return -1; }
+    const auto content = file.loadFileAsString();
+    if (content.isEmpty()) { why = "Could not read " + file.getFullPathName(); return -1; }
+    if (content.getNumBytesAsUTF8() > 1000000) { why = "This sound is too big to share (over 1 MB): a plugin's settings must be enormous"; return -1; }
+    const auto version = JUCEApplicationBase::getInstance() != nullptr ? JUCEApplicationBase::getInstance()->getApplicationVersion() : String ("test");
+    return call (path, method, JSON::toString (shareBody (entry, fileTextFor (content, entry), version), true), response);
+}
+
 void Library::share (const File& file, Entry entry, std::function<void (Result, String)> done)
 {
     post ([this, file, entry, done]
     {
         auto fail = [&] (const String& why) { onMessageThread ([done, why] { done (Result::fail (why), {}); }); };
-        if (! isSignedIn()) return fail ("Sign in first");
-        const auto content = file.loadFileAsString();
-        if (content.isEmpty()) return fail ("Could not read " + file.getFullPathName());
-        if (content.getNumBytesAsUTF8() > 1000000) return fail ("This sound is too big to share (over 1 MB): a plugin's settings must be enormous");
-        const auto version = JUCEApplicationBase::getInstance() != nullptr ? JUCEApplicationBase::getInstance()->getApplicationVersion() : String ("test");
-        String response;
-        const int status = call ("/sounds", "POST", JSON::toString (shareBody (entry, content, version), true), response);
+        String response, why;
+        const int status = send (file, entry, "/sounds", "POST", response, why);
+        if (why.isNotEmpty()) return fail (why);
         if (status == 401) onMessageThread ([this] { remember ({}, {}, {}); });
         if (status != 201) return fail (errorText (status, response));
         const auto id = str (JSON::parse (response), "id");
         onMessageThread ([done, id] { done (Result::ok(), id); });
+    });
+}
+
+void Library::replace (const File& file, Entry entry, Done done)
+{
+    post ([this, file, entry, done]
+    {
+        String response, why;
+        const int status = send (file, entry, "/sounds/" + entry.id, "PUT", response, why);
+        if (status == 401) onMessageThread ([this] { remember ({}, {}, {}); });
+        const auto r = why.isNotEmpty() ? Result::fail (why) : status == 200 ? Result::ok() : Result::fail (errorText (status, response));
+        onMessageThread ([done, r] { done (r); });
+    });
+}
+
+void Library::remove (const String& id, Done done)
+{
+    post ([this, id, done]
+    {
+        String response;
+        const int status = call ("/sounds/" + id, "DELETE", {}, response);
+        const auto r = status == 200 ? Result::ok() : Result::fail (status == 401 ? String ("Sign in first") : errorText (status, response));
+        onMessageThread ([done, r] { done (r); });
     });
 }
 

@@ -80,6 +80,16 @@ int main()
         e.plugins.add ({ "Surge XT", "LV2", "Surge Synth Team", "https://surge-synthesizer.github.io/lv2/surge-xt" });
         e.plugins.add ({ "Old entry", "LV2", "Nobody", "" });
         const auto body = Library::shareBody (e, "{\"stagerigSound\":1}", "0.1.108");
+        {
+            Library::Entry named;
+            named.name = "Listed Name"; named.kind = "Organs"; named.about = "Words";
+            const auto t = JSON::parse (Library::fileTextFor ("{\"stagerigSound\":1,\"name\":\"Old\",\"kind\":\"Synths\",\"about\":\"x\",\"program\":{\"name\":\"Old\",\"slots\":[]}}", named));
+            CHECK (t.getProperty ("name", "").toString() == "Listed Name" && t.getProperty ("kind", "").toString() == "Organs" && t.getProperty ("about", "").toString() == "Words"
+                   && t.getProperty ("program", var()).getProperty ("name", "").toString() == "Listed Name");
+            named.about = {};
+            CHECK (! JSON::parse (Library::fileTextFor ("{\"stagerigSound\":1,\"about\":\"x\",\"program\":{}}", named)).hasProperty ("about"));
+            CHECK (Library::fileTextFor ("not json", named) == "not json");
+        }
         CHECK (body.getProperty ("name", var()).toString() == "Rhodes with Bass");
         CHECK (body.getProperty ("file", var()).toString() == "{\"stagerigSound\":1}");
         CHECK (body.getProperty ("stagerigVersion", var()).toString() == "0.1.108");
@@ -156,13 +166,15 @@ int main()
         if (at >= 0)
         {
             const auto& e = entries[at];
-            CHECK (e.name == entry.name && e.kind == "Synths" && e.uploaderName == "Test P." && e.plugins.size() == 3 && e.size == (int) soundFile.getSize());
+            // The file went with the listed name written in, so its size is that text's
+            const auto sent = Library::fileTextFor (soundFile.loadFileAsString(), entry);
+            CHECK (e.name == entry.name && e.kind == "Synths" && e.uploaderName == "Test P." && e.plugins.size() == 3 && e.size == (int) sent.getNumBytesAsUTF8());
             CHECK (e.createdAt.toMilliseconds() > 0 && e.downloads == 0 && e.mine && ! e.starred && e.stagerigVersion == "test");
             const auto dest = dir.getFile().getChildFile ("down").getChildFile ("got.stagerig-sound");
             done = false;
             lib.download (e, dest, [&] (Result r) { got = r; done = true; });
             pumpUntil ([&] { return done; }, 15000);
-            CHECK (done && got.wasOk() && dest.loadFileAsString() == soundFile.loadFileAsString());
+            CHECK (done && got.wasOk() && dest.loadFileAsString() == sent);
             if (got.failed()) std::printf ("  download: %s\n", got.getErrorMessage().toRawUTF8());
 
             done = false;
@@ -180,6 +192,34 @@ int main()
             pumpUntil ([&] { return done; }, 15000);
             CHECK (done && got.wasOk());
             if (got.failed()) std::printf ("  report: %s\n", got.getErrorMessage().toRawUTF8());
+
+            // A newer version in its place: the entry changes, its id, star and download stay
+            auto newer = entry;
+            newer.id = id;
+            newer.name = entry.name + " v2";
+            newer.kind = "Organs";
+            newer.about = "Now an organ";
+            done = false;
+            lib.replace (soundFile, newer, [&] (Result r) { got = r; done = true; });
+            pumpUntil ([&] { return done; }, 20000);
+            CHECK (done && got.wasOk());
+            if (got.failed()) std::printf ("  replace: %s\n", got.getErrorMessage().toRawUTF8());
+            done = false;
+            lib.list ([&] (Result r, Array<Library::Entry> es) { got = r; entries = es; done = true; });
+            pumpUntil ([&] { return done; }, 15000);
+            CHECK (entries.size() > 0 && entries[0].id == id && entries[0].name == newer.name && entries[0].kind == "Organs" && entries[0].about == "Now an organ"
+                   && entries[0].downloads == 1 && entries[0].stars == 1 && entries[0].mine);
+            done = false;
+            lib.download (entries[0], dest, [&] (Result r) { got = r; done = true; });
+            pumpUntil ([&] { return done; }, 15000);
+            CHECK (done && got.wasOk() && JSON::parse (dest.loadFileAsString()).getProperty ("name", "").toString() == newer.name);   // the file carries the listed name
+
+            // Someone else's cannot be replaced: a made-up id is nobody's
+            done = false;
+            newer.id = "nothere00000000000000";
+            lib.replace (soundFile, newer, [&] (Result r) { got = r; done = true; });
+            pumpUntil ([&] { return done; }, 20000);
+            CHECK (done && got.failed());
         }
 
         lib.signOut();
@@ -189,9 +229,31 @@ int main()
         pumpUntil ([&] { return done; }, 15000);
         CHECK (done && got.failed());                         // sharing and reporting need a sign-in
         done = false;
+        lib.remove (id, [&] (Result r) { got = r; done = true; });
+        pumpUntil ([&] { return done; }, 15000);
+        CHECK (done && got.failed() && got.getErrorMessage() == "Sign in first");
+        done = false;
         lib.list ([&] (Result r, Array<Library::Entry> es) { got = r; entries = es; done = true; });
         pumpUntil ([&] { return done; }, 15000);
         CHECK (got.wasOk() && entries.size() > 0 && entries[0].id == id && ! entries[0].mine);   // listed as anyone
+
+        // Signed back in, the sharer takes it out
+        done = false;
+        lib.signIn ([&] (Result r) { got = r; done = true; });
+        pumpUntil ([&] { return done; }, 15000);
+        CHECK (done && got.wasOk());
+        done = false;
+        lib.remove (id, [&] (Result r) { got = r; done = true; });
+        pumpUntil ([&] { return done; }, 15000);
+        CHECK (done && got.wasOk());
+        if (got.failed()) std::printf ("  remove: %s\n", got.getErrorMessage().toRawUTF8());
+        done = false;
+        lib.list ([&] (Result r, Array<Library::Entry> es) { got = r; entries = es; done = true; });
+        pumpUntil ([&] { return done; }, 15000);
+        bool still = false;
+        for (const auto& e : entries) still = still || e.id == id;
+        CHECK (got.wasOk() && ! still);
+        lib.signOut();
     }
     else std::printf ("LibraryTest: no STAGERIG_LIBRARY_EMULATOR; the live round was not run\n");
 
