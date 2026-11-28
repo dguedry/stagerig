@@ -82,6 +82,10 @@ public:
         entry; the sound's own name/kind/about too. Reads the file only. */
     static Entry describe (const juce::File& soundFile, juce::Result& error);
 
+    /** What Google's browser came back with on the loopback page, "GET /?state=...&code=... HTTP/1.1":
+        fills the code and state and returns nothing, or a sentence saying what was wrong. */
+    static juce::String codeFromRequestLine (const juce::String& requestLine, const juce::String& expectedState, juce::String& code, juce::String& gotState);
+
     // --- the wire, for the test ------------------------------------------------------
     /** An entry as the API lists it. */
     static Entry entryFromJson (const juce::var&);

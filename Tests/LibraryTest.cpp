@@ -39,6 +39,20 @@ int main()
     const auto soundFile = dir.getFile().getChildFile ("Test Pad.stagerig-sound");
     soundFile.replaceWithText (soundJson);
 
+    // --- Google's reply on the loopback page --------------------------------------------
+    {
+        String code, state;
+        // Exactly what a browser sent back once, with the code and scope percent-encoded as Google sends them
+        const String line = "GET /?state=fhbye58ozajs71u7&iss=https%3A%2F%2Faccounts.google.com&code=4%2F0AUn6Hd_La4PB248NCoFYRGU5rGvpNVsZz-I1wNdcbW2K4Rx1KDfqf3RK5KepMH49HLF8ww"
+                            "&scope=email+profile+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.profile+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.email+openid&authuser=0&prompt=consent HTTP/1.1";
+        CHECK (Library::codeFromRequestLine (line, "fhbye58ozajs71u7", code, state).isEmpty());
+        CHECK (code == "4/0AUn6Hd_La4PB248NCoFYRGU5rGvpNVsZz-I1wNdcbW2K4Rx1KDfqf3RK5KepMH49HLF8ww" && state == "fhbye58ozajs71u7");
+        CHECK (Library::codeFromRequestLine (line, "someoneelse", code, state).contains ("not for this sign-in"));
+        CHECK (Library::codeFromRequestLine ("", "x", code, state).contains ("nothing back"));
+        CHECK (Library::codeFromRequestLine ("GET /?error=access_denied&state=x HTTP/1.1", "x", code, state).contains ("access_denied"));
+        CHECK (Library::codeFromRequestLine ("GET /favicon.ico HTTP/1.1", "x", code, state).contains ("no sign-in code"));
+    }
+
     // --- what a sound plays through -------------------------------------------------------
     {
         Result r = Result::ok();

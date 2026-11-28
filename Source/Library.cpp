@@ -309,6 +309,29 @@ namespace
     }
 }
 
+/* What Google's browser came back with: "GET /?state=...&code=... HTTP/1.1".
+   Empty when the code is there and the state is ours; otherwise why not. */
+String Library::codeFromRequestLine (const String& requestLine, const String& expectedState, String& code, String& gotState)
+{
+    const auto path = requestLine.fromFirstOccurrenceOf (" ", false, false).upToLastOccurrenceOf (" ", false, false);
+    const auto query = path.fromFirstOccurrenceOf ("?", false, false);
+    code = gotState = {};
+    String error;
+    for (const auto& pair : StringArray::fromTokens (query, "&", {}))
+    {
+        const auto key = pair.upToFirstOccurrenceOf ("=", false, false);
+        const auto value = URL::removeEscapeChars (pair.fromFirstOccurrenceOf ("=", false, false).replaceCharacter ('+', ' '));
+        if (key == "code") code = value;
+        else if (key == "state") gotState = value;
+        else if (key == "error") error = value;
+    }
+    if (requestLine.isEmpty()) return "the browser sent nothing back";
+    if (error.isNotEmpty()) return "Google said \"" + error + "\"";
+    if (code.isEmpty()) return "the browser's reply had no sign-in code";
+    if (gotState != expectedState) return "the browser's reply was not for this sign-in";
+    return {};
+}
+
 Result Library::googleSignInInBrowser (var& sessionRequest)
 {
     const auto& c = config();
@@ -339,20 +362,27 @@ Result Library::googleSignInInBrowser (var& sessionRequest)
     }
     if (conn == nullptr) return Result::fail ("No answer from the browser: sign-in cancelled");
 
-    char buf[4096] = {};
-    const int n = conn->read (buf, (int) sizeof (buf) - 1, false);
-    const auto requestLine = String::fromUTF8 (buf, jmax (0, n)).upToFirstOccurrenceOf ("\r\n", false, false);
-    const URL got ("http://127.0.0.1" + requestLine.fromFirstOccurrenceOf (" ", false, false).upToLastOccurrenceOf (" ", false, false));
-    const auto code = got.getParameterValues()[got.getParameterNames().indexOf ("code")];
-    const auto gotState = got.getParameterValues()[got.getParameterNames().indexOf ("state")];
-    const bool ok = code.isNotEmpty() && gotState == state;
+    // The browser's request line, which may arrive a moment after the connection does.
+    char buf[8192] = {};
+    int have = 0;
+    while (have < (int) sizeof (buf) - 1 && String::fromUTF8 (buf, have).indexOf ("\r\n") < 0)
+    {
+        if (conn->waitUntilReady (true, 5000) != 1) break;
+        const int n = conn->read (buf + have, (int) sizeof (buf) - 1 - have, false);
+        if (n <= 0) break;
+        have += n;
+    }
+    const auto requestLine = String::fromUTF8 (buf, have).upToFirstOccurrenceOf ("\r\n", false, false);
+    String code, gotState;
+    const auto why = codeFromRequestLine (requestLine, state, code, gotState);
+    const bool ok = why.isEmpty();
     const String page = "<!doctype html><meta charset=utf-8><title>StageRig</title><body style=\"font-family:system-ui;max-width:32em;margin:4em auto;text-align:center\">"
                         + String (ok ? "<h2>Signed in</h2><p>You can close this tab and go back to StageRig.</p>"
                                      : "<h2>Not signed in</h2><p>Google did not sign you in. Close this tab and try again in StageRig.</p>");
     const auto reply = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: " + String (page.getNumBytesAsUTF8()) + "\r\nConnection: close\r\n\r\n" + page;
     conn->write (reply.toRawUTF8(), (int) reply.getNumBytesAsUTF8());
     conn->close();
-    if (! ok) return Result::fail ("Google did not sign you in");
+    if (! ok) return Result::fail ("Google did not sign you in: " + why);
 
     // The library trades the code for Google's tokens, with the client secret only it has.
     sessionRequest = obj ({ { "googleCode", code }, { "codeVerifier", verifier }, { "redirectUri", redirect } });
