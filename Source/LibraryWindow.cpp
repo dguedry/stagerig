@@ -5,6 +5,7 @@
 #include "SfzSynth.h"
 #include "SoundFiles.h"
 #include "Theme.h"
+#include "VstenvFlow.h"
 
 #include <map>
 #include <optional>
@@ -166,7 +167,7 @@ public:
 private:
     //==============================================================================
     // What a sound needs, and whether this computer has it
-    struct Need { Library::Plugin plugin; bool have = false; String package, site; };
+    struct Need { Library::Plugin plugin; bool have = false; String package, site; bool vstenv = false; };   // vstenv: a Windows plugin, to get through VST Environment
 
     bool have (const Library::Plugin& p)
     {
@@ -205,6 +206,8 @@ private:
                 n.package = PluginInstall::packageFor (p.name, p.maker);
                 n.site = PluginInstall::siteFor (p.name, p.maker);
                 if (p.format == SamplerPluginFormat::getFormatName()) n.site = "https://github.com/dguedry/stagerig-sounds";
+                // A Windows plugin with no Linux package: VST Environment installs it from its maker's installer
+                if (p.bridged && n.package.isEmpty()) { n.vstenv = true; n.site = {}; }
             }
             needs.add (n);
         }
@@ -262,8 +265,9 @@ private:
         if (e != nullptr)
         {
             StringArray packages, sites;
+            bool vstenv = false;
             for (const auto& n : needsOf (*e))
-                if (! n.have) { if (n.package.isNotEmpty()) packages.addIfNotAlreadyThere (n.package); else if (n.site.isNotEmpty()) sites.addIfNotAlreadyThere (n.site); }
+                if (! n.have) { if (n.package.isNotEmpty()) packages.addIfNotAlreadyThere (n.package); else if (n.site.isNotEmpty()) sites.addIfNotAlreadyThere (n.site); else if (n.vstenv) vstenv = true; }
             if (! packages.isEmpty())
             {
                 installBtn.setButtonText ("Install what it needs  (" + String (packages.size()) + (packages.size() == 1 ? " package)" : " packages)"));
@@ -273,6 +277,12 @@ private:
             else if (! sites.isEmpty())
             {
                 installBtn.setButtonText ("Get what it needs from its maker...");
+                installBtn.setVisible (true);
+                installBtn.setEnabled (! busy);
+            }
+            else if (vstenv)
+            {
+                installBtn.setButtonText (PluginInstall::vstenvInstalled() ? "Get it through VST Environment..." : "Install VST Environment for it...");
                 installBtn.setVisible (true);
                 installBtn.setEnabled (! busy);
             }
@@ -323,7 +333,7 @@ private:
         {
             if (plays.isNotEmpty()) plays << ", ";
             plays << n.plugin.name;
-            if (! n.have) { plays << " (not installed)"; ++missing; }
+            if (! n.have) { plays << (n.vstenv ? " (a Windows plugin: not installed)" : " (not installed)"); ++missing; }
         }
         g.setFont (Font (FontOptions (12.0f)));
         g.setColour (missing > 0 ? amber : textDim);
@@ -369,11 +379,18 @@ private:
         auto* e = chosen();
         if (e == nullptr || ctx.host == nullptr) return;
         StringArray packages, formats, sites, names;
+        bool vstenv = false;
         for (const auto& n : needsOf (*e))
         {
             if (n.have) continue;
             if (n.package.isNotEmpty()) { packages.addIfNotAlreadyThere (n.package); formats.addIfNotAlreadyThere (n.plugin.format); names.addIfNotAlreadyThere (n.plugin.name); }
             else if (n.site.isNotEmpty()) sites.addIfNotAlreadyThere (n.site);
+            else if (n.vstenv) vstenv = true;
+        }
+        if (packages.isEmpty() && sites.isEmpty() && vstenv)
+        {
+            openOrInstallVstenv ([self = SafePointer<LibraryComponent> (this)] (const String& s) { if (self != nullptr) self->status.setText (s, dontSendNotification); });
+            return;
         }
         if (packages.isEmpty())
         {

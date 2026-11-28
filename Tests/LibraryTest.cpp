@@ -89,6 +89,27 @@ int main()
             named.about = {};
             CHECK (! JSON::parse (Library::fileTextFor ("{\"stagerigSound\":1,\"about\":\"x\",\"program\":{}}", named)).hasProperty ("about"));
             CHECK (Library::fileTextFor ("not json", named) == "not json");
+
+            // The plugins' paths are the sharer's: the file's name goes, a CLAP's plugin id with it
+            const String withPaths = "{\"stagerigSound\":1,\"program\":{\"slots\":[{\"plugin\":\"<PLUGIN name=\\\"Dexed\\\" format=\\\"VST3\\\" file=\\\"/home/someone/.vst3/yabridge/Dexed.vst3\\\"/>\","
+                                     "\"effects\":[{\"plugin\":\"<PLUGIN name=\\\"Surge XT\\\" format=\\\"CLAP\\\" file=\\\"/usr/lib/clap/Surge XT.clap|org.surge-synth-team.surge-xt\\\"/>\"}]}],"
+                                     "\"effects\":[{\"plugin\":\"<PLUGIN name=\\\"Calf Reverb\\\" format=\\\"LV2\\\" file=\\\"http://calf.sourceforge.net/plugins/Reverb\\\"/>\"}]}}";
+            const auto stripped = JSON::parse (Library::fileTextFor (withPaths, named)).getProperty ("program", var());
+            auto pluginFile = [] (const var& holder) { auto xml = parseXML (holder.getProperty ("plugin", var()).toString()); return xml != nullptr ? xml->getStringAttribute ("file") : String ("(no plugin)"); };
+            const auto slot0 = stripped.getProperty ("slots", var())[0];
+            CHECK (pluginFile (slot0) == "Dexed.vst3");
+            CHECK (pluginFile (slot0.getProperty ("effects", var())[0]) == "Surge XT.clap|org.surge-synth-team.surge-xt");
+            CHECK (pluginFile (stripped.getProperty ("effects", var())[0]) == "http://calf.sourceforge.net/plugins/Reverb");
+
+            // A Windows plugin is marked, so the library can point at VST Environment
+            Library::Entry bridged;
+            bridged.name = "Win"; bridged.kind = "Synths";
+            bridged.plugins.add ({ "Kontakt", "VST3", "Native Instruments", "Kontakt.vst3", true });
+            bridged.plugins.add ({ "Calf Reverb", "LV2", "Calf", "http://calf.sourceforge.net/plugins/Reverb" });
+            const auto bb = Library::shareBody (bridged, "{}", "t");
+            const auto* bp = bb.getProperty ("plugins", var()).getArray();
+            CHECK (bp != nullptr && bp->size() == 2 && (bool) (*bp)[0].getProperty ("bridged", false) && ! (*bp)[1].hasProperty ("bridged"));
+            CHECK (Library::entryFromJson (JSON::parse (JSON::toString (bb))).plugins[0].bridged && ! Library::entryFromJson (JSON::parse (JSON::toString (bb))).plugins[1].bridged);
         }
         CHECK (body.getProperty ("name", var()).toString() == "Rhodes with Bass");
         CHECK (body.getProperty ("file", var()).toString() == "{\"stagerigSound\":1}");

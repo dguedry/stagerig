@@ -1,4 +1,5 @@
 #include "Library.h"
+#include "ClapPluginFormat.h"
 #include "Model.h"
 
 #include <juce_cryptography/juce_cryptography.h>
@@ -88,7 +89,7 @@ Library::Entry Library::entryFromJson (const var& v)
     e.createdAt = Time::fromISO8601 (str (v, "createdAt"));
     if (auto* ps = v.getProperty ("plugins", var()).getArray())
         for (const auto& p : *ps)
-            e.plugins.add ({ str (p, "name"), str (p, "format"), str (p, "maker"), str (p, "id") });
+            e.plugins.add ({ str (p, "name"), str (p, "format"), str (p, "maker"), str (p, "id"), (bool) p.getProperty ("bridged", false) });
     return e;
 }
 
@@ -99,6 +100,7 @@ var Library::shareBody (const Entry& e, const String& fileText, const String& ve
     {
         auto m = obj ({ { "name", p.name }, { "format", p.format }, { "maker", p.maker } });
         if (p.id.isNotEmpty()) m.getDynamicObject()->setProperty ("id", p.id.substring (0, 500));
+        if (p.bridged) m.getDynamicObject()->setProperty ("bridged", true);
         plugins.add (m);
     }
     return obj ({ { "name", e.name.substring (0, 60) },
@@ -117,7 +119,24 @@ String Library::fileTextFor (const String& fileText, const Entry& e)
     o->setProperty ("name", e.name.substring (0, 60));
     o->setProperty ("kind", e.kind);
     if (e.about.isNotEmpty()) o->setProperty ("about", e.about.substring (0, 300)); else o->removeProperty ("about");
-    if (auto* program = v.getProperty ("program", var()).getDynamicObject()) program->setProperty ("name", e.name.substring (0, 60));
+    const auto program = v.getProperty ("program", var());
+    if (auto* po = program.getDynamicObject()) po->setProperty ("name", e.name.substring (0, 60));
+    auto strip = [] (var holder)
+    {
+        auto* ho = holder.getDynamicObject();
+        if (ho == nullptr) return;
+        auto xml = parseXML (ho->getProperty ("plugin").toString());
+        if (xml == nullptr) return;
+        const auto id = xml->getStringAttribute ("file");
+        const auto path = ClapPluginFormat::pathFromIdentifier (id);        // a CLAP's carries its plugin id after the path
+        if (! File::isAbsolutePath (path)) return;
+        xml->setAttribute ("file", File (path).getFileName() + id.substring (path.length()));
+        ho->setProperty ("plugin", xml->toString (XmlElement::TextFormat().singleLine()));
+    };
+    auto chain = [&] (var effects) { if (auto* arr = effects.getArray()) for (const auto& ev : *arr) strip (ev); };
+    if (auto* slots = program.getProperty ("slots", var()).getArray())
+        for (const auto& sv : *slots) { strip (sv); chain (sv.getProperty ("effects", var())); }
+    chain (program.getProperty ("effects", var()));
     return JSON::toString (v);
 }
 
@@ -141,7 +160,9 @@ Library::Entry Library::describe (const File& soundFile, Result& error)
         for (const auto& p : e.plugins) if (p.name == d.name && p.format == d.pluginFormatName) return;
         // A path is this computer's (and names its user): the file's name goes, and finds the plugin on another
         const auto id = File::isAbsolutePath (d.fileOrIdentifier) ? File (d.fileOrIdentifier).getFileName() : d.fileOrIdentifier;
-        e.plugins.add ({ d.name, d.pluginFormatName, d.manufacturerName, id });
+        // Through yabridge (PluginHost::isWineBridged's rule): a Windows plugin, which the library says, so a player without it is pointed at vstenv
+        const bool bridged = File::isAbsolutePath (d.fileOrIdentifier) && d.fileOrIdentifier.containsIgnoreCase ("/yabridge/");
+        e.plugins.add ({ d.name, d.pluginFormatName, d.manufacturerName, id, bridged });
     };
     auto effects = [&] (const var& chain)
     {

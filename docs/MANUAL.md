@@ -389,7 +389,9 @@ is here -- plays in its place and the status line says so, and a plugin the
 sound names by a path on the computer it was made on is found by its name. **Use in <program>** puts it in
 the program you were on (and keeps it under Ready sound, in `My sounds/
 Community`); **Keep for later** only keeps it. **Install what it needs** does
-the same as above for its missing free plugins.
+the same as above for its missing free plugins; a sound made with a Windows
+plugin says so, and the button leads to VST Environment instead (see *Windows
+plugins*).
 
 The rig is often offline. Browse the library at home on a phone or a laptop,
 download the sound file, carry it over, and open it with **Open a sound
@@ -2445,18 +2447,28 @@ Three things to know before you start:
 
 ## Windows plugins
 
-Windows VST3 and CLAP plugins bridged with [yabridge](https://github.com/robbert-vdh/yabridge)
-appear as ordinary plugins of that format. Scan the folders yabridge puts them
-in, usually `~/.vst3/yabridge` for VST3s and `~/.clap/yabridge` for CLAPs
-(**Scan folder...** in the Plugins window).
+**Plugins... ▸ Windows plugins (vstenv)...** is the way in. It opens
+[VST Environment](https://github.com/dguedry/vstenv) (vstenv), a separate free
+app that installs Windows plugins from their makers' own installers and apps
+(Native Access, the IK Product Manager and the like), sets up the Windows
+compatibility layer they run under, and bridges them for StageRig. If it is
+not on the computer, the button offers to install it: a Flatpak, into your
+home folder, with Flatpak itself first where it is missing (the system asks
+your password for that step; the app's download is around a gigabyte).
 
-Setting the Wine side up by hand is the fiddly part, and
-[vstenv](https://github.com/dguedry/vstenv) exists to do it for you: it
-installs Wine, the vendors' manager applications and the products they
-deliver, and bridges everything into `~/.vst3/yabridge` for StageRig to scan.
-Nothing in StageRig depends on it -- any yabridge setup works. If you set Wine
-up yourself, StageRig uses the same Wine your desktop session does, so a
-plugin that runs from a terminal also runs from the launcher.
+Plugins installed there appear in StageRig by themselves: StageRig watches the
+folders they are bridged into (`~/.vst3/yabridge`, `~/.clap/yabridge`), waits
+for the install to finish, looks at the new files, and the status line says
+*Ready to add: ...* when they are in **+ Add instrument...**. Only files it has
+not met start this; a bridge rewritten by an update changes nothing. A plugin
+that fails to load is listed in **Plugins...** as switched off, and vstenv's
+Health tab usually knows why.
+
+Nothing in StageRig depends on vstenv: any [yabridge](https://github.com/robbert-vdh/yabridge)
+setup works, through the same folders, and other folders can be added with
+**Scan folder...**. If you set Wine up yourself, StageRig uses the same Wine
+your desktop session does, so a plugin that runs from a terminal also runs
+from the launcher.
 
 While a vendor's installer replaces a plugin, the bridged file is briefly
 missing. StageRig reports *yabridge link points to a missing file* rather than

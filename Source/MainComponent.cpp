@@ -3536,6 +3536,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     updateTempoLabel();
     startTimerHz (4);
     setSize (1280, 800);
+    pluginWatch = std::make_unique<PluginWatch> (engine.getPluginHost(), [this] (const String& s) { showStatus (s); });
 
     /* The first time, with nothing plugged in and nothing scanned, the window
        says where to start. Once, when it has settled; never again after that. */
@@ -5333,7 +5334,7 @@ void MainComponent::printProgramMap()
 void MainComponent::showPluginManager()
 {
     auto* content = new PluginManagerComponent (engine.getPluginHost(), [this] (const String& s) { showStatus (s); });
-    content->setSize (960, 600);
+    content->setSize (1080, 600);
     perf::theme::launchDialog (content, "Plugins", 0, 0);
 }
 

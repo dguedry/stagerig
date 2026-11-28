@@ -36,7 +36,7 @@ public:
         StageRig knows it (an LV2 URI, a VST3 path, an SFZ file's name), so
         whether this computer has it can be told without a scan; empty in
         entries from before it was kept. */
-    struct Plugin { juce::String name, format, maker, id; };
+    struct Plugin { juce::String name, format, maker, id; bool bridged = false; };   // bridged: a Windows plugin, through yabridge (vstenv) on the sharer's computer
 
     struct Entry
     {
@@ -99,7 +99,9 @@ public:
     static Entry entryFromJson (const juce::var&);
     /** What POST /v1/sounds (and PUT /v1/sounds/{id}) is sent for an entry and its file's text. */
     static juce::var shareBody (const Entry&, const juce::String& fileText, const juce::String& version);
-    /** The file's text with the entry's name, kind and sentence written into it. */
+    /** The file's text with the entry's name, kind and sentence written into it,
+        and its plugins' paths cut to the files' names: a path is the sharer's
+        computer's (and names its user), and a plugin is found by its name elsewhere. */
     static juce::String fileTextFor (const juce::String& fileText, const Entry&);
 
 private:

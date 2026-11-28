@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PluginHost.h"
+#include "VstenvFlow.h"
 #include "Theme.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_gui_extra/juce_gui_extra.h>
@@ -46,6 +47,10 @@ public:
         folderBtn.setTooltip ("Add a folder to the scan paths and scan it for every format");
         folderBtn.onClick = [this] { chooseFolder(); };
 
+        addAndMakeVisible (vstenvBtn);
+        vstenvBtn.setTooltip ("Opens VST Environment, a separate free app that installs Windows plugins and makes them appear here by themselves; installs it first if it is not on this computer");
+        vstenvBtn.onClick = [this] { openOrInstallVstenv ([self = juce::Component::SafePointer<PluginManagerComponent> (this)] (const juce::String& s) { if (self != nullptr) self->status (s); }); };
+
         addAndMakeVisible (removeBtn);
         removeBtn.setTooltip ("Remove the selected plugin: it stays off, out of later scans too. Or switch back on one of the switched-off ones listed below");
         removeBtn.onClick = [this] { removeSelected(); };
@@ -82,7 +87,8 @@ public:
         list.setBounds (r);
 
         for (auto* b : scanButtons) { b->setBounds (buttons.removeFromLeft (110)); buttons.removeFromLeft (6); }
-        folderBtn.setBounds (buttons.removeFromLeft (120)); buttons.removeFromLeft (18);
+        folderBtn.setBounds (buttons.removeFromLeft (120)); buttons.removeFromLeft (6);
+        vstenvBtn.setBounds (buttons.removeFromLeft (190)); buttons.removeFromLeft (18);
         clearBtn.setBounds (buttons.removeFromRight (90)); buttons.removeFromRight (6);
         removeBtn.setBounds (buttons.removeFromRight (130));
 
@@ -212,6 +218,7 @@ private:
     juce::PluginListComponent list;
     juce::OwnedArray<juce::TextButton> scanButtons;
     juce::TextButton folderBtn { "Scan folder..." }, removeBtn { "Remove selected" }, clearBtn { "Clear list" }, cancelBtn { "Cancel" };
+    juce::TextButton vstenvBtn { "Windows plugins (vstenv)..." };
     double progressValue = 0.0;
     juce::ProgressBar progress { progressValue };
     juce::Label statusLabel;

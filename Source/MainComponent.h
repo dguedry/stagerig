@@ -8,6 +8,7 @@
 #include "Hotspot.h"
 #include "HelpWindow.h"
 #include "Library.h"
+#include "PluginWatch.h"
 #include "Surfaces.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 
@@ -55,6 +56,8 @@ public:
     /** The community library, for that program (LibraryWindow). */
     void showLibrary (int inputIndex, int program);
     std::unique_ptr<Library> library;
+    /** Windows plugins bridged in by vstenv show up by themselves (PluginWatch). */
+    std::unique_ptr<PluginWatch> pluginWatch;
     /** Marks the setup as changed so the periodic autosave picks it up. */
     void markDirty()                        { dirty = true; }
     /** ARA-only plugins need an ARA host; they may show an empty editor and can hang. */

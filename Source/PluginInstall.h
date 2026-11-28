@@ -53,6 +53,23 @@ struct PluginInstall
         needs the host, which the test of the rest does not.) */
     static void installAndScan (PluginHost&, const juce::StringArray& packages, const juce::StringArray& formats,
                                 std::function<void (bool ok, juce::String output)> done);
+
+    // --- Windows plugins: VST Environment (vstenv), a separate free app ---------------
+    /** vstenv installs Windows plugins (from their makers' installers and apps)
+        and bridges them into ~/.vst3/yabridge and ~/.clap/yabridge, where
+        PluginWatch finds them. StageRig knows only its Flatpak id and repository;
+        nothing here depends on it. */
+    static const char* vstenvId();
+    static const char* vstenvRepo();
+    static bool hasFlatpak();
+    static bool vstenvInstalled();
+    /** Opens it (flatpak run, left to itself). False when it could not be started. */
+    static bool openVstenv();
+    /** Installs it: Flatpak first, through the package manager, where it is
+        missing (the system asks for the password), then Flathub (for its
+        runtime) and vstenv's repository, user-wide, and the app. Minutes: a
+        download. `done` comes on the message thread. */
+    static void installVstenv (std::function<void (bool ok, juce::String output)> done);
 };
 
 } // namespace perf

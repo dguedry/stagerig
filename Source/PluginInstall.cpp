@@ -128,4 +128,59 @@ void PluginInstall::install (const StringArray& packages, std::function<void (bo
     }).detach();
 }
 
+//==============================================================================
+// vstenv
+//==============================================================================
+const char* PluginInstall::vstenvId()   { return "io.github.dguedry.vstenv"; }
+const char* PluginInstall::vstenvRepo() { return "https://dguedry.github.io/vstenv/vstenv.flatpakrepo"; }
+
+bool PluginInstall::hasFlatpak()
+{
+    return File ("/usr/bin/flatpak").existsAsFile();
+}
+
+bool PluginInstall::vstenvInstalled()
+{
+    const auto home = File::getSpecialLocation (File::userHomeDirectory);
+    return home.getChildFile (".local/share/flatpak/app").getChildFile (vstenvId()).isDirectory()
+        || File ("/var/lib/flatpak/app").getChildFile (vstenvId()).isDirectory();
+}
+
+bool PluginInstall::openVstenv()
+{
+    if (! hasFlatpak() || ! vstenvInstalled()) return false;
+    ChildProcess p;           // its output is not wanted: the app runs on by itself
+    return p.start (StringArray { "/usr/bin/flatpak", "run", vstenvId() }, 0);
+}
+
+void PluginInstall::installVstenv (std::function<void (bool, String)> done)
+{
+    std::vector<StringArray> steps;
+    if (! hasFlatpak())
+    {
+        const auto cmd = installCommand ({ "flatpak" });
+        if (cmd.isEmpty()) { done (false, "This computer has no Flatpak, and no package manager StageRig knows how to install it with: see flatpak.org/setup"); return; }
+        steps.push_back (cmd);
+    }
+    steps.push_back ({ "/usr/bin/flatpak", "remote-add", "--if-not-exists", "--user", "flathub", "https://dl.flathub.org/repo/flathub.flatpakrepo" });
+    steps.push_back ({ "/usr/bin/flatpak", "remote-add", "--if-not-exists", "--user", "vstenv", vstenvRepo() });
+    steps.push_back ({ "/usr/bin/flatpak", "install", "--user", "-y", "--noninteractive", "vstenv", vstenvId() });
+    std::thread ([steps, done]
+    {
+        String output;
+        bool ok = true;
+        for (const auto& cmd : steps)
+        {
+            ChildProcess p;
+            if (! p.start (cmd, ChildProcess::wantStdOut | ChildProcess::wantStdErr)) { ok = false; output = "Could not start " + cmd.joinIntoString (" "); break; }
+            output = p.readAllProcessOutput();
+            p.waitForProcessToFinish (-1);
+            const auto code = p.getExitCode();
+            if (code == 126 || code == 127) { ok = false; output = "The password prompt was cancelled, so nothing was installed."; break; }
+            if (code != 0) { ok = false; break; }
+        }
+        MessageManager::callAsync ([done, ok, output] { done (ok, output); });
+    }).detach();
+}
+
 } // namespace perf
