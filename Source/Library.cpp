@@ -21,7 +21,7 @@ struct Library::Config
    its "secret" are public by design (Google's installed-app flow has no secret
    that stays secret); the Worker checks every sign-in with Google itself. */
 static const char* const kLibraryUrl = "https://library.stagerig.org";
-static const char* const kOAuthClientId = "";
+static const char* const kOAuthClientId = "675919577227-3vvbh4nveuk6ieha1m0qgr50qb7hqlgk.apps.googleusercontent.com";
 static const char* const kOAuthClientSecret = "";
 
 const Library::Config& Library::config()
