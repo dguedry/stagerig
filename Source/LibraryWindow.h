@@ -1,0 +1,43 @@
+#pragma once
+
+#include <juce_gui_basics/juce_gui_basics.h>
+#include "Library.h"
+#include <functional>
+
+namespace perf
+{
+class PluginHost;
+
+/** The community library, as a window: browse the sounds other players
+    shared, see what each needs and whether this computer has it, put one into
+    the program you are on (or keep it in My sounds for later), install a
+    missing free plugin, share a program of your own, report a sound.
+
+    One window; show() opens it or brings it forward, for the program the
+    player was on. Everything it does to the setup goes through the callbacks
+    in Context, so it knows nothing of MainComponent. */
+class LibraryWindow
+{
+public:
+    struct Context
+    {
+        Library* library = nullptr;
+        PluginHost* host = nullptr;
+        juce::File settingsFolder;
+
+        /** The program the library was opened for: Upper 003 "Stage Rhodes". */
+        juce::String programLabel;
+        bool programHasSomething = false;
+
+        /** Puts a downloaded sound into that program (MainComponent::openSound). */
+        std::function<void (const juce::File& soundFile)> openIntoProgram;
+        /** Writes that program as a sound file to share, into `file`; false and
+            `error` if it could not (an empty program, say). */
+        std::function<bool (const juce::File& file, juce::String& error)> writeProgramAsSound;
+    };
+
+    static void show (const Context&);
+    static void close();
+};
+
+} // namespace perf

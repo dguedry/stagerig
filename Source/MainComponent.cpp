@@ -5,6 +5,8 @@
 #include "GmSynth.h"
 #include "SfzSynth.h"
 #include "SoundFiles.h"
+#include "LibraryWindow.h"
+#include "PluginInstall.h"
 #include "DecentSampler.h"
 #include "SamplerPluginFormat.h"
 #include "PatchDialog.h"
@@ -2261,6 +2263,7 @@ private:
                 if (byKind.count (k) != 0) ready.addSubMenu (k, byKind[k]);
             if (sounds.isEmpty()) ready.addItem (-1, "None yet: install the stagerig-sounds package  (see Free sampled instruments in the manual)", false);
             ready.addSeparator();
+            ready.addItem (339997, "Community library  (sounds other players shared)...");
             ready.addItem (339999, "Open a sound file...");
             const auto& inputs = engine.getSetup().inputs;
             const int in = owner.getSelectedInput(), prog = owner.getEditedProgram();
@@ -2294,6 +2297,7 @@ private:
             const int in = owner.getSelectedInput(), prog = owner.getEditedProgram();
             if (result == 339999) { owner.chooseSoundFile (in, prog); return; }
             if (result == 339998) { owner.saveProgramAsSound (in, prog); return; }
+            if (result == 339997) { owner.showLibrary (in, prog); return; }
             if (result >= 330000 && result - 330000 < sounds.size()) { owner.openSound (in, prog, sounds.getReference (result - 330000).file); return; }
             if (result == 319999) { owner.chooseSamplerFile (in, prog); return; }
             if (result == 319998) { owner.chooseSampleLibrary(); return; }
@@ -5143,23 +5147,64 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
     ProgramDef def;
     StringArray left;
     String error;
-    if (! SoundFiles::read (file, settingsFolder, engine.getPluginHost(), def, left, error))
+    Array<PluginDescription> missing;
+    if (! SoundFiles::read (file, settingsFolder, engine.getPluginHost(), def, left, error, &missing))
     {
         showStatus (error);
         return;
     }
-    auto put = [this, inputIndex, program, def, left]
+    auto put = [this, inputIndex, program, file, def, left, missing]
     {
         engine.replaceProgram (inputIndex, program, def);
         programsPanel->refresh();       // its name and group in the boxes below the list
         markDirty();
         if (left.isEmpty())
+        {
             showStatus ("Program " + String (program).paddedLeft ('0', 3) + " is now " + def.name + ". Change anything: it is your program now.");
-        else
-            AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, def.name + ": not everything is on this computer",
-                                              "These parts of the sound did not come with it:\n\n    " + left.joinIntoString ("\n    ")
-                                                  + "\n\nInstall what is missing (the manual's Good free plugins to start with has the commands), "
-                                                    "then open the sound again.", "OK");
+            return;
+        }
+        /* What is missing, and -- for the free plugins whose packages StageRig
+           knows -- a button that installs them, looks for them, and opens the
+           sound again, whole. The rest is pointed at its maker's page. */
+        StringArray packages, formats, sites;
+        for (const auto& d : missing)
+        {
+            if (d.pluginFormatName == SamplerPluginFormat::getFormatName()) { sites.addIfNotAlreadyThere ("https://github.com/dguedry/stagerig-sounds"); continue; }
+            if (const auto pkg = PluginInstall::packageFor (d.name, d.manufacturerName); pkg.isNotEmpty()) { packages.addIfNotAlreadyThere (pkg); formats.addIfNotAlreadyThere (d.pluginFormatName); }
+            else if (const auto site = PluginInstall::siteFor (d.name, d.manufacturerName); site.isNotEmpty()) sites.addIfNotAlreadyThere (site);
+        }
+        const bool canInstall = ! packages.isEmpty() && ! PluginInstall::installCommand (packages).isEmpty();
+        String text = "These parts of the sound did not come with it:\n\n    " + left.joinIntoString ("\n    ") + "\n\n";
+        if (canInstall) text << "Install them now? The system asks for your password; StageRig then looks for them and opens the sound again, whole."
+                             << (sites.isEmpty() ? "" : " What is not in a package is pointed to on its maker's page.");
+        else if (! sites.isEmpty()) text << "Get what is missing from its maker's page (it opens in your browser), then open the sound again.";
+        else text << "Install what is missing, then open the sound again. The manual's Good free plugins to start with has the commands.";
+        auto* w = new AlertWindow (def.name + ": not everything is on this computer", text, MessageBoxIconType::WarningIcon);
+        if (canInstall) w->addButton ("Install them", 1, KeyPress (KeyPress::returnKey));
+        else if (! sites.isEmpty()) w->addButton ("Open the maker's page", 2, KeyPress (KeyPress::returnKey));
+        w->addButton (canInstall || ! sites.isEmpty() ? "Not now" : "OK", 0, KeyPress (KeyPress::escapeKey));
+        w->enterModalState (true, ModalCallbackFunction::create ([this, w, inputIndex, program, file, packages, formats, sites] (int r)
+        {
+            std::unique_ptr<AlertWindow> owned (w);
+            if (r == 2) { for (const auto& s : sites) URL (s).launchInDefaultBrowser(); return; }
+            if (r != 1) return;
+            showStatus ("Installing " + packages.joinIntoString (", ") + ": the system asks for your password, then StageRig looks for the new plugins...");
+            PluginInstall::installAndScan (engine.getPluginHost(), packages, formats, [this, inputIndex, program, file, sites] (bool ok, String output)
+            {
+                if (! ok) { showStatus ("Not installed: " + output.fromLastOccurrenceOf ("\n", false, false).trim().substring (0, 160)); return; }
+                for (const auto& s : sites) URL (s).launchInDefaultBrowser();
+                // Opened again, whole this time; its own copy is what is being replaced, so no asking.
+                ProgramDef again;
+                StringArray stillLeft;
+                String err;
+                if (! SoundFiles::read (file, settings.getFile().getParentDirectory(), engine.getPluginHost(), again, stillLeft, err)) { showStatus (err); return; }
+                engine.replaceProgram (inputIndex, program, again);
+                programsPanel->refresh();
+                markDirty();
+                showStatus (stillLeft.isEmpty() ? "Installed. Program " + String (program).paddedLeft ('0', 3) + " is now " + again.name + ", whole."
+                                                : "Installed what could be. Still missing: " + stillLeft.joinIntoString (", "));
+            });
+        }), false);
     };
     const auto& inputs = engine.getSetup().inputs;
     if (inputIndex < 0 || inputIndex >= (int) inputs.size()) return;
@@ -5212,6 +5257,30 @@ void MainComponent::saveProgramAsSound (int inputIndex, int program)
         else
             save();
     }), false);
+}
+
+void MainComponent::showLibrary (int inputIndex, int program)
+{
+    if (library == nullptr) library = std::make_unique<Library> (settings);
+    const auto& inputs = engine.getSetup().inputs;
+    if (inputIndex < 0 || inputIndex >= (int) inputs.size()) return;
+    const auto& in = inputs[(size_t) inputIndex];
+    const auto& pd = in.programs[(size_t) program];
+    LibraryWindow::Context ctx;
+    ctx.library = library.get();
+    ctx.host = &engine.getPluginHost();
+    ctx.settingsFolder = settings.getFile().getParentDirectory();
+    ctx.programLabel = in.name + " " + String (program).paddedLeft ('0', 3) + (pd.name.isNotEmpty() ? " \"" + pd.name + "\"" : String());
+    ctx.programHasSomething = ! pd.isEmpty();
+    ctx.openIntoProgram = [this, inputIndex, program] (const File& f) { openSound (inputIndex, program, f); };
+    ctx.writeProgramAsSound = [this, inputIndex, program] (const File& f, String& error)
+    {
+        auto def = engine.captureProgram (inputIndex, program);
+        if (def.isEmpty()) { error = "This program is empty: nothing to share"; return false; }
+        const auto kind = SfzSynth::categories().contains (def.group) ? def.group : SfzSynth::categoryOf (def.name);
+        return SoundFiles::write (f, def, kind, {}, error);
+    };
+    LibraryWindow::show (ctx);
 }
 
 void MainComponent::chooseSamplerFile (int inputIndex, int program)

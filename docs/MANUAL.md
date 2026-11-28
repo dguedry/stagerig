@@ -370,6 +370,37 @@ installed; an effect is left out. A sound made with a plugin you do not have
 reverbs in StageRig Sounds' ready sounds are Dragonfly's, and Calf's where a
 Linux has no Dragonfly (Fedora): the `stagerig-sounds` package brings them.
 
+When something is missing and it is one of the free plugins the
+distributions package, the message offers to **install it**: the system asks
+for your password, StageRig installs the package, looks for the new plugin
+itself, and opens the sound again, whole. A plugin that is not packaged for
+your Linux (Surge XT on Debian, OB-Xf anywhere but Arch) is pointed to on its
+maker's page; a paid plugin (someone's Kontakt instrument) is simply missing.
+
+#### The community library
+
+**+ Add instrument... ▸ Ready sound ▸ Community library...** opens the sounds
+other players have shared -- at <https://stagerig.org/library> in a browser,
+or in this window. Each says what it plays through and marks what this
+computer does not have, before you fetch it. **Use in <program>** puts it in
+the program you were on (and keeps it under Ready sound, in `My sounds/
+Community`); **Keep for later** only keeps it. **Install what it needs** does
+the same as above for its missing free plugins.
+
+The rig is often offline. Browse the library at home on a phone or a laptop,
+download the sound file, carry it over, and open it with **Open a sound
+file...**; or fetch it on the rig while it is online, and it stays under Ready
+sound when it is not.
+
+To share a sound of your own: **Sign in to share...** (a Google account, in
+your browser; browsing needs none), then **Share this program...** or **Share a
+sound file...**. Give it a name, a kind and a sentence, and tick the box:
+everything in the library is given to everyone, public domain (CC0), so
+anyone can use it, change it and pass it on. Your first name goes with it,
+nothing else. The settings of its plugins go with it; the plugins themselves
+do not, so share sounds made with free plugins where you can. **Report...**
+tells the library's keepers about a sound that should not be there.
+
 ### Grouping programs
 
 Each program can carry a group: **Organs**, **Strings**, **Brass**, whatever

@@ -61,7 +61,7 @@ bool SoundFiles::write (const File& file, const ProgramDef& program, const Strin
 }
 
 bool SoundFiles::read (const File& file, const File& settingsFolder, PluginHost& host,
-                       ProgramDef& program, StringArray& left, String& error)
+                       ProgramDef& program, StringArray& left, String& error, Array<PluginDescription>* missing)
 {
     const auto v = JSON::parse (file.loadFileAsString());
     if (! v.isObject() || (int) v.getProperty ("stagerigSound", 0) < 1 || ! v.getProperty ("program", var()).isObject())
@@ -100,6 +100,7 @@ bool SoundFiles::read (const File& file, const File& settingsFolder, PluginHost&
             {
                 drops.push_back ({ address, i });
                 left.add (wanted + " (an effect; left out)");
+                if (missing != nullptr) missing->add (EffectDef::fromVar (e).plugin);
             }
         }
     };
@@ -127,7 +128,10 @@ bool SoundFiles::read (const File& file, const File& settingsFolder, PluginHost&
         if (isSampler (s.plugin) && ! File::isAbsolutePath (s.plugin.fileOrIdentifier))
             s.plugin.fileOrIdentifier = here.getChildFile (s.plugin.fileOrIdentifier).getFullPathName();
         if (! pluginExists (s.plugin, settingsFolder, host))
+        {
             left.add (s.plugin.name + (isSampler (s.plugin) ? " (a sampled instrument that is not on this computer)" : " (not installed)"));
+            if (missing != nullptr) missing->add (s.plugin);
+        }
     }
     if (program.name.isEmpty()) program.name = v.getProperty ("name", file.getFileNameWithoutExtension()).toString();
     return true;

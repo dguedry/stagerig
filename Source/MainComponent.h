@@ -7,6 +7,7 @@
 #include "RemoteServer.h"
 #include "Hotspot.h"
 #include "HelpWindow.h"
+#include "Library.h"
 #include "Surfaces.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 
@@ -51,6 +52,9 @@ public:
     void openSound (int inputIndex, int program, const juce::File&);
     void chooseSoundFile (int inputIndex, int program);
     void saveProgramAsSound (int inputIndex, int program);
+    /** The community library, for that program (LibraryWindow). */
+    void showLibrary (int inputIndex, int program);
+    std::unique_ptr<Library> library;
     /** Marks the setup as changed so the periodic autosave picks it up. */
     void markDirty()                        { dirty = true; }
     /** ARA-only plugins need an ARA host; they may show an empty editor and can hang. */

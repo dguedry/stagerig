@@ -92,6 +92,10 @@ target_sources(StageRig PRIVATE
     Source/GmSynth.cpp
     Source/SfzSynth.cpp
     Source/SoundFiles.cpp
+    Source/Library.cpp
+    Source/LibraryWindow.cpp
+    Source/PluginInstall.cpp
+    Source/PluginInstallScan.cpp
     Source/DecentSampler.cpp
     Source/SamplerPluginFormat.cpp
     Source/MidiEditor.cpp
@@ -139,6 +143,7 @@ target_link_libraries(StageRig PRIVATE
     juce::juce_audio_processors
     juce::juce_audio_utils
     juce::juce_core
+    juce::juce_cryptography
     juce::juce_data_structures
     juce::juce_dsp
     juce::juce_events
@@ -230,6 +235,20 @@ target_link_libraries(ModelTest PRIVATE
     juce::juce_audio_processors
     juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 add_test(NAME ModelTest COMMAND ModelTest)
+
+juce_add_console_app(LibraryTest PRODUCT_NAME "LibraryTest")
+target_sources(LibraryTest PRIVATE Tests/LibraryTest.cpp Source/Library.cpp Source/PluginInstall.cpp Source/ClapPluginFormat.cpp Source/Charts.cpp Source/Model.cpp Source/ControlMaps.cpp Source/MappingSuggestions.cpp Source/QrCode.cpp)
+target_include_directories(LibraryTest PRIVATE Source)
+target_compile_definitions(LibraryTest PRIVATE
+    JUCE_WEB_BROWSER=0 JUCE_USE_CURL=1 JUCE_LOAD_CURL_SYMBOLS_LAZILY=1 JUCE_MODAL_LOOPS_PERMITTED=1
+    JUCE_PLUGINHOST_VST3=0 JUCE_PLUGINHOST_LV2=0 JUCE_PLUGINHOST_LADSPA=0 JUCE_PLUGINHOST_VST=0)
+target_link_libraries(LibraryTest PRIVATE
+    ClapHeaders
+    juce::juce_core juce::juce_cryptography juce::juce_data_structures juce::juce_events
+    juce::juce_audio_processors
+    juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+add_test(NAME LibraryTest COMMAND LibraryTest)
+
 
 juce_add_console_app(RemoteTest PRODUCT_NAME "RemoteTest")
 target_sources(RemoteTest PRIVATE Tests/RemoteTest.cpp Source/Recorder.cpp Source/Stretch.cpp Source/MidiFx.cpp Source/RemoteServer.cpp Source/LowLatency.cpp Source/DeviceReservation.cpp Source/Charts.cpp Source/Hotspot.cpp Source/QrCode.cpp Source/PluginView.cpp Source/PluginView.cpp Source/QrCode.cpp Source/Model.cpp Source/ClapPluginFormat.cpp Source/PluginHost.cpp Source/PluginScanner.cpp Source/PluginIcons.cpp Source/MappingSuggestions.cpp Source/Ipc/Protocol.cpp Source/RemotePlugin.cpp Source/Engine.cpp Source/SongPlayer.cpp Source/GmSynth.cpp Source/MidiEditor.cpp Source/GmMixer.cpp Source/MidiOuts.cpp Source/Midi2Inputs.cpp Source/PropertyExchange.cpp Source/ControlMaps.cpp Source/Surfaces.cpp)

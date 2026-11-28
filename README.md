@@ -76,8 +76,17 @@ other plugin, and it plays sampled instruments itself.
   section across the keyboard, a Rhodes with a bass split, a church organ.
   Save any program as one of your own, and open it into another setup or
   give it to another player. A sound names the plugins it needs and says
-  what is missing; a reverb it uses falls back to another (Dragonfly's, or
-  Calf's where a Linux has no Dragonfly).
+  what is missing -- and offers to install a missing free plugin through the
+  system's package manager; a reverb it uses falls back to another
+  (Dragonfly's, or Calf's where a Linux has no Dragonfly).
+- **The community library.** Sounds other players shared, browsed from the
+  same menu (**Ready sound ▸ Community library...**) or at
+  [stagerig.org/library](https://stagerig.org/library), each saying what it
+  plays through and what this computer lacks. Fetch one into the program
+  you are on, or keep it for later; share your own with a Google sign-in.
+  Everything there is public domain (CC0). Firebase holds the index and the
+  files; the client is `Source/Library.cpp` over its REST APIs, the page
+  and the rules are in the stagerig.org repository under `library/`.
 
   ![Add instrument, Sampled instrument (built in): the kinds of sound, the strings among them, and the choices to add a library from its .zip, from a folder, or one instrument file](docs/images/sampled-instruments.png)
 

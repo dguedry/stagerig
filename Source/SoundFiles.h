@@ -46,9 +46,11 @@ struct SoundFiles
 
     /** Reads a sound into `program`, ready to put in place: stand-ins chosen,
         sampled instruments found. `left` lists what will not play here (an
-        instrument whose plugin is missing, an effect left out), for the player. */
+        instrument whose plugin is missing, an effect left out), for the player;
+        `missing`, if given, gets those plugins' descriptions, for installing them. */
     static bool read (const juce::File&, const juce::File& settingsFolder, PluginHost&,
-                      ProgramDef& program, juce::StringArray& left, juce::String& error);
+                      ProgramDef& program, juce::StringArray& left, juce::String& error,
+                      juce::Array<juce::PluginDescription>* missing = nullptr);
 
     /** Whether the plugin a description names is on this computer. */
     static bool pluginExists (const juce::PluginDescription&, const juce::File& settingsFolder, PluginHost&);
