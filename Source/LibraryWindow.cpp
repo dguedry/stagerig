@@ -267,8 +267,9 @@ private:
         g.setColour (text);
         g.setFont (Font (FontOptions (15.0f, Font::bold)));
         auto line = r.removeFromTop (20);
-        String right = e.uploaderName.isNotEmpty() ? "shared by " + e.uploaderName : String();
+        String right = e.uploaderName.isNotEmpty() ? (e.mine ? "shared by you" : "shared by " + e.uploaderName) : String();
         if (e.downloads > 0) right << (right.isNotEmpty() ? "   " : "") << e.downloads << (e.downloads == 1 ? " download" : " downloads");
+        if (e.stars > 0) right << (right.isNotEmpty() ? "   " : "") << e.stars << (e.stars == 1 ? " star" : " stars") << (e.starred ? " (yours among them)" : "");
         g.setFont (Font (FontOptions (13.0f)));
         g.setColour (textDim);
         g.drawText (right, line.removeFromRight (jmin (300, w / 2)), Justification::centredRight, true);

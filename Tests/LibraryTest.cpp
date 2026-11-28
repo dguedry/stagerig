@@ -1,7 +1,8 @@
-/* The community library client. Offline: Firestore's JSON both ways and what a
+/* The community library client. Offline: the API's JSON both ways and what a
    sound file says it plays through. With STAGERIG_LIBRARY_EMULATOR=1 and the
-   Firebase emulator up (stagerig.org/library: firebase emulators:start), the
-   whole round: sign in, share, list, download, report. */
+   library's Worker up here (stagerig.org/library/worker: wrangler dev, with
+   DEV_FAKE_GOOGLE=1), the whole round: sign in, share, list, download, star,
+   report. */
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -58,29 +59,28 @@ int main()
         CHECK (r.failed());
     }
 
-    // --- Firestore's JSON, both ways ------------------------------------------------------
+    // --- the API's JSON, both ways --------------------------------------------------------
     {
         Library::Entry e;
-        e.name = "Rhodes with Bass"; e.kind = "Pianos & Keys"; e.about = "Split at C3"; e.filePath = "sounds/abc.stagerig-sound"; e.size = 1234;
+        e.name = "Rhodes with Bass"; e.kind = "Pianos & Keys"; e.about = "Split at C3"; e.size = 1234;
         e.plugins.add ({ "Surge XT", "LV2", "Surge Synth Team", "https://surge-synthesizer.github.io/lv2/surge-xt" });
         e.plugins.add ({ "Old entry", "LV2", "Nobody", "" });
-        const auto fields = Library::fieldsFromEntry (e, "uid1", "Pat Q.", "0.1.108");
-        CHECK (fields.getProperty ("name", var()).getProperty ("stringValue", var()).toString() == "Rhodes with Bass");
-        CHECK (fields.getProperty ("downloads", var()).getProperty ("integerValue", var()).toString() == "0");
-        CHECK (fields.getProperty ("licence", var()).getProperty ("stringValue", var()).toString() == "CC0-1.0");
-        CHECK ((bool) fields.getProperty ("hidden", var()).getProperty ("booleanValue", true) == false);
-        auto* doc = new DynamicObject();
-        doc->setProperty ("name", "projects/p/databases/(default)/documents/sounds/abc");
-        doc->setProperty ("fields", fields);
-        auto* created = new DynamicObject(); created->setProperty ("timestampValue", "2026-11-28T01:02:03.456Z");
-        fields.getDynamicObject()->setProperty ("createdAt", var (created));
-        const auto back = Library::entryFromDocument (var (doc));
-        CHECK (back.id == "abc" && back.name == e.name && back.kind == e.kind && back.about == e.about);
-        CHECK (back.size == 1234 && back.downloads == 0 && ! back.hidden && back.uploaderName == "Pat Q.");
-        CHECK (back.plugins.size() == 2 && back.plugins[0].maker == "Surge Synth Team" && back.plugins[0].id.startsWith ("https://"));
-        CHECK (back.plugins[1].id.isEmpty());        // an entry without one reads back without one
-        CHECK (! fields.getProperty ("plugins", var()).getProperty ("arrayValue", var()).getProperty ("values", var())[1]
-                   .getProperty ("mapValue", var()).getProperty ("fields", var()).hasProperty ("id"));
+        const auto body = Library::shareBody (e, "{\"stagerigSound\":1}", "0.1.108");
+        CHECK (body.getProperty ("name", var()).toString() == "Rhodes with Bass");
+        CHECK (body.getProperty ("file", var()).toString() == "{\"stagerigSound\":1}");
+        CHECK (body.getProperty ("stagerigVersion", var()).toString() == "0.1.108");
+        auto* ps = body.getProperty ("plugins", var()).getArray();
+        CHECK (ps != nullptr && ps->size() == 2 && ps->getReference (0).getProperty ("id", var()).toString().startsWith ("https://"));
+        CHECK (ps != nullptr && ! ps->getReference (1).hasProperty ("id"));
+
+        const auto listed = JSON::parse (R"({"id":"abcdefghijklmnopqrst","name":"Rhodes with Bass","kind":"Pianos & Keys","about":"Split at C3",
+            "plugins":[{"name":"Surge XT","format":"LV2","maker":"Surge Synth Team","id":"https://x"},{"name":"Old","format":"LV2","maker":"Nobody"}],
+            "size":1234,"uploaderName":"Pat Q.","licence":"CC0-1.0","stagerigVersion":"0.1.108","createdAt":"2026-11-28T01:02:03.456Z",
+            "downloads":7,"stars":2,"starred":true,"mine":false})");
+        const auto back = Library::entryFromJson (listed);
+        CHECK (back.id == "abcdefghijklmnopqrst" && back.name == e.name && back.kind == e.kind && back.about == e.about);
+        CHECK (back.size == 1234 && back.downloads == 7 && back.stars == 2 && back.starred && ! back.mine && ! back.hidden && back.uploaderName == "Pat Q.");
+        CHECK (back.plugins.size() == 2 && back.plugins[0].id == "https://x" && back.plugins[1].id.isEmpty());
         CHECK (back.createdAt.getYear() == 2026 && back.createdAt.getMonth() == 10);
     }
 
@@ -96,15 +96,16 @@ int main()
         CHECK (cmd.isEmpty() || (cmd[0] == "/usr/bin/pkexec" && cmd.contains ("calf-plugins")));
     }
 
-    // --- the whole round, against the emulator --------------------------------------------
+    // --- the whole round, against a Worker running here -----------------------------------
     const bool emulator = SystemStats::getEnvironmentVariable ("STAGERIG_LIBRARY_EMULATOR", "").isNotEmpty();
     if (emulator)
     {
-        const auto fsHost = SystemStats::getEnvironmentVariable ("FIRESTORE_EMULATOR_HOST", "127.0.0.1:8080");
+        const auto host = SystemStats::getEnvironmentVariable ("STAGERIG_LIBRARY_URL", "http://127.0.0.1:8787");
+        const URL u (host);
         StreamingSocket probe;
-        if (! probe.connect (fsHost.upToLastOccurrenceOf (":", false, false), fsHost.fromLastOccurrenceOf (":", false, false).getIntValue(), 2000))
+        if (! probe.connect (u.getDomain(), u.getPort() > 0 ? u.getPort() : 80, 2000))
         {
-            std::printf ("LibraryTest: STAGERIG_LIBRARY_EMULATOR is set but nothing listens on %s -- start the emulator\n", fsHost.toRawUTF8());
+            std::printf ("LibraryTest: STAGERIG_LIBRARY_EMULATOR is set but nothing answers at %s -- run wrangler dev in stagerig.org/library/worker\n", host.toRawUTF8());
             return 1;
         }
         CHECK (Library::isConfigured() && Library::usingEmulator());
@@ -119,7 +120,7 @@ int main()
         pumpUntil ([&] { return done; }, 15000);
         CHECK (done && got.wasOk());
         if (got.failed()) std::printf ("  sign-in: %s\n", got.getErrorMessage().toRawUTF8());
-        CHECK (lib.isSignedIn() && lib.signedInName() == "Test P." && lib.signedInUid().isNotEmpty());
+        CHECK (lib.isSignedIn() && lib.signedInName() == "Test P." && lib.signedInUid() == "test-player");
 
         Result dr = Result::ok();
         auto entry = Library::describe (soundFile, dr);
@@ -142,7 +143,7 @@ int main()
         {
             const auto& e = entries[at];
             CHECK (e.name == entry.name && e.kind == "Synths" && e.uploaderName == "Test P." && e.plugins.size() == 3 && e.size == (int) soundFile.getSize());
-            CHECK (e.createdAt.toMilliseconds() > 0 && e.downloads == 0);
+            CHECK (e.createdAt.toMilliseconds() > 0 && e.downloads == 0 && e.mine && ! e.starred && e.stagerigVersion == "test");
             const auto dest = dir.getFile().getChildFile ("down").getChildFile ("got.stagerig-sound");
             done = false;
             lib.download (e, dest, [&] (Result r) { got = r; done = true; });
@@ -151,9 +152,14 @@ int main()
             if (got.failed()) std::printf ("  download: %s\n", got.getErrorMessage().toRawUTF8());
 
             done = false;
+            lib.star (id, true, [&] (Result r) { got = r; done = true; });
+            pumpUntil ([&] { return done; }, 15000);
+            CHECK (done && got.wasOk());
+
+            done = false;
             lib.list ([&] (Result r, Array<Library::Entry> es) { got = r; entries = es; done = true; });
             pumpUntil ([&] { return done; }, 15000);
-            CHECK (entries.size() > 0 && entries[0].id == id && entries[0].downloads == 1);
+            CHECK (entries.size() > 0 && entries[0].id == id && entries[0].downloads == 1 && entries[0].stars == 1 && entries[0].starred);
 
             done = false;
             lib.report (id, "testing the report", [&] (Result r) { got = r; done = true; });
@@ -168,6 +174,10 @@ int main()
         lib.report (id, "signed out", [&] (Result r) { got = r; done = true; });
         pumpUntil ([&] { return done; }, 15000);
         CHECK (done && got.failed());                         // sharing and reporting need a sign-in
+        done = false;
+        lib.list ([&] (Result r, Array<Library::Entry> es) { got = r; entries = es; done = true; });
+        pumpUntil ([&] { return done; }, 15000);
+        CHECK (got.wasOk() && entries.size() > 0 && entries[0].id == id && ! entries[0].mine);   // listed as anyone
     }
     else std::printf ("LibraryTest: no STAGERIG_LIBRARY_EMULATOR; the live round was not run\n");
 

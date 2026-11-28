@@ -84,9 +84,10 @@ other plugin, and it plays sampled instruments itself.
   [stagerig.org/library](https://stagerig.org/library), each saying what it
   plays through and what this computer lacks. Fetch one into the program
   you are on, or keep it for later; share your own with a Google sign-in.
-  Everything there is public domain (CC0). Firebase holds the index and the
-  files; the client is `Source/Library.cpp` over its REST APIs, the page
-  and the rules are in the stagerig.org repository under `library/`.
+  Everything there is public domain (CC0). A Cloudflare Worker keeps the
+  index and the files and answers a small JSON API; the client is
+  `Source/Library.cpp`, and the Worker, the page and the API's description
+  are in the stagerig.org repository under `library/`.
 
   ![Add instrument, Sampled instrument (built in): the kinds of sound, the strings among them, and the choices to add a library from its .zip, from a folder, or one instrument file](docs/images/sampled-instruments.png)
 

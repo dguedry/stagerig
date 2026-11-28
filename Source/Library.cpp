@@ -12,18 +12,15 @@ using namespace juce;
 //==============================================================================
 struct Library::Config
 {
-    String projectId, apiKey, bucket, oauthClientId, oauthClientSecret;
-    String firestore, storage, identity, securetoken;      // the APIs' addresses
+    String base;                              // ".../v1"
+    String oauthClientId, oauthClientSecret;  // Google's desktop OAuth client for the sign-in
     bool emulator = false;
 };
 
-/* The Firebase project. Filled in when it exists; until then isConfigured()
-   is false and the UI says the library is not open yet. The web API key and
-   the desktop OAuth client are public by design (Google's installed-app flow
-   has no secret that stays secret); the rules on the server are the guard. */
-static const char* const kProjectId = "";
-static const char* const kApiKey = "";
-static const char* const kBucket = "";                       // <project>.firebasestorage.app
+/* The Worker's address, and Google's desktop OAuth client. The client id and
+   its "secret" are public by design (Google's installed-app flow has no secret
+   that stays secret); the Worker checks every sign-in with Google itself. */
+static const char* const kLibraryUrl = "https://library.stagerig.org";
 static const char* const kOAuthClientId = "";
 static const char* const kOAuthClientSecret = "";
 
@@ -35,43 +32,23 @@ const Library::Config& Library::config()
         x.emulator = SystemStats::getEnvironmentVariable ("STAGERIG_LIBRARY_EMULATOR", "").isNotEmpty();
         if (x.emulator)
         {
-            x.projectId = "demo-stagerig";
-            x.apiKey = "fake-api-key";
-            x.bucket = "demo-stagerig.appspot.com";
-            // The emulator's own variables (firebase emulators:exec sets them), else its usual ports
-            auto host = [] (const char* env, const char* usual)
-            {
-                const auto v = SystemStats::getEnvironmentVariable (env, "");
-                return "http://" + (v.isNotEmpty() ? v : String (usual));
-            };
-            x.firestore = host ("FIRESTORE_EMULATOR_HOST", "127.0.0.1:8080");
-            x.storage = host ("FIREBASE_STORAGE_EMULATOR_HOST", "127.0.0.1:9199");
-            const auto auth = host ("FIREBASE_AUTH_EMULATOR_HOST", "127.0.0.1:9099");
-            x.identity = auth + "/identitytoolkit.googleapis.com";
-            x.securetoken = auth + "/securetoken.googleapis.com";
+            const auto host = SystemStats::getEnvironmentVariable ("STAGERIG_LIBRARY_URL", "http://127.0.0.1:8787");
+            x.base = host + "/v1";
         }
         else
         {
-            x.projectId = kProjectId;
-            x.apiKey = kApiKey;
-            x.bucket = kBucket;
+            x.base = String (kLibraryUrl) + "/v1";
             x.oauthClientId = kOAuthClientId;
             x.oauthClientSecret = kOAuthClientSecret;
-            x.firestore = "https://firestore.googleapis.com";
-            x.storage = "https://firebasestorage.googleapis.com";
-            x.identity = "https://identitytoolkit.googleapis.com";
-            x.securetoken = "https://securetoken.googleapis.com";
         }
         return x;
     }();
     return c;
 }
 
-bool Library::isConfigured()  { return config().projectId.isNotEmpty() && config().apiKey.isNotEmpty(); }
+bool Library::isConfigured()  { return config().base.isNotEmpty(); }
 bool Library::usingEmulator() { return config().emulator; }
 
-//==============================================================================
-// Firestore's JSON: every value wrapped in its type
 //==============================================================================
 namespace
 {
@@ -81,95 +58,56 @@ namespace
         for (const auto& p : props) o->setProperty (p.first, p.second);
         return var (o);
     }
-    var fsString (const String& s)  { return obj ({ { "stringValue", s } }); }
-    var fsInt (int64 i)             { return obj ({ { "integerValue", String (i) } }); }
-    var fsBool (bool b)             { return obj ({ { "booleanValue", b } }); }
-    var fsArray (const Array<var>& items)
-    {
-        return obj ({ { "arrayValue", obj ({ { "values", var (items) } }) } });
-    }
-    var fsMap (const var& fields)   { return obj ({ { "mapValue", obj ({ { "fields", fields } }) } }); }
+    String str (const var& v, const char* name) { return v.getProperty (name, var()).toString(); }
+}
 
-    var field (const var& fields, const char* name) { return fields.getProperty (name, var()); }
-    String str (const var& fields, const char* name)  { return field (fields, name).getProperty ("stringValue", var()).toString(); }
-    int    num (const var& fields, const char* name)  { return field (fields, name).getProperty ("integerValue", var()).toString().getIntValue(); }
-    bool   boolean (const var& fields, const char* name) { return (bool) field (fields, name).getProperty ("booleanValue", false); }
-
-    String randomId()
-    {
-        static const char* alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-        Random r (Time::currentTimeMillis() ^ (int64) Thread::getCurrentThreadId());
-        String s;
-        for (int i = 0; i < 20; ++i) s << alphabet[r.nextInt (62)];
-        return s;
-    }
-
-    String base64url (const MemoryBlock& b)
-    {
-        return Base64::toBase64 (b.getData(), b.getSize()).replaceCharacter ('+', '-').replaceCharacter ('/', '_').removeCharacters ("=");
-    }
-
-    /** The one JSON error message Google's APIs give, else the status. */
-    String errorText (int status, const String& response)
-    {
-        const auto v = JSON::parse (response);
-        if (auto msg = v.getProperty ("error", var()).getProperty ("message", var()).toString(); msg.isNotEmpty()) return msg;
-        if (v.isArray() && v.size() > 0)
-            if (auto msg = v[0].getProperty ("error", var()).getProperty ("message", var()).toString(); msg.isNotEmpty()) return msg;
-        if (status < 0) return "no answer from the library (are you online?)";
-        return "the library answered " + String (status);
-    }
+String Library::errorText (int status, const String& response)
+{
+    if (const auto msg = str (JSON::parse (response), "error"); msg.isNotEmpty()) return msg;
+    if (status < 0) return "no answer from the library (are you online?)";
+    return "the library answered " + String (status);
 }
 
 //==============================================================================
 // Entries on the wire
 //==============================================================================
-Library::Entry Library::entryFromDocument (const var& document)
+Library::Entry Library::entryFromJson (const var& v)
 {
     Entry e;
-    e.id = document.getProperty ("name", var()).toString().fromLastOccurrenceOf ("/", false, false);
-    const auto f = document.getProperty ("fields", var());
-    e.name = str (f, "name");
-    e.kind = str (f, "kind");
-    e.about = str (f, "about");
-    e.uploaderName = str (f, "uploaderName");
-    e.filePath = str (f, "file");
-    e.size = num (f, "size");
-    e.downloads = num (f, "downloads");
-    e.stars = num (f, "stars");
-    e.hidden = boolean (f, "hidden");
-    e.createdAt = Time::fromISO8601 (field (f, "createdAt").getProperty ("timestampValue", var()).toString());
-    if (auto* vals = field (f, "plugins").getProperty ("arrayValue", var()).getProperty ("values", var()).getArray())
-        for (const auto& v : *vals)
-        {
-            const auto m = v.getProperty ("mapValue", var()).getProperty ("fields", var());
-            e.plugins.add ({ str (m, "name"), str (m, "format"), str (m, "maker"), str (m, "id") });
-        }
+    e.id = str (v, "id");
+    e.name = str (v, "name");
+    e.kind = str (v, "kind");
+    e.about = str (v, "about");
+    e.uploaderName = str (v, "uploaderName");
+    e.stagerigVersion = str (v, "stagerigVersion");
+    e.size = (int) v.getProperty ("size", 0);
+    e.downloads = (int) v.getProperty ("downloads", 0);
+    e.stars = (int) v.getProperty ("stars", 0);
+    e.hidden = (bool) v.getProperty ("hidden", false);
+    e.starred = (bool) v.getProperty ("starred", false);
+    e.mine = (bool) v.getProperty ("mine", false);
+    e.createdAt = Time::fromISO8601 (str (v, "createdAt"));
+    if (auto* ps = v.getProperty ("plugins", var()).getArray())
+        for (const auto& p : *ps)
+            e.plugins.add ({ str (p, "name"), str (p, "format"), str (p, "maker"), str (p, "id") });
     return e;
 }
 
-var Library::fieldsFromEntry (const Entry& e, const String& uid, const String& uploaderName, const String& version)
+var Library::shareBody (const Entry& e, const String& fileText, const String& version)
 {
     Array<var> plugins;
     for (const auto& p : e.plugins)
     {
-        auto m = obj ({ { "name", fsString (p.name) }, { "format", fsString (p.format) }, { "maker", fsString (p.maker) } });
-        if (p.id.isNotEmpty()) m.getDynamicObject()->setProperty ("id", fsString (p.id.substring (0, 500)));
-        plugins.add (fsMap (m));
+        auto m = obj ({ { "name", p.name }, { "format", p.format }, { "maker", p.maker } });
+        if (p.id.isNotEmpty()) m.getDynamicObject()->setProperty ("id", p.id.substring (0, 500));
+        plugins.add (m);
     }
-    return obj ({ { "name", fsString (e.name.substring (0, 60)) },
-                  { "kind", fsString (e.kind) },
-                  { "about", fsString (e.about.substring (0, 300)) },
-                  { "plugins", fsArray (plugins) },
-                  { "file", fsString (e.filePath) },
-                  { "size", fsInt (e.size) },
-                  { "uploaderUid", fsString (uid) },
-                  { "uploaderName", fsString (uploaderName) },
-                  { "licence", fsString ("CC0-1.0") },
-                  { "stagerigVersion", fsString (version) },
-                  { "downloads", fsInt (0) },
-                  { "stars", fsInt (0) },
-                  { "hidden", fsBool (false) } });
+    return obj ({ { "name", e.name.substring (0, 60) },
+                  { "kind", e.kind },
+                  { "about", e.about.substring (0, 300) },
+                  { "plugins", var (plugins) },
+                  { "stagerigVersion", version },
+                  { "file", fileText } });
 }
 
 Library::Entry Library::describe (const File& soundFile, Result& error)
@@ -183,8 +121,8 @@ Library::Entry Library::describe (const File& soundFile, Result& error)
     }
     error = Result::ok();
     e.name = v.getProperty ("name", soundFile.getFileNameWithoutExtension()).toString();
-    e.kind = v.getProperty ("kind", var()).toString();
-    e.about = v.getProperty ("about", var()).toString();
+    e.kind = str (v, "kind");
+    e.about = str (v, "about");
     e.size = (int) soundFile.getSize();
     auto add = [&] (const PluginDescription& d)
     {
@@ -198,7 +136,7 @@ Library::Entry Library::describe (const File& soundFile, Result& error)
     {
         if (auto* arr = chain.getArray())
             for (const auto& ev : *arr)
-                if (ev.hasProperty ("plugin") && ev.getProperty ("kind", var()).toString().isEmpty())
+                if (ev.hasProperty ("plugin") && str (ev, "kind").isEmpty())
                     add (EffectDef::fromVar (ev).plugin);        // its orElse stand-ins are not what it plays
     };
     const auto program = v.getProperty ("program", var());
@@ -226,7 +164,7 @@ int Library::request (const String& url, const String& method, const String& bod
     if (hasBody) extra << "Content-Type: " << contentType << "\r\n";
     for (const auto& h : headers) extra << h << "\r\n";
     int status = -1;
-    // The body is the POST data as given; the address keeps its ?key= (inPostData would move it into the body)
+    // The body is the POST data as given; the address keeps its parameters (inPostData would move them into the body)
     const auto opts = URL::InputStreamOptions (URL::ParameterHandling::inAddress)
                           .withExtraHeaders (extra).withConnectionTimeoutMs (20000).withStatusCode (&status).withNumRedirectsToFollow (0)
                           .withHttpRequestCmd (hasBody && method != "POST" ? method : String());
@@ -248,6 +186,14 @@ int Library::requestToFile (const String& url, const File& dest)
         if (! out.openedOk() || out.writeFromInputStream (*stream, -1) < 0) return -2;
     }
     return tmp.overwriteTargetFileWithTemporary() ? 200 : -2;
+}
+
+int Library::call (const String& path, const String& method, const String& body, String& response) const
+{
+    StringArray headers;
+    if (const auto session = settings.getValue ("librarySession"); session.isNotEmpty())
+        headers.add ("Authorization: Bearer " + session);
+    return request (config().base + path, method, body, "application/json", headers, response);
 }
 
 //==============================================================================
@@ -298,27 +244,24 @@ void Library::list (std::function<void (Result, Array<Entry>)> done)
 {
     post ([this, done]
     {
-        const auto& c = config();
-        const auto body = JSON::toString (obj ({ { "structuredQuery",
-            obj ({ { "from", var (Array<var> { obj ({ { "collectionId", "sounds" } }) }) },
-                   { "where", obj ({ { "fieldFilter", obj ({ { "field", obj ({ { "fieldPath", "hidden" } }) },
-                                                              { "op", "EQUAL" },
-                                                              { "value", fsBool (false) } }) } }) },
-                   { "limit", 1000 } }) } }), true);
         String response;
-        const auto docs = c.firestore + "/v1/projects/" + c.projectId + "/databases/(default)/documents";
-        const int status = request (docs + ":runQuery?key=" + c.apiKey, "POST", body, "application/json", {}, response);
+        const int status = call ("/sounds", "GET", {}, response);
+        if (status == 401)
+        {
+            // The session has run out: listed as anyone, and the next share asks for a sign-in
+            onMessageThread ([this] { remember ({}, {}, {}); });
+            StringArray none;
+            request (config().base + "/sounds", "GET", {}, {}, none, response);
+        }
         Array<Entry> entries;
-        if (status != 200)
+        const auto parsed = JSON::parse (response);           // owns the rows for as long as they are read
+        auto* rows = parsed.getProperty ("sounds", var()).getArray();
+        if (status != 200 && status != 401 || rows == nullptr)
         {
             onMessageThread ([done, status, response] { done (Result::fail (errorText (status, response)), {}); });
             return;
         }
-        const auto parsed = JSON::parse (response);           // owns the rows for as long as they are read
-        if (auto* rows = parsed.getArray())
-            for (const auto& row : *rows)
-                if (row.hasProperty ("document")) entries.add (entryFromDocument (row.getProperty ("document", var())));
-        std::sort (entries.begin(), entries.end(), [] (const Entry& a, const Entry& b) { return a.createdAt > b.createdAt; });
+        for (const auto& row : *rows) entries.add (entryFromJson (row));
         onMessageThread ([done, entries] { done (Result::ok(), entries); });
     });
 }
@@ -327,23 +270,14 @@ void Library::download (const Entry& e, const File& dest, Done done)
 {
     post ([this, e, dest, done]
     {
-        const auto& c = config();
-        const auto url = c.storage + "/v0/b/" + c.bucket + "/o/" + URL::addEscapeChars (e.filePath, true) + "?alt=media";
-        const int status = requestToFile (url, dest);
+        const int status = requestToFile (config().base + "/sounds/" + e.id + "/file", dest);
         if (status != 200)
         {
-            const auto why = status == -2 ? "could not write " + dest.getFullPathName() : errorText (status, {});
+            const auto why = status == -2 ? "could not write " + dest.getFullPathName()
+                           : status == 404 ? String ("it is no longer in the library") : errorText (status, {});
             onMessageThread ([done, why] { done (Result::fail (why)); });
             return;
         }
-        // Counted, best effort: a miscount is not worth bothering the player about.
-        const auto docName = "projects/" + c.projectId + "/databases/(default)/documents/sounds/" + e.id;
-        const auto body = JSON::toString (obj ({ { "writes", var (Array<var> {
-            obj ({ { "transform", obj ({ { "document", docName },
-                                         { "fieldTransforms", var (Array<var> { obj ({ { "fieldPath", "downloads" }, { "increment", fsInt (1) } }) }) } }) } }) }) } }), true);
-        String response;
-        request (c.firestore + "/v1/projects/" + c.projectId + "/databases/(default)/documents:commit?key=" + c.apiKey,
-                 "POST", body, "application/json", {}, response);
         onMessageThread ([done] { done (Result::ok()); });
     });
 }
@@ -351,13 +285,13 @@ void Library::download (const Entry& e, const File& dest, Done done)
 //==============================================================================
 // Signing in
 //==============================================================================
-bool Library::isSignedIn() const       { return settings.getValue ("libraryRefreshToken").isNotEmpty(); }
+bool Library::isSignedIn() const       { return settings.getValue ("librarySession").isNotEmpty(); }
 String Library::signedInName() const   { return settings.getValue ("libraryName"); }
 String Library::signedInUid() const    { return settings.getValue ("libraryUid"); }
 
-void Library::remember (const String& refreshToken, const String& uid, const String& name)
+void Library::remember (const String& session, const String& uid, const String& name)
 {
-    settings.setValue ("libraryRefreshToken", refreshToken);
+    settings.setValue ("librarySession", session);
     settings.setValue ("libraryUid", uid);
     settings.setValue ("libraryName", name);
     settings.saveIfNeeded();
@@ -366,39 +300,14 @@ void Library::remember (const String& refreshToken, const String& uid, const Str
 void Library::signOut()
 {
     remember ({}, {}, {});
-    const ScopedLock sl (tokenLock);
-    idToken.clear();
 }
 
-Result Library::signInWithGoogleIdToken (const String& googleIdToken)
+namespace
 {
-    const auto& c = config();
-    const auto body = JSON::toString (obj ({ { "postBody", "id_token=" + googleIdToken + "&providerId=google.com" },
-                                            { "requestUri", "http://localhost" },
-                                            { "returnSecureToken", true } }), true);
-    String response;
-    const int status = request (c.identity + "/v1/accounts:signInWithIdp?key=" + c.apiKey, "POST", body, "application/json", {}, response);
-    if (status != 200) return Result::fail ("Google signed you in, but the library did not: " + errorText (status, response));
-    const auto v = JSON::parse (response);
-    const auto refresh = v.getProperty ("refreshToken", var()).toString();
-    const auto token = v.getProperty ("idToken", var()).toString();
-    const auto uid = v.getProperty ("localId", var()).toString();
-    auto name = v.getProperty ("displayName", var()).toString().trim();
-    if (name.isEmpty()) name = v.getProperty ("fullName", var()).toString().trim();
-    if (name.isEmpty()) name = v.getProperty ("email", var()).toString().upToFirstOccurrenceOf ("@", false, false);
-    if (refresh.isEmpty() || token.isEmpty() || uid.isEmpty()) return Result::fail ("The library's answer to the sign-in made no sense");
-    // First name and an initial: enough to say who shared a sound, no more.
-    auto parts = StringArray::fromTokens (name, " ", "");
-    parts.removeEmptyStrings();
-    if (parts.size() > 1) name = parts[0] + " " + parts[parts.size() - 1].substring (0, 1) + ".";
+    String base64url (const MemoryBlock& b)
     {
-        const ScopedLock sl (tokenLock);
-        idToken = token;
-        tokenGot = Time::getCurrentTime();
+        return Base64::toBase64 (b.getData(), b.getSize()).replaceCharacter ('+', '-').replaceCharacter ('/', '_').removeCharacters ("=");
     }
-    const auto r = refresh;
-    onMessageThread ([this, r, uid, name] { remember (r, uid, name); });
-    return Result::ok();
 }
 
 Result Library::googleSignInInBrowser (String& googleIdToken)
@@ -446,14 +355,14 @@ Result Library::googleSignInInBrowser (String& googleIdToken)
     conn->close();
     if (! ok) return Result::fail ("Google did not sign you in");
 
-    // The code for the tokens. Nothing in the answer but the ID token is kept.
+    // The code for the tokens. Nothing in the answer but the ID token is used.
     const auto body = "code=" + URL::addEscapeChars (code, true) + "&client_id=" + URL::addEscapeChars (c.oauthClientId, true)
                     + "&client_secret=" + URL::addEscapeChars (c.oauthClientSecret, true) + "&redirect_uri=" + URL::addEscapeChars (redirect, true)
                     + "&grant_type=authorization_code&code_verifier=" + verifier;
     String response;
     const int status = request ("https://oauth2.googleapis.com/token", "POST", body, "application/x-www-form-urlencoded", {}, response);
     if (status != 200) return Result::fail ("Google would not finish the sign-in: " + errorText (status, response));
-    googleIdToken = JSON::parse (response).getProperty ("id_token", var()).toString();
+    googleIdToken = str (JSON::parse (response), "id_token");
     if (googleIdToken.isEmpty()) return Result::fail ("Google's answer to the sign-in made no sense");
     return Result::ok();
 }
@@ -465,44 +374,23 @@ void Library::signIn (Done done)
         Result r = Result::ok();
         String googleToken;
         if (config().emulator)
-            googleToken = JSON::toString (obj ({ { "sub", "test-player" }, { "email", "player@example.com" }, { "email_verified", true }, { "name", "Test Player" } }), true);
+            googleToken = JSON::toString (obj ({ { "sub", "test-player" }, { "email", "player@example.com" }, { "name", "Test Player" } }), true);
         else
             r = googleSignInInBrowser (googleToken);
-        if (r.wasOk()) r = signInWithGoogleIdToken (googleToken);
+        if (r.wasOk())
+        {
+            String response;
+            const int status = request (config().base + "/session", "POST", JSON::toString (obj ({ { "googleIdToken", googleToken } }), true),
+                                        "application/json", {}, response);
+            const auto v = JSON::parse (response);
+            const auto session = str (v, "token"), uid = str (v, "uid"), name = str (v, "name");
+            if (status != 200 || session.isEmpty() || uid.isEmpty())
+                r = Result::fail ("Google signed you in, but the library did not: " + errorText (status, response));
+            else
+                onMessageThread ([this, session, uid, name] { remember (session, uid, name); });
+        }
         onMessageThread ([done, r] { done (r); });
     });
-}
-
-Result Library::ensureToken (String& token)
-{
-    {
-        const ScopedLock sl (tokenLock);
-        if (idToken.isNotEmpty() && (Time::getCurrentTime() - tokenGot).inMinutes() < 50) { token = idToken; return Result::ok(); }
-    }
-    const auto refresh = settings.getValue ("libraryRefreshToken");
-    if (refresh.isEmpty()) return Result::fail ("Sign in first");
-    const auto& c = config();
-    String response;
-    const int status = request (c.securetoken + "/v1/token?key=" + c.apiKey, "POST",
-                                "grant_type=refresh_token&refresh_token=" + URL::addEscapeChars (refresh, true),
-                                "application/x-www-form-urlencoded", {}, response);
-    if (status != 200) return Result::fail ("Your sign-in has run out: sign in again (" + errorText (status, response) + ")");
-    const auto v = JSON::parse (response);
-    const auto newToken = v.getProperty ("id_token", var()).toString();
-    const auto newRefresh = v.getProperty ("refresh_token", var()).toString();
-    if (newToken.isEmpty()) return Result::fail ("Sign in again");
-    {
-        const ScopedLock sl (tokenLock);
-        idToken = newToken;
-        tokenGot = Time::getCurrentTime();
-    }
-    token = newToken;
-    if (newRefresh.isNotEmpty() && newRefresh != refresh)
-    {
-        const auto uid = signedInUid(), name = signedInName();
-        onMessageThread ([this, newRefresh, uid, name] { remember (newRefresh, uid, name); });
-    }
-    return Result::ok();
 }
 
 //==============================================================================
@@ -513,42 +401,28 @@ void Library::share (const File& file, Entry entry, std::function<void (Result, 
     post ([this, file, entry, done]
     {
         auto fail = [&] (const String& why) { onMessageThread ([done, why] { done (Result::fail (why), {}); }); };
-        String token;
-        if (auto r = ensureToken (token); r.failed()) return fail (r.getErrorMessage());
-        const auto& c = config();
+        if (! isSignedIn()) return fail ("Sign in first");
         const auto content = file.loadFileAsString();
         if (content.isEmpty()) return fail ("Could not read " + file.getFullPathName());
         if (content.getNumBytesAsUTF8() > 1000000) return fail ("This sound is too big to share (over 1 MB): a plugin's settings must be enormous");
-
-        Entry e = entry;
-        e.id = randomId();
-        e.filePath = "sounds/" + e.id + ".stagerig-sound";
-        e.size = (int) content.getNumBytesAsUTF8();
-
-        // The file first: a file with no entry is swept up; an entry with no file would be a dead sound.
-        // A multipart upload, as Firebase's own web SDK sends: its metadata, then the file.
-        const auto boundary = "stagerig" + randomId();
-        String upload;
-        upload << "--" << boundary << "\r\nContent-Type: application/json; charset=utf-8\r\n\r\n"
-               << JSON::toString (obj ({ { "name", e.filePath }, { "contentType", "application/json" } }), true)
-               << "\r\n--" << boundary << "\r\nContent-Type: application/json\r\n\r\n" << content << "\r\n--" << boundary << "--\r\n";
-        String response;
-        int status = request (c.storage + "/v0/b/" + c.bucket + "/o?uploadType=multipart&name=" + URL::addEscapeChars (e.filePath, true),
-                              "POST", upload, "multipart/related; boundary=" + boundary,
-                              { "Authorization: Firebase " + token, "X-Goog-Upload-Protocol: multipart" }, response);
-        if (status != 200) return fail ("Could not upload the sound: " + errorText (status, response));
-
         const auto version = JUCEApplicationBase::getInstance() != nullptr ? JUCEApplicationBase::getInstance()->getApplicationVersion() : String ("test");
-        const auto docName = "projects/" + c.projectId + "/databases/(default)/documents/sounds/" + e.id;
-        const auto body = JSON::toString (obj ({ { "writes", var (Array<var> {
-            obj ({ { "update", obj ({ { "name", docName }, { "fields", fieldsFromEntry (e, signedInUid(), signedInName(), version) } }) },
-                   { "updateTransforms", var (Array<var> { obj ({ { "fieldPath", "createdAt" }, { "setToServerValue", "REQUEST_TIME" } }) }) },
-                   { "currentDocument", obj ({ { "exists", false } }) } }) }) } }), true);
-        status = request (c.firestore + "/v1/projects/" + c.projectId + "/databases/(default)/documents:commit?key=" + c.apiKey,
-                          "POST", body, "application/json", { "Authorization: Bearer " + token }, response);
-        if (status != 200) return fail ("The sound was uploaded but could not be listed: " + errorText (status, response));
-        const auto id = e.id;
+        String response;
+        const int status = call ("/sounds", "POST", JSON::toString (shareBody (entry, content, version), true), response);
+        if (status == 401) onMessageThread ([this] { remember ({}, {}, {}); });
+        if (status != 201) return fail (errorText (status, response));
+        const auto id = str (JSON::parse (response), "id");
         onMessageThread ([done, id] { done (Result::ok(), id); });
+    });
+}
+
+void Library::star (const String& id, bool on, Done done)
+{
+    post ([this, id, on, done]
+    {
+        String response;
+        const int status = call ("/sounds/" + id + "/star", on ? "PUT" : "DELETE", on ? "{}" : String(), response);
+        const auto r = status == 200 ? Result::ok() : Result::fail (errorText (status, response));
+        onMessageThread ([done, r] { done (r); });
     });
 }
 
@@ -556,22 +430,10 @@ void Library::report (const String& id, const String& reason, Done done)
 {
     post ([this, id, reason, done]
     {
-        auto finish = [&] (Result r) { onMessageThread ([done, r] { done (r); }); };
-        String token;
-        if (auto r = ensureToken (token); r.failed()) return finish (r);
-        const auto& c = config();
-        const auto docName = "projects/" + c.projectId + "/databases/(default)/documents/reports/" + randomId();
-        const auto body = JSON::toString (obj ({ { "writes", var (Array<var> {
-            obj ({ { "update", obj ({ { "name", docName },
-                                      { "fields", obj ({ { "target", fsString ("sounds/" + id) },
-                                                         { "uid", fsString (signedInUid()) },
-                                                         { "reason", fsString (reason.substring (0, 300)) } }) } }) },
-                   { "updateTransforms", var (Array<var> { obj ({ { "fieldPath", "createdAt" }, { "setToServerValue", "REQUEST_TIME" } }) }) },
-                   { "currentDocument", obj ({ { "exists", false } }) } }) }) } }), true);
         String response;
-        const int status = request (c.firestore + "/v1/projects/" + c.projectId + "/databases/(default)/documents:commit?key=" + c.apiKey,
-                                    "POST", body, "application/json", { "Authorization: Bearer " + token }, response);
-        finish (status == 200 ? Result::ok() : Result::fail ("Could not send the report: " + errorText (status, response)));
+        const int status = call ("/sounds/" + id + "/report", "POST", JSON::toString (obj ({ { "reason", reason.substring (0, 300) } }), true), response);
+        const auto r = status == 201 ? Result::ok() : Result::fail (status == 401 ? String ("Sign in first") : "Could not send the report: " + errorText (status, response));
+        onMessageThread ([done, r] { done (r); });
     });
 }
 
