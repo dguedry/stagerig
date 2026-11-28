@@ -1075,13 +1075,15 @@ private:
         m.addItem (200, "Patch recall...");
         const auto a = address();
         const int s = ProgramDef::slotOfChain (slot);
-        m.showMenuAsync (PopupMenu::Options().withTargetComponent (target), [this, a, s, index, ports, def] (int r)
+        /* Engine and owner outlive this row; the row itself may not outlive the menu or the
+           dialog (a refresh rebuilds the rows), so nothing here reaches it through `this`. */
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (target), [&engine = engine, &owner = owner, a, s, index, ports, def] (int r)
         {
             if (r >= 100 && r < 100 + ports.size()) engine.setMidiSendPort (a.first, a.second, s, index, ports[r - 100]);
             else if (r >= 300 && r <= 316)        engine.setMidiSendChannel (a.first, a.second, s, index, r - 300);
             else if (r == 200)
             {
-                showPatchRecallDialog (def.portName, def.bankMsb, def.bankLsb, def.patch, [this, a, s, index] (int msb, int lsb, int patch)
+                showPatchRecallDialog (def.portName, def.bankMsb, def.bankLsb, def.patch, [&engine, &owner, a, s, index] (int msb, int lsb, int patch)
                 {
                     engine.setMidiSendPatch (a.first, a.second, s, index, msb, lsb, patch);
                     owner.markDirty();
@@ -1198,7 +1200,7 @@ private:
             if (def.kind == EffectDef::Kind::bigBand)
                 m.addItem (1500, "Chords...  (the chord each key plays, step by step)");
         }
-        m.showMenuAsync (PopupMenu::Options().withTargetComponent (target), [this, a, s, index, def] (int r)
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (target), [self = SafePointer<EffectChainComponent> (this), &engine = engine, &owner = owner, a, s, index, def] (int r)
         {
             if (r == 0) return;
             EffectDef d = def;
@@ -1216,14 +1218,14 @@ private:
             else if (r >= 1300 && r < 1400) d.runDegree = r - 1300;
             else if (r >= 1100 && r <= 1103) { d.runDown = (r - 1100) & 1; d.runToKey = (r - 1100) >> 1; }
             else if (r == 1200) d.runHoldLast = ! d.runHoldLast;
-            else if (r == 1500) { showBandChordsDialog (index, def); return; }
+            else if (r == 1500) { if (self != nullptr) self->showBandChordsDialog (index, def); return; }
             else if (r >= 1600 && r < 1700) d.humanTimingMs = r - 1600;
             else if (r >= 1700 && r < 1800) d.humanVelocity = r - 1700;
-            else if (r == 1800) { loadPhraseFile (index, def); return; }
+            else if (r == 1800) { if (self != nullptr) self->loadPhraseFile (index, def); return; }
             else if (r >= 1900 && r <= 1904) { const int roots[] = { -1, 60, 48, 72, -2 }; d.phraseRoot = roots[r - 1900]; }
-            else if (r >= 2100 && r < 2100 + (int) libraryFiles.size())
+            else if (self != nullptr && r >= 2100 && r < 2100 + (int) self->libraryFiles.size())
             {
-                const auto f = libraryFiles[(size_t) (r - 2100)];
+                const auto f = self->libraryFiles[(size_t) (r - 2100)];
                 String error;
                 if (! MidiFx::importPhrase (f, d, error)) { owner.showStatus (error); return; }
                 const bool drums = f.getParentDirectory().getFileName() == "Drums";
@@ -1355,9 +1357,13 @@ private:
             menu.addSubMenu ("Send to a MIDI device too (hardware synth, lights)", sendMenu);
         }
 
-        menu.showMenuAsync (PopupMenu::Options().withTargetComponent (&addBtn), [this, effects, all, ports] (int result)
+        menu.showMenuAsync (PopupMenu::Options().withTargetComponent (&addBtn), [self = SafePointer<EffectChainComponent> (this), effects, all, ports] (int result)
         {
-            const auto a = address();
+            if (self == nullptr) return;        // the rows were rebuilt under the open menu
+            auto& engine = self->engine;
+            auto& owner = self->owner;
+            const int slot = self->slot;
+            const auto a = self->address();
             if (result >= 300001 && result <= 300007)
             {
                 const auto kind = result == 300001 ? EffectDef::Kind::arpeggio : result == 300002 ? EffectDef::Kind::chord
@@ -1889,23 +1895,23 @@ public:
             m.addSeparator();
             for (int c = 1; c <= 16; ++c)
                 m.addItem (1 + c, "Channel " + String (c), true, ! slotDef.hearsAll() && slotDef.hears (c));
-            m.showMenuAsync (PopupMenu::Options().withTargetComponent (inCh), [this] (int r)
+            m.showMenuAsync (PopupMenu::Options().withTargetComponent (inCh), [self = SafePointer<SlotRow> (this)] (int r)
             {
-                if (r < 1) return;
-                auto& e = panel.engine;
-                auto& o = panel.owner;
-                int mask = slotDef.listensTo;
+                if (r < 1 || self == nullptr) return;       // gone: the rows were rebuilt under the open menu
+                auto& e = self->panel.engine;
+                auto& o = self->panel.owner;
+                int mask = self->slotDef.listensTo;
                 if (r == 1) mask = SlotDef::kAllChannels;
                 else
                 {
                     const int bit = 1 << (r - 2);
                     // From "all", picking one channel means that one only; otherwise it toggles.
-                    mask = slotDef.hearsAll() ? bit : (mask ^ bit);
+                    mask = self->slotDef.hearsAll() ? bit : (mask ^ bit);
                     if (mask == 0) mask = SlotDef::kAllChannels;
                 }
-                e.setSlotListensTo (o.getSelectedInput(), o.getEditedProgram(), index, mask);
+                e.setSlotListensTo (o.getSelectedInput(), o.getEditedProgram(), self->index, mask);
                 o.markDirty();
-                panel.refresh();
+                self->panel.refresh();
             });
         }
 
@@ -2009,16 +2015,20 @@ public:
             m.addSubMenu ("MIDI port", portMenu);
             m.addItem (200, "Patch recall...");
             m.addSubMenu ("Audio comes back on", returnMenu);
-            m.showMenuAsync (PopupMenu::Options().withTargetComponent (guiBtn), [this, &e, &o, in, prog, ports] (int r)
+            /* The row may be rebuilt while the menu or the dialog is open (a refresh follows any
+               change to the program, a port that just connected among them): the engine, the
+               owner and the slot's index are what the choice needs, and the panel is reached
+               through a SafePointer. Reaching the row through `this` here crashed StageRig. */
+            m.showMenuAsync (PopupMenu::Options().withTargetComponent (guiBtn), [p = SafePointer<SlotsPanel> (&panel), &e, &o, in, prog, index = index, ports] (int r)
             {
                 if (r >= 100 && r < 100 + ports.size()) e.setSlotMidiOut (in, prog, index, ports[r - 100]);
-                else if (r == 200) showPatchDialog();
+                else if (r == 200) { if (p != nullptr && index < (int) p->rows.size()) p->rows[(size_t) index]->showPatchDialog(); return; }
                 else if (r == 300) e.setSlotReturn (in, prog, index, -1, -1);
                 else if (r >= 400 && r < 500) e.setSlotReturn (in, prog, index, r - 400, -1);
                 else if (r >= 500) e.setSlotReturn (in, prog, index, r - 500, r - 500 + 1);
                 else return;
                 o.markDirty();
-                panel.refresh();
+                if (p != nullptr) p->refresh();
             });
         }
 
@@ -2027,11 +2037,11 @@ public:
             auto& e = panel.engine;
             auto& o = panel.owner;
             const int in = o.getSelectedInput(), prog = o.getEditedProgram();
-            showPatchRecallDialog (slotDef.midiOutName, slotDef.bankMsb, slotDef.bankLsb, slotDef.patch, [this, &e, &o, in, prog] (int msb, int lsb, int patch)
+            showPatchRecallDialog (slotDef.midiOutName, slotDef.bankMsb, slotDef.bankLsb, slotDef.patch, [p = SafePointer<SlotsPanel> (&panel), &e, &o, in, prog, index = index] (int msb, int lsb, int patch)
             {
                 e.setSlotPatch (in, prog, index, msb, lsb, patch);
                 o.markDirty();
-                panel.refresh();
+                if (p != nullptr) p->refresh();
             });
         }
 
