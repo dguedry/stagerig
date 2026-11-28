@@ -106,7 +106,7 @@ private:
     static int requestToFile (const juce::String& url, const juce::File& dest);
     static juce::String errorText (int status, const juce::String& response);
 
-    juce::Result googleSignInInBrowser (juce::String& googleIdToken);
+    juce::Result googleSignInInBrowser (juce::var& sessionRequest);
     void remember (const juce::String& session, const juce::String& uid, const juce::String& name);
 
     juce::PropertiesFile& settings;

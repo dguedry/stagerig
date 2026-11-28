@@ -13,16 +13,16 @@ using namespace juce;
 struct Library::Config
 {
     String base;                              // ".../v1"
-    String oauthClientId, oauthClientSecret;  // Google's desktop OAuth client for the sign-in
+    String oauthClientId;                     // Google's desktop OAuth client for the sign-in
     bool emulator = false;
 };
 
-/* The Worker's address, and Google's desktop OAuth client. The client id and
-   its "secret" are public by design (Google's installed-app flow has no secret
-   that stays secret); the Worker checks every sign-in with Google itself. */
+/* The Worker's address, and Google's desktop OAuth client. The client id is
+   public by design; the client secret Google issues with it is not here or in
+   this program at all -- StageRig only gets the sign-in code from Google, and
+   the Worker (which holds the secret) trades it for the tokens. */
 static const char* const kLibraryUrl = "https://library.stagerig.org";
 static const char* const kOAuthClientId = "675919577227-3vvbh4nveuk6ieha1m0qgr50qb7hqlgk.apps.googleusercontent.com";
-static const char* const kOAuthClientSecret = "";
 
 const Library::Config& Library::config()
 {
@@ -39,7 +39,6 @@ const Library::Config& Library::config()
         {
             x.base = String (kLibraryUrl) + "/v1";
             x.oauthClientId = kOAuthClientId;
-            x.oauthClientSecret = kOAuthClientSecret;
         }
         return x;
     }();
@@ -310,7 +309,7 @@ namespace
     }
 }
 
-Result Library::googleSignInInBrowser (String& googleIdToken)
+Result Library::googleSignInInBrowser (var& sessionRequest)
 {
     const auto& c = config();
     if (c.oauthClientId.isEmpty()) return Result::fail ("Signing in is not set up in this StageRig");
@@ -355,15 +354,8 @@ Result Library::googleSignInInBrowser (String& googleIdToken)
     conn->close();
     if (! ok) return Result::fail ("Google did not sign you in");
 
-    // The code for the tokens. Nothing in the answer but the ID token is used.
-    const auto body = "code=" + URL::addEscapeChars (code, true) + "&client_id=" + URL::addEscapeChars (c.oauthClientId, true)
-                    + "&client_secret=" + URL::addEscapeChars (c.oauthClientSecret, true) + "&redirect_uri=" + URL::addEscapeChars (redirect, true)
-                    + "&grant_type=authorization_code&code_verifier=" + verifier;
-    String response;
-    const int status = request ("https://oauth2.googleapis.com/token", "POST", body, "application/x-www-form-urlencoded", {}, response);
-    if (status != 200) return Result::fail ("Google would not finish the sign-in: " + errorText (status, response));
-    googleIdToken = str (JSON::parse (response), "id_token");
-    if (googleIdToken.isEmpty()) return Result::fail ("Google's answer to the sign-in made no sense");
+    // The library trades the code for Google's tokens, with the client secret only it has.
+    sessionRequest = obj ({ { "googleCode", code }, { "codeVerifier", verifier }, { "redirectUri", redirect } });
     return Result::ok();
 }
 
@@ -372,16 +364,15 @@ void Library::signIn (Done done)
     post ([this, done]
     {
         Result r = Result::ok();
-        String googleToken;
+        var sessionRequest;
         if (config().emulator)
-            googleToken = JSON::toString (obj ({ { "sub", "test-player" }, { "email", "player@example.com" }, { "name", "Test Player" } }), true);
+            sessionRequest = obj ({ { "googleIdToken", JSON::toString (obj ({ { "sub", "test-player" }, { "email", "player@example.com" }, { "name", "Test Player" } }), true) } });
         else
-            r = googleSignInInBrowser (googleToken);
+            r = googleSignInInBrowser (sessionRequest);
         if (r.wasOk())
         {
             String response;
-            const int status = request (config().base + "/session", "POST", JSON::toString (obj ({ { "googleIdToken", googleToken } }), true),
-                                        "application/json", {}, response);
+            const int status = request (config().base + "/session", "POST", JSON::toString (sessionRequest, true), "application/json", {}, response);
             const auto v = JSON::parse (response);
             const auto session = str (v, "token"), uid = str (v, "uid"), name = str (v, "name");
             if (status != 200 || session.isEmpty() || uid.isEmpty())
