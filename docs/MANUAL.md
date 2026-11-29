@@ -391,7 +391,12 @@ Where nothing near enough is here, the sound still opens and asks: for each
 instrument it named that this computer lacks, pick one of yours to play it
 with -- your sampled instruments of its kind first, then every instrument
 plugin -- or leave it out; the sound's levels, ranges and effects stay as
-they were. **Use in <program>** puts it in
+they were. Leave **Remember these choices** ticked and the pairing is kept
+(`Stand-ins.json` beside the settings): the next sound that names the same
+instrument opens with your choice, without asking, and the library shows it
+as playable. A plugin is known by what identifies it wherever it is
+installed -- a VST3's class id, a CLAP's id, an LV2's address -- so a sound
+finds it under any file name, bridged from Windows or not. **Use in <program>** puts it in
 the program you were on (and keeps it under Ready sound, in `My sounds/
 Community`); **Keep for later** only keeps it. **Install what it needs** does
 the same as above for its missing free plugins; a sound made with a Windows

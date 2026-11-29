@@ -1,4 +1,6 @@
 #include "SoundFiles.h"
+#include "ClapPluginFormat.h"
+#include "PluginId.h"
 #include "PluginHost.h"
 #include "SamplerPluginFormat.h"
 #include "SfzSynth.h"
@@ -32,25 +34,65 @@ bool SoundFiles::pluginExists (const PluginDescription& d, const File& settingsF
     return false;
 }
 
+String SoundFiles::stableId (const PluginDescription& d)                   { return stablePluginId (d); }
+void SoundFiles::applyStableId (PluginDescription& d, const String& id)    { applyStablePluginId (d, id); }
+
+File SoundFiles::standInsFile (const File& settingsFolder) { return settingsFolder.getChildFile ("Stand-ins.json"); }
+
+namespace
+{
+    String standInKey (const PluginDescription& d) { return (d.pluginFormatName + "|" + d.name).toLowerCase(); }
+}
+
+void SoundFiles::rememberStandIn (const File& settingsFolder, const PluginDescription& wanted, const PluginDescription& chosen)
+{
+    if (settingsFolder == File() || wanted.name.isEmpty()) return;
+    auto v = JSON::parse (standInsFile (settingsFolder).loadFileAsString());
+    if (! v.isObject()) v = var (new DynamicObject());
+    auto xml = chosen.createXml();
+    if (xml == nullptr) return;
+    v.getDynamicObject()->setProperty (standInKey (wanted), xml->toString (XmlElement::TextFormat().singleLine()));
+    standInsFile (settingsFolder).replaceWithText (JSON::toString (v));
+}
+
+bool SoundFiles::rememberedStandIn (const File& settingsFolder, const PluginDescription& wanted, PluginDescription& chosen)
+{
+    if (settingsFolder == File()) return false;
+    const auto v = JSON::parse (standInsFile (settingsFolder).loadFileAsString());
+    if (! v.isObject() || ! v.hasProperty (standInKey (wanted))) return false;
+    const auto xml = parseXML (v.getProperty (standInKey (wanted), var()).toString());
+    return xml != nullptr && chosen.loadFromXml (*xml);
+}
+
+/* In order, the strongest handle first: the file or identifier as given; the
+   stable id (a VST3's class id, a CLAP's id, an LV2's URI: the same plugin
+   wherever it is installed and whatever its file is called); the name, in
+   the same format, then in any; what you chose once for this name
+   (rememberedStandIn); and last, for a sampled instrument, the guess
+   (SfzSynth::standInFor). */
 bool SoundFiles::findPlugin (PluginDescription& d, const File& settingsFolder, PluginHost& host, String* standIn)
 {
     if (standIn != nullptr) standIn->clear();
     const auto wanted = d.name;
+    auto chosen = [&] (const PluginDescription& c) { if (standIn != nullptr) *standIn = c.name + " plays in place of " + wanted + ", as you chose"; d = c; return true; };
     if (isSampler (d))
     {
         String s;
         const auto f = SfzSynth::find (settingsFolder, d.name, d.fileOrIdentifier, &s);
+        if (f != File() && s.isEmpty()) return true;                      // the instrument itself
+        PluginDescription remembered;
+        if (rememberedStandIn (settingsFolder, d, remembered) && pluginExists (remembered, settingsFolder, host)) return chosen (remembered);
         if (f == File()) return false;
-        if (s.isNotEmpty())
-        {
-            d = SamplerPluginFormat::describe (f);
-            if (standIn != nullptr) *standIn = s + " plays in place of " + wanted;
-        }
+        d = SamplerPluginFormat::describe (f);
+        if (standIn != nullptr) *standIn = s + " plays in place of " + wanted;
         return true;
     }
     if (pluginExists (d, settingsFolder, host)) return true;
-    // The same plugin as this computer knows it: under its own path, or failing that in another format
     const auto types = host.getKnownPlugins().getTypes();
+    if (const auto id = stableId (d); id.isNotEmpty())
+        for (const auto& t : types)
+            if (stableId (t) == id && pluginExists (t, settingsFolder, host)) { d = t; return true; }
+    // The same plugin as this computer knows it: by name, in the same format, or failing that in another
     int same = -1, any = -1;
     for (int i = 0; i < types.size(); ++i)
     {
@@ -59,11 +101,16 @@ bool SoundFiles::findPlugin (PluginDescription& d, const File& settingsFolder, P
         if (any < 0) any = i;
     }
     const int at = same >= 0 ? same : any;
-    if (at < 0 || ! pluginExists (types[at], settingsFolder, host)) return false;
-    if (same < 0 && standIn != nullptr)
-        *standIn = wanted + " plays as " + types[at].pluginFormatName + ", not " + d.pluginFormatName + ": its settings may not have carried over";
-    d = types[at];
-    return true;
+    if (at >= 0 && pluginExists (types[at], settingsFolder, host))
+    {
+        if (same < 0 && standIn != nullptr)
+            *standIn = wanted + " plays as " + types[at].pluginFormatName + ", not " + d.pluginFormatName + ": its settings may not have carried over";
+        d = types[at];
+        return true;
+    }
+    PluginDescription remembered;
+    if (rememberedStandIn (settingsFolder, d, remembered) && pluginExists (remembered, settingsFolder, host)) return chosen (remembered);
+    return false;
 }
 
 bool SoundFiles::write (const File& file, const ProgramDef& program, const String& kind, const String& about, String& error)

@@ -186,6 +186,7 @@ private:
                 // As opening the sound will judge it: the plugin itself, or the same one as this computer has it
                 PluginDescription d;
                 d.name = p.name; d.pluginFormatName = p.format; d.manufacturerName = p.maker; d.fileOrIdentifier = p.id;
+                SoundFiles::applyStableId (d, p.stableId);
                 yes = SoundFiles::findPlugin (d, ctx.settingsFolder, *ctx.host);
             }
         }

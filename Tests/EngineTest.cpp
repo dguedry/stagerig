@@ -2767,6 +2767,27 @@ int main()
                 engine.injectMidi (0, MidiMessage::noteOff (1, 64));
                 render (engine, 5);
 
+                /* Its stable id: the CLAP id, which names it whatever the file is called
+                   or wherever it is; a sound that carries it finds the plugin by it alone. */
+                {
+                    CHECK (SoundFiles::stableId (*surge) == "clap:org.surge-synth-team.surge-xt");
+                    PluginHost scratchHost (settings);
+                    scratchHost.getKnownPlugins().addType (*surge);
+                    PluginDescription byId;
+                    byId.name = "Surge XT (renamed)"; byId.pluginFormatName = perf::ClapPluginFormat::getFormatName(); byId.manufacturerName = "Surge Synth Team";
+                    byId.fileOrIdentifier = "Surge XT.clap";
+                    SoundFiles::applyStableId (byId, "clap:org.surge-synth-team.surge-xt");
+                    String note;
+                    CHECK (SoundFiles::findPlugin (byId, File(), scratchHost, &note) && byId.fileOrIdentifier == surge->fileOrIdentifier && note.isEmpty());
+                    PluginDescription v3; v3.pluginFormatName = "VST3"; v3.uniqueId = 0x1234abcd;
+                    CHECK (SoundFiles::stableId (v3) == "vst3:1234abcd");
+                    PluginDescription v3b; v3b.pluginFormatName = "VST3";
+                    SoundFiles::applyStableId (v3b, "vst3:1234abcd");
+                    CHECK (v3b.uniqueId == 0x1234abcd && SoundFiles::stableId (v3b) == SoundFiles::stableId (v3));
+                    PluginDescription lv2; lv2.pluginFormatName = "LV2"; lv2.fileOrIdentifier = "http://calf.sourceforge.net/plugins/Reverb";
+                    CHECK (SoundFiles::stableId (lv2) == "lv2:http://calf.sourceforge.net/plugins/Reverb");
+                }
+
                 /* Its own patch files (.fxp) are its sounds: listed where its maker
                    keeps them, and one of them loads into the CLAP version, which
                    keeps its sound the way the file does. */
@@ -5157,6 +5178,16 @@ int main()
                     CHECK (SoundFiles::write (qFile, q, "Pianos & Keys", "", soundErr));
                     CHECK (SoundFiles::read (qFile, settingsDir, engine.getPluginHost(), got, left2, soundErr, nullptr, &standIns));
                     CHECK (left2.size() == 1 && left2[0].startsWith ("Bosendorfer290") && standIns.isEmpty());
+
+                    // Chosen once, for this name: the next sound that names it opens with that, and says so
+                    SoundFiles::rememberStandIn (settingsDir, want.plugin, SamplerPluginFormat::describe (moved.getChildFile ("Felt/Felt Piano.sfz")));
+                    left2.clear(); standIns.clear();
+                    CHECK (SoundFiles::read (qFile, settingsDir, engine.getPluginHost(), got, left2, soundErr, nullptr, &standIns));
+                    CHECK (left2.isEmpty() && standIns.size() == 1 && standIns[0] == "Felt Piano plays in place of Bosendorfer290, as you chose"
+                           && File (got.slots[0].plugin.fileOrIdentifier) == moved.getChildFile ("Felt/Felt Piano.sfz"));
+                    PluginDescription back;
+                    CHECK (SoundFiles::rememberedStandIn (settingsDir, want.plugin, back) && back.name == "Felt Piano");
+                    SoundFiles::standInsFile (settingsDir).deleteFile();
 
                     /* As the sounds package lays it out: the library a folder down inside a
                        pack, under a shared folder (the Instruments folder beside the settings

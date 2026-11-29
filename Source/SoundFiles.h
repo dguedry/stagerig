@@ -65,6 +65,21 @@ struct SoundFiles
         `standIn`, if given, gets a sentence when what plays is not quite what
         was named, else stays empty. False: nothing here fits. */
     static bool findPlugin (juce::PluginDescription& d, const juce::File& settingsFolder, PluginHost&, juce::String* standIn = nullptr);
+
+    /** What identifies a plugin wherever it is installed, whatever its file is
+        called, on Windows or Linux alike: "vst3:<class id hash>", "clap:<id>",
+        "lv2:<uri>"; empty for a sampled instrument and for formats without one. */
+    static juce::String stableId (const juce::PluginDescription&);
+    /** Puts a stable id back into a description that has only a name, format and
+        maker (a library entry), so findPlugin can match on it. */
+    static void applyStableId (juce::PluginDescription&, const juce::String& stableId);
+
+    /** The pairings you chose: what plays in place of an instrument a sound named
+        that this computer lacks (Stand-ins.json beside the settings, by the
+        wanted plugin's format and name). findPlugin takes them before guessing. */
+    static juce::File standInsFile (const juce::File& settingsFolder);
+    static void rememberStandIn (const juce::File& settingsFolder, const juce::PluginDescription& wanted, const juce::PluginDescription& chosen);
+    static bool rememberedStandIn (const juce::File& settingsFolder, const juce::PluginDescription& wanted, juce::PluginDescription& chosen);
 };
 
 } // namespace perf

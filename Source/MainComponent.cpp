@@ -5259,13 +5259,23 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
             w->addComboBox ("gap" + String (i), items, "Play " + gaps[i].wanted + " with");
             w->getComboBoxComponent ("gap" + String (i))->setSelectedId (gaps[i].suggested + 2, dontSendNotification);   // 1 = leave it out
         }
-        if (! gaps.empty()) w->addButton ("Use these", 3, KeyPress (KeyPress::returnKey));
+        ToggleButton* remember = nullptr;
+        if (! gaps.empty())
+        {
+            remember = new ToggleButton ("Remember these choices: a sound that names the same instrument opens with them, without asking");
+            remember->setName ({});
+            remember->setToggleState (true, dontSendNotification);
+            remember->setSize (560, 24);
+            w->addCustomComponent (remember);
+            w->addButton ("Use these", 3, KeyPress (KeyPress::returnKey));
+        }
         if (canInstall) w->addButton ("Install them", 1, gaps.empty() ? KeyPress (KeyPress::returnKey) : KeyPress());
         else if (! sites.isEmpty()) w->addButton ("Open the maker's page", 2, gaps.empty() ? KeyPress (KeyPress::returnKey) : KeyPress());
         w->addButton (canInstall || ! sites.isEmpty() || ! gaps.empty() ? "Not now" : "OK", 0, KeyPress (KeyPress::escapeKey));
-        w->enterModalState (true, ModalCallbackFunction::create ([this, w, inputIndex, program, file, packages, formats, sites, gaps, def] (int r)
+        w->enterModalState (true, ModalCallbackFunction::create ([this, w, remember, inputIndex, program, file, packages, formats, sites, gaps, def] (int r)
         {
             std::unique_ptr<AlertWindow> owned (w);
+            std::unique_ptr<ToggleButton> ownedRemember (remember);
             if (r == 2) { for (const auto& s : sites) URL (s).launchInDefaultBrowser(); return; }
             if (r == 3)
             {
@@ -5277,6 +5287,8 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
                     const int sel = w->getComboBoxComponent ("gap" + String (i))->getSelectedId() - 2;
                     if (sel < 0 || sel >= (int) gaps[i].options.size() || gaps[i].slot >= (int) swapped.slots.size()) continue;
                     auto& slot = swapped.slots[(size_t) gaps[i].slot];
+                    if (remember != nullptr && remember->getToggleState())
+                        SoundFiles::rememberStandIn (settings.getFile().getParentDirectory(), slot.plugin, gaps[i].options[(size_t) sel]);
                     slot.plugin = gaps[i].options[(size_t) sel];
                     slot.state.reset();
                     slot.soundName.clear();

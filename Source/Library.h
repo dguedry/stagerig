@@ -36,7 +36,7 @@ public:
         StageRig knows it (an LV2 URI, a VST3 path, an SFZ file's name), so
         whether this computer has it can be told without a scan; empty in
         entries from before it was kept. */
-    struct Plugin { juce::String name, format, maker, id; bool bridged = false; };   // bridged: a Windows plugin, through yabridge (vstenv) on the sharer's computer
+    struct Plugin { juce::String name, format, maker, id; bool bridged = false; juce::String stableId; };   // bridged: a Windows plugin, through yabridge (vstenv) on the sharer's computer; stableId: SoundFiles::stableId
 
     struct Entry
     {

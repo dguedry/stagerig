@@ -104,12 +104,14 @@ int main()
             // A Windows plugin is marked, so the library can point at VST Environment
             Library::Entry bridged;
             bridged.name = "Win"; bridged.kind = "Synths";
-            bridged.plugins.add ({ "Kontakt", "VST3", "Native Instruments", "Kontakt.vst3", true });
+            bridged.plugins.add ({ "Kontakt", "VST3", "Native Instruments", "Kontakt.vst3", true, "vst3:5653544b6f6e74" });
             bridged.plugins.add ({ "Calf Reverb", "LV2", "Calf", "http://calf.sourceforge.net/plugins/Reverb" });
             const auto bb = Library::shareBody (bridged, "{}", "t");
             const auto* bp = bb.getProperty ("plugins", var()).getArray();
             CHECK (bp != nullptr && bp->size() == 2 && (bool) (*bp)[0].getProperty ("bridged", false) && ! (*bp)[1].hasProperty ("bridged"));
-            CHECK (Library::entryFromJson (JSON::parse (JSON::toString (bb))).plugins[0].bridged && ! Library::entryFromJson (JSON::parse (JSON::toString (bb))).plugins[1].bridged);
+            CHECK (bp != nullptr && (*bp)[0].getProperty ("stableId", "").toString() == "vst3:5653544b6f6e74" && ! (*bp)[1].hasProperty ("stableId"));
+            const auto back = Library::entryFromJson (JSON::parse (JSON::toString (bb)));
+            CHECK (back.plugins[0].bridged && ! back.plugins[1].bridged && back.plugins[0].stableId == "vst3:5653544b6f6e74" && back.plugins[1].stableId.isEmpty());
         }
         CHECK (body.getProperty ("name", var()).toString() == "Rhodes with Bass");
         CHECK (body.getProperty ("file", var()).toString() == "{\"stagerigSound\":1}");

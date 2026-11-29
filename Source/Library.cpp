@@ -1,5 +1,6 @@
 #include "Library.h"
 #include "ClapPluginFormat.h"
+#include "PluginId.h"
 #include "Model.h"
 
 #include <juce_cryptography/juce_cryptography.h>
@@ -89,7 +90,7 @@ Library::Entry Library::entryFromJson (const var& v)
     e.createdAt = Time::fromISO8601 (str (v, "createdAt"));
     if (auto* ps = v.getProperty ("plugins", var()).getArray())
         for (const auto& p : *ps)
-            e.plugins.add ({ str (p, "name"), str (p, "format"), str (p, "maker"), str (p, "id"), (bool) p.getProperty ("bridged", false) });
+            e.plugins.add ({ str (p, "name"), str (p, "format"), str (p, "maker"), str (p, "id"), (bool) p.getProperty ("bridged", false), str (p, "stableId") });
     return e;
 }
 
@@ -101,6 +102,7 @@ var Library::shareBody (const Entry& e, const String& fileText, const String& ve
         auto m = obj ({ { "name", p.name }, { "format", p.format }, { "maker", p.maker } });
         if (p.id.isNotEmpty()) m.getDynamicObject()->setProperty ("id", p.id.substring (0, 500));
         if (p.bridged) m.getDynamicObject()->setProperty ("bridged", true);
+        if (p.stableId.isNotEmpty()) m.getDynamicObject()->setProperty ("stableId", p.stableId.substring (0, 200));
         plugins.add (m);
     }
     return obj ({ { "name", e.name.substring (0, 60) },
@@ -162,7 +164,7 @@ Library::Entry Library::describe (const File& soundFile, Result& error)
         const auto id = File::isAbsolutePath (d.fileOrIdentifier) ? File (d.fileOrIdentifier).getFileName() : d.fileOrIdentifier;
         // Through yabridge (PluginHost::isWineBridged's rule): a Windows plugin, which the library says, so a player without it is pointed at vstenv
         const bool bridged = File::isAbsolutePath (d.fileOrIdentifier) && d.fileOrIdentifier.containsIgnoreCase ("/yabridge/");
-        e.plugins.add ({ d.name, d.pluginFormatName, d.manufacturerName, id, bridged });
+        e.plugins.add ({ d.name, d.pluginFormatName, d.manufacturerName, id, bridged, stablePluginId (d) });
     };
     auto effects = [&] (const var& chain)
     {
