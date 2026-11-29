@@ -17,6 +17,29 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI init;
 
+    /* STAGERIG_TEST_SETUP_TIMING=<a setup file>: how long the autosave's own
+       work takes on it -- the model as JSON, and the file written -- since it
+       runs on the message thread, where it holds the window still. */
+    if (const auto path = juce::SystemStats::getEnvironmentVariable ("STAGERIG_TEST_SETUP_TIMING", {}); path.isNotEmpty())
+    {
+        auto ms = [] (double from) { return juce::Time::getMillisecondCounterHiRes() - from; };
+        Setup big;
+        auto t = juce::Time::getMillisecondCounterHiRes();
+        const auto r = Setup::loadFromFile (juce::File (path), big);
+        std::printf ("load: %.0f ms (%s)\n", ms (t), r.wasOk() ? "ok" : r.getErrorMessage().toRawUTF8());
+        t = juce::Time::getMillisecondCounterHiRes();
+        const auto v = big.toVar();
+        std::printf ("toVar: %.0f ms\n", ms (t));
+        t = juce::Time::getMillisecondCounterHiRes();
+        const auto text = juce::JSON::toString (v);
+        std::printf ("JSON text: %.0f ms, %d MB\n", ms (t), (int) (text.getNumBytesAsUTF8() >> 20));
+        juce::TemporaryFile out (".json");
+        t = juce::Time::getMillisecondCounterHiRes();
+        const auto w = big.saveToFile (out.getFile());
+        std::printf ("saveToFile (what an autosave does, twice): %.0f ms (%s)\n", ms (t), w.wasOk() ? "ok" : w.getErrorMessage().toRawUTF8());
+        return 0;
+    }
+
     Setup s = Setup::makeDefault();
     // References into s.inputs are held while a third input is added below: room for it first.
     s.inputs.reserve (4);
