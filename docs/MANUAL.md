@@ -2474,13 +2474,15 @@ not on the computer, the button offers to install it: a Flatpak, into your
 home folder, with Flatpak itself first where it is missing (the system asks
 your password for that step; the app's download is around a gigabyte).
 
-Plugins installed there appear in StageRig by themselves: StageRig watches the
-folders they are bridged into (`~/.vst3/yabridge`, `~/.clap/yabridge`), waits
-for the install to finish, looks at the new files, and the status line says
-*Ready to add: ...* when they are in **+ Add instrument...**. Only files it has
-not met start this; a bridge rewritten by an update changes nothing. A plugin
-that fails to load is listed in **Plugins...** as switched off, and vstenv's
-Health tab usually knows why.
+Plugins installed there appear in StageRig by themselves, as any plugin
+does: StageRig watches every folder plugins are installed in, waits for an
+install to finish, looks at the new files, and the status line says *Ready to
+add: ...* when they are in **+ Add instrument...**. On a computer where
+StageRig has never scanned, it looks at everything once, a few minutes after
+the first start. Only files it has never looked at start this; a plugin
+rewritten in place, a bridge after an update, changes nothing, and **Scan** in
+**Plugins...** is still there for that. A plugin that fails to load is listed
+in **Plugins...** as switched off, and vstenv's Health tab usually knows why.
 
 Nothing in StageRig depends on vstenv: any [yabridge](https://github.com/robbert-vdh/yabridge)
 setup works, through the same folders, and other folders can be added with

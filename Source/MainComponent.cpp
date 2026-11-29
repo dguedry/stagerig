@@ -3536,7 +3536,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     updateTempoLabel();
     startTimerHz (4);
     setSize (1280, 800);
-    pluginWatch = std::make_unique<PluginWatch> (engine.getPluginHost(), [this] (const String& s) { showStatus (s); });
+    pluginWatch = std::make_unique<PluginWatch> (engine.getPluginHost(), settings.getFile().getParentDirectory(), [this] (const String& s) { showStatus (s); });
 
     /* The first time, with nothing plugged in and nothing scanned, the window
        says where to start. Once, when it has settled; never again after that. */

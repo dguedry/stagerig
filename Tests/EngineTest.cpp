@@ -6546,39 +6546,39 @@ int main()
         CHECK (perf::ClapPluginFormat::pluginIdFromIdentifier (id) == "com.x.thing");
     }
 
-    /* The watch on the bridged-plugin folders (vstenv): a scan is wanted only for
-       a plugin file the list has not met -- neither known nor switched off -- and
-       only for files of the folder's format; a bridge's .dll link is not one. */
+    /* The watch on the plugin folders: a scan is wanted only for a plugin file
+       never looked at, of the folder's format (a bridge's .dll link is not one);
+       a folder of them one level down counts; a rig set up before the watch
+       existed counts every plugin in its list as looked at. */
     {
         const File dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("StageRigWatchTest-" + String (Time::currentTimeMillis()));
         struct Cleanup { File d; ~Cleanup() { d.deleteRecursively(); } } cleanup { dir };
-        const auto vst3 = dir.getChildFile (".vst3/yabridge"), clap = dir.getChildFile (".clap/yabridge");
-        vst3.getChildFile ("Dexed.vst3").createDirectory();
+        const auto vst3 = dir.getChildFile (".vst3"), clap = dir.getChildFile (".clap");
+        vst3.getChildFile ("yabridge/Dexed.vst3").createDirectory();
+        vst3.getChildFile ("Native.vst3").createDirectory();
         clap.createDirectory();
         clap.getChildFile ("Surge.clap").replaceWithText ("x");
         clap.getChildFile ("Surge.dll").replaceWithText ("x");
         Array<perf::PluginWatch::Folder> folders;
         folders.add (perf::PluginWatch::Folder { vst3, "VST3", ".vst3" });
         folders.add (perf::PluginWatch::Folder { clap, perf::ClapPluginFormat::getFormatName(), ".clap" });
-        folders.add (perf::PluginWatch::Folder { dir.getChildFile (".vst/yabridge"), "VST", ".so" });
+        folders.add (perf::PluginWatch::Folder { dir.getChildFile (".vst"), "VST", ".so" });
+        CHECK (perf::PluginWatch::pluginFiles (folders[0]).size() == 2 && perf::PluginWatch::pluginFiles (folders[1]).size() == 1);
+        var empty (new DynamicObject());
+        CHECK (perf::PluginWatch::formatsToScan (empty, folders) == StringArray ({ "VST3", "CLAP" }));
+        CHECK (perf::PluginWatch::newFiles (empty, folders[1]) == StringArray (clap.getChildFile ("Surge.clap").getFullPathName()));
+        // A rig that already knows its plugins: they count as looked at, and only what it does not know is new
         KnownPluginList list;
-        CHECK (perf::PluginWatch::formatsToScan (list, folders) == StringArray ({ "VST3", "CLAP" }));
-        CHECK (perf::PluginWatch::newFiles (list, folders[1]) == StringArray (clap.getChildFile ("Surge.clap").getFullPathName()));
         PluginDescription d;
-        d.name = "Dexed"; d.pluginFormatName = "VST3"; d.fileOrIdentifier = vst3.getChildFile ("Dexed.vst3").getFullPathName(); d.uniqueId = 1;
+        d.name = "Dexed"; d.pluginFormatName = "VST3"; d.fileOrIdentifier = vst3.getChildFile ("yabridge/Dexed.vst3").getFullPathName(); d.uniqueId = 1;
         list.addType (d);
-        CHECK (perf::PluginWatch::formatsToScan (list, folders) == StringArray ({ "CLAP" }));
-        d.name = "Surge"; d.pluginFormatName = perf::ClapPluginFormat::getFormatName(); d.uniqueId = 2;
-        d.fileOrIdentifier = perf::ClapPluginFormat::makeIdentifier (clap.getChildFile ("Surge.clap").getFullPathName(), "org.surge");
-        list.addType (d);
-        CHECK (perf::PluginWatch::formatsToScan (list, folders).isEmpty());        // a CLAP is known by the path in its identifier
-        vst3.getChildFile ("Broken.vst3").createDirectory();
-        CHECK (perf::PluginWatch::formatsToScan (list, folders) == StringArray ({ "VST3" }));
-        list.addToBlacklist (vst3.getChildFile ("Broken.vst3").getFullPathName());
-        CHECK (perf::PluginWatch::formatsToScan (list, folders).isEmpty());        // switched off: left alone
-        for (const auto& t : list.getTypes()) if (t.name == "Dexed") list.removeType (t);   // a known plugin whose file is gone is not a reason either
-        vst3.getChildFile ("Dexed.vst3").deleteRecursively();
-        CHECK (perf::PluginWatch::formatsToScan (list, folders).isEmpty());
+        list.addToBlacklist (vst3.getChildFile ("Native.vst3").getFullPathName());
+        const auto seeded = perf::PluginWatch::recordFromList (list, folders);
+        CHECK (perf::PluginWatch::formatsToScan (seeded, folders) == StringArray ({ "CLAP" }));
+        clap.getChildFile ("Surge.clap").deleteFile();
+        CHECK (perf::PluginWatch::formatsToScan (seeded, folders).isEmpty());        // a file gone is not a reason
+        vst3.getChildFile ("New.vst3").createDirectory();
+        CHECK (perf::PluginWatch::formatsToScan (seeded, folders) == StringArray ({ "VST3" }));
     }
 
     std::printf (failures == 0 ? "EngineTest: all checks passed\n" : "EngineTest: %d failure(s)\n", failures);

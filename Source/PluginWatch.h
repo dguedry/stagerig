@@ -6,41 +6,51 @@
 namespace perf
 {
 
-/** Watches the folders Windows plugins are bridged into (~/.vst3/yabridge,
-    ~/.clap/yabridge: where vstenv, or yabridge by hand, puts them) and scans
-    them by itself when a plugin file appears that the list has not met, so a
-    plugin installed through vstenv shows up in StageRig without a visit to
-    Plugins... > Scan. Nothing else starts a scan: a bridge rewritten by an
-    update, or a plugin's file briefly missing while a vendor's installer
-    replaces it, changes nothing the list does not already know. An install
-    writes for a while, so the scan waits until the folders have been still.
-
-    Only the formats this build hosts; a folder that is not there is simply
-    not watched, so a computer without Windows plugins does nothing. */
+/** Plugins show up by themselves. Every folder plugins are installed in --
+    the formats' own folders and the ones added under Plugins..., the bridged
+    Windows plugins' among them -- is looked at every few seconds, and a plugin
+    file that has never been looked at is scanned without anyone pressing
+    Scan: after an apt install, after vstenv bridges something, and once on a
+    computer where StageRig has never scanned at all. The first time, every
+    plugin already in the list counts as looked at, so an update changes
+    nothing on a rig that is set up. An install writes for a while, so the
+    scan waits until the folders have been still; and files are known by their
+    path, so a plugin rewritten in place (a bridge after an update) starts
+    nothing. What was looked at is kept in "Plugins seen.json" beside the
+    settings. */
 class PluginWatch : private juce::Timer,
                     private juce::ChangeListener
 {
 public:
-    PluginWatch (PluginHost&, std::function<void (const juce::String&)> status);
+    PluginWatch (PluginHost&, const juce::File& settingsFolder, std::function<void (const juce::String&)> status);
     ~PluginWatch() override;
 
     struct Folder { juce::File dir; juce::String format, extension; };
+    /** Every format's scan paths, as this build hosts them. */
     static juce::Array<Folder> watchedFolders (PluginHost&);
-
-    /** The plugin files in a folder the list has not met: neither known nor switched off. */
-    static juce::StringArray newFiles (const juce::KnownPluginList&, const Folder&);
+    /** The plugin files in a folder: its own, and those a folder down (a bundle is one file). */
+    static juce::Array<juce::File> pluginFiles (const Folder&);
+    /** The plugin files in a folder the record does not have. */
+    static juce::StringArray newFiles (const juce::var& record, const Folder&);
     /** The formats with such files, in the folders' order. */
-    static juce::StringArray formatsToScan (const juce::KnownPluginList&, const juce::Array<Folder>&);
+    static juce::StringArray formatsToScan (const juce::var& record, const juce::Array<Folder>&);
+    static juce::File recordFile (const juce::File& settingsFolder);
+    /** The record every plugin in the list counts in: for a rig set up before the watch. */
+    static juce::var recordFromList (const juce::KnownPluginList&, const juce::Array<Folder>&);
 
 private:
     void timerCallback() override;
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void scanNext();
+    void noteSeen (const juce::String& format);
     juce::String signature() const;
 
     PluginHost& host;
+    juce::File settingsFolder;
     std::function<void (const juce::String&)> status;
     juce::Array<Folder> folders;
+    juce::var record;
+    bool firstTime = false;
     juce::String lastSignature;
     double changedAt;
     juce::StringArray pending;              // the formats still to scan

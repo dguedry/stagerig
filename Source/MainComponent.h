@@ -56,7 +56,7 @@ public:
     /** The community library, for that program (LibraryWindow). */
     void showLibrary (int inputIndex, int program);
     std::unique_ptr<Library> library;
-    /** Windows plugins bridged in by vstenv show up by themselves (PluginWatch). */
+    /** Plugins installed, bridged in by vstenv, or never scanned show up by themselves (PluginWatch). */
     std::unique_ptr<PluginWatch> pluginWatch;
     /** Marks the setup as changed so the periodic autosave picks it up. */
     void markDirty()                        { dirty = true; }

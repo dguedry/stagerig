@@ -327,18 +327,32 @@ private:
         g.setFont (Font (FontOptions (13.0f)));
         g.drawText (e.about, r.removeFromTop (18), Justification::centredLeft, true);
 
-        // What it plays through, the missing ones named
-        String plays;
-        int missing = 0;
-        for (const auto& n : needsOf (e))
-        {
-            if (plays.isNotEmpty()) plays << ", ";
-            plays << n.plugin.name;
-            if (! n.have) { plays << (n.vstenv ? " (a Windows plugin: not installed)" : " (not installed)"); ++missing; }
-        }
+        // What it plays through, the missing ones named, and only those in amber
         g.setFont (Font (FontOptions (12.0f)));
-        g.setColour (missing > 0 ? amber : textDim);
-        g.drawText (plays.isEmpty() ? "Plays with StageRig's own instruments: nothing to install" : "Plays through " + plays, r.removeFromTop (16), Justification::centredLeft, true);
+        auto plays = r.removeFromTop (16);
+        const auto needs = needsOf (e);
+        if (needs.isEmpty())
+        {
+            g.setColour (textDim);
+            g.drawText ("Plays with StageRig's own instruments: nothing to install", plays, Justification::centredLeft, true);
+        }
+        else
+        {
+            auto piece = [&] (const String& text, Colour colour)
+            {
+                if (plays.getWidth() <= 0) return;
+                const int w = jmin (plays.getWidth(), GlyphArrangement::getStringWidthInt (g.getCurrentFont(), text));
+                g.setColour (colour);
+                g.drawText (text, plays.removeFromLeft (w), Justification::centredLeft, true);
+            };
+            piece ("Plays through ", textDim);
+            for (int i = 0; i < needs.size(); ++i)
+            {
+                const auto& n = needs.getReference (i);
+                piece (n.plugin.name + (n.have ? String() : n.vstenv ? " (a Windows plugin: not installed)" : " (not installed)"), n.have ? textDim : amber);
+                if (i + 1 < needs.size()) piece (", ", textDim);
+            }
+        }
     }
 
     void selectedRowsChanged (int) override { updateButtons(); }
