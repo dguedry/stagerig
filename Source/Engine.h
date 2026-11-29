@@ -66,6 +66,8 @@ public:
         virtual void programChanged (int inputIndex, int program) { juce::ignoreUnused (inputIndex, program); }
         /** Slots, effects or mappings of a program were edited, or its load state changed. */
         virtual void programContentChanged (int inputIndex, int program) { juce::ignoreUnused (inputIndex, program); }
+        /** A program just left held plugins changed in their own windows, now in the setup: a change to save. */
+        virtual void pluginStateCaptured (int inputIndex, int program) { juce::ignoreUnused (inputIndex, program); }
         /** A scene turned an instrument on or off, or to a level, for now (Engine::setSlotLive). */
         virtual void slotLiveChanged (int inputIndex, int program, int slot) { juce::ignoreUnused (inputIndex, program, slot); }
         /** A MIDI controller arrived while learn mode was armed. */

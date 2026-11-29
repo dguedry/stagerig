@@ -1043,7 +1043,11 @@ void Setup::migrateMidiFiles()
 
 File Setup::backupOf (const File& f) { return f.getSiblingFile (f.getFileName() + ".bak"); }
 
-Result Setup::saveToFile (const File& f) const
+Result Setup::saveToFile (const File& f) const { return writeText (f, toText()); }
+
+String Setup::toText() const { return JSON::toString (toVar()); }
+
+Result Setup::writeText (const File& f, const String& text)
 {
     if (! f.getParentDirectory().createDirectory())
         return Result::fail ("Could not create directory " + f.getParentDirectory().getFullPathName());
@@ -1057,7 +1061,7 @@ Result Setup::saveToFile (const File& f) const
         FileOutputStream out (temp.getFile());
         if (! out.openedOk())
             return Result::fail ("Could not write " + f.getFullPathName());
-        JSON::writeToStream (out, toVar());
+        out.writeText (text, false, false, nullptr);
         out.flush();
         if (out.getStatus().failed())
             return Result::fail ("Could not write " + f.getFullPathName() + ": " + out.getStatus().getErrorMessage()

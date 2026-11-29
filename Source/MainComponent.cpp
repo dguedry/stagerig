@@ -3645,6 +3645,7 @@ MainComponent::~MainComponent()
     if (remote != nullptr) remote->setHub (nullptr);
     surfaceHub.reset();
     engine.removeListener (this);
+    finishAutosaves();
 }
 
 bool MainComponent::raiseWindow (const String& title)
@@ -4169,13 +4170,16 @@ void MainComponent::timerCallback()
 
     /* Periodic autosave, so a crash or a frozen plugin doesn't cost the session.
 
-       This also writes the open setup file, not just the recovery copy. Picking
-       a program is a real change to the setup, and someone who picks one from a
-       tablet mid-set has no way to reach Ctrl+S -- if the machine is then killed
-       rather than quit, saveOnQuit() never runs and the choice is silently gone.
-       Writing the file the user actually opened is what they expect "it saved"
-       to mean. */
-    if (dirty && now - lastAutosaveTime > autosaveIntervalMs)
+       This also writes the open setup file, not just the recovery copy: a
+       change made from a tablet mid-set has no Ctrl+S, and if the machine is
+       then killed rather than quit, saveOnQuit() never runs. Writing the file
+       the user actually opened is what they expect "it saved" to mean. Where
+       the show is (song, scene, programs) is kept apart, in a few numbers in
+       the settings (livePosition above), so picking a program needs no save.
+
+       The snapshot is taken here; making its text and writing the files is
+       done on the autosave's own thread, so the window never waits for it. */
+    if (dirty && now - lastAutosaveTime > autosaveIntervalMs && (autosaver == nullptr || autosaver->getNumJobs() == 0))
     {
         lastAutosaveTime = now;
         dirty = false;
@@ -4183,24 +4187,38 @@ void MainComponent::timerCallback()
         /* Only the plugins that may have changed, and within a budget: this
            runs mid-set, and a plugin that stalls its audio to serialise, or a
            host that has stopped answering, must not take the music with it. */
-        const auto captured = engine.captureSetup (5000, true);
-        keepAutosaveAside();
-        auto saved = captured.saveToFile (getAutosaveFile());
-
+        auto captured = std::make_shared<Setup> (engine.captureSetup (5000, true));
+        const auto snapshot = setupWriter->ticket();
+        const auto autosaveFile = getAutosaveFile();
         // The open file too -- but never unasked over one a newer StageRig made (Save asks first).
-        if (saved.wasOk() && currentFile != File() && currentFile.existsAsFile() && ! (newerFile && ! overwriteWarned))
-            saved = captured.saveToFile (currentFile);
-
-        const bool ok = saved.wasOk();
-        if (! ok)
+        const auto alsoFile = currentFile != File() && currentFile.existsAsFile() && ! (newerFile && ! overwriteWarned) ? currentFile : File();
+        const bool keepAside = autosaveToKeep;
+        autosaveToKeep = false;
+        if (autosaver == nullptr)
+            autosaver = std::make_unique<ThreadPool> (ThreadPoolOptions().withThreadName ("stagerig-autosave").withNumberOfThreads (1));
+        autosaver->addJob ([captured, snapshot, autosaveFile, alsoFile, keepAside, writer = setupWriter, self = SafePointer<MainComponent> (this)]
         {
-            // Not saved is still to be saved, and said: tried again at the next interval.
-            dirty = true;
-            showStatus ("Autosave failed: " + saved.getErrorMessage());
-        }
-        if (ok)
-            fileLabel.setText ((currentFile == File() ? String ("(unsaved setup)") : currentFile.getFullPathName())
-                                   + "   autosaved " + Time::getCurrentTime().toString (false, true, false), dontSendNotification);
+            if (keepAside)
+                for (const auto& f : { autosaveFile, Setup::backupOf (autosaveFile) })
+                    if (f.existsAsFile() && f.getSize() > 2)
+                        f.copyFileTo (f.getSiblingFile (f.getFileName() + ".unread-" + Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S")));
+            const auto text = captured->toText();          // once, for both files
+            auto saved = writer->write (autosaveFile, text, snapshot);
+            if (saved.wasOk() && alsoFile != File()) saved = writer->write (alsoFile, text, snapshot);
+            MessageManager::callAsync ([self, saved]
+            {
+                if (self == nullptr) return;
+                if (saved.failed())
+                {
+                    // Not saved is still to be saved, and said: tried again at the next interval.
+                    self->dirty = true;
+                    self->showStatus ("Autosave failed: " + saved.getErrorMessage());
+                    return;
+                }
+                self->fileLabel.setText ((self->currentFile == File() ? String ("(unsaved setup)") : self->currentFile.getFullPathName())
+                                             + "   autosaved " + Time::getCurrentTime().toString (false, true, false), dontSendNotification);
+            });
+        });
     }
 }
 
@@ -4256,13 +4274,13 @@ void MainComponent::tapTempoLearned (int cc)
 
 void MainComponent::programChanged (int inputIndex, int)
 {
-    markDirty();
-    /* Picking a program is the one change someone makes constantly on stage and
-       never thinks to save -- and from a tablet, the laptop may be across the
-       room with no chance to. Bring the next autosave forward instead of making
-       them wait out the full interval. */
-    lastAutosaveTime = jmin (lastAutosaveTime,
-                             Time::getMillisecondCounterHiRes() - autosaveIntervalMs + 2000.0);
+    /* Not a change to save: where the show is -- the program on each keyboard
+       -- is kept as it changes in the settings (livePosition, in the timer),
+       which is how StageRig comes back on it after a crash. Saving the whole
+       setup for it froze the window a moment after every change on a setup
+       with a big plugin state. What a plugin was changed to in its own window
+       is captured as its program is left (Engine::selectProgram), and that
+       counts as a change (pluginStateCaptured). */
     if (keyboardPanel != nullptr) keyboardPanel->refreshLabel();
     inputsPanel->repaint();
     if (inputIndex == selectedInput) refreshProgramView();
@@ -4507,7 +4525,8 @@ bool MainComponent::writeSetupFile (const File& f, int captureBudgetMs)
         return false;
     }
     if (f == getAutosaveFile()) keepAutosaveAside();
-    auto r = engine.captureSetup (captureBudgetMs).saveToFile (f);
+    const auto snapshot = setupWriter->ticket();      // newer than any autosave on its way: that one will not write over this
+    auto r = setupWriter->write (f, engine.captureSetup (captureBudgetMs).toText(), snapshot);
     if (r.failed()) { showStatus ("Save failed: " + r.getErrorMessage()); return false; }
     if (f != getAutosaveFile()) newerFile = false;     // written by this version now: Save no longer asks
     dirty = false;
@@ -4579,6 +4598,13 @@ void MainComponent::saveOnQuit()
     // A newer version's file is never written over unasked: quitting keeps the work in the autosave instead.
     if (currentFile != File() && ! (newerFile && ! overwriteWarned)) writeSetupFile (currentFile, 8000);
     else                       writeSetupFile (getAutosaveFile(), 8000);
+    finishAutosaves();
+}
+
+void MainComponent::finishAutosaves()
+{
+    // One being written is let finish (its file is whole either way: it goes in beside, then in place); one not started is not needed.
+    if (autosaver != nullptr) autosaver->removeAllJobs (false, 30000);
 }
 
 //==============================================================================

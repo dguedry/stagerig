@@ -11,9 +11,33 @@
 #include "PluginWatch.h"
 #include "Surfaces.h"
 #include <juce_gui_extra/juce_gui_extra.h>
+#include <map>
+#include <mutex>
 
 namespace perf
 {
+
+/** Writes setup files, from the message thread or the autosave's own thread,
+    one at a time, and never an older snapshot over a newer one: each write
+    carries the number of its snapshot, and a file keeps the newest written. A
+    slow autosave finishing after a Save leaves the Save's file as it is. */
+struct SetupWriter
+{
+    std::uint64_t ticket() { return ++next; }
+    juce::Result write (const juce::File& f, const juce::String& text, std::uint64_t snapshot)
+    {
+        const std::lock_guard<std::mutex> l (mutex);
+        auto& newest = written[f.getFullPathName()];
+        if (newest > snapshot) return juce::Result::ok();        // a newer one is there already
+        const auto r = Setup::writeText (f, text);
+        if (r.wasOk()) newest = snapshot;
+        return r;
+    }
+private:
+    std::mutex mutex;
+    std::map<juce::String, std::uint64_t> written;
+    std::atomic<std::uint64_t> next { 0 };
+};
 
 class InputsPanel;
 class ProgramsPanel;
@@ -94,6 +118,7 @@ private:
     void programChanged (int inputIndex, int program) override;
     void programContentChanged (int inputIndex, int program) override;
     void slotLiveChanged (int inputIndex, int program, int slot) override;
+    void pluginStateCaptured (int, int) override { markDirty(); }
     void learnReceived (int inputIndex, MappingDef::Source, int number) override;
     void learnedKeyboardKnob (int inputIndex, int knob) override;
     void tapTempoLearned (int cc) override;
@@ -222,6 +247,14 @@ private:
     juce::String lastViewState;      // the input chosen and the knobs' place, as last kept
     double lastAutosaveTime = 0;
     static constexpr double autosaveIntervalMs = 60000.0;
+
+    /* The autosave's writing, off the message thread: a setup with a big
+       plugin state (a sampler's, tens of MB) took over a second to turn into
+       text and write, twice, and the window stood still meanwhile. Last, so it
+       goes first and nothing it runs outlives what it uses. */
+    std::shared_ptr<SetupWriter> setupWriter = std::make_shared<SetupWriter>();
+    std::unique_ptr<juce::ThreadPool> autosaver;
+    void finishAutosaves();       // waits for one being written (quitting, closing)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
 };

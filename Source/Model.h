@@ -684,6 +684,12 @@ struct Setup
     static Setup fromVar (const juce::var&);
 
     juce::Result saveToFile (const juce::File&) const;
+    /** The file's text, made once for writing to several files (the autosave
+        writes two), and written the way saveToFile writes: beside the file,
+        checked, then in its place, the one before kept as the backup. Safe on
+        any thread: neither touches anything but the text and the file. */
+    juce::String toText() const;
+    static juce::Result writeText (const juce::File&, const juce::String& text);
     /** Where the save before the last is kept: <name>.bak, beside the file. */
     static juce::File backupOf (const juce::File&);
     static juce::Result loadFromFile (const juce::File&, Setup& out);

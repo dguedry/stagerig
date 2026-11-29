@@ -3914,8 +3914,11 @@ void Engine::selectProgram (int inputIndex, int program)
        that does not answer in that keeps what the model has and is asked
        again by the autosave. It is still loaded: unloading comes later, on
        this thread. */
-    if (outgoing != nullptr)
-        captureProgramState (inputIndex, *outgoing, 1000, true);
+    if (outgoing != nullptr && captureProgramState (inputIndex, *outgoing, 1000, true))
+    {
+        const int left = outgoing->program;
+        listeners.call ([=] (Listener& l) { l.pluginStateCaptured (inputIndex, left); });
+    }
 
     listeners.call ([=] (Listener& l) { l.programChanged (inputIndex, program); });
 }
