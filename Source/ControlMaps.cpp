@@ -817,20 +817,10 @@ Result vst3PresetState (const File& f, MemoryBlock& out)
     return vstPresetToState (static_cast<const uint8*> (data.getData()), data.getSize(), out);
 }
 
-Result nksStateFor (const File& f, const MemoryBlock& current, MemoryBlock& out)
+Result rawSoundToState (const uint8* d, size_t n, const MemoryBlock& current, MemoryBlock& out)
 {
     auto head = AudioProcessor::getXmlFromBinary (current.getData(), (int) current.getSize());
     const bool vst3 = head != nullptr && head->hasTagName ("VST3PluginState");
-    if (f.getSize() > 256 * 1024 * 1024) return Result::fail (f.getFileName() + " is too big to be an NKS preset.");
-    MemoryBlock data;
-    if (! f.loadFileAsData (data)) return Result::fail ("Could not read " + f.getFullPathName());
-    std::map<String, std::pair<size_t, size_t>> chunks;
-    if (! nksChunks (data, chunks)) return Result::fail ("This is not an NKS preset.");
-    const auto pchk = chunks.find ("PCHK");
-    if (pchk == chunks.end()) return Result::fail ("This NKS preset holds no sound.");
-    const auto* d = static_cast<const uint8*> (data.getData()) + pchk->second.first;
-    const auto n = pchk->second.second;
-
     if (! vst3)
     {
         /* The plugin's CLAP or LV2 version. A plugin that keeps one form of
@@ -875,16 +865,27 @@ Result nksStateFor (const File& f, const MemoryBlock& current, MemoryBlock& out)
         out.append (sound, size);
         return Result::ok();
     }
-
+    if (n >= 48 && std::memcmp (d, "VST3", 4) == 0) return vstPresetToState (d, n, out);
     XmlElement state ("VST3PluginState");
-    auto add = [&state] (const char* part, const void* bytes, size_t size)
-    {
-        if (size > 0) state.createNewChildElement (part)->addTextElement (MemoryBlock (bytes, size).toBase64Encoding());
-    };
+    state.createNewChildElement ("IComponent")->addTextElement (MemoryBlock (d, n).toBase64Encoding());   // the VST2 sound, which most makers' VST3 versions read the same
+    AudioProcessor::copyXmlToBinary (state, out);
+    return Result::ok();
+}
 
-    if (n >= 48 && std::memcmp (d, "VST3", 4) == 0)
-        return vstPresetToState (d, n, out);
-    else
+Result nksStateFor (const File& f, const MemoryBlock& current, MemoryBlock& out)
+{
+    auto head = AudioProcessor::getXmlFromBinary (current.getData(), (int) current.getSize());
+    const bool vst3 = head != nullptr && head->hasTagName ("VST3PluginState");
+    if (f.getSize() > 256 * 1024 * 1024) return Result::fail (f.getFileName() + " is too big to be an NKS preset.");
+    MemoryBlock data;
+    if (! f.loadFileAsData (data)) return Result::fail ("Could not read " + f.getFullPathName());
+    std::map<String, std::pair<size_t, size_t>> chunks;
+    if (! nksChunks (data, chunks)) return Result::fail ("This is not an NKS preset.");
+    const auto pchk = chunks.find ("PCHK");
+    if (pchk == chunks.end()) return Result::fail ("This NKS preset holds no sound.");
+    const auto* d = static_cast<const uint8*> (data.getData()) + pchk->second.first;
+    const auto n = pchk->second.second;
+    if (vst3)
     {
         MemoryBlock now;
         if (auto* c = head->getChildByName ("IComponent")) now.fromBase64Encoding (c->getAllSubText());
@@ -892,14 +893,96 @@ Result nksStateFor (const File& f, const MemoryBlock& current, MemoryBlock& out)
         if (now.getSize() >= 12 && std::memcmp (p, "RIFF", 4) == 0 && std::memcmp (p + 8, "NIKS", 4) == 0)
         {
             // Native Instruments' plugins keep their VST3 state as a preset file: the file itself, then.
-            add ("IComponent", data.getData(), data.getSize());
-            add ("IEditController", data.getData(), data.getSize());
+            XmlElement state ("VST3PluginState");
+            for (const auto* part : { "IComponent", "IEditController" })
+                state.createNewChildElement (part)->addTextElement (data.toBase64Encoding());
+            AudioProcessor::copyXmlToBinary (state, out);
+            return Result::ok();
         }
-        else
-            add ("IComponent", d, n);     // the VST2 sound, which most makers' VST3 versions read the same
     }
-    AudioProcessor::copyXmlToBinary (state, out);
-    return Result::ok();
+    return rawSoundToState (d, n, current, out);
+}
+
+// ---- .fxp patch files ----------------------------------------------------------------
+namespace
+{
+    /* The plugins whose makers ship patches as plain .fxp files, by the words
+       of the plugin's name; the folders, each with how the list names it; and
+       the four letters the files carry as the plugin's id, so a file of another
+       plugin's is passed over. */
+    struct FxpHome { const char* plugin; const char* fxId; const char* label; std::function<Array<File>()> folders; };
+    const FxpHome fxpHomes[] = {
+        { "surge xt", "cjs3", "Factory patches", []
+          {
+              Array<File> out;
+              for (const auto* d : { "/usr/share/surge-xt/patches_factory", "/usr/local/share/surge-xt/patches_factory" }) out.add (File (d));
+              out.add (File::getSpecialLocation (File::userHomeDirectory).getChildFile (".local/share/surge-xt/patches_factory"));
+              return out;
+          } },
+        { "surge xt", "cjs3", "Third-party patches", []
+          {
+              Array<File> out;
+              for (const auto* d : { "/usr/share/surge-xt/patches_3rdparty", "/usr/local/share/surge-xt/patches_3rdparty" }) out.add (File (d));
+              out.add (File::getSpecialLocation (File::userHomeDirectory).getChildFile (".local/share/surge-xt/patches_3rdparty"));
+              return out;
+          } },
+        { "surge xt", "cjs3", "Your patches", []
+          {
+              return Array<File> { File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("Surge XT/Patches") };
+          } },
+    };
+
+    uint32 be32 (const uint8* p) { return ((uint32) p[0] << 24) | ((uint32) p[1] << 16) | ((uint32) p[2] << 8) | p[3]; }
+
+    // The chunk inside an .fxp (FPCh: the plugin's own bytes), or 0 with why not
+    size_t fxpChunk (const uint8* p, size_t n, const char* fxId, String& why)
+    {
+        if (n < 60 || std::memcmp (p, "CcnK", 4) != 0 || std::memcmp (p + 8, "FPCh", 4) != 0) { why = "not a patch file holding the plugin's own sound (FPCh)"; return 0; }
+        if (fxId != nullptr && std::memcmp (p + 16, fxId, 4) != 0) { why = "another plugin's patch"; return 0; }
+        const auto chunk = (size_t) be32 (p + 56);
+        if (chunk == 0 || 60 + chunk > n) { why = "cut short"; return 0; }
+        return chunk;
+    }
+}
+
+std::vector<FxpPatch> fxpPatchFilesFor (const PluginDescription& d)
+{
+    std::vector<FxpPatch> out;
+    const auto wanted = plainWords (d.name);
+    for (const auto& home : fxpHomes)
+    {
+        if (plainWords (home.plugin) != wanted) continue;
+        for (const auto& root : home.folders())
+        {
+            if (! root.isDirectory()) continue;
+            auto files = root.findChildFiles (File::findFiles, true, "*.fxp");
+            files.sort();
+            for (const auto& f : files)
+            {
+                if (out.size() >= 5000) return out;
+                FileInputStream in (f);
+                uint8 head[60];
+                String why;
+                if (! in.openedOk() || in.read (head, 60) != 60 || fxpChunk (head, (size_t) f.getSize(), home.fxId, why) == 0) continue;
+                StringArray group { home.label };
+                for (const auto& part : StringArray::fromTokens (f.getParentDirectory().getRelativePathFrom (root), File::getSeparatorString(), {}))
+                    if (part.isNotEmpty() && part != ".") group.add (part);
+                out.push_back ({ f, group });
+            }
+        }
+    }
+    return out;
+}
+
+Result fxpState (const File& f, const MemoryBlock& current, MemoryBlock& out)
+{
+    if (f.getSize() > 64 * 1024 * 1024) return Result::fail (f.getFileName() + " is too big to be a patch.");
+    MemoryBlock data;
+    if (! f.loadFileAsData (data)) return Result::fail ("Could not read " + f.getFullPathName());
+    String why;
+    const auto chunk = fxpChunk (static_cast<const uint8*> (data.getData()), data.getSize(), nullptr, why);
+    if (chunk == 0) return Result::fail (f.getFileName() + ": " + why + ".");
+    return rawSoundToState (static_cast<const uint8*> (data.getData()) + 60, chunk, current, out);
 }
 
 int NksPreset::matches (const PluginDescription& d) const

@@ -224,6 +224,7 @@ Array<SfzSynth::Instrument> SfzSynth::installedInstruments (const File& settings
                 splitStyle (i.name, i.family, i.style);
                 i.category = categoryOf (i.family);
                 i.library = library.isNotEmpty() ? library : d.getFileName();
+                i.path = f.getRelativePathFrom (root.dir);
                 found.add (i);
             }
             if (depth > 0)
@@ -252,7 +253,7 @@ File SfzSynth::find (const File& settingsFolder, const String& name, const Strin
         if (i.name.equalsIgnoreCase (name)) return i.file;
     if (const auto* s = standInFor (name, installed))
     {
-        if (standIn != nullptr) *standIn = s->name + " (" + s->library + ")";
+        if (standIn != nullptr) *standIn = s->name + " (" + whereOf (*s) + ")";
         return s->file;
     }
     return {};
@@ -281,10 +282,21 @@ namespace
     }
 }
 
+/* "SalamanderGrandPianoV3" is not here, but a Salamander is: the telling words
+   of the wanted name (five letters or more, not a kind of sound, not a playing
+   style) are looked for in each instrument's whole path below its folder --
+   the pack, the library inside it, the file -- since a packaged library sits a
+   folder or two down ("StageRig Pianos/Accurate-Salamander Grand Piano/Grand
+   Piano.sfz"). Failing a telling word, an instrument of the same kind whose
+   name shares two words or more with the wanted one ("Grand Piano" for a
+   "...GrandPiano...") still stands in; one word ("piano") is too little to
+   choose by, and the player is asked instead (MainComponent::openSound). */
 const SfzSynth::Instrument* SfzSynth::standInFor (const String& wanted, const Array<Instrument>& installed)
 {
+    String wantedFamily, wantedStyle;
+    splitStyle (wanted, wantedFamily, wantedStyle);
     const auto want = nameWords (wanted);
-    // The words that could be a library's name: five letters or more, not a kind of sound, not a playing style
+    const auto wantedKind = categoryOf (wantedFamily.replace ("_", " "));
     StringArray telling;
     for (const auto& w : want)
     {
@@ -292,22 +304,27 @@ const SfzSynth::Instrument* SfzSynth::standInFor (const String& wanted, const Ar
         splitStyle (w, family, style);
         if (w.length() >= 5 && categoryOf (w) == "Other" && style.isEmpty()) telling.add (w);
     }
-    if (telling.isEmpty()) return nullptr;
     const Instrument* best = nullptr;
     int bestScore = 0;
     for (const auto& i : installed)
     {
-        const auto lib = nameWords (i.library);
+        const auto where = nameWords (i.path.isNotEmpty() ? i.library + "/" + i.path : i.library + "/" + i.name);
         bool named = false;
-        for (const auto& w : telling) named = named || lib.contains (w);
-        if (! named) continue;
+        for (const auto& w : telling) named = named || where.contains (w);
         const auto fam = nameWords (i.family);
         int shared = 0;
         for (const auto& w : fam) shared += want.contains (w) ? 1 : 0;
-        const int score = 100 + shared * 10 - (fam.size() - shared) * 2 - styleRank (i.style);
+        if (! named && ! (shared >= 2 && i.category == wantedKind && wantedKind != "Other")) continue;
+        const int score = (named ? 1000 : 0) + 100 + shared * 10 - (fam.size() - shared) * 2 - styleRank (i.style);
         if (best == nullptr || score > bestScore) { best = &i; bestScore = score; }
     }
     return best;
+}
+
+String SfzSynth::whereOf (const Instrument& i)
+{
+    const auto folder = i.file.getParentDirectory().getFileName();
+    return folder.isEmpty() || folder == i.library ? i.library : folder + ", " + i.library;
 }
 
 std::unique_ptr<SfzSynth> SfzSynth::create (double sampleRate, int blockSize, const File& instrument, String& error)

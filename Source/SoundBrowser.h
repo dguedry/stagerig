@@ -12,6 +12,7 @@ namespace perf
 struct SoundChoice
 {
     enum class From { before, kept, program, vst3Preset, nks,
+                      fxp,            // a plugin's own patch file (Surge XT's .fxp): `file`
                       gm,             // the General MIDI player's: `program` is the instrument, 1000 + a kit, or -1 for what the notes say
                       instrument };   // the built-in sampler's: another sampled instrument, `file` its .sfz
     From from = From::nks;
@@ -26,8 +27,8 @@ struct SoundChoice
 
 /** A plugin's sounds, to try while playing: a click, or the arrow keys, gives
     the plugin that sound at once. The list is every sound StageRig can find
-    for it -- the ones you kept, the plugin's own programs, VST3 presets, the
-    maker's NKS sounds -- and the first line puts back the sound it had when
+    for it -- the ones you kept, the plugin's own programs, VST3 presets, its
+    maker's patch files, the maker's NKS sounds -- and the first line puts back the sound it had when
     the window opened. A plugin with many sounds shows them a group at a
     time, as its maker groups them (a library, a bank, a kind of sound): a
     click on a group goes into it, the first line comes back out. Typing

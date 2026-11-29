@@ -386,7 +386,12 @@ computer does not have, before you fetch it. Near enough counts: a sampled
 instrument the sound names that this computer has under another name -- a
 Salamander piano, when the sounds package's Accurate-Salamander Grand Piano
 is here -- plays in its place and the status line says so, and a plugin the
-sound names by a path on the computer it was made on is found by its name. **Use in <program>** puts it in
+sound names by a path on the computer it was made on is found by its name.
+Where nothing near enough is here, the sound still opens and asks: for each
+instrument it named that this computer lacks, pick one of yours to play it
+with -- your sampled instruments of its kind first, then every instrument
+plugin -- or leave it out; the sound's levels, ranges and effects stay as
+they were. **Use in <program>** puts it in
 the program you were on (and keeps it under Ready sound, in `My sounds/
 Community`); **Keep for later** only keeps it. **Install what it needs** does
 the same as above for its missing free plugins; a sound made with a Windows
@@ -480,6 +485,9 @@ plugin, in one place, whoever made it:
   has a real one (LV2 plugins' presets, many synths).
 - **VST3 presets** -- the standard preset files a plugin's maker installs
   (`VST3 Presets/<maker>/<plugin>`, on Linux and inside the Wine prefixes).
+- **The maker's patch files** -- for Surge XT, its factory and third-party
+  patches and the ones you saved in its own window (`Surge XT/Patches` under
+  Documents), as the maker groups them; its CLAP version lists them too.
 - **The maker's NKS sounds** -- for Native Instruments' plugins and the many
   labelled *NKS ready* (Super 8, Spitfire, Audio Modeling's SWAM and more),
   with their banks and kinds. StageRig finds these by itself, a minute or so

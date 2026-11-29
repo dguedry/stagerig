@@ -33,6 +33,7 @@ public:
         juce::String family;    // its name without the playing style: "Baroque Alto Recorder"
         juce::String style;     // the playing style, or empty: "Staccato" (splitStyle)
         juce::String library;   // the library it is part of: the folder it was found in
+        juce::String path;      // its path below the folder it was found under: "StageRig Pianos/Accurate-Salamander Grand Piano/Grand Piano.sfz"
     };
     /** Every SFZ instrument (and Decent Sampler preset) on this computer, by name: the system's folders,
         the "Instruments" folder beside the settings and the sample libraries
@@ -84,6 +85,8 @@ public:
         whose name shares most with the wanted one, plain before styled.
         nullptr when nothing fits. */
     static const Instrument* standInFor (const juce::String& wanted, const juce::Array<Instrument>& installed);
+    /** Where an instrument is, for a sentence: its folder, and the library when that is another folder. */
+    static juce::String whereOf (const Instrument&);
 
     /** A synth at this rate with the instrument loaded, or null (and `error` set). */
     static std::unique_ptr<SfzSynth> create (double sampleRate, int blockSize, const juce::File& instrument, juce::String& error);

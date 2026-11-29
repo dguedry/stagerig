@@ -2766,9 +2766,61 @@ int main()
                 engine.injectMidi (0, MidiMessage::noteOff (1, 60));
                 engine.injectMidi (0, MidiMessage::noteOff (1, 64));
                 render (engine, 5);
+
+                /* Its own patch files (.fxp) are its sounds: listed where its maker
+                   keeps them, and one of them loads into the CLAP version, which
+                   keeps its sound the way the file does. */
+                const auto patches = fxpPatchFilesFor (*surge);
+                std::printf ("     Surge XT patch files: %d\n", (int) patches.size());
+                if (patches.empty()) std::printf ("     skip the patch load (no Surge XT patches installed)\n");
+                else
+                {
+                    CHECK (patches.front().group.size() >= 1 && patches.front().group[0].endsWith ("patches"));
+                    auto* plugin = engine.getPlugin (0, 61, 0);
+                    MemoryBlock now, made;
+                    CHECK (plugin != nullptr && plugin->getState (now, 10000) && now.getSize() >= 4 && std::memcmp (now.getData(), "sub3", 4) == 0);
+                    const auto r = fxpState (patches.front().file, now, made);
+                    if (r.failed()) std::printf ("     fxpState: %s\n", r.getErrorMessage().toRawUTF8());
+                    CHECK (r.wasOk() && made.getSize() > 4 && std::memcmp (made.getData(), "sub3", 4) == 0);
+                    CHECK (engine.setPluginState (0, 61, 0, -1, made, patches.front().file.getFileNameWithoutExtension()).isEmpty());
+                    settle();
+                    MemoryBlock after;
+                    CHECK (plugin->getState (after, 10000) && after.getSize() > 4);
+                    CHECK (engine.getSetup().inputs[0].programs[61].slots[0].soundName == patches.front().file.getFileNameWithoutExtension());
+                }
                 engine.clearProgram (0, 61);
             }
         }
+    }
+
+    // --- an .fxp as a sound, for a VST3: its chunk, wrapped the way this host sets a VST3's state ---
+    {
+        const auto dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("StageRigFxpTest-" + String (Time::currentTimeMillis()));
+        dir.createDirectory();
+        struct Cleanup { File d; ~Cleanup() { d.deleteRecursively(); } } cleanup { dir };
+        const String chunk = "sub3 the plugin's own bytes";
+        MemoryBlock fxp;
+        auto be = [&] (uint32 v) { uint8 b[4] = { (uint8) (v >> 24), (uint8) (v >> 16), (uint8) (v >> 8), (uint8) v }; fxp.append (b, 4); };
+        fxp.append ("CcnK", 4); be ((uint32) (52 + chunk.length())); fxp.append ("FPCh", 4); be (1); fxp.append ("cjs3", 4); be (1); be (1);
+        char name[28] = "Test Patch"; fxp.append (name, 28); be ((uint32) chunk.length()); fxp.append (chunk.toRawUTF8(), (size_t) chunk.length());
+        const auto f = dir.getChildFile ("Test Patch.fxp");
+        CHECK (f.replaceWithData (fxp.getData(), fxp.getSize()));
+        XmlElement vst3 ("VST3PluginState");
+        vst3.createNewChildElement ("IComponent")->addTextElement (MemoryBlock ("old", 3).toBase64Encoding());
+        MemoryBlock current, out;
+        AudioProcessor::copyXmlToBinary (vst3, current);
+        CHECK (fxpState (f, current, out).wasOk());
+        auto got = AudioProcessor::getXmlFromBinary (out.getData(), (int) out.getSize());
+        MemoryBlock comp;
+        CHECK (got != nullptr && got->getChildByName ("IComponent") != nullptr && comp.fromBase64Encoding (got->getChildByName ("IComponent")->getAllSubText())
+               && comp.getSize() == (size_t) chunk.length() && std::memcmp (comp.getData(), chunk.toRawUTF8(), comp.getSize()) == 0);
+        // A CLAP that keeps its sound the same way takes the chunk as it is; one that does not is left alone
+        const MemoryBlock clapNow ("sub3 what it plays now", 22);
+        CHECK (fxpState (f, clapNow, out).wasOk() && out.getSize() == (size_t) chunk.length());
+        const MemoryBlock other ("XXXX something else", 19);
+        CHECK (fxpState (f, other, out).failed());
+        f.replaceWithText ("not a patch");
+        CHECK (fxpState (f, current, out).failed());
     }
 
     // --- plugin icons: generated badges always, embedded Windows icons when present ------
@@ -5096,7 +5148,7 @@ int main()
                     ProgramDef got;
                     StringArray left2, standIns;
                     CHECK (SoundFiles::read (qFile, settingsDir, engine.getPluginHost(), got, left2, soundErr, nullptr, &standIns));
-                    CHECK (left2.isEmpty() && standIns.size() == 1 && standIns[0] == "Felt Piano (Moved Pack) plays in place of MovedFeltPianoV2");
+                    CHECK (left2.isEmpty() && standIns.size() == 1 && standIns[0] == "Felt Piano (Felt, Moved Pack) plays in place of MovedFeltPianoV2");
                     CHECK (got.slots.size() == 1 && File (got.slots[0].plugin.fileOrIdentifier) == moved.getChildFile ("Felt/Felt Piano.sfz"));
                     want.plugin.name = "Bosendorfer290";
                     q.slots[0] = want;
@@ -5105,6 +5157,25 @@ int main()
                     CHECK (SoundFiles::write (qFile, q, "Pianos & Keys", "", soundErr));
                     CHECK (SoundFiles::read (qFile, settingsDir, engine.getPluginHost(), got, left2, soundErr, nullptr, &standIns));
                     CHECK (left2.size() == 1 && left2[0].startsWith ("Bosendorfer290") && standIns.isEmpty());
+
+                    /* As the sounds package lays it out: the library a folder down inside a
+                       pack, under a shared folder (the Instruments folder beside the settings
+                       is one). The wanted name's telling word is in that inner folder's name. */
+                    const auto pianos = settingsDir.getChildFile ("Instruments/StageRig Pianos/Accurate-Salamander Grand Piano");
+                    pianos.createDirectory();
+                    for (const auto* n : { "Grand Piano", "Bright Grand Piano", "Grand Piano - Lite" })
+                        pianos.getChildFile (String (n) + ".sfz").replaceWithText ("<region> sample=*sine\n");
+                    settingsDir.getChildFile ("Instruments/StageRig Pianos/Upright/Upright Piano.sfz").create();
+                    settingsDir.getChildFile ("Instruments/StageRig Pianos/Upright/Upright Piano.sfz").replaceWithText ("<region> sample=*sine\n");
+                    String standIn;
+                    CHECK (SfzSynth::find (settingsDir, "SalamanderGrandPianoV3", "SalamanderGrandPianoV3.sfz", &standIn) == pianos.getChildFile ("Grand Piano.sfz"));
+                    CHECK (standIn == "Grand Piano (Accurate-Salamander Grand Piano, StageRig Pianos)");
+                    // No telling word, but the same kind and two words of the name: still a stand-in
+                    CHECK (SfzSynth::find (settingsDir, "YamahaGrandPiano", "x.sfz", &standIn) == pianos.getChildFile ("Grand Piano.sfz"));
+                    // One shared word is too little to choose by: nothing, and the player is asked
+                    CHECK (SfzSynth::find (settingsDir, "Bosendorfer Piano", "x.sfz", &standIn) == File());
+                    CHECK (SfzSynth::find (settingsDir, "Flugelhorn", "x.sfz", &standIn) == File());
+                    settingsDir.getChildFile ("Instruments").deleteRecursively();
                 }
 
                 // Opened into a program, it plays; saved back out of it, it is the same program.

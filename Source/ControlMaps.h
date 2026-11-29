@@ -158,6 +158,24 @@ std::vector<juce::StringArray> nksGroupsFor (std::vector<NksSound>& sounds);
     NKS sounds are made for VST plugins. */
 juce::Result nksStateFor (const juce::File&, const juce::MemoryBlock& current, juce::MemoryBlock& out);
 
+/** A plugin's own sound as bytes (the chunk of an .fxp, the sound inside an
+    NKS preset) as the state this host sets on the plugin: wrapped for its
+    VST3 version, as is for a CLAP that keeps its sound that way, written into
+    the state text of a JUCE-made LV2. `current` is the plugin's state now,
+    which says which, and that the plugin keeps its sound that way (the bytes
+    must begin as its state does). */
+juce::Result rawSoundToState (const juce::uint8* sound, size_t size, const juce::MemoryBlock& current, juce::MemoryBlock& out);
+
+/** Patch files a plugin's maker ships as plain .fxp (Surge XT: its factory,
+    third-party and your own patches), found where that plugin keeps them;
+    each with where it sits, for the list ("Factory patches", "Keys"). Only
+    the plugins StageRig knows the folders of, and only files that name the
+    plugin. */
+struct FxpPatch { juce::File file; juce::StringArray group; };
+std::vector<FxpPatch> fxpPatchFilesFor (const juce::PluginDescription&);
+/** The state for one such file (rawSoundToState of its chunk). */
+juce::Result fxpState (const juce::File&, const juce::MemoryBlock& current, juce::MemoryBlock& out);
+
 /** The standard VST3 preset files (.vstpreset) made for this plugin: in the
     places VST3 keeps them, on Linux and inside the Wine prefixes Windows
     plugins run in ("VST3 Presets/<maker>/<plugin>"), each checked to name

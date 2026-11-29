@@ -3662,6 +3662,17 @@ std::vector<SoundChoice> MainComponent::soundChoicesFor (int input, int program,
         if (! bank.equalsIgnoreCase (desc.name)) group.add (bank);
         all.push_back ({ SoundChoice::From::vst3Preset, f.getFileNameWithoutExtension(), {}, f, -1, group });
     }
+    /* The maker's patch files (Surge XT's .fxp): made for the plugin's VST2
+       sound, which its VST3 reads the same; another version is offered them
+       only when it keeps its sound that way, tried here on the first. */
+    auto patches = fxpPatchFilesFor (desc);
+    if (! patches.empty() && desc.pluginFormatName != "VST3")
+    {
+        MemoryBlock now, made;
+        if (! plugin->getState (now, 10000) || fxpState (patches.front().file, now, made).failed()) patches.clear();
+    }
+    for (const auto& p : patches)
+        all.push_back ({ SoundChoice::From::fxp, p.file.getFileNameWithoutExtension(), {}, p.file, -1, p.group });
 
     /* The maker's sounds are made for the plugin's VST3 version. Another
        version is offered them only when it reads the same sound (Surge XT's
@@ -3739,6 +3750,15 @@ String MainComponent::giveSound (int input, int program, int slot, const SoundCh
         case SoundChoice::From::nks:
             problem = e.setPluginSound (input, program, slot, -1, s.file, s.name);
             break;
+        case SoundChoice::From::fxp:
+        {
+            MemoryBlock now, state;
+            auto* p = e.getPlugin (input, program, slot);
+            if (p == nullptr || ! p->getState (now, 10000)) { problem = "the plugin did not answer"; break; }
+            const auto r = fxpState (s.file, now, state);
+            problem = r.failed() ? r.getErrorMessage() : e.setPluginState (input, program, slot, -1, state, s.name);
+            break;
+        }
     }
     if (problem.isNotEmpty()) { showStatus (pluginName + ": " + problem); return problem; }
     markDirty();
@@ -5175,9 +5195,48 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
                         + (standIns.isEmpty() ? String (". Change anything: it is your program now.") : ". " + standIns.joinIntoString ("; ") + "."));
             return;
         }
-        /* What is missing, and -- for the free plugins whose packages StageRig
-           knows -- a button that installs them, looks for them, and opens the
-           sound again, whole. The rest is pointed at its maker's page. */
+        /* What is missing: for each instrument the sound named that is not
+           here, a choice of what to play it with instead, from what this
+           computer has -- a missing sampled instrument offers your sampled
+           ones of its kind first, then every instrument plugin, then the rest;
+           a missing plugin offers the plugins first -- or to leave it out.
+           And, for the free plugins whose packages StageRig knows, a button
+           that installs them, looks for them, and opens the sound again,
+           whole. The rest is pointed at its maker's page. */
+        struct Gap { int slot = -1; String wanted; StringArray names; std::vector<PluginDescription> options; int suggested = -1; };
+        std::vector<Gap> gaps;
+        {
+            const auto sampled = SfzSynth::installedInstruments (settings.getFile().getParentDirectory());
+            std::vector<PluginDescription> plugins;
+            for (const auto& d : engine.getPluginHost().getKnownPlugins().getTypes()) if (d.isInstrument) plugins.push_back (d);
+            std::sort (plugins.begin(), plugins.end(), [] (const PluginDescription& a, const PluginDescription& b) { return a.name.compareNatural (b.name) < 0; });
+            for (int i = 0; i < (int) def.slots.size(); ++i)
+            {
+                const auto& s = def.slots[(size_t) i];
+                if (s.kind != SlotDef::Kind::plugin) continue;
+                bool gone = false;
+                for (const auto& m : missing) gone = gone || (m.name == s.plugin.name && m.pluginFormatName == s.plugin.pluginFormatName);
+                if (! gone) continue;
+                Gap g;
+                g.slot = i;
+                g.wanted = s.plugin.name;
+                const bool sampler = s.plugin.pluginFormatName == SamplerPluginFormat::getFormatName();
+                const auto kind = SfzSynth::categoryOf (s.plugin.name);
+                auto addSampled = [&] (bool ofItsKind)
+                {
+                    for (const auto& in : sampled)
+                        if ((in.category == kind) == ofItsKind)
+                        {
+                            g.names.add (in.name + "  (sampled: " + SfzSynth::whereOf (in) + ")");
+                            g.options.push_back (SamplerPluginFormat::describe (in.file));
+                        }
+                };
+                auto addPlugins = [&] { for (const auto& d : plugins) { g.names.add (d.name + "  (" + d.pluginFormatName + " plugin)"); g.options.push_back (d); } };
+                if (sampler) { addSampled (true); if (! g.options.empty()) g.suggested = 0; addPlugins(); addSampled (false); }
+                else { addPlugins(); addSampled (true); addSampled (false); }
+                if (! g.options.empty()) gaps.push_back (std::move (g));
+            }
+        }
         StringArray packages, formats, sites;
         for (const auto& d : missing)
         {
@@ -5187,18 +5246,48 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
         }
         const bool canInstall = ! packages.isEmpty() && ! PluginInstall::installCommand (packages).isEmpty();
         String text = "These parts of the sound did not come with it:\n\n    " + left.joinIntoString ("\n    ") + "\n\n";
-        if (canInstall) text << "Install them now? The system asks for your password; StageRig then looks for them and opens the sound again, whole."
+        if (! gaps.empty()) text << "Pick what plays each one instead, from what this computer has, or leave it out: the sound's levels, ranges and effects stay as they are.\n\n";
+        if (canInstall) text << (gaps.empty() ? "Install them now? " : "Or install them: ") << "The system asks for your password; StageRig then looks for them and opens the sound again, whole."
                              << (sites.isEmpty() ? "" : " What is not in a package is pointed to on its maker's page.");
-        else if (! sites.isEmpty()) text << "Get what is missing from its maker's page (it opens in your browser), then open the sound again.";
-        else text << "Install what is missing, then open the sound again. The manual's Good free plugins to start with has the commands.";
+        else if (! sites.isEmpty()) text << (gaps.empty() ? "Get" : "Or get") << " what is missing from its maker's page (it opens in your browser), then open the sound again.";
+        else if (gaps.empty()) text << "Install what is missing, then open the sound again. The manual's Good free plugins to start with has the commands.";
         auto* w = new AlertWindow (def.name + ": not everything is on this computer", text, MessageBoxIconType::WarningIcon);
-        if (canInstall) w->addButton ("Install them", 1, KeyPress (KeyPress::returnKey));
-        else if (! sites.isEmpty()) w->addButton ("Open the maker's page", 2, KeyPress (KeyPress::returnKey));
-        w->addButton (canInstall || ! sites.isEmpty() ? "Not now" : "OK", 0, KeyPress (KeyPress::escapeKey));
-        w->enterModalState (true, ModalCallbackFunction::create ([this, w, inputIndex, program, file, packages, formats, sites] (int r)
+        for (size_t i = 0; i < gaps.size(); ++i)
+        {
+            StringArray items = gaps[i].names;
+            items.insert (0, "Leave it out");
+            w->addComboBox ("gap" + String (i), items, "Play " + gaps[i].wanted + " with");
+            w->getComboBoxComponent ("gap" + String (i))->setSelectedId (gaps[i].suggested + 2, dontSendNotification);   // 1 = leave it out
+        }
+        if (! gaps.empty()) w->addButton ("Use these", 3, KeyPress (KeyPress::returnKey));
+        if (canInstall) w->addButton ("Install them", 1, gaps.empty() ? KeyPress (KeyPress::returnKey) : KeyPress());
+        else if (! sites.isEmpty()) w->addButton ("Open the maker's page", 2, gaps.empty() ? KeyPress (KeyPress::returnKey) : KeyPress());
+        w->addButton (canInstall || ! sites.isEmpty() || ! gaps.empty() ? "Not now" : "OK", 0, KeyPress (KeyPress::escapeKey));
+        w->enterModalState (true, ModalCallbackFunction::create ([this, w, inputIndex, program, file, packages, formats, sites, gaps, def] (int r)
         {
             std::unique_ptr<AlertWindow> owned (w);
             if (r == 2) { for (const auto& s : sites) URL (s).launchInDefaultBrowser(); return; }
+            if (r == 3)
+            {
+                // What was chosen takes the missing instrument's place, with that slot's settings; its old plugin's state goes
+                ProgramDef swapped = def;
+                StringArray said;
+                for (size_t i = 0; i < gaps.size(); ++i)
+                {
+                    const int sel = w->getComboBoxComponent ("gap" + String (i))->getSelectedId() - 2;
+                    if (sel < 0 || sel >= (int) gaps[i].options.size() || gaps[i].slot >= (int) swapped.slots.size()) continue;
+                    auto& slot = swapped.slots[(size_t) gaps[i].slot];
+                    slot.plugin = gaps[i].options[(size_t) sel];
+                    slot.state.reset();
+                    slot.soundName.clear();
+                    said.add (slot.plugin.name + " plays in place of " + gaps[i].wanted);
+                }
+                engine.replaceProgram (inputIndex, program, swapped);
+                programsPanel->refresh();
+                markDirty();
+                showStatus ("Program " + String (program).paddedLeft ('0', 3) + " is now " + swapped.name + (said.isEmpty() ? String (".") : ". " + said.joinIntoString ("; ") + "."));
+                return;
+            }
             if (r != 1) return;
             showStatus ("Installing " + packages.joinIntoString (", ") + ": the system asks for your password, then StageRig looks for the new plugins...");
             PluginInstall::installAndScan (engine.getPluginHost(), packages, formats, [this, inputIndex, program, file, sites] (bool ok, String output)
