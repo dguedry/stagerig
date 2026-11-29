@@ -1237,7 +1237,7 @@ public:
         scenes = sg.isPlayedByHand();
         sectionsHeader.setText (scenes ? "SCENES" : "SECTIONS", dontSendNotification);
         addSectionBtn.setButtonText (scenes ? "+ Add scene" : "Mark section here");
-        addSectionBtn.setTooltip (scenes ? "A new scene at the end, holding the programs loaded on every keyboard now"
+        addSectionBtn.setTooltip (scenes ? "A new scene at the end, holding the programs loaded on every keyboard now, each instrument on or off and at its level"
                                          : "A new section where the track is playing now, or at the green cue while it is stopped. "
                                            "Or double-click the timeline where the section should start.");
         for (auto* c : std::initializer_list<Component*> { timeline.get(), &playBtn, &zoomOutBtn, &zoomInBtn, &fitBtn }) c->setVisible (! scenes);
@@ -1740,7 +1740,7 @@ private:
                 time.setVisible (false);
                 vamp.setVisible (false);
                 addAndMakeVisible (capture);
-                capture.setTooltip ("This scene's programs become what is loaded on every keyboard now; its other actions stay");
+                capture.setTooltip ("This scene's programs become what is loaded on every keyboard now, each instrument on or off and at its level as it plays now; its other actions stay");
                 capture.onClick = [this] { owner.captureScene (index); };
                 addAndMakeVisible (up);
                 up.setTooltip ("Move this scene up");

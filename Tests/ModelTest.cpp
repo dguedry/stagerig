@@ -77,7 +77,8 @@ int main()
             ActionDef part; part.kind = ActionDef::Kind::part; part.channel = 10; part.on = false;
             ActionDef fx; fx.kind = ActionDef::Kind::effect; fx.input = 0; fx.chain = ProgramDef::midiChainOf (2); fx.effect = 1; fx.on = false;
             ActionDef cue; cue.kind = ActionDef::Kind::midi; cue.portIdentifier = "id:lights"; cue.portName = "Lights"; cue.midiType = ActionDef::MidiType::controller; cue.channel = 16; cue.data1 = 20; cue.data2 = 64;
-            sg.markers[1].actions = { prog, part, fx, cue };
+            ActionDef inst; inst.kind = ActionDef::Kind::instrument; inst.input = 1; inst.program = 7; inst.slot = 2; inst.on = false; inst.gainDb = -4.5f;
+            sg.markers[1].actions = { prog, part, fx, cue, inst };
         }
         s.songs.push_back (sg);
         s.transportCC = 85;
@@ -261,7 +262,9 @@ int main()
     CHECK (! SongDef::fromVar (SongDef().toVar()).hasKey() && SongDef::fromVar (SongDef().toVar()).keyRoot == -1);
     {
         const auto& acts = loaded.songs[0].markers[1].actions;
-        CHECK (loaded.songs[0].markers[0].actions.empty() && acts.size() == 4);
+        CHECK (loaded.songs[0].markers[0].actions.empty() && acts.size() == 5);
+        CHECK (acts[4].kind == ActionDef::Kind::instrument && acts[4].input == 1 && acts[4].program == 7 && acts[4].slot == 2 && ! acts[4].on
+               && std::abs (acts[4].gainDb + 4.5f) < 1e-4f);
         CHECK (acts[0].kind == ActionDef::Kind::program && acts[0].input == 1 && acts[0].program == 7);
         CHECK (acts[1].kind == ActionDef::Kind::part && acts[1].channel == 10 && ! acts[1].on);
         CHECK (acts[2].kind == ActionDef::Kind::effect && acts[2].chain == ProgramDef::midiChainOf (2) && acts[2].effect == 1 && ! acts[2].on);

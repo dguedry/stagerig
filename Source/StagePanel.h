@@ -549,7 +549,7 @@ private:
         // The values, from the model and the hub's view: never a round trip here.
         if (p.knobs.size() >= 2)
         {
-            p.knobs[0]->set ((sd.gainDb + 60.0) / 72.0);
+            p.knobs[0]->set ((engine.slotGainDbNow (p.input, program, slot) + 60.0) / 72.0);     // as it is now: a scene may have it for itself
             p.knobs[1]->set ((sd.pan + 1.0) / 2.0);
         }
         for (size_t b = 0; b < p.buttons.size() && b < view.buttonOn.size(); ++b)

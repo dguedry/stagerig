@@ -5982,11 +5982,12 @@ int main()
                     engine.selectProgram (0, 95);
                     engine.captureScene (staged, 1);
                     {
-                        // One program action per keyboard (the track input aside), then the cue, kept.
-                        int keyboards = 0;
-                        for (const auto& in : engine.getSetup().inputs) if (! in.isTrack() && in.currentProgram >= 0) ++keyboards;
+                        // One program action per keyboard (the track input aside), each followed by its instruments, then the cue, kept.
+                        int expected = 1;
+                        for (const auto& in : engine.getSetup().inputs)
+                            if (! in.isTrack() && in.currentProgram >= 0) expected += 1 + (int) in.programs[(size_t) in.currentProgram].slots.size();
                         const auto& acts = sg.markers[1].actions;
-                        CHECK ((int) acts.size() == keyboards + 1 && acts[0].kind == ActionDef::Kind::program && acts[0].input == 0 && acts[0].program == 95
+                        CHECK ((int) acts.size() == expected && acts[0].kind == ActionDef::Kind::program && acts[0].input == 0 && acts[0].program == 95
                                && acts.back().kind == ActionDef::Kind::midi);
                     }
                     engine.moveScene (staged, 2, 0);
@@ -6008,6 +6009,58 @@ int main()
                     engine.setSongClick (staged, false, 4);
                     CHECK (engine.songHasScenes (staged));
                     std::printf ("     scenes: three by hand, entered, stepped, tapped, captured, moved\n");
+
+                    /* A scene's variation: one program, two instruments, the pad off in
+                       the outro and the piano down in the verse. Built by setting the
+                       program up and adding a scene; played back live, the program as
+                       saved untouched, and picked by itself it plays as saved. */
+                    {
+                        ProgramDef two;
+                        two.name = "Piano and pad";
+                        SlotDef piano; piano.kind = SlotDef::Kind::external; piano.midiOutName = "Piano";
+                        SlotDef pad = piano; pad.midiOutName = "Pad";
+                        two.slots = { piano, pad };
+                        engine.replaceProgram (0, 96, two);
+                        engine.selectProgram (0, 96); settle();
+                        const int varied = engine.addSong ("Varied");
+                        engine.setSlotEnabled (0, 96, 1, false);
+                        const int outro = engine.addScene (varied, "Outro");
+                        engine.setSlotEnabled (0, 96, 1, true);
+                        engine.setSlotGainDb (0, 96, 0, -6.0f);
+                        const int verseV = engine.addScene (varied, "Verse");
+                        const auto& vs = engine.getSongs()[(size_t) varied];
+                        auto find = [&] (int scene, int slot) -> const ActionDef*
+                        {
+                            for (const auto& a : vs.markers[(size_t) scene].actions)
+                                if (a.kind == ActionDef::Kind::instrument && a.input == 0 && a.program == 96 && a.slot == slot) return &a;
+                            return nullptr;
+                        };
+                        CHECK (find (outro, 0) != nullptr && find (outro, 0)->on && std::abs (find (outro, 0)->gainDb) < 0.01f);
+                        CHECK (find (outro, 1) != nullptr && ! find (outro, 1)->on);
+                        CHECK (find (verseV, 0) != nullptr && std::abs (find (verseV, 0)->gainDb + 6.0f) < 0.01f && find (verseV, 1)->on);
+                        CHECK (engine.describeAction (*find (outro, 1)).contains ("Turn off") && engine.describeAction (*find (verseV, 0)).contains ("-6.0 dB"));
+
+                        const auto& saved = engine.getSetup().inputs[0].programs[96].slots;
+                        engine.selectSong (varied); settle();                     // the outro first
+                        CHECK (engine.getScene() == outro && ! engine.slotEnabledNow (0, 96, 1) && std::abs (engine.slotGainDbNow (0, 96, 0)) < 0.01f);
+                        CHECK (saved[1].enabled && std::abs (saved[0].gainDb + 6.0f) < 0.01f);      // the program as saved is not the scene's
+                        engine.selectScene (verseV); settle();
+                        CHECK (engine.slotEnabledNow (0, 96, 1) && std::abs (engine.slotGainDbNow (0, 96, 0) + 6.0f) < 0.01f);
+                        engine.selectScene (outro); settle();
+                        CHECK (! engine.slotEnabledNow (0, 96, 1));
+                        engine.selectProgram (0, 96); settle();                   // picked by itself: as saved
+                        CHECK (engine.slotEnabledNow (0, 96, 1) && std::abs (engine.slotGainDbNow (0, 96, 0) + 6.0f) < 0.01f);
+                        engine.selectScene (outro); settle();
+                        const auto kept = engine.captureSetup (-1, false);
+                        CHECK (kept.inputs[0].programs[96].slots[1].enabled);    // a scene's setting is never saved into the program
+
+                        // The piano taken out: the scenes' actions for it go, the pad's follow it down.
+                        engine.removeSlot (0, 96, 0);
+                        CHECK (find (outro, 1) == nullptr && find (outro, 0) != nullptr && ! find (outro, 0)->on);
+                        engine.removeSong (varied);
+                        engine.clearProgram (0, 96);
+                        std::printf ("     scenes: an instrument off in one, down in another, live only, the program as saved\n");
+                    }
                     engine.selectSongInSet (0); settle();
                     CHECK (engine.currentSongIndex() == keyed && engine.getSceneCount() == 0);
                     engine.removeSong (staged);

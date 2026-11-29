@@ -2078,9 +2078,9 @@ void Engine::removeInput (int inputIndex)
         {
             auto& acts = m.actions;
             acts.erase (std::remove_if (acts.begin(), acts.end(), [inputIndex] (const ActionDef& a)
-                { return (a.kind == ActionDef::Kind::program || a.kind == ActionDef::Kind::effect) && a.input == inputIndex; }), acts.end());
+                { return (a.kind == ActionDef::Kind::program || a.kind == ActionDef::Kind::effect || a.kind == ActionDef::Kind::instrument) && a.input == inputIndex; }), acts.end());
             for (auto& a : acts)
-                if ((a.kind == ActionDef::Kind::program || a.kind == ActionDef::Kind::effect) && a.input > inputIndex) --a.input;
+                if ((a.kind == ActionDef::Kind::program || a.kind == ActionDef::Kind::effect || a.kind == ActionDef::Kind::instrument) && a.input > inputIndex) --a.input;
         }
     }
     // Slots that played this input's sounds, or a later input's, follow the renumbering.
@@ -3025,15 +3025,30 @@ void Engine::captureScene (int songIndex, int sceneIndex)
     auto& s = setup.songs[(size_t) songIndex];
     if (sceneIndex < 0 || sceneIndex >= (int) s.markers.size()) return;
     auto& actions = s.markers[(size_t) sceneIndex].actions;
-    // The program actions go, replaced by one per input for what is loaded now; parts, effects and cues stay.
-    actions.erase (std::remove_if (actions.begin(), actions.end(), [] (const ActionDef& a) { return a.kind == ActionDef::Kind::program; }), actions.end());
+    /* The program and instrument actions go, replaced by what plays now: one
+       program per input, then each of its instruments, on or off and at its
+       level -- the scene's variation, all of it, so the scene sounds the same
+       whatever the program was last saved as. Playing the scene later sets
+       them for itself only (setSlotLive). Parts, effects and cues stay. */
+    actions.erase (std::remove_if (actions.begin(), actions.end(), [] (const ActionDef& a)
+        { return a.kind == ActionDef::Kind::program || a.kind == ActionDef::Kind::instrument; }), actions.end());
     std::vector<ActionDef> programs;
     for (int i = 0; i < (int) setup.inputs.size(); ++i)
     {
         if (setup.inputs[(size_t) i].isTrack()) continue;         // the track's program follows the song
         ActionDef a;
         a.kind = ActionDef::Kind::program; a.input = i; a.program = setup.inputs[(size_t) i].currentProgram;
-        if (a.program >= 0) programs.push_back (a);
+        if (a.program < 0) continue;
+        programs.push_back (a);
+        const auto& prog = setup.inputs[(size_t) i].programs[(size_t) a.program];
+        for (int sl = 0; sl < (int) prog.slots.size(); ++sl)
+        {
+            const bool on = slotEnabledNow (i, a.program, sl);
+            const float dB = slotGainDbNow (i, a.program, sl);
+            ActionDef v;
+            v.kind = ActionDef::Kind::instrument; v.input = i; v.program = a.program; v.slot = sl; v.on = on; v.gainDb = dB;
+            programs.push_back (v);
+        }
     }
     actions.insert (actions.begin(), programs.begin(), programs.end());
     listeners.call ([] (Listener& l) { l.transportChanged(); l.setupChanged(); });
@@ -3235,6 +3250,10 @@ void Engine::performAction (int songIndex, const ActionDef& a)
             if (validInput (a.input))
                 setEffectBypassed (a.input, a.program >= 0 ? a.program : setup.inputs[(size_t) a.input].currentProgram, a.chain, a.effect, ! a.on);
             break;
+        case ActionDef::Kind::instrument:
+            if (validInput (a.input))
+                setSlotLive (a.input, a.program >= 0 ? a.program : setup.inputs[(size_t) a.input].currentProgram, a.slot, a.on, a.gainDb);
+            break;
         case ActionDef::Kind::midi:
         {
             const int ch = jlimit (1, 16, a.channel);
@@ -3282,6 +3301,16 @@ String Engine::describeAction (const ActionDef& a) const
                                : ProgramDef::slotOfChain (a.chain) < (int) prog.slots.size() ? prog.slots[(size_t) ProgramDef::slotOfChain (a.chain)].displayName()
                                                                                               : String ("an instrument");
             return String (a.on ? "Turn on " : "Bypass ") + what + " (" + where + ") on " + in.name;
+        }
+        case ActionDef::Kind::instrument:
+        {
+            if (! validInput (a.input)) return "an instrument on a keyboard that is gone";
+            const auto& in = setup.inputs[(size_t) a.input];
+            const int p = jlimit (0, InputDef::numPrograms - 1, a.program >= 0 ? a.program : in.currentProgram);
+            const auto& prog = in.programs[(size_t) p];
+            const String what = a.slot < (int) prog.slots.size() ? prog.slots[(size_t) a.slot].displayName() : "instrument " + String (a.slot + 1);
+            const String level = a.gainDb <= -59.9f ? String ("silent") : (a.gainDb >= 0.0f ? "+" : "") + String (a.gainDb, 1) + " dB";
+            return a.on ? what + " on " + in.name + " plays at " + level : "Turn off " + what + " on " + in.name;
         }
         case ActionDef::Kind::midi:
         {
@@ -3828,6 +3857,19 @@ void Engine::selectProgram (int inputIndex, int program)
     def.currentProgram = program;
 
     auto* next = ensureProgramLoaded (inputIndex, program);
+
+    /* Picked, it plays as saved: a scene that turned an instrument off or
+       down did so for itself only (setSlotLive), and its own instrument
+       actions come after its program actions, so a scene still lands as it
+       was captured. */
+    {
+        const auto& progDef = def.programs[(size_t) program];
+        for (size_t sl = 0; sl < next->slots.size() && sl < progDef.slots.size(); ++sl)
+        {
+            next->slots[sl]->enabled.store (progDef.slots[sl].enabled);
+            next->slots[sl]->gain.store (Decibels::decibelsToGain (progDef.slots[sl].gainDb, -60.0f));
+        }
+    }
 
     // `active` only changes on this thread, so reading it outside the lock is safe.
     ProgramRuntime* const outgoing = in.active != next ? in.active : nullptr;
@@ -4442,6 +4484,16 @@ void Engine::removeSlot (int inputIndex, int program, int slotIndex)
     }
     def.slots.erase (def.slots.begin() + slotIndex);
 
+    // Scenes that turn this program's instruments on, off or to a level follow it.
+    for (auto& song : setup.songs)
+        for (auto& m : song.markers)
+        {
+            auto& acts = m.actions;
+            auto here = [=] (const ActionDef& a) { return a.kind == ActionDef::Kind::instrument && a.input == inputIndex && a.program == program; };
+            acts.erase (std::remove_if (acts.begin(), acts.end(), [&] (const ActionDef& a) { return here (a) && a.slot == slotIndex; }), acts.end());
+            for (auto& a : acts) if (here (a) && a.slot > slotIndex) --a.slot;
+        }
+
     if (auto* rt = getLoaded (inputIndex, program))
     {
         std::unique_ptr<SlotRuntime> removed;
@@ -4500,6 +4552,39 @@ void Engine::setSlotControlMap (int inputIndex, int program, int slotIndex, cons
 }
 
 PERF_SLOT_SETTER (setSlotEnabled,    enabled,    enabled.store (v))
+
+void Engine::setSlotLive (int inputIndex, int program, int slotIndex, bool on, float gainDb)
+{
+    auto* rt = getLoaded (inputIndex, program);
+    if (rt == nullptr || slotIndex < 0 || slotIndex >= (int) rt->slots.size()) return;
+    rt->slots[(size_t) slotIndex]->enabled.store (on);
+    rt->slots[(size_t) slotIndex]->gain.store (Decibels::decibelsToGain (jlimit (-60.0f, 12.0f, gainDb), -60.0f));
+    listeners.call ([=] (Listener& l) { l.slotLiveChanged (inputIndex, program, slotIndex); });
+}
+
+bool Engine::slotEnabledNow (int inputIndex, int program, int slotIndex) const
+{
+    if (! validInput (inputIndex) || ! validProgram (program)) return false;
+    const auto& def = setup.inputs[(size_t) inputIndex].programs[(size_t) program];
+    if (slotIndex < 0 || slotIndex >= (int) def.slots.size()) return false;
+    if (auto* rt = getLoaded (inputIndex, program); rt != nullptr && slotIndex < (int) rt->slots.size())
+        return rt->slots[(size_t) slotIndex]->enabled.load();
+    return def.slots[(size_t) slotIndex].enabled;
+}
+
+float Engine::slotGainDbNow (int inputIndex, int program, int slotIndex) const
+{
+    if (! validInput (inputIndex) || ! validProgram (program)) return 0.0f;
+    const auto& def = setup.inputs[(size_t) inputIndex].programs[(size_t) program];
+    if (slotIndex < 0 || slotIndex >= (int) def.slots.size()) return 0.0f;
+    const float saved = def.slots[(size_t) slotIndex].gainDb;
+    if (auto* rt = getLoaded (inputIndex, program); rt != nullptr && slotIndex < (int) rt->slots.size())
+    {
+        const float now = Decibels::gainToDecibels (rt->slots[(size_t) slotIndex]->gain.load(), -60.0f);
+        return std::abs (now - saved) < 0.05f ? saved : now;      // as saved, not as the float round trip has it
+    }
+    return saved;
+}
 PERF_SLOT_SETTER (setSlotGainDb,     gainDb,     gain.store (Decibels::decibelsToGain (v, -60.0f)))
 PERF_SLOT_SETTER (setSlotTranspose,  transpose,  transpose.store (v))
 PERF_SLOT_SETTER (setSlotOutChannel, outChannel, outChannel.store (v))

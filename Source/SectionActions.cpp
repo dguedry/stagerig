@@ -29,7 +29,7 @@ namespace
             addAndMakeVisible (empty);
             empty.setColour (Label::textColourId, textDim);
             empty.setJustificationType (Justification::centred);
-            empty.setText ("Nothing yet. + Add... puts a keyboard on a program, mutes a part, bypasses an effect, or cues a lighting desk.", dontSendNotification);
+            empty.setText ("Nothing yet. + Add... puts a keyboard on a program, turns an instrument off or on, mutes a part, bypasses an effect, or cues a lighting desk.", dontSendNotification);
             rebuild();
         }
 
@@ -219,6 +219,32 @@ namespace
                 }
                 menu.addSubMenu ("Bypass an effect", bypass, bypass.getNumItems() > 0);
                 menu.addSubMenu ("Turn an effect on", enable, enable.getNumItems() > 0);
+            }
+
+            // Instruments of each keyboard's current program: off, or on at the level they play at now.
+            {
+                PopupMenu offMenu, onMenu;
+                for (int i = 0; i < (int) setup.inputs.size(); ++i)
+                {
+                    const auto& in = setup.inputs[(size_t) i];
+                    if (in.isTrack()) continue;
+                    const auto& prog = in.programs[(size_t) in.currentProgram];
+                    PopupMenu offs, ons;
+                    for (int sl = 0; sl < (int) prog.slots.size(); ++sl)
+                    {
+                        ActionDef a; a.kind = ActionDef::Kind::instrument; a.input = i; a.program = in.currentProgram; a.slot = sl;
+                        a.gainDb = engine.slotGainDbNow (i, in.currentProgram, sl);
+                        const String name = prog.slots[(size_t) sl].displayName();
+                        a.on = false; add (offs, name, a);
+                        a.on = true;  add (ons, name + "   (at " + String (a.gainDb, 1) + " dB, as it plays now)", a);
+                    }
+                    if (offs.getNumItems() == 0) continue;
+                    const String title = in.name + "  (its program now: " + String (in.currentProgram).paddedLeft ('0', 3) + " " + prog.name + ")";
+                    offMenu.addSubMenu (title, offs);
+                    onMenu.addSubMenu (title, ons);
+                }
+                menu.addSubMenu ("Turn an instrument off", offMenu, offMenu.getNumItems() > 0);
+                menu.addSubMenu ("Turn an instrument on", onMenu, onMenu.getNumItems() > 0);
             }
 
             menu.addSeparator();

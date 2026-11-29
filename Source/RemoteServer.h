@@ -107,6 +107,7 @@ private:
     }
     void setupChanged() override              { ++revision; }
     void programContentChanged (int, int) override { ++revision; }
+    void slotLiveChanged (int, int, int) override  { ++revision; }
 
 
     Engine& engine;

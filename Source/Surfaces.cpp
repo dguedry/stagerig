@@ -507,7 +507,7 @@ SurfaceView SurfaceHub::viewFor (int input)
     for (int s = 0; s < (int) prog.slots.size(); ++s)
     {
         const auto& sd = prog.slots[(size_t) s];
-        if (! sd.enabled) continue;
+        if (! engine.slotEnabledNow (input, program, s)) continue;     // a scene may have turned it off
         const uint32 c = dim (instrumentColour (s), 0.22f);
         for (int key = jmax (0, sd.lowKey - t); key <= jmin (127, sd.highKey - t); ++key)
             if (v.keyColours[(size_t) key] == 0) v.keyColours[(size_t) key] = c;
@@ -515,7 +515,7 @@ SurfaceView SurfaceHub::viewFor (int input)
     for (int s = 0; s < (int) prog.slots.size(); ++s)
     {
         const auto& sd = prog.slots[(size_t) s];
-        if (! sd.enabled || ! sd.isPlugin()) continue;
+        if (! engine.slotEnabledNow (input, program, s) || ! sd.isPlugin()) continue;
         if (const auto* map = library.find (sd.plugin, sd.controlMap))
             for (const auto& z : map->keys)
                 for (int note = z.low; note <= z.high; ++note)

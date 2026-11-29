@@ -93,6 +93,7 @@ private:
     void outputsChanged() override;
     void programChanged (int inputIndex, int program) override;
     void programContentChanged (int inputIndex, int program) override;
+    void slotLiveChanged (int inputIndex, int program, int slot) override;
     void learnReceived (int inputIndex, MappingDef::Source, int number) override;
     void learnedKeyboardKnob (int inputIndex, int knob) override;
     void tapTempoLearned (int cc) override;

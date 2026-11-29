@@ -2710,7 +2710,8 @@ String RemoteServer::panelJson (int input) const
         if (isSwitch) k->setProperty ("switch", true);
         knobs.add (var (k.get()));
     };
-    knob ("level", "Level", (sd.gainDb + 60.0) / 72.0, sd.gainDb <= -59.9f ? String ("off") : (sd.gainDb >= 0.0f ? "+" : "") + String (sd.gainDb, 1) + " dB");
+    const float levelDb = engine.slotGainDbNow (input, program, slot);        // as it is now: a scene may have it for itself
+    knob ("level", "Level", (levelDb + 60.0) / 72.0, levelDb <= -59.9f ? String ("off") : (levelDb >= 0.0f ? "+" : "") + String (levelDb, 1) + " dB");
     const int pan = roundToInt (sd.pan * 50.0f);
     knob ("pan", "Pan", (sd.pan + 1.0) / 2.0, pan == 0 ? String ("C") : pan < 0 ? "L " + String (-pan) : "R " + String (pan));
     if (hasPage)
@@ -2886,7 +2887,7 @@ String RemoteServer::slotsJson (int inputIndex) const
                         add (ProgramDef::midiChainOf (sIdx), e, md.plugin.name + " \xe2\x80\x94 MIDI chain of " + slot.displayName(), ! md.bypassed);
                 // An external instrument has no window of its own; its effects still do.
                 if (slot.plugin.name.isNotEmpty() && slot.isPlugin())
-                    add (sIdx, -1, slot.plugin.name + " (instrument " + String (sIdx + 1) + ")", slot.enabled);
+                    add (sIdx, -1, slot.plugin.name + " (instrument " + String (sIdx + 1) + ")", engine.slotEnabledNow (inputIndex, prog, sIdx));
                 for (int e = 0; e < (int) slot.effects.size(); ++e)
                     if (slot.effects[(size_t) e].plugin.name.isNotEmpty())
                         add (sIdx, e, slot.effects[(size_t) e].plugin.name + " \xe2\x80\x94 effect on " + slot.displayName(),

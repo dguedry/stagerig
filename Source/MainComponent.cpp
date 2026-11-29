@@ -2140,7 +2140,11 @@ public:
                 for (int s = 0; s < (int) def.slots.size(); ++s)
                 {
                     auto row = std::make_unique<SlotRow> (*this, s);
-                    row->update (def.slots[(size_t) s], engine.isPluginAlive (in, prog, s), engine.isPluginLoading (in, prog, s), engine.getPluginLoadError (in, prog, s), in, prog);
+                    // On and level as they are now: a scene may have changed them for itself (Engine::setSlotLive).
+                    auto shown = def.slots[(size_t) s];
+                    shown.enabled = engine.slotEnabledNow (in, prog, s);
+                    shown.gainDb = engine.slotGainDbNow (in, prog, s);
+                    row->update (shown, engine.isPluginAlive (in, prog, s), engine.isPluginLoading (in, prog, s), engine.getPluginLoadError (in, prog, s), in, prog);
                     container.addAndMakeVisible (row.get());
                     rows.push_back (std::move (row));
                 }
@@ -4281,6 +4285,16 @@ void MainComponent::programContentChanged (int inputIndex, int program)
             self->slotsPanel->refresh();
             self->mappingsPanel->refresh();
         }
+    });
+}
+
+void MainComponent::slotLiveChanged (int inputIndex, int program, int)
+{
+    // Not a change to the setup (nothing to save): only what the rows show.
+    MessageManager::callAsync ([self = SafePointer<MainComponent> (this), inputIndex, program]
+    {
+        if (self != nullptr && inputIndex == self->selectedInput && program == self->getEditedProgram())
+            self->slotsPanel->refresh();
     });
 }
 

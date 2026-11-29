@@ -602,7 +602,7 @@ File chartsFolderFor (const File& setupFile)
 var ActionDef::toVar() const
 {
     auto* o = new DynamicObject();
-    static const char* kinds[] = { "program", "part", "effect", "midi" };
+    static const char* kinds[] = { "program", "part", "effect", "midi", "instrument" };
     o->setProperty ("kind", kinds[(int) kind]);
     switch (kind)
     {
@@ -621,6 +621,13 @@ var ActionDef::toVar() const
             o->setProperty ("effect", effect);
             o->setProperty ("on", on);
             break;
+        case Kind::instrument:
+            o->setProperty ("input", input);
+            if (program >= 0) o->setProperty ("program", program);
+            o->setProperty ("slot", slot);
+            o->setProperty ("on", on);
+            o->setProperty ("gainDb", gainDb);
+            break;
         case Kind::midi:
             o->setProperty ("portIdentifier", portIdentifier);
             o->setProperty ("portName", portName);
@@ -637,9 +644,12 @@ ActionDef ActionDef::fromVar (const var& v)
 {
     ActionDef a;
     const auto kind = propStr (v, "kind");
-    a.kind = kind == "part" ? Kind::part : kind == "effect" ? Kind::effect : kind == "midi" ? Kind::midi : Kind::program;
+    a.kind = kind == "part" ? Kind::part : kind == "effect" ? Kind::effect : kind == "midi" ? Kind::midi
+           : kind == "instrument" ? Kind::instrument : Kind::program;
     a.input   = jmax (0, prop<int> (v, "input", 0));
-    a.program = jlimit (-1, InputDef::numPrograms - 1, prop<int> (v, "program", a.kind == Kind::effect ? -1 : 0));
+    a.program = jlimit (-1, InputDef::numPrograms - 1, prop<int> (v, "program", a.kind == Kind::effect || a.kind == Kind::instrument ? -1 : 0));
+    a.slot    = jmax (0, prop<int> (v, "slot", 0));
+    a.gainDb  = jlimit (-60.0f, 12.0f, (float) prop<double> (v, "gainDb", 0.0));
     a.channel = jlimit (1, 16, prop<int> (v, "channel", 1));
     a.on      = prop<bool> (v, "on", true);
     a.chain   = prop<int> (v, "chain", -1);

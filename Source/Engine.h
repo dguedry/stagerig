@@ -66,6 +66,8 @@ public:
         virtual void programChanged (int inputIndex, int program) { juce::ignoreUnused (inputIndex, program); }
         /** Slots, effects or mappings of a program were edited, or its load state changed. */
         virtual void programContentChanged (int inputIndex, int program) { juce::ignoreUnused (inputIndex, program); }
+        /** A scene turned an instrument on or off, or to a level, for now (Engine::setSlotLive). */
+        virtual void slotLiveChanged (int inputIndex, int program, int slot) { juce::ignoreUnused (inputIndex, program, slot); }
         /** A MIDI controller arrived while learn mode was armed. */
         virtual void learnReceived (int inputIndex, MappingDef::Source source, int number) { juce::ignoreUnused (inputIndex, source, number); }
         /** armLearn() waited for a controller and the one moved is one of the keyboard's eight knobs,
@@ -560,6 +562,12 @@ public:
     void removeSlot (int inputIndex, int program, int slot);
     void setSlotEnabled   (int inputIndex, int program, int slot, bool);
     void setSlotGainDb    (int inputIndex, int program, int slot, float);
+    /** A scene's instrument action: on or off and at a level for now, the
+        program as saved left as it is (selectProgram puts it back). */
+    void setSlotLive (int inputIndex, int program, int slot, bool on, float gainDb);
+    /** What the instrument does now: a scene's live setting, else as saved. */
+    bool  slotEnabledNow (int inputIndex, int program, int slot) const;
+    float slotGainDbNow  (int inputIndex, int program, int slot) const;
     void setSlotTranspose (int inputIndex, int program, int slot, int);
     void setSlotKeyRange  (int inputIndex, int program, int slot, int low, int high);
     void setSlotVelocityRange (int inputIndex, int program, int slot, int low, int high);

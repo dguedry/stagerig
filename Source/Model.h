@@ -477,11 +477,17 @@ struct StemDef
 
 /** Something a section does the moment the track enters it: put a keyboard
     on a program, mute or unmute a part of the MIDI files, bypass or enable
-    an effect, or send a MIDI message to a device -- a lighting desk's cue.
-    The stage manager's cue sheet, kept with the song. */
+    an effect, turn an instrument of a program on or off at a level, or send
+    a MIDI message to a device -- a lighting desk's cue. The stage manager's
+    cue sheet, kept with the song.
+
+    An instrument action is live only, like a variation in other hosts: the
+    program as saved is not changed, and picking the program any other way
+    plays it as saved again. A scene's capture records every instrument of
+    each program it puts a keyboard on, after that program action. */
 struct ActionDef
 {
-    enum class Kind { program, part, effect, midi };
+    enum class Kind { program, part, effect, midi, instrument };
     Kind kind = Kind::program;
     int input = 0;                   // program, effect: which input
     int program = 0;                 // program: which of the input's programs; effect: the program the effect lives in (-1 = whichever is current)
@@ -492,6 +498,8 @@ struct ActionDef
     enum class MidiType { programChange, controller, noteOn };
     MidiType midiType = MidiType::programChange;
     int data1 = 0, data2 = 127;      // midi: the program, or the controller and its value, or the note and its velocity
+    int slot = 0;                    // instrument: which of the program's instruments (`on` says whether it plays)
+    float gainDb = 0.0f;             // instrument: its level
 
     juce::var toVar() const;
     static ActionDef fromVar (const juce::var&);
