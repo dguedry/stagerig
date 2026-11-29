@@ -6546,6 +6546,22 @@ int main()
         CHECK (perf::ClapPluginFormat::pluginIdFromIdentifier (id) == "com.x.thing");
     }
 
+    // Where distributions put plugins beside the places the formats name: Debian's multiarch folder, Fedora's lib64
+    {
+        const File root = File::getSpecialLocation (File::tempDirectory).getChildFile ("StageRigDistroTest-" + String (Time::currentTimeMillis()));
+        struct Cleanup { File d; ~Cleanup() { d.deleteRecursively(); } } cleanup { root };
+        const auto lib = root.getChildFile ("lib");
+        lib.getChildFile ("x86_64-linux-gnu/lv2/calf.lv2").createDirectory();
+        lib.getChildFile ("x86_64-linux-gnu/vst3").createDirectory();
+        root.getChildFile ("lib64/lv2").createDirectory();
+        lib.getChildFile ("lv2").createDirectory();                                  // the place the format names: not this function's
+        const auto lv2 = perf::PluginHost::distributionPluginFolders ("LV2", { lib });
+        CHECK (lv2.size() == 2 && lv2.contains (root.getChildFile ("lib64/lv2")) && lv2.contains (lib.getChildFile ("x86_64-linux-gnu/lv2")));
+        const auto vst3 = perf::PluginHost::distributionPluginFolders ("VST3", { lib });
+        CHECK (vst3.size() == 1 && vst3[0] == lib.getChildFile ("x86_64-linux-gnu/vst3"));
+        CHECK (perf::PluginHost::distributionPluginFolders ("CLAP", { lib }).isEmpty() && perf::PluginHost::distributionPluginFolders ("SFZ", { lib }).isEmpty());
+    }
+
     /* The watch on the plugin folders: a scan is wanted only for a plugin file
        never looked at, of the folder's format (a bridge's .dll link is not one);
        a folder of them one level down counts; a rig set up before the watch

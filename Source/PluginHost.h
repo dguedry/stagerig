@@ -25,8 +25,14 @@ public:
     PluginScanner& getScanner()                           { return *scanner; }
     PluginIcons& getIcons()                               { return *icons; }
 
-    /** Folders to scan for a format: its defaults plus folders the user added. */
+    /** Folders to scan for a format: its defaults, the distributions' own
+        (distributionPluginFolders) and folders the user added. */
     juce::FileSearchPath getScanPaths (juce::AudioPluginFormat&) const;
+    /** Where distributions put a format's plugins beside the places the format
+        names: Debian's and Ubuntu's multiarch folders (/usr/lib/x86_64-linux-gnu/lv2,
+        where their Calf is), Fedora's /usr/lib64. `libRoots` are the library
+        roots to look under (/usr/lib, /usr/local/lib); only folders that exist. */
+    static juce::Array<juce::File> distributionPluginFolders (const juce::String& formatName, const juce::Array<juce::File>& libRoots);
     void addScanFolder (const juce::File&);
 
     /** Creates a plugin instance. Must be called on the message thread. */

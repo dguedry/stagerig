@@ -2184,8 +2184,13 @@ How many load at once is half the machine's threads, between four and twelve;
 StageRig hosts **VST3**, **CLAP**, **LV2** and **LADSPA**. Windows VST3s and
 CLAPs bridged with yabridge appear as ordinary plugins of that format.
 
-**CLAP** plugins are scanned from `~/.clap`, `/usr/lib/clap` and
-`/usr/local/lib/clap`, and load like any other format. A `.clap` file can
+Plugins are looked for where each format puts them (`~/.vst3`, `~/.lv2`,
+`~/.clap`, and `/usr/lib` and `/usr/local/lib` with `vst3`, `lv2`, `clap`
+and `ladspa` under them), where the distributions put them (Debian's and
+Ubuntu's `/usr/lib/x86_64-linux-gnu/...`, where their Calf is; Fedora's
+`/usr/lib64/...`), and in any folder added with **Scan folder...**.
+
+**CLAP** plugins load like any other format. A `.clap` file can
 hold several plugins -- Surge XT ships the synth and its effects rack in one
 file -- so each entry in the Plugins window is one plugin, not one file.
 

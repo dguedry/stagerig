@@ -48,9 +48,26 @@ PluginHost::PluginHost (PropertiesFile& s) : settings (s)
     scanner = std::make_unique<PluginScanner> (*this);
 }
 
+Array<File> PluginHost::distributionPluginFolders (const String& formatName, const Array<File>& libRoots)
+{
+    const auto name = formatName == "VST3" ? "vst3" : formatName == "LV2" ? "lv2" : formatName == "CLAP" ? "clap"
+                    : formatName == "LADSPA" ? "ladspa" : formatName == "VST" ? "vst" : "";
+    Array<File> out;
+    if (name[0] == 0) return out;
+    for (const auto& root : libRoots)
+    {
+        if (const auto f = File (root.getFullPathName() + "64").getChildFile (name); f.isDirectory()) out.addIfNotAlreadyThere (f);   // Fedora: /usr/lib64
+        for (const auto& triplet : root.findChildFiles (File::findDirectories, false, "*-linux-gnu*"))                               // Debian, Ubuntu: /usr/lib/x86_64-linux-gnu
+            if (const auto f = triplet.getChildFile (name); f.isDirectory()) out.addIfNotAlreadyThere (f);
+    }
+    return out;
+}
+
 FileSearchPath PluginHost::getScanPaths (AudioPluginFormat& format) const
 {
     auto paths = format.getDefaultLocationsToSearch();
+    for (const auto& f : distributionPluginFolders (format.getName(), { File ("/usr/lib"), File ("/usr/local/lib") }))
+        paths.addIfNotAlreadyThere (f);
     for (auto& p : StringArray::fromTokens (settings.getValue ("extraScanFolders"), "\n", {}))
         if (p.trim().isNotEmpty())
             paths.addIfNotAlreadyThere (File (p.trim()));
