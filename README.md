@@ -168,6 +168,38 @@ from source and for how the program works inside.
 Requires Linux, JUCE 8 (fetched as a submodule) and a C++17 compiler.
 Licensed under the [GPL-3.0](LICENSE).
 
+## Built so that no one failure stops the sound
+
+The live hosts keyboard players buy -- Gig Performer, Cantabile, MainStage --
+run every plugin inside their own process, so a plugin that crashes crashes
+the show; [Gig Performer's support page](https://gigperformer.freshdesk.com/support/solutions/articles/47001237740-a-plugin-crashed-gig-performer-how-to-find-out-which-one)
+and [Cantabile's author](https://community.cantabilesoftware.com/t/cantabile-4-alpha-available/7280/186)
+say as much. StageRig was built the other way round, and then tested by
+pulling the plugs:
+
+- **A plugin crashes:** it runs in its own process, so it takes only itself
+  down, and is started again at once with its saved state on the program it
+  was in. Three crashes in a minute and it is left off, with a Reload button.
+- **A plugin hangs or runs late:** five seconds without audio and it is
+  restarted. One that misses its deadline is silent for that block while the
+  rest of the rig plays on -- no click through the PA -- and the note-offs it
+  missed reach it with its next block.
+- **A plugin sends out garbage:** every output passes a safety guard; a
+  sample that is not a number becomes silence, and anything over full scale
+  is turned down at once and let go over a tenth of a second.
+- **StageRig itself stops:** a watchman starts it again within a second, on
+  the same song, scene, programs and tempo, and says so in the status bar.
+- **A keyboard or MIDI interface drops out:** what it held is let go at once;
+  when it is back it is picked up by name, whatever port it gets this time,
+  knobs, screens and lights included.
+- **The audio interface drops out, or the sound system restarts:** StageRig
+  reconnects within about two seconds, inputs included, never saves a stand-in
+  device over your choice, and leaves a stuck input out so the output plays on.
+
+The manual's [*When something fails on stage*](docs/MANUAL.md#when-something-fails-on-stage)
+has each of these in full, and **Options ▸ Pre-show check...** lists, worst
+first, everything that can be known before the first song.
+
 ## Concepts
 
 | Term | Meaning |
