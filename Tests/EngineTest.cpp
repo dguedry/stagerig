@@ -23,6 +23,8 @@
 #include <juce_events/juce_events.h>
 #include <cstdio>
 #include <map>
+#include <thread>
+#include <chrono>
 #include <cmath>
 #include <set>
 #include <signal.h>
@@ -35,6 +37,7 @@
 
 #include "Surfaces.h"
 #include "ControlMaps.h"
+#include "LowLatency.h"
 
 using namespace perf;
 using namespace juce;
@@ -149,6 +152,100 @@ static int probeKompleteKontrol (int seconds)
         Thread::sleep (20);
     }
     std::printf ("kontrol: done\n");
+    return 0;
+}
+
+/* STAGERIG_TEST_BENCH=<file>[,<file>...]: where a block's time goes. Each file
+   (an .sfz for the built-in sampler, a .clap, a .vst3 -- a bridged one too) is
+   loaded alone into a program, given a held chord, and rendered for a while at
+   64 and at 128 samples, paced in real time as a device would call; then all
+   of them together in one program. Printed per case: the block period, the
+   render time's median, 90th and 99th percentiles and worst, and how many
+   blocks the engine counted late (a plugin past 85 % of the period). Nothing
+   is opened on the audio device. */
+static int benchBlocks (const String& list)
+{
+    const File scratch = File::getSpecialLocation (File::tempDirectory).getChildFile ("StageRigBench-" + String (Time::currentTimeMillis()));
+    scratch.createDirectory();
+    struct Cleanup { File d; ~Cleanup() { d.deleteRecursively(); } } cleanup { scratch };
+    PropertiesFile::Options opts;
+    opts.applicationName = "StageRigBench";
+    opts.filenameSuffix = "settings";
+    PropertiesFile settings (scratch.getChildFile ("test.settings"), opts);
+    PluginHost host (settings);
+    Engine engine (host, settings, /*startAudioDevice*/ false);
+    engine.setPreloadAllPrograms (false);
+    auto settle = [&engine] { pump (30); for (const auto t0 = Time::getMillisecondCounterHiRes(); engine.hasPendingLoads() && Time::getMillisecondCounterHiRes() - t0 < 180000.0;) pump (20); };
+
+    // What to load, each as a description
+    std::vector<std::pair<String, PluginDescription>> items;
+    for (auto path : StringArray::fromTokens (list, ",", {}))
+    {
+        const File f (path.trim());
+        if (! f.exists()) { std::printf ("bench: no such file: %s\n", f.getFullPathName().toRawUTF8()); continue; }
+        if (f.hasFileExtension ("sfz") || f.hasFileExtension ("dspreset")) { items.push_back ({ f.getFileNameWithoutExtension() + " (built-in sampler)", SamplerPluginFormat::describe (f) }); continue; }
+        OwnedArray<PluginDescription> found;
+        for (auto* fmt : host.getFormatManager().getFormats())
+            if (fmt->fileMightContainThisPluginType (f.getFullPathName())) fmt->findAllTypesForFile (found, f.getFullPathName());
+        const PluginDescription* pick = nullptr;
+        for (auto* d : found) if (d->isInstrument && (pick == nullptr || d->name.length() < pick->name.length())) pick = d;
+        if (pick == nullptr) { std::printf ("bench: no instrument in %s\n", f.getFullPathName().toRawUTF8()); continue; }
+        const bool bridged = f.getFullPathName().containsIgnoreCase ("yabridge");
+        items.push_back ({ pick->name + " (" + pick->pluginFormatName + (bridged ? ", Windows, through Wine" : "") + ")", *pick });
+    }
+    if (items.empty()) { std::printf ("bench: nothing to load\n"); return 1; }
+
+    auto run = [&] (const String& label, int block, int blocks)
+    {
+        const double period = block / 48000.0;
+        AudioBuffer<float> buf (2, block);
+        // Playing: a chord held throughout
+        for (const int n : { 48, 55, 64 }) engine.injectMidi (0, MidiMessage::noteOn (1, n, (uint8) 100));
+        for (int b = 0; b < 50; ++b) { buf.clear(); engine.renderBlockForTesting (buf.getArrayOfWritePointers(), 2, block); std::this_thread::sleep_for (std::chrono::duration<double> (period)); }
+        const int lateBefore = engine.getLateBlockCount();
+        std::vector<double> us; us.reserve ((size_t) blocks);
+        auto next = std::chrono::steady_clock::now();
+        for (int b = 0; b < blocks; ++b)
+        {
+            next += std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::duration<double> (period));
+            buf.clear();
+            const auto t0 = std::chrono::steady_clock::now();
+            engine.renderBlockForTesting (buf.getArrayOfWritePointers(), 2, block);
+            us.push_back (std::chrono::duration<double, std::micro> (std::chrono::steady_clock::now() - t0).count());
+            std::this_thread::sleep_until (next);
+        }
+        for (const int n : { 48, 55, 64 }) engine.injectMidi (0, MidiMessage::noteOff (1, n));
+        for (int b = 0; b < 20; ++b) { buf.clear(); engine.renderBlockForTesting (buf.getArrayOfWritePointers(), 2, block); }
+        std::sort (us.begin(), us.end());
+        auto at = [&] (double q) { return us[(size_t) jlimit (0, (int) us.size() - 1, (int) (q * (double) us.size()))]; };
+        std::printf ("  %-44s %4d smp (%6.0f us)  median %6.0f  p90 %6.0f  p99 %6.0f  worst %7.0f us  late %d of %d\n",
+                     label.toRawUTF8(), block, period * 1e6, at (0.5), at (0.9), at (0.99), us.back(), engine.getLateBlockCount() - lateBefore, blocks);
+    };
+
+    std::printf ("bench: %d instrument(s); the render thread is %s\n", (int) items.size(), LowLatency::currentThreadIsRealtime() || LowLatency::makeCurrentThreadRealtime (85) ? "realtime" : "not realtime");
+    for (const int block : { 64, 128 })
+    {
+        engine.clearProgram (0, 0); engine.selectProgram (0, 0); settle();
+        run ("(no plugin: the engine alone)", block, 1500);
+    }
+    for (const auto& item : items)
+    {
+        engine.clearProgram (0, 0); engine.selectProgram (0, 0); settle();
+        String err;
+        if (! engine.addSlot (0, 0, item.second, err)) { std::printf ("  %s: could not load: %s\n", item.first.toRawUTF8(), err.toRawUTF8()); continue; }
+        settle();
+        if (! engine.isPluginAlive (0, 0, 0)) { std::printf ("  %s: not alive after loading\n", item.first.toRawUTF8()); continue; }
+        for (const int block : { 64, 128 }) run (item.first, block, 1500);
+    }
+    if (items.size() > 1)
+    {
+        engine.clearProgram (0, 0); engine.selectProgram (0, 0); settle();
+        String err;
+        for (const auto& item : items) engine.addSlot (0, 0, item.second, err);
+        settle();
+        for (const int block : { 64, 128 }) run ("all of them, one program, layered", block, 1500);
+    }
+    engine.clearProgram (0, 0);
     return 0;
 }
 
@@ -1005,6 +1102,8 @@ int main()
         return probeKompleteKontrol (String (k).getIntValue());
     if (const char* n = std::getenv ("STAGERIG_TEST_GROUPS"); n != nullptr && *n != 0)
         return probeGroups();
+    if (const char* n = std::getenv ("STAGERIG_TEST_BENCH"); n != nullptr && *n != 0)
+        return benchBlocks (String (n));
     if (const char* n = std::getenv ("STAGERIG_TEST_NKS"); n != nullptr && *n != 0)
         return probeNks (String (n));
     if (const char* n = std::getenv ("STAGERIG_TEST_SOUNDS"); n != nullptr && *n != 0)
