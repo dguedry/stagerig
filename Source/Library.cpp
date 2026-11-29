@@ -449,6 +449,48 @@ void Library::signIn (Done done)
     });
 }
 
+void Library::signInWays (std::function<void (bool, bool)> done)
+{
+    post ([this, done]
+    {
+        String response;
+        const int status = request (config().base + "/signin", "GET", {}, {}, {}, response);
+        const bool email = status == 200 && (bool) JSON::parse (response).getProperty ("email", false);
+        onMessageThread ([done, email] { done (true, email); });
+    });
+}
+
+void Library::emailStart (const String& email, const String& name, std::function<void (Result, String, int, String)> done)
+{
+    post ([this, email, name, done]
+    {
+        String response;
+        const int status = request (config().base + "/session/email", "POST",
+                                    JSON::toString (obj ({ { "email", email.trim() }, { "name", name.trim().substring (0, 60) } }), true), "application/json", {}, response);
+        const auto v = JSON::parse (response);
+        const auto id = str (v, "request");
+        const auto r = status == 202 && id.isNotEmpty() ? Result::ok() : Result::fail (errorText (status, response));
+        const int minutes = (int) v.getProperty ("minutes", 15);
+        const auto devCode = str (v, "devCode");
+        onMessageThread ([done, r, id, minutes, devCode] { done (r, id, minutes, devCode); });
+    });
+}
+
+void Library::emailFinish (const String& requestId, const String& code, Done done)
+{
+    post ([this, requestId, code, done]
+    {
+        String response;
+        const int status = request (config().base + "/session", "POST",
+                                    JSON::toString (obj ({ { "emailRequest", requestId }, { "emailCode", code.removeCharacters (" ") } }), true), "application/json", {}, response);
+        const auto v = JSON::parse (response);
+        const auto session = str (v, "token"), uid = str (v, "uid"), name = str (v, "name");
+        const auto r = status == 200 && session.isNotEmpty() && uid.isNotEmpty() ? Result::ok() : Result::fail (errorText (status, response));
+        if (r.wasOk()) onMessageThread ([this, session, uid, name] { remember (session, uid, name); });
+        onMessageThread ([done, r] { done (r); });
+    });
+}
+
 //==============================================================================
 // Writing
 //==============================================================================

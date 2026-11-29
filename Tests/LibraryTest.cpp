@@ -245,6 +245,39 @@ int main()
             CHECK (done && got.failed());
         }
 
+        // Signing in with a code by email, when this library sends mail (wrangler dev --var DEV_FAKE_MAIL:1 says the code back)
+        done = false; bool offersEmail = false;
+        lib.signInWays ([&] (bool g, bool e) { offersEmail = g && e; done = true; });
+        pumpUntil ([&] { return done; }, 15000);
+        CHECK (done);
+        if (offersEmail)
+        {
+            lib.signOut();
+            done = false; String requestId, devCode; int minutes = 0;
+            lib.emailStart ("someone@example.org", "Em Player", [&] (Result r, String req, int m, String dev) { got = r; requestId = req; minutes = m; devCode = dev; done = true; });
+            pumpUntil ([&] { return done; }, 15000);
+            CHECK (done && got.wasOk() && requestId.isNotEmpty() && minutes > 0);
+            if (got.failed()) std::printf ("  email start: %s\n", got.getErrorMessage().toRawUTF8());
+            if (devCode.isNotEmpty())
+            {
+                done = false;
+                lib.emailFinish (requestId, "000 000", [&] (Result r) { got = r; done = true; });      // a wrong code: refused, with a sentence
+                pumpUntil ([&] { return done; }, 15000);
+                CHECK (done && got.failed() && got.getErrorMessage().isNotEmpty() && ! lib.isSignedIn());
+                done = false;
+                lib.emailFinish (requestId, " " + devCode.substring (0, 3) + " " + devCode.substring (3) + " ", [&] (Result r) { got = r; done = true; });
+                pumpUntil ([&] { return done; }, 15000);
+                CHECK (done && got.wasOk() && lib.isSignedIn() && lib.signedInName() == "Em P." && lib.signedInUid().startsWith ("e"));
+                if (got.failed()) std::printf ("  email finish: %s\n", got.getErrorMessage().toRawUTF8());
+            }
+            else std::printf ("  (the library sent a real mail: the code step was not run)\n");
+            done = false;
+            lib.emailStart ("not an address", "", [&] (Result r, String, int, String) { got = r; done = true; });
+            pumpUntil ([&] { return done; }, 15000);
+            CHECK (done && got.failed());
+        }
+        else std::printf ("  (this library does not offer the email sign-in: skipped)\n");
+
         lib.signOut();
         CHECK (! lib.isSignedIn());
         done = false;

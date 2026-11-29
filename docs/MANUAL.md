@@ -413,9 +413,10 @@ download the sound file, carry it over, and open it with **Open a sound
 file...**; or fetch it on the rig while it is online, and it stays under Ready
 sound when it is not.
 
-To share a sound of your own: **Sign in to share...** (a Google account, in
-your browser; browsing needs none), then **Share this program...** or **Share a
-sound file...**. Give it a name, a kind and a sentence, and tick the box:
+To share a sound of your own: **Sign in to share...** -- with your Google
+account, in your browser, or with a six-digit code the library mails you,
+for which no account is needed (browsing needs no sign-in at all) -- then
+**Share this program...** or **Share a sound file...**. Give it a name, a kind and a sentence, and tick the box:
 everything in the library is given to everyone, public domain (CC0), so
 anyone can use it, change it and pass it on. Your first name goes with it,
 nothing else. The settings of its plugins go with it; the plugins themselves

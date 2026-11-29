@@ -468,6 +468,33 @@ private:
         }
         busy = true;
         updateButtons();
+        status.setText ("Asking the library how to sign in...", dontSendNotification);
+        ctx.library->signInWays ([self = SafePointer<LibraryComponent> (this)] (bool, bool email)
+        {
+            if (self == nullptr) return;
+            if (! email || Library::usingEmulator()) { self->signInWithGoogle(); return; }
+            self->busy = false;
+            self->status.setText ({}, dontSendNotification);
+            self->updateButtons();
+            auto* w = new AlertWindow ("Sign in to share", "With your Google account, in your browser; or with a code the library sends to your email, "
+                                                           "for which no account is needed. Either way the library keeps only your first name.", MessageBoxIconType::NoIcon);
+            w->addButton ("Google", 1, KeyPress (KeyPress::returnKey));
+            w->addButton ("A code by email...", 2);
+            w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+            w->enterModalState (true, ModalCallbackFunction::create ([self, w] (int r)
+            {
+                std::unique_ptr<AlertWindow> owned (w);
+                if (self == nullptr) return;
+                if (r == 1) self->signInWithGoogle();
+                else if (r == 2) self->signInByEmail();
+            }), false);
+        });
+    }
+
+    void signInWithGoogle()
+    {
+        busy = true;
+        updateButtons();
         status.setText (Library::usingEmulator() ? "Signing in to the test library..." : "Your browser is opening Google's sign-in page. Choose an account there and come back.", dontSendNotification);
         ctx.library->signIn ([self = SafePointer<LibraryComponent> (this)] (Result r)
         {
@@ -476,6 +503,66 @@ private:
             if (r.wasOk()) self->refresh ("Signed in as " + self->ctx.library->signedInName() + ". You can share now.");   // the list, now with which sounds are yours
             else { self->status.setText (r.getErrorMessage(), dontSendNotification); self->updateButtons(); }
         });
+    }
+
+    /** The address and, the first time, a name; then the six digits from the mail. */
+    void signInByEmail (const String& address = {}, const String& name = {})
+    {
+        auto* w = new AlertWindow ("Sign in with a code by email", "The library mails you six digits; type them here. The address is used to send the mail and not kept: "
+                                                                    "you are known by your first name and an initial, nothing else.", MessageBoxIconType::NoIcon);
+        w->addTextEditor ("email", address, "Your email address");
+        w->addTextEditor ("name", name, "Your name  (the first time only; a first name and an initial is all the library shows)");
+        w->addButton ("Send the code", 1, KeyPress (KeyPress::returnKey));
+        w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+        w->enterModalState (true, ModalCallbackFunction::create ([self = SafePointer<LibraryComponent> (this), w] (int r)
+        {
+            std::unique_ptr<AlertWindow> owned (w);
+            if (self == nullptr || r != 1) return;
+            const auto email = w->getTextEditorContents ("email").trim(), who = w->getTextEditorContents ("name").trim();
+            if (! email.contains ("@") || email.length() < 5) { self->signInByEmail (email, who); return; }
+            self->busy = true;
+            self->updateButtons();
+            self->status.setText ("Sending the code to " + email + "...", dontSendNotification);
+            self->ctx.library->emailStart (email, who, [self, email, who] (Result res, String requestId, int minutes, String)
+            {
+                if (self == nullptr) return;
+                self->busy = false;
+                self->updateButtons();
+                if (res.failed()) { self->status.setText (res.getErrorMessage(), dontSendNotification); return; }
+                self->status.setText ("The code is on its way to " + email + ".", dontSendNotification);
+                self->askForCode (requestId, minutes, email, who);
+            });
+        }), false);
+    }
+
+    void askForCode (const String& requestId, int minutes, const String& email, const String& name, const String& problem = {})
+    {
+        auto* w = new AlertWindow ("The code from the mail", (problem.isNotEmpty() ? problem + "\n\n" : String())
+                                   + "Six digits, sent to " + email + ", good for " + String (minutes) + " minutes. Not there? Look in the spam folder.", MessageBoxIconType::NoIcon);
+        w->addTextEditor ("code", {}, "The code");
+        w->addButton ("Sign in", 1, KeyPress (KeyPress::returnKey));
+        w->addButton ("Send it again", 2);
+        w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+        w->enterModalState (true, ModalCallbackFunction::create ([self = SafePointer<LibraryComponent> (this), w, requestId, minutes, email, name] (int r)
+        {
+            std::unique_ptr<AlertWindow> owned (w);
+            if (self == nullptr || r == 0) return;
+            if (r == 2) { self->signInByEmail (email, name); return; }
+            const auto code = w->getTextEditorContents ("code").removeCharacters (" ");
+            if (code.length() != 6 || ! code.containsOnly ("0123456789")) { self->askForCode (requestId, minutes, email, name, "That is not six digits."); return; }
+            self->busy = true;
+            self->updateButtons();
+            self->status.setText ("Signing in...", dontSendNotification);
+            self->ctx.library->emailFinish (requestId, code, [self, requestId, minutes, email, name] (Result res)
+            {
+                if (self == nullptr) return;
+                self->busy = false;
+                if (res.wasOk()) { self->refresh ("Signed in as " + self->ctx.library->signedInName() + ". You can share now."); return; }
+                self->updateButtons();
+                self->status.setText (res.getErrorMessage(), dontSendNotification);
+                self->askForCode (requestId, minutes, email, name, res.getErrorMessage());
+            });
+        }), false);
     }
 
     void shareProgram()

@@ -68,6 +68,16 @@ public:
     void signIn (Done done);
     void signOut();
 
+    /** Signing in with a code sent by email, for people without a Google
+        account: what this library offers (an older one, or one that cannot
+        send right now, offers Google alone); the code asked for an address
+        (`name` is used only at that address's first sign-in); the code typed
+        in, which signs in like Google does. `minutes` is how long the code is
+        good for; `devCode` comes only from a library in development. */
+    void signInWays (std::function<void (bool google, bool email)> done);
+    void emailStart (const juce::String& email, const juce::String& name, std::function<void (juce::Result, juce::String requestId, int minutes, juce::String devCode)> done);
+    void emailFinish (const juce::String& requestId, const juce::String& code, Done done);
+
     /** Shares the sound in `file` (a .stagerig-sound), as the entry describes
         it (name, kind, about, plugins). The file goes with the entry's name,
         kind and sentence written into it, so what is listed and what opens agree. */
