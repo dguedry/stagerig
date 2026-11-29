@@ -818,6 +818,55 @@ Result vst3PresetState (const File& f, MemoryBlock& out)
     return vstPresetToState (static_cast<const uint8*> (data.getData()), data.getSize(), out);
 }
 
+namespace
+{
+    /* The quoted literals in an LV2 state's text that hold base64: where a
+       wrapper keeps the plugin's own sound. JUCE's keeps it under
+       <...:StateString>; others (the DISTRHO wrapper older Linux builds of
+       Dexed and the like use) under keys of their own, plain or typed
+       ^^xsd:base64Binary. Each with its span in the text and what it decodes to. */
+    struct Lv2Literal { size_t from, to; MemoryBlock bytes; bool juceDialect; };
+
+    // JUCE's MemoryBlock::toBase64Encoding: "<byte count>.<its own alphabet>"; everyone else: standard base64
+    bool decodeLiteral (const String& text, MemoryBlock& out, bool& juceDialect)
+    {
+        const auto dot = text.indexOfChar ('.');
+        juceDialect = dot > 0 && text.substring (0, dot).containsOnly ("0123456789");
+        if (juceDialect) return out.fromBase64Encoding (text);
+        out.reset();
+        MemoryOutputStream m (out, false);
+        return Base64::convertFromBase64 (m, text);
+    }
+
+    String encodeLiteral (const void* data, size_t size, bool juceDialect)
+    {
+        return juceDialect ? MemoryBlock (data, size).toBase64Encoding() : Base64::toBase64 (data, size);
+    }
+
+    std::vector<Lv2Literal> lv2Base64Literals (const MemoryBlock& state)
+    {
+        std::vector<Lv2Literal> out;
+        const auto* text = static_cast<const char*> (state.getData());
+        const size_t n = state.getSize();
+        auto b64 = [] (char c) { return CharacterFunctions::isLetterOrDigit (c) || c == '+' || c == '/' || c == '=' || c == '.'; };
+        for (size_t i = 0; i < n; ++i)
+        {
+            if (text[i] != '"') continue;
+            size_t j = i + 1;
+            while (j < n && b64 (text[j])) ++j;
+            if (j < n && text[j] == '"' && j - i - 1 >= 8)
+            {
+                MemoryBlock bytes;
+                bool juceDialect = false;
+                if (decodeLiteral (String::fromUTF8 (text + i + 1, (int) (j - i - 1)), bytes, juceDialect) && bytes.getSize() >= 4)
+                    out.push_back ({ i + 1, j, std::move (bytes), juceDialect });
+            }
+            i = j;      // past the closing quote, or what stopped the literal
+        }
+        return out;
+    }
+}
+
 Result rawSoundToState (const uint8* d, size_t n, const MemoryBlock& current, MemoryBlock& out)
 {
     auto head = AudioProcessor::getXmlFromBinary (current.getData(), (int) current.getSize());
@@ -841,25 +890,28 @@ Result rawSoundToState (const uint8* d, size_t n, const MemoryBlock& current, Me
                 size -= trailerSize + 8 + (size_t) own;
         if (size < 4) return wrongKind;
 
-        /* An LV2 plugin made with JUCE keeps its state as one line of text
-           inside the LV2 one: the same sound, written there. */
-        static const char lv2Mark[] = ":StateString> \"";
-        const auto* text = static_cast<const char*> (current.getData());
-        const auto* textEnd = text + current.getSize();
-        const auto* mark = std::search (text, textEnd, lv2Mark, lv2Mark + sizeof (lv2Mark) - 1);
-        if (mark != textEnd)
+        /* An LV2 plugin made with JUCE, or with another wrapper that keeps the
+           plugin's own sound as base64 inside the LV2 state's text: the literal
+           that holds a sound of the same kind (it begins as this one does) is
+           written over with it. Under any key, so the wrapper does not matter. */
+        const auto* currentText = static_cast<const char*> (current.getData());
+        static const char stateBlock[] = "state:state";
+        const bool lv2Text = current.getSize() > 0 && (currentText[0] == '@' || currentText[0] == '<')
+                          && std::search (currentText, currentText + current.getSize(), stateBlock, stateBlock + sizeof (stateBlock) - 1) != currentText + current.getSize();
+        if (lv2Text)
         {
-            const auto* from = mark + sizeof (lv2Mark) - 1;
-            const auto* to = std::find (from, textEnd, '"');
-            MemoryBlock now;
-            if (to == textEnd || ! now.fromBase64Encoding (String::fromUTF8 (from, (int) (to - from)))
-                || now.getSize() < 4 || std::memcmp (now.getData(), sound, 4) != 0) return wrongKind;
-            out.reset();
-            out.append (text, (size_t) (from - text));
-            const auto written = MemoryBlock (sound, size).toBase64Encoding();
-            out.append (written.toRawUTF8(), written.getNumBytesAsUTF8());
-            out.append (to, (size_t) (textEnd - to));
-            return Result::ok();
+            for (const auto& lit : lv2Base64Literals (current))
+                if (std::memcmp (lit.bytes.getData(), sound, 4) == 0)
+                {
+                    const auto* text = static_cast<const char*> (current.getData());
+                    out.reset();
+                    out.append (text, lit.from);
+                    const auto written = encodeLiteral (sound, size, lit.juceDialect);      // in the dialect the plugin's wrapper reads
+                    out.append (written.toRawUTF8(), written.getNumBytesAsUTF8());
+                    out.append (text + lit.to, current.getSize() - lit.to);
+                    return Result::ok();
+                }
+            return wrongKind;
         }
         if (current.getSize() < 4 || std::memcmp (current.getData(), sound, 4) != 0) return wrongKind;
         out.reset();
@@ -894,14 +946,20 @@ bool rawSoundFromState (const MemoryBlock& state, const String& format, MemoryBl
     }
     if (format == "LV2")
     {
-        static const char lv2Mark[] = ":StateString> \"";
+        /* The plugin's own sound, under whatever key its wrapper uses: JUCE's
+           <...:StateString> when it is there, else the largest base64 literal. */
+        const Lv2Literal* best = nullptr;
+        const auto literals = lv2Base64Literals (state);
         const auto* text = static_cast<const char*> (state.getData());
-        const auto* textEnd = text + state.getSize();
-        const auto* mark = std::search (text, textEnd, lv2Mark, lv2Mark + sizeof (lv2Mark) - 1);
-        if (mark == textEnd) return false;
-        const auto* from = mark + sizeof (lv2Mark) - 1;
-        const auto* to = std::find (from, textEnd, '"');
-        return to != textEnd && raw.fromBase64Encoding (String::fromUTF8 (from, (int) (to - from))) && raw.getSize() >= 4;
+        static const char juceKey[] = ":StateString> \"";
+        const size_t keyLen = sizeof (juceKey) - 1;
+        for (const auto& lit : literals)
+            if (lit.from >= keyLen && std::memcmp (text + lit.from - keyLen, juceKey, keyLen) == 0) { best = &lit; break; }
+        if (best == nullptr)
+            for (const auto& lit : literals) if (best == nullptr || lit.bytes.getSize() > best->bytes.getSize()) best = &lit;
+        if (best == nullptr) return false;
+        raw = best->bytes;
+        return true;
     }
     if (format == ClapPluginFormat::getFormatName()) { raw = state; return raw.getSize() >= 4; }
     return false;

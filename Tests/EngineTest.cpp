@@ -155,6 +155,90 @@ static int probeKompleteKontrol (int seconds)
     return 0;
 }
 
+/* STAGERIG_TEST_CROSS=<from plugin file>,<to plugin file>[,<program>]: a sound made
+   with one version of a plugin, opened where only another is installed, the
+   way a shared sound is. The first is loaded and put on a program of its own
+   (the 6th unless given), saved as a sound file, and read back with a host that
+   knows only the second; then the second plays it, and both plugins' own state
+   is printed side by side (a JUCE plugin's attributes), with whether the
+   program carried over. Run by hand with plugins of this computer's. */
+static int probeCrossVersion (const String& list)
+{
+    const auto parts = StringArray::fromTokens (list, ",", {});
+    if (parts.size() < 2) { std::printf ("cross: give two plugin files\n"); return 1; }
+    const int programIndex = parts.size() > 2 ? parts[2].getIntValue() : 5;
+    const File scratch = File::getSpecialLocation (File::tempDirectory).getChildFile ("StageRigCross-" + String (Time::currentTimeMillis()));
+    scratch.createDirectory();
+    struct Cleanup { File d; ~Cleanup() { d.deleteRecursively(); } } cleanup { scratch };
+    PropertiesFile::Options opts; opts.applicationName = "StageRigCross"; opts.filenameSuffix = "settings";
+    PropertiesFile settings (scratch.getChildFile ("test.settings"), opts);
+    PluginHost host (settings);
+    Engine engine (host, settings, /*startAudioDevice*/ false);
+    engine.setPreloadAllPrograms (false);
+    auto settle = [&engine] { pump (30); for (const auto t0 = Time::getMillisecondCounterHiRes(); engine.hasPendingLoads() && Time::getMillisecondCounterHiRes() - t0 < 180000.0;) pump (20); };
+    auto describe = [&] (const String& path) -> std::unique_ptr<PluginDescription>
+    {
+        OwnedArray<PluginDescription> found;
+        for (auto* fmt : host.getFormatManager().getFormats())
+            if (fmt->fileMightContainThisPluginType (path)) fmt->findAllTypesForFile (found, path);
+        for (auto* d : found) if (d->isInstrument) return std::make_unique<PluginDescription> (*d);
+        return {};
+    };
+    const auto from = describe (parts[0].trim()), to = describe (parts[1].trim());
+    if (from == nullptr || to == nullptr) { std::printf ("cross: could not describe both plugins\n"); return 1; }
+    std::printf ("cross: %s (%s) -> %s (%s)\n", from->name.toRawUTF8(), from->pluginFormatName.toRawUTF8(), to->name.toRawUTF8(), to->pluginFormatName.toRawUTF8());
+    auto attributes = [] (const MemoryBlock& raw)
+    {
+        auto xml = AudioProcessor::getXmlFromBinary (raw.getData(), (int) raw.getSize());
+        if (xml == nullptr) return String ("(not a JUCE XML state: ") + String (raw.getSize()) + " bytes, begins " + String::toHexString (raw.getData(), jmin (8, (int) raw.getSize())) + ")";
+        String out = "<" + xml->getTagName();
+        for (int i = 0; i < xml->getNumAttributes() && i < 12; ++i) out << " " << xml->getAttributeName (i) << "=" << xml->getAttributeValue (i).substring (0, 24);
+        return out + ">";
+    };
+
+    String err;
+    engine.clearProgram (0, 0); engine.selectProgram (0, 0); settle();
+    if (! engine.addSlot (0, 0, *from, err)) { std::printf ("cross: %s did not load: %s\n", from->name.toRawUTF8(), err.toRawUTF8()); return 1; }
+    settle();
+    auto* src = engine.getPlugin (0, 0, 0);
+    const auto names = src != nullptr ? src->getProgramNames() : StringArray();
+    std::printf ("cross: the first has %d programs; choosing %d, \"%s\"\n", names.size(), programIndex, names[programIndex].toRawUTF8());
+    CHECK (src != nullptr && engine.setPluginProgram (0, 0, 0, -1, programIndex, names[programIndex]).isEmpty());
+    settle();
+    auto made = engine.captureProgram (0, 0);
+    MemoryBlock rawFrom;
+    const bool gotFrom = made.slots.size() == 1 && rawSoundFromState (made.slots[0].state, from->pluginFormatName, rawFrom);
+    std::printf ("cross: the first's sound: %s\n", gotFrom ? attributes (rawFrom).toRawUTF8() : "(could not be read out of its state)");
+    made.name = "Cross";
+    made.slots[0].plugin.fileOrIdentifier = "/nowhere/" + File (made.slots[0].plugin.fileOrIdentifier).getFileName();
+    made.slots[0].plugin.uniqueId = 0;            // the other computer knows it by name only
+    const auto file = scratch.getChildFile (String ("Cross") + SoundFiles::extension);
+    CHECK (SoundFiles::write (file, made, "Synths", "", err));
+    engine.clearProgram (0, 0);
+
+    PluginHost other (settings);
+    other.getKnownPlugins().clear();
+    other.getKnownPlugins().addType (*to);
+    ProgramDef got; StringArray left, standIns;
+    CHECK (SoundFiles::read (file, File(), other, got, left, err, nullptr, &standIns));
+    std::printf ("cross: read back: %s; %s\n", left.isEmpty() ? "nothing left out" : left.joinIntoString ("; ").toRawUTF8(), standIns.joinIntoString ("; ").toRawUTF8());
+    if (got.slots.empty()) return 1;
+    engine.clearProgram (0, 1); engine.selectProgram (0, 1); settle();
+    engine.replaceProgram (0, 1, got);
+    settle();
+    const auto note = engine.getPluginLoadError (0, 1, 0);
+    auto* dst = engine.getPlugin (0, 1, 0);
+    MemoryBlock after, rawTo;
+    const bool gotTo = dst != nullptr && dst->getState (after, 10000) && rawSoundFromState (after, to->pluginFormatName, rawTo);
+    std::printf ("cross: the second's sound: %s\n", gotTo ? attributes (rawTo).toRawUTF8() : "(could not be read out of its state)");
+    if (note.isNotEmpty()) std::printf ("cross: the second said: %s\n", note.toRawUTF8());
+    auto program = [] (const MemoryBlock& raw) { auto x = AudioProcessor::getXmlFromBinary (raw.getData(), (int) raw.getSize()); return x != nullptr ? x->getStringAttribute ("currentProgram", "?") : String ("?"); };
+    const bool same = gotFrom && gotTo && program (rawFrom) == program (rawTo) && program (rawTo) != "?";
+    std::printf ("cross: %s\n", same ? "the program carried over" : "the program did NOT carry over");
+    engine.clearProgram (0, 1);
+    return same ? 0 : 1;
+}
+
 /* STAGERIG_TEST_BENCH=<file>[,<file>...]: where a block's time goes. Each file
    (an .sfz for the built-in sampler, a .clap, a .vst3 -- a bridged one too) is
    loaded alone into a program, given a held chord, and rendered for a while at
@@ -1104,6 +1188,8 @@ int main()
         return probeGroups();
     if (const char* n = std::getenv ("STAGERIG_TEST_BENCH"); n != nullptr && *n != 0)
         return benchBlocks (String (n));
+    if (const char* n = std::getenv ("STAGERIG_TEST_CROSS"); n != nullptr && *n != 0)
+        return probeCrossVersion (String (n));
     if (const char* n = std::getenv ("STAGERIG_TEST_NKS"); n != nullptr && *n != 0)
         return probeNks (String (n));
     if (const char* n = std::getenv ("STAGERIG_TEST_SOUNDS"); n != nullptr && *n != 0)
@@ -2353,7 +2439,8 @@ int main()
         // the still-running probes to exit. Nothing may end up blacklisted.
         // Any yabridge bundles this machine has; skipped where there are none.
         File yabridgeDir (File::getSpecialLocation (File::userHomeDirectory).getChildFile (".vst3/yabridge"));
-        if (yabridgeDir.isDirectory())
+        // STAGERIG_TEST_NO_BRIDGED_SCAN=1 leaves out scanning every bridged plugin: minutes, more when one hangs on a licence dialog
+        if (yabridgeDir.isDirectory() && std::getenv ("STAGERIG_TEST_NO_BRIDGED_SCAN") == nullptr)
         {
             AudioPluginFormat* vst3 = nullptr;
             for (auto* fmt : host.getFormatManager().getFormats()) if (fmt->getName() == "VST3") vst3 = fmt;
@@ -3004,6 +3091,19 @@ int main()
         CHECK (convertPluginState (out, "CLAP", v3State, raw).wasOk() && rawSoundFromState (raw, "VST3", out) && out.getSize() == (size_t) chunk.length());   // and back
         const MemoryBlock other ("XXXX something else", 19);
         CHECK (convertPluginState (v3State, "VST3", other, out).failed());      // a plugin that keeps its sound differently: refused
+
+        /* An LV2 built with another wrapper (older Linux Dexeds, through DISTRHO's):
+           the sound under a key of its own, typed base64Binary, beside a short
+           literal that is not it. Found by what it holds, and written over. */
+        const String lv2Text = String ("@prefix atom: <http://lv2plug.in/ns/ext/atom#> .\n@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n"
+                                       "<> a pset:Preset ;\n  state:state [ <urn:distrho:programName> \"QUJDREVGR0g=\" ;\n  <urn:juce:stateBinary> \"")
+                               + Base64::toBase64 ("sub3 what it plays now", 22) + "\"^^xsd:base64Binary ] .\n";      // standard base64, as other wrappers write it
+        const MemoryBlock lv2Now (lv2Text.toRawUTF8(), lv2Text.getNumBytesAsUTF8());
+        CHECK (convertPluginState (v3State, "VST3", lv2Now, out).wasOk());
+        CHECK (rawSoundFromState (out, "LV2", raw) && raw.getSize() == (size_t) chunk.length() && std::memcmp (raw.getData(), chunk.toRawUTF8(), raw.getSize()) == 0);
+        CHECK (String::fromUTF8 (static_cast<const char*> (out.getData()), (int) out.getSize()).contains ("<urn:distrho:programName> \"QUJDREVGR0g=\""));   // the rest left as it was
+        CHECK (String::fromUTF8 (static_cast<const char*> (out.getData()), (int) out.getSize()).contains ("\"" + Base64::toBase64 (chunk.toRawUTF8(), (size_t) chunk.length()) + "\"^^xsd:base64Binary"));   // written back in standard base64
+        CHECK (convertPluginState (out, "LV2", v3State, raw).wasOk() && rawSoundFromState (raw, "VST3", out) && out.getSize() == (size_t) chunk.length());   // and back to a VST3
         CHECK (convertPluginState (clapNow, "LV2", clapNow, out).failed());     // not an LV2 state at all
     }
 
