@@ -135,6 +135,13 @@ private:
     void startHotspot();
     void showPluginManager();
 
+    // Updates: a quiet button in the status bar when a newer StageRig is out (UpdateCheck).
+    void checkForUpdates();
+    void showUpdateButton();
+    juce::TextButton updateBtn;
+    bool updateChecking = false;
+    double lastUpdateAttempt = -1.0e12;
+
     Engine& engine;
     juce::PropertiesFile& settings;
     juce::File currentFile;

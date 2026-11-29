@@ -112,6 +112,7 @@ target_sources(StageRig PRIVATE
     Source/ControlMaps.cpp
     Source/Surfaces.cpp
     Source/ControllerWindows.cpp
+    Source/UpdateCheck.cpp
     Source/MainComponent.cpp)
 
 target_include_directories(StageRig PRIVATE Source)

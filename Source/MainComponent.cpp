@@ -22,6 +22,7 @@
 #include "ParamPicker.h"
 #include "ControllerWindows.h"
 #include "SoundBrowser.h"
+#include "UpdateCheck.h"
 #include <optional>
 
 using namespace juce;
@@ -3153,6 +3154,8 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
             m.addSectionHeader ("The look");
             m.addSubMenu ("Colours  (" + now + ")", looks);
         }
+        m.addSectionHeader ("StageRig");
+        m.addItem (14, "Check for updates once a day  (sends the version and a random number, nothing else)", true, settings.getValue ("updateCheck") == "1");
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (optionsBtn), [this] (int r)
         {
             const auto& s = engine.getSetup();
@@ -3214,6 +3217,19 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
                 case 11: showShowCheck(); break;
                 case 12: showControllers(); break;
                 case 13: showPedals(); break;
+                case 14:
+                {
+                    const bool on = settings.getValue ("updateCheck") != "1";
+                    settings.setValue ("updateCheck", on ? "1" : "0");
+                    settings.setValue ("updateCheckedDay", String());
+                    settings.saveIfNeeded();
+                    lastUpdateAttempt = -1.0e12;
+                    if (on) checkForUpdates();
+                    showUpdateButton();
+                    showStatus (on ? "StageRig looks for a newer version once a day; a button down here says when there is one."
+                                   : "StageRig no longer looks for updates. The newest is always on github.com/dguedry/stagerig.");
+                    break;
+                }
                 default: break;
             }
         });
@@ -3549,6 +3565,70 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
         if (! anyDevice && self->engine.getPluginHost().getKnownPlugins().getTypes().isEmpty())
             self->showStatus ("Start here: Audio... picks your interface; choose each keyboard's MIDI device under INPUTS; then + Add instrument... > Ready sound gives a program a finished sound.");
     });
+
+    /* Updates: asked once, the first time; after that the timer looks once a day. */
+    addChildComponent (updateBtn);
+    updateBtn.setColour (TextButton::buttonColourId, accentDim);
+    updateBtn.setTooltip ("Opens the download page in your browser. Your setups and settings stay as they are when you install it -- best done after the show.");
+    updateBtn.onClick = [this]
+    {
+        auto url = settings.getValue ("updateUrl");
+        if (! url.startsWith ("https://")) url = "https://github.com/dguedry/stagerig/releases/latest";
+        URL (url).launchInDefaultBrowser();
+    };
+    showUpdateButton();     // off unless turned on under Options: nothing asks at startup
+}
+
+static String runningVersion()
+{
+    return JUCEApplicationBase::getInstance() != nullptr ? JUCEApplicationBase::getInstance()->getApplicationVersion() : String ("0");
+}
+
+void MainComponent::checkForUpdates()
+{
+    if (settings.getValue ("updateCheck") != "1" || updateChecking) return;
+    const auto today = Time::getCurrentTime().formatted ("%Y-%m-%d");
+    if (settings.getValue ("updateCheckedDay") == today) return;
+    // Not reached (no network at a gig): tried again in an hour, not four times a second.
+    if (Time::getMillisecondCounterHiRes() - lastUpdateAttempt < 3600000.0) return;
+    lastUpdateAttempt = Time::getMillisecondCounterHiRes();
+
+    auto id = settings.getValue ("installId");
+    if (id.length() != 32 || ! id.containsOnly ("0123456789abcdef"))
+    {
+        id = Uuid().toString();
+        settings.setValue ("installId", id);
+        settings.saveIfNeeded();
+    }
+    updateChecking = true;
+    Thread::launch ([self = SafePointer<MainComponent> (this), id, today, version = runningVersion()]
+    {
+        String latest, url;
+        UpdateCheck::fetchLatest (version, id, latest, url);
+        MessageManager::callAsync ([self, latest, url, today]
+        {
+            if (self == nullptr) return;
+            self->updateChecking = false;
+            if (latest.isEmpty()) return;
+            self->settings.setValue ("updateCheckedDay", today);
+            self->settings.setValue ("updateLatest", latest);
+            self->settings.setValue ("updateUrl", url);
+            self->settings.saveIfNeeded();
+            self->showUpdateButton();
+        });
+    });
+}
+
+void MainComponent::showUpdateButton()
+{
+    const auto latest = settings.getValue ("updateLatest");
+    const bool show = settings.getValue ("updateCheck") == "1" && UpdateCheck::isNewer (latest, runningVersion());
+    if (show) updateBtn.setButtonText ("StageRig " + latest + " is out: download");
+    if (show != updateBtn.isVisible())
+    {
+        updateBtn.setVisible (show);
+        resized();
+    }
 }
 
 MainComponent::~MainComponent()
@@ -3899,6 +3979,12 @@ void MainComponent::resized()
     auto status = r.removeFromBottom (24).reduced (8, 2);
     cpuLabel.setBounds (status.removeFromRight (470));
     fileLabel.setBounds (status.removeFromRight (320));
+    if (updateBtn.isVisible())
+    {
+        status.removeFromRight (6);
+        updateBtn.setBounds (status.removeFromRight (220));
+        status.removeFromRight (6);
+    }
     statusLabel.setBounds (status);
 
     if (keyboardPanel != nullptr && keyboardPanel->isVisible())
@@ -4026,6 +4112,7 @@ void MainComponent::toggleRecording()
 void MainComponent::timerCallback()
 {
     PluginView::dropDeadSessions();      // a mirrored window that was closed ends its session
+    checkForUpdates();                    // once a day, when the player said yes
 
     /* Where the show is, kept as it changes: a StageRig restarted after a
        crash comes back exactly here. A few numbers, written only when one
