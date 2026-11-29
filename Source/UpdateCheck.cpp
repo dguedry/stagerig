@@ -45,7 +45,7 @@ void fetchLatest (const String& currentVersion, const String& installId, String&
 {
     latest = url = {};
     String base = server;
-    if (base.isEmpty()) base = SystemStats::getEnvironmentVariable ("STAGERIG_UPDATE_URL", "https://stagerig.org/api/latest");
+    if (base.isEmpty()) base = SystemStats::getEnvironmentVariable ("STAGERIG_UPDATE_URL", "https://library.stagerig.org/v1/latest");
 
     const auto answer = getJson (URL (base).withParameter ("v", currentVersion)
                                            .withParameter ("id", installId)
@@ -57,7 +57,7 @@ void fetchLatest (const String& currentVersion, const String& installId, String&
         url = answer["url"].toString();
         return;
     }
-    // stagerig.org did not answer: GitHub's latest release does, and nothing is counted.
+    // The library did not answer: GitHub's latest release does, and nothing is counted.
     const auto gh = getJson (URL ("https://api.github.com/repos/dguedry/stagerig/releases/latest"), currentVersion);
     if (const auto tag = gh["tag_name"].toString(); tag.isNotEmpty())
     {

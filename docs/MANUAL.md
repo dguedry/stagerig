@@ -156,15 +156,26 @@ right-click for **Copy** and **Copy this whole section**.
 **New** starts an empty setup, and asks first when the current one has unsaved
 changes. **Open...** opens a setup file.
 
-**Options** holds the things set once, in five groups. *Keyboards and
+**Options** holds the things set once, in six groups. *Keyboards and
 pedals*: **Your keyboards...** (what is connected and how StageRig talks to
 each), **Pedals and buttons** (the Controls panel's Everywhere tab, below
 the instruments) and **Rescan MIDI devices**. *Playing*: **Free up memory** and **Let
 held notes ring through a program change**. *Sound and sync*: **Outputs &
 master effects...**, **General MIDI sounds...**, **Send MIDI clock to** and
 **Ableton Link**. *The show*: **Pre-show check...**, **Print the program
-list...** and **Record the gig**. *The look*: **Colours**. Each is
-explained where it matters below.
+list...** and **Record the gig**. *The look*: **Colours**. *StageRig*:
+**Check for updates once a day**. Each is explained where it matters below.
+
+**Options ▸ Check for updates once a day** is off until you turn it on, and
+nothing asks. Turned on, StageRig looks once a day, and when a newer release
+is out a button at the bottom of the window opens its download page; it never
+installs anything itself, so updating stays something you do after the show.
+It sends the version, "linux", the distribution's name (*ubuntu*, *fedora*)
+and a random number made once for this computer, nothing else: no name, no
+setups, no plugins. The library's server keeps a scrambled copy of that
+number for each day, which is how StageRig knows how many people play it.
+When the server cannot be reached, GitHub answers instead and nothing is
+counted.
 
 **Options ▸ Colours** chooses how StageRig looks: **Calm** (nearly black,
 soft blue, amber only on what is live now), **Vivid** (deep blue and bright

@@ -8,6 +8,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Library.h"
 #include "PluginInstall.h"
+#include "UpdateCheck.h"
 #include <cstdio>
 
 using namespace juce;
@@ -143,6 +144,10 @@ int main()
         CHECK (cmd.isEmpty() || (cmd[0] == "/usr/bin/pkexec" && cmd.contains ("calf-plugins")));
     }
 
+    // --- the update check: which version is newer ------------------------------------------
+    CHECK (UpdateCheck::isNewer ("0.1.101", "0.1.100") && UpdateCheck::isNewer ("0.1.100", "0.1.99") && UpdateCheck::isNewer ("v0.2", "0.1.115"));
+    CHECK (! UpdateCheck::isNewer ("0.1.100", "0.1.100") && ! UpdateCheck::isNewer ("0.1.99", "0.1.100") && ! UpdateCheck::isNewer ("nightly", "0.1.100"));
+
     // --- the whole round, against a Worker running here -----------------------------------
     const bool emulator = SystemStats::getEnvironmentVariable ("STAGERIG_LIBRARY_EMULATOR", "").isNotEmpty();
     if (emulator)
@@ -156,6 +161,13 @@ int main()
             return 1;
         }
         CHECK (Library::isConfigured() && Library::usingEmulator());
+        {
+            // The update check, as StageRig asks it: answered with a version and a page, and counted.
+            String latest, page;
+            UpdateCheck::fetchLatest ("0.1.115", Uuid().toString(), latest, page, host + "/v1/latest");
+            CHECK (latest.isNotEmpty() && latest.containsOnly ("0123456789.") && page.startsWith ("https://github.com/"));
+            std::printf ("LibraryTest: the update check says the newest is %s (%s)\n", latest.toRawUTF8(), page.toRawUTF8());
+        }
         PropertiesFile::Options o;
         o.applicationName = "LibraryTest"; o.filenameSuffix = "settings"; o.folderName = dir.getFile().getFullPathName();
         PropertiesFile settings (dir.getFile().getChildFile ("LibraryTest.settings"), o);
