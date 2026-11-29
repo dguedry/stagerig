@@ -3072,6 +3072,27 @@ int main()
                     playedBy (*surge, "the CLAP");
                     if (surgeLv2 != nullptr) playedBy (*surgeLv2, "the LV2");
                     else std::printf ("     skip the LV2 (no Surge XT LV2 here)\n");
+
+                    /* One that cannot be converted here plays the plugin's default --
+                       and a save keeps the shared bytes, not that default, so the sound
+                       is still there for a StageRig that can convert it. */
+                    {
+                        ProgramDef bad;
+                        bad.name = "Unconvertible";
+                        SlotDef sd;
+                        sd.plugin = *surge;
+                        sd.state = MemoryBlock ("XXXX not a state any version keeps", 34);
+                        sd.stateFormat = "VST3";
+                        bad.slots.push_back (sd);
+                        engine.clearProgram (0, 63); engine.selectProgram (0, 63); settle();
+                        engine.replaceProgram (0, 63, bad);
+                        settle();
+                        CHECK (engine.isPluginAlive (0, 63, 0));
+                        const auto saved = engine.captureSetup (-1, false);
+                        const auto& kept = saved.inputs[0].programs[63].slots[0];
+                        CHECK (kept.stateFormat == "VST3" && kept.state == sd.state);
+                        engine.clearProgram (0, 63);
+                    }
                     soundFile.deleteFile();
                 }
             }

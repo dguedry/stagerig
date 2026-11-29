@@ -4364,14 +4364,22 @@ bool Engine::captureProgramState (int inputIndex, ProgramRuntime& rt, int timeou
     auto& def = *defPtr;
 
     bool changed = false;
-    auto capture = [&changed, timeoutMs, onlyChanged] (PluginNode& node, MemoryBlock& dest)
+    /* A sound saved by another version of its plugin that could not be
+       converted here (stateFormat still set) keeps the bytes it came with:
+       the plugin is playing its own default, and saving that would lose the
+       shared sound for good -- a later StageRig that can convert it would
+       find nothing left to convert. Once the player changes the plugin, what
+       it plays is theirs, and it is kept the way this version keeps it. */
+    auto capture = [&changed, timeoutMs, onlyChanged] (PluginNode& node, MemoryBlock& dest, String* stateFormat)
     {
-        if (node.alive() && (! onlyChanged || node.plugin->stateMayHaveChanged()))
+        const bool unconverted = stateFormat != nullptr && stateFormat->isNotEmpty();
+        if (node.alive() && ((! onlyChanged && ! unconverted) || node.plugin->stateMayHaveChanged()))
         {
             MemoryBlock mb;
             if (node.plugin->getState (mb, timeoutMs) && mb.getSize() > 0 && mb != dest)
             {
                 dest = std::move (mb);
+                if (stateFormat != nullptr) stateFormat->clear();
                 changed = true;
             }
         }
@@ -4379,18 +4387,18 @@ bool Engine::captureProgramState (int inputIndex, ProgramRuntime& rt, int timeou
 
     for (size_t s = 0; s < rt.slots.size() && s < def.slots.size(); ++s)
     {
-        capture (*rt.slots[s], def.slots[s].state);
+        capture (*rt.slots[s], def.slots[s].state, &def.slots[s].stateFormat);
         auto& fxRt = rt.slots[s]->effects;
         auto& fxDef = def.slots[s].effects;
         for (size_t e = 0; e < fxRt.size() && e < fxDef.size(); ++e)
-            capture (*fxRt[e], fxDef[e].state);
+            capture (*fxRt[e], fxDef[e].state, &fxDef[e].stateFormat);
         auto& mRt = rt.slots[s]->midiEffects;
         auto& mDef = def.slots[s].midiEffects;
         for (size_t e = 0; e < mRt.size() && e < mDef.size(); ++e)
-            capture (*mRt[e], mDef[e].state);     // a send has no plugin: alive() is false and it is skipped
+            capture (*mRt[e], mDef[e].state, &mDef[e].stateFormat);     // a send has no plugin: alive() is false and it is skipped
     }
     for (size_t e = 0; e < rt.effects.size() && e < def.effects.size(); ++e)
-        capture (*rt.effects[e], def.effects[e].state);
+        capture (*rt.effects[e], def.effects[e].state, &def.effects[e].stateFormat);
     return changed;
 }
 
