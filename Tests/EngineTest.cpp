@@ -2909,8 +2909,102 @@ int main()
                     CHECK (engine.getSetup().inputs[0].programs[61].slots[0].soundName == patches.front().file.getFileNameWithoutExtension());
                 }
                 engine.clearProgram (0, 61);
+
+                /* A sound made with one version of a plugin, played by another: the
+                   VST3's state, saved into a sound, opened on a computer that has only
+                   the CLAP, then only the LV2. The plugin keeps the same sound in each,
+                   so the patch comes through, and the definition then holds the state
+                   as this version keeps it. */
+                OwnedArray<PluginDescription> others;
+                for (const char* p : { "/usr/lib/vst3/Surge XT.vst3", "/usr/local/lib/vst3/Surge XT.vst3", "/usr/lib/lv2/Surge XT.lv2", "/usr/local/lib/lv2/Surge XT.lv2" })
+                    if (File (p).exists())
+                        for (auto* fmt : engine.getPluginHost().getFormatManager().getFormats())
+                            if (fmt->fileMightContainThisPluginType (p)) fmt->findAllTypesForFile (others, p);
+                for (const auto* home : { ".vst3/Surge XT.vst3", ".lv2/Surge XT.lv2" })
+                    if (const auto f = File::getSpecialLocation (File::userHomeDirectory).getChildFile (home); f.exists())
+                        for (auto* fmt : engine.getPluginHost().getFormatManager().getFormats())
+                            if (fmt->fileMightContainThisPluginType (f.getFullPathName())) fmt->findAllTypesForFile (others, f.getFullPathName());
+                const PluginDescription* surgeVst3 = nullptr; const PluginDescription* surgeLv2 = nullptr;
+                for (auto* d : others)
+                {
+                    if (! d->isInstrument || d->name != "Surge XT") continue;
+                    if (d->pluginFormatName == "VST3" && surgeVst3 == nullptr) surgeVst3 = d;
+                    if (d->pluginFormatName == "LV2" && surgeLv2 == nullptr) surgeLv2 = d;
+                }
+                if (surgeVst3 == nullptr || patches.empty()) std::printf ("     skip the cross-version sound check (no Surge XT VST3 here, or no patches)\n");
+                else
+                {
+                    const auto patchName = patches.front().file.getFileNameWithoutExtension();
+                    auto contains = [] (const MemoryBlock& b, const String& what)
+                    {
+                        const auto* p = static_cast<const char*> (b.getData());
+                        return std::search (p, p + b.getSize(), what.toRawUTF8(), what.toRawUTF8() + what.getNumBytesAsUTF8()) != p + b.getSize();
+                    };
+                    engine.clearProgram (0, 62); engine.selectProgram (0, 62); settle();
+                    String e3;
+                    CHECK (engine.addSlot (0, 62, *surgeVst3, e3));
+                    settle();
+                    CHECK (engine.isPluginAlive (0, 62, 0));
+                    MemoryBlock now, made;
+                    auto* v3 = engine.getPlugin (0, 62, 0);
+                    CHECK (v3 != nullptr && v3->getState (now, 10000) && fxpState (patches.front().file, now, made).wasOk());
+                    CHECK (engine.setPluginState (0, 62, 0, -1, made, patchName).isEmpty());
+                    settle();
+                    auto madeWith = engine.captureProgram (0, 62);
+                    MemoryBlock rawV3;
+                    CHECK (madeWith.slots.size() == 1 && rawSoundFromState (madeWith.slots[0].state, "VST3", rawV3) && contains (rawV3, patchName));
+                    const auto soundFile = File::getSpecialLocation (File::tempDirectory).getChildFile ("StageRigCrossVersion-" + String (Time::currentTimeMillis()) + SoundFiles::extension);
+                    madeWith.name = "Cross Version";
+                    madeWith.slots[0].plugin.fileOrIdentifier = "/nowhere/Surge XT.vst3";    // the other computer has no VST3 under any path
+                    String werr;
+                    CHECK (SoundFiles::write (soundFile, madeWith, "Synths", "", werr));
+                    engine.clearProgram (0, 62);
+
+                    auto playedBy = [&] (const PluginDescription& other, const String& label)
+                    {
+                        PluginHost otherHost (settings);
+                        otherHost.getKnownPlugins().addType (other);
+                        ProgramDef got;
+                        StringArray left2, standIns;
+                        String rerr;
+                        CHECK (SoundFiles::read (soundFile, File(), otherHost, got, left2, rerr, nullptr, &standIns));
+                        CHECK (left2.isEmpty() && got.slots.size() == 1 && got.slots[0].plugin.pluginFormatName == other.pluginFormatName && got.slots[0].stateFormat == "VST3"
+                               && standIns.size() == 1 && standIns[0].contains ("plays as " + other.pluginFormatName));
+                        engine.clearProgram (0, 63); engine.selectProgram (0, 63); settle();
+                        engine.replaceProgram (0, 63, got);
+                        settle();
+                        CHECK (engine.isPluginAlive (0, 63, 0));
+                        MemoryBlock after, raw;
+                        auto* p = engine.getPlugin (0, 63, 0);
+                        CHECK (p != nullptr && p->getState (after, 10000) && rawSoundFromState (after, other.pluginFormatName, raw) && contains (raw, patchName));
+                        std::printf ("     %s: the VST3's patch \"%s\" came through (%d bytes of state)\n", label.toRawUTF8(), patchName.toRawUTF8(), (int) after.getSize());
+                        const auto& def = engine.getSetup().inputs[0].programs[63].slots[0];
+                        CHECK (def.stateFormat.isEmpty() && def.state.getSize() > 0 && rawSoundFromState (def.state, other.pluginFormatName, raw) && contains (raw, patchName));
+                        engine.clearProgram (0, 63);
+                    };
+                    playedBy (*surge, "the CLAP");
+                    if (surgeLv2 != nullptr) playedBy (*surgeLv2, "the LV2");
+                    else std::printf ("     skip the LV2 (no Surge XT LV2 here)\n");
+                    soundFile.deleteFile();
+                }
             }
         }
+    }
+
+    // --- a state saved by one version, as another takes it: the converter's own rules ---
+    {
+        const String chunk = "sub3 the plugin's own bytes";
+        XmlElement vst3 ("VST3PluginState");
+        vst3.createNewChildElement ("IComponent")->addTextElement (MemoryBlock (chunk.toRawUTF8(), (size_t) chunk.length()).toBase64Encoding());
+        MemoryBlock v3State, raw, out;
+        AudioProcessor::copyXmlToBinary (vst3, v3State);
+        CHECK (rawSoundFromState (v3State, "VST3", raw) && raw.getSize() == (size_t) chunk.length());
+        const MemoryBlock clapNow ("sub3 what it plays now", 22);
+        CHECK (convertPluginState (v3State, "VST3", clapNow, out).wasOk() && out.getSize() == (size_t) chunk.length());      // VST3 -> CLAP: the bytes as they are
+        CHECK (convertPluginState (out, "CLAP", v3State, raw).wasOk() && rawSoundFromState (raw, "VST3", out) && out.getSize() == (size_t) chunk.length());   // and back
+        const MemoryBlock other ("XXXX something else", 19);
+        CHECK (convertPluginState (v3State, "VST3", other, out).failed());      // a plugin that keeps its sound differently: refused
+        CHECK (convertPluginState (clapNow, "LV2", clapNow, out).failed());     // not an LV2 state at all
     }
 
     // --- an .fxp as a sound, for a VST3: its chunk, wrapped the way this host sets a VST3's state ---

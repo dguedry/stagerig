@@ -1,4 +1,5 @@
 #include "ControlMaps.h"
+#include "ClapPluginFormat.h"
 #include <cstring>
 #include <map>
 
@@ -870,6 +871,48 @@ Result rawSoundToState (const uint8* d, size_t n, const MemoryBlock& current, Me
     state.createNewChildElement ("IComponent")->addTextElement (MemoryBlock (d, n).toBase64Encoding());   // the VST2 sound, which most makers' VST3 versions read the same
     AudioProcessor::copyXmlToBinary (state, out);
     return Result::ok();
+}
+
+bool rawSoundFromState (const MemoryBlock& state, const String& format, MemoryBlock& raw)
+{
+    raw.reset();
+    if (format == "VST3")
+    {
+        auto head = AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+        if (head == nullptr || ! head->hasTagName ("VST3PluginState")) return false;
+        auto* c = head->getChildByName ("IComponent");
+        if (c == nullptr || ! raw.fromBase64Encoding (c->getAllSubText())) return false;
+        const auto* d = static_cast<const uint8*> (raw.getData());
+        size_t size = raw.getSize();
+        if (size >= 48 && std::memcmp (d, "VST3", 4) == 0) { const uint8* sound; size_t n; if (! vstPresetPart (d, size, "Comp", sound, n)) return false; raw = MemoryBlock (sound, n); d = static_cast<const uint8*> (raw.getData()); size = n; }
+        static const char trailer[] = "JUCEPrivateData";
+        const size_t trailerSize = sizeof (trailer) - 1;
+        if (size >= trailerSize + 8 && std::memcmp (d + size - trailerSize, trailer, trailerSize) == 0)
+            if (const auto own = le64 (d + size - trailerSize - 8); own <= size - trailerSize - 8)
+                raw.setSize (size - trailerSize - 8 - (size_t) own);
+        return raw.getSize() >= 4;
+    }
+    if (format == "LV2")
+    {
+        static const char lv2Mark[] = ":StateString> \"";
+        const auto* text = static_cast<const char*> (state.getData());
+        const auto* textEnd = text + state.getSize();
+        const auto* mark = std::search (text, textEnd, lv2Mark, lv2Mark + sizeof (lv2Mark) - 1);
+        if (mark == textEnd) return false;
+        const auto* from = mark + sizeof (lv2Mark) - 1;
+        const auto* to = std::find (from, textEnd, '"');
+        return to != textEnd && raw.fromBase64Encoding (String::fromUTF8 (from, (int) (to - from))) && raw.getSize() >= 4;
+    }
+    if (format == ClapPluginFormat::getFormatName()) { raw = state; return raw.getSize() >= 4; }
+    return false;
+}
+
+Result convertPluginState (const MemoryBlock& state, const String& fromFormat, const MemoryBlock& current, MemoryBlock& out)
+{
+    MemoryBlock raw;
+    if (! rawSoundFromState (state, fromFormat, raw)) return Result::fail ("its sound was saved by the " + fromFormat + " version in a form this one cannot read");
+    const auto r = rawSoundToState (static_cast<const uint8*> (raw.getData()), raw.getSize(), current, out);
+    return r.wasOk() ? r : Result::fail ("the " + fromFormat + " version keeps its sound in another form, so it was not carried over");
 }
 
 Result nksStateFor (const File& f, const MemoryBlock& current, MemoryBlock& out)

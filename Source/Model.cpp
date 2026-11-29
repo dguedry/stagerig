@@ -125,6 +125,7 @@ var EffectDef::toVar() const
     if (auto xml = plugin.createXml())
         o->setProperty ("plugin", xml->toString (XmlElement::TextFormat().singleLine()));
     o->setProperty ("state", state.toBase64Encoding());
+    if (stateFormat.isNotEmpty()) o->setProperty ("stateFormat", stateFormat);
     if (soundName.isNotEmpty()) o->setProperty ("soundName", soundName);
     o->setProperty ("bypassed", bypassed);
     return var (o);
@@ -197,6 +198,7 @@ EffectDef EffectDef::fromVar (const var& v)
     if (auto xml = parseXML (propStr (v, "plugin")))
         e.plugin.loadFromXml (*xml);
     e.state.fromBase64Encoding (propStr (v, "state"));
+    e.stateFormat = propStr (v, "stateFormat");
     e.soundName = propStr (v, "soundName");
     e.bypassed = prop<bool> (v, "bypassed", false);
     return e;
@@ -209,6 +211,7 @@ var SlotDef::toVar() const
     if (auto xml = plugin.createXml())
         o->setProperty ("plugin", xml->toString (XmlElement::TextFormat().singleLine()));
     o->setProperty ("state", state.toBase64Encoding());
+    if (stateFormat.isNotEmpty()) o->setProperty ("stateFormat", stateFormat);
     if (soundName.isNotEmpty()) o->setProperty ("soundName", soundName);
     if (soundFile.isNotEmpty()) o->setProperty ("soundFile", soundFile);
     o->setProperty ("enabled", enabled);
@@ -284,6 +287,7 @@ SlotDef SlotDef::fromVar (const var& v)
     if (auto xml = parseXML (propStr (v, "plugin")))
         s.plugin.loadFromXml (*xml);
     s.state.fromBase64Encoding (propStr (v, "state"));
+    s.stateFormat = propStr (v, "stateFormat");
     s.soundName  = propStr (v, "soundName");
     s.soundFile  = propStr (v, "soundFile");
     s.enabled    = prop<bool>  (v, "enabled", true);

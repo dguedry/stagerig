@@ -786,6 +786,7 @@ private:
         uint64_t nodeId;
         juce::PluginDescription desc;
         juce::MemoryBlock state;
+        juce::String stateFormat;   // the format `state` was saved by when not desc's: converted after loading (convertPluginState)
         double sampleRate;
         int blockSize;
         bool bridged = false;    // Wine/yabridge plugin: limited concurrency (see takeJob)
@@ -800,6 +801,7 @@ private:
         juce::String error;
         double sampleRate;
         int blockSize;
+        juce::MemoryBlock convertedState;   // the state as this version keeps it, when it was saved by another: goes into the definition
     };
 
     // AudioIODeviceCallback
@@ -838,7 +840,7 @@ private:
     std::unique_ptr<ProgramRuntime> buildProgram (int inputIndex, int program);
     std::unique_ptr<SlotRuntime> buildSlot (int inputIndex, int program, int slotIndex, const SlotDef&);
     std::unique_ptr<EffectRuntime> buildEffect (int inputIndex, int program, int slotIndex, int effectIndex, const EffectDef&);
-    void queueLoad (PluginNode&, const juce::PluginDescription&, const juce::MemoryBlock& state);
+    void queueLoad (PluginNode&, const juce::PluginDescription&, const juce::MemoryBlock& state, const juce::String& stateFormat = {});
     void queueGmLoad (SlotRuntime&);
     void loaderThreadFunc();
     void attachLoaded (LoadResult&);

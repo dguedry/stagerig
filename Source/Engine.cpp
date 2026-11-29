@@ -4033,7 +4033,7 @@ std::unique_ptr<Engine::SlotRuntime> Engine::buildSlot (int inputIndex, int prog
     else if (def.isInput())
         slot->isInputSlot = true;      // nothing to start: the notes go to another input
     else
-        queueLoad (*slot, def.plugin, def.state);
+        queueLoad (*slot, def.plugin, def.state, def.stateFormat);
     for (int e = 0; e < (int) def.midiEffects.size(); ++e)
         slot->midiEffects.push_back (buildEffect (inputIndex, program, ProgramDef::midiChainOf (slotIndex), e, def.midiEffects[(size_t) e]));
     for (int e = 0; e < (int) def.effects.size(); ++e)
@@ -4060,11 +4060,11 @@ std::unique_ptr<Engine::EffectRuntime> Engine::buildEffect (int inputIndex, int 
         fx->builtIn = MidiFx::create (effectiveEffectDef (def));
         return fx;
     }
-    queueLoad (*fx, def.plugin, def.state);
+    queueLoad (*fx, def.plugin, def.state, def.stateFormat);
     return fx;
 }
 
-void Engine::queueLoad (PluginNode& node, const PluginDescription& desc, const MemoryBlock& state)
+void Engine::queueLoad (PluginNode& node, const PluginDescription& desc, const MemoryBlock& state, const String& stateFormat)
 {
     node.loading.store (true);
     node.loadError.clear();
@@ -4072,7 +4072,7 @@ void Engine::queueLoad (PluginNode& node, const PluginDescription& desc, const M
     const bool bridged = PluginHost::isWineBridged (desc.fileOrIdentifier);   // filesystem look-up: outside the lock
     {
         std::lock_guard<std::mutex> l (loaderMutex);
-        loadQueue.push_back ({ node.id, desc, state, sampleRate, blockSize, bridged });
+        loadQueue.push_back ({ node.id, desc, state, stateFormat != desc.pluginFormatName ? stateFormat : String(), sampleRate, blockSize, bridged });
     }
     loaderCv.notify_one();
 }
@@ -4177,6 +4177,19 @@ void Engine::loaderThreadFunc()
             result.plugin->shutdown();
             result.plugin.reset();
         }
+        else if (job.state.getSize() > 0 && job.stateFormat.isNotEmpty())
+        {
+            /* Saved by another version of the plugin (a sound made with the VST3,
+               played here by the LV2): the bytes inside, given to this one the
+               way it keeps them. A plugin that keeps its sound differently in
+               each version keeps its own default sound instead, and says so. */
+            MemoryBlock now, converted;
+            const auto r = result.plugin->getState (now, 10000) ? convertPluginState (job.state, job.stateFormat, now, converted)
+                                                               : Result::fail ("it did not say what it is playing");
+            if (r.failed()) result.error = job.desc.name + ": " + r.getErrorMessage();
+            else if (! result.plugin->setState (converted)) result.error = job.desc.name + ": could not restore its saved state (" + result.plugin->getLastError() + ")";
+            else result.convertedState = std::move (converted);
+        }
         else if (job.state.getSize() > 0 && ! result.plugin->setState (job.state))
         {
             result.error = job.desc.name + ": could not restore its saved state (" + result.plugin->getLastError() + ")";
@@ -4264,6 +4277,23 @@ void Engine::attachLoaded (LoadResult& r)
             const ScopedLock sl (lock);
             node->plugin = std::move (r.plugin);
         }
+        // Its state as this version keeps it is what the definition holds from now on
+        if (r.convertedState.getSize() > 0)
+            if (auto* def = defFor (node->inputIndex.load(), node->program))
+            {
+                const int slotIndex = node->slotIndex.load(), effectIndex = node->effectIndex.load();
+                auto* chain = slotIndex < 0 ? &def->effects : slotIndex < (int) def->slots.size() ? &def->slots[(size_t) slotIndex].effects : nullptr;
+                if (effectIndex < 0 && slotIndex >= 0 && slotIndex < (int) def->slots.size())
+                {
+                    def->slots[(size_t) slotIndex].state = r.convertedState;
+                    def->slots[(size_t) slotIndex].stateFormat.clear();
+                }
+                else if (effectIndex >= 0 && chain != nullptr && effectIndex < (int) chain->size())
+                {
+                    (*chain)[(size_t) effectIndex].state = r.convertedState;
+                    (*chain)[(size_t) effectIndex].stateFormat.clear();
+                }
+            }
         /* Dead on arrival: its process went between loading and now (while its
            state was being set, say), before there was anyone to tell. Told
            now, so it is started again like any other that stops. */
@@ -4834,6 +4864,7 @@ void Engine::keepPluginState (int inputIndex, int program, int slot, int effect,
             if (slot >= 0 && slot < (int) def->slots.size())
             {
                 def->slots[(size_t) slot].state = std::move (kept);
+                def->slots[(size_t) slot].stateFormat.clear();
                 def->slots[(size_t) slot].soundName = soundName;
                 def->slots[(size_t) slot].soundFile.clear();        // setPluginSound names it again, for a maker's file
             }
@@ -4841,6 +4872,7 @@ void Engine::keepPluginState (int inputIndex, int program, int slot, int effect,
         else if (auto* chain = const_cast<std::vector<EffectDef>*> (def->chainFor (slot)); chain != nullptr && effect < (int) chain->size())
         {
             (*chain)[(size_t) effect].state = std::move (kept);
+            (*chain)[(size_t) effect].stateFormat.clear();
             (*chain)[(size_t) effect].soundName = soundName;
         }
     }

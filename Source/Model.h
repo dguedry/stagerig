@@ -22,6 +22,7 @@ struct EffectDef
 
     juce::PluginDescription plugin;
     juce::MemoryBlock state;
+    juce::String stateFormat;         // the plugin format `state` was saved by, when not this plugin's (a sound made with the VST3, played by the LV2): converted on load
     juce::String soundName;           // the maker's sound it was given (Sounds...), for display; empty if none
     bool bypassed = false;
 
@@ -99,6 +100,7 @@ struct SlotDef
 
     juce::PluginDescription plugin;   // which plugin
     juce::MemoryBlock state;          // last saved plugin state
+    juce::String stateFormat;         // the plugin format `state` was saved by, when not this plugin's (a sound made with the VST3, played by the LV2): converted on load
     juce::String soundName;           // the maker's sound it was given (Sounds...), for display; empty if none
     /** The maker's file that sound came from (an NKS preset), when it did: its
         knob pages are that sound's -- a Kontakt instrument's, not Kontakt's. */

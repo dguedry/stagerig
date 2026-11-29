@@ -104,7 +104,7 @@ bool SoundFiles::findPlugin (PluginDescription& d, const File& settingsFolder, P
     if (at >= 0 && pluginExists (types[at], settingsFolder, host))
     {
         if (same < 0 && standIn != nullptr)
-            *standIn = wanted + " plays as " + types[at].pluginFormatName + ", not " + d.pluginFormatName + ": its settings may not have carried over";
+            *standIn = wanted + " plays as " + types[at].pluginFormatName + ", not " + d.pluginFormatName + ": its sound is carried over when the plugin keeps it the same way in both";
         d = types[at];
         return true;
     }
@@ -172,10 +172,12 @@ bool SoundFiles::read (const File& file, const File& settingsFolder, PluginHost&
             auto ok = [&] (var& x)
             {
                 auto def = EffectDef::fromVar (x);
+                const auto was = def.plugin.pluginFormatName;
                 String s;
                 if (! findPlugin (def.plugin, settingsFolder, host, &s)) return false;
                 if (s.isNotEmpty() || def.plugin.fileOrIdentifier != EffectDef::fromVar (x).plugin.fileOrIdentifier)
                 {
+                    if (def.plugin.pluginFormatName != was && def.state.getSize() > 0 && def.stateFormat.isEmpty()) def.stateFormat = was;
                     x = def.toVar();
                     if (s.isNotEmpty() && standIns != nullptr) standIns->add (s);
                 }
@@ -221,13 +223,18 @@ bool SoundFiles::read (const File& file, const File& settingsFolder, PluginHost&
         if (isSampler (s.plugin) && ! File::isAbsolutePath (s.plugin.fileOrIdentifier))
             s.plugin.fileOrIdentifier = here.getChildFile (s.plugin.fileOrIdentifier).getFullPathName();
         String standIn;
+        const auto was = s.plugin.pluginFormatName;
         if (! findPlugin (s.plugin, settingsFolder, host, &standIn))
         {
             left.add (s.plugin.name + (isSampler (s.plugin) ? " (a sampled instrument that is not on this computer)" : " (not installed)"));
             if (missing != nullptr) missing->add (s.plugin);
         }
-        else if (standIn.isNotEmpty() && standIns != nullptr)
-            standIns->add (standIn);
+        else
+        {
+            // Found as another version: its state is converted when it loads (Engine, convertPluginState)
+            if (s.plugin.pluginFormatName != was && s.state.getSize() > 0 && s.stateFormat.isEmpty()) s.stateFormat = was;
+            if (standIn.isNotEmpty() && standIns != nullptr) standIns->add (standIn);
+        }
     }
     if (program.name.isEmpty()) program.name = v.getProperty ("name", file.getFileNameWithoutExtension()).toString();
     return true;

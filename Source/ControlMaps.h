@@ -166,6 +166,19 @@ juce::Result nksStateFor (const juce::File&, const juce::MemoryBlock& current, j
     must begin as its state does). */
 juce::Result rawSoundToState (const juce::uint8* sound, size_t size, const juce::MemoryBlock& current, juce::MemoryBlock& out);
 
+/** The plugin's own bytes out of a state this host saved for its `format`
+    version: the component state inside a VST3's (JUCE's trailer dropped), the
+    text inside a JUCE-made LV2's, a CLAP's as it is. False for a state of
+    another shape. */
+bool rawSoundFromState (const juce::MemoryBlock& state, const juce::String& format, juce::MemoryBlock& raw);
+
+/** A state saved by one version of a plugin, as the state its other version
+    takes: a sound made with the VST3, played by the LV2 or the CLAP, and
+    back. Only for a plugin that keeps the same sound in every version (the
+    bytes must begin as the target's state does now, `current`); the rest is
+    refused rather than guessed at. */
+juce::Result convertPluginState (const juce::MemoryBlock& state, const juce::String& fromFormat, const juce::MemoryBlock& current, juce::MemoryBlock& out);
+
 /** Patch files a plugin's maker ships as plain .fxp (Surge XT: its factory,
     third-party and your own patches), found where that plugin keeps them;
     each with where it sits, for the list ("Factory patches", "Keys"). Only

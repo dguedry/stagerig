@@ -387,6 +387,11 @@ instrument the sound names that this computer has under another name -- a
 Salamander piano, when the sounds package's Accurate-Salamander Grand Piano
 is here -- plays in its place and the status line says so, and a plugin the
 sound names by a path on the computer it was made on is found by its name.
+A plugin the sound has in one version and this computer in another -- a
+sound made with Dexed's VST3, played here by its LV2 -- plays the same sound,
+carried over when the plugin keeps it the same way in each version, which
+those made with JUCE do (Surge XT, Dexed, Vital and many more); one that does
+not keeps its own default sound and the status line says so.
 Where nothing near enough is here, the sound still opens and asks: for each
 instrument it named that this computer lacks, pick one of yours to play it
 with -- your sampled instruments of its kind first, then every instrument
