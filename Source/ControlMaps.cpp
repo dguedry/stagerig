@@ -1086,6 +1086,91 @@ Result fxpState (const File& f, const MemoryBlock& current, MemoryBlock& out)
     return rawSoundToState (static_cast<const uint8*> (data.getData()) + 60, chunk, current, out);
 }
 
+//==============================================================================
+// Dexed: DX7 cartridges
+//==============================================================================
+namespace
+{
+    constexpr int kDx7Cartridge = 4104;         // F0 43 0n 09 20 00, 32 x 128 packed voices, checksum, F7
+
+    bool dx7Cartridge (const MemoryBlock& b)
+    {
+        if (b.getSize() != (size_t) kDx7Cartridge) return false;
+        const auto* d = static_cast<const uint8*> (b.getData());
+        return d[0] == 0xf0 && d[1] == 0x43 && (d[2] & 0xf0) == 0 && d[3] == 0x09 && d[4] == 0x20 && d[5] == 0x00 && d[kDx7Cartridge - 1] == 0xf7;
+    }
+
+    Array<File> dexedCartridgeFolders()
+    {
+        Array<File> out;
+        out.add (File::getSpecialLocation (File::userApplicationDataDirectory).getChildFile ("DigitalSuburban/Dexed/Cartridges"));
+        for (const auto& drive : wineDrives())
+            for (const auto& user : drive.getChildFile ("users").findChildFiles (File::findDirectories, false))
+                out.addIfNotAlreadyThere (user.getChildFile ("AppData/Roaming/DigitalSuburban/Dexed/Cartridges"));
+        return out;
+    }
+}
+
+bool dexedCartridgeNames (const File& f, StringArray& names)
+{
+    names.clear();
+    MemoryBlock b;
+    if (f.getSize() != kDx7Cartridge || ! f.loadFileAsData (b) || ! dx7Cartridge (b)) return false;
+    const auto* d = static_cast<const uint8*> (b.getData());
+    for (int v = 0; v < 32; ++v)
+    {
+        String name;
+        for (int c = 118; c < 128; ++c)
+        {
+            const auto ch = d[6 + v * 128 + c] & 0x7f;
+            name << (ch >= 32 && ch < 127 ? String::charToString ((juce_wchar) ch) : String (" "));
+        }
+        names.add (name.trim().isNotEmpty() ? name.trim() : "Voice " + String (v + 1));
+    }
+    return true;
+}
+
+std::vector<DexedVoice> dexedVoicesFor (const PluginDescription& d)
+{
+    std::vector<DexedVoice> out;
+    if (plainWords (d.name) != "dexed") return out;
+    for (const auto& root : dexedCartridgeFolders())
+    {
+        if (! root.isDirectory()) continue;
+        auto files = root.findChildFiles (File::findFiles, true, "*.syx;*.SYX");
+        files.sort();
+        for (const auto& f : files)
+        {
+            if (out.size() >= 20000) return out;
+            StringArray names;
+            if (! dexedCartridgeNames (f, names)) continue;
+            StringArray group { "DX7 cartridges" };
+            for (const auto& part : StringArray::fromTokens (f.getParentDirectory().getRelativePathFrom (root), File::getSeparatorString(), {}))
+                if (part.isNotEmpty() && part != ".") group.add (part);
+            group.add (f.getFileNameWithoutExtension());
+            for (int v = 0; v < 32; ++v) out.push_back ({ f, v, names[v], group });
+        }
+    }
+    return out;
+}
+
+Result dexedVoiceState (const File& f, int index, const MemoryBlock& current, MemoryBlock& out)
+{
+    MemoryBlock b;
+    if (f.getSize() != kDx7Cartridge || ! f.loadFileAsData (b) || ! dx7Cartridge (b))
+        return Result::fail (f.getFileName() + " is not a DX7 cartridge (a 32-voice bulk dump, 4104 bytes).");
+    /* Dexed's 1.0 state, which every Dexed since reads (1.1 through its legacy
+       loader): the cartridge as a binary attribute (JUCE spells those
+       "base64:<name>"), and the voice to take from it. No edited voice, so
+       the voice is the cartridge's own. */
+    XmlElement state ("dexedState");
+    state.setAttribute ("currentProgram", jlimit (0, 31, index));
+    state.createNewChildElement ("dexedBlob")->setAttribute ("base64:sysex", b.toBase64Encoding());
+    MemoryBlock raw;
+    AudioProcessor::copyXmlToBinary (state, raw);
+    return rawSoundToState (static_cast<const uint8*> (raw.getData()), raw.getSize(), current, out);
+}
+
 int NksPreset::matches (const PluginDescription& d) const
 {
     return nksNameMatch (d, product, pluginName, vendor, pluginVendor);

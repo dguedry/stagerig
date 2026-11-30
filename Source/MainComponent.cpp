@@ -3770,6 +3770,15 @@ std::vector<SoundChoice> MainComponent::soundChoicesFor (int input, int program,
     }
     for (const auto& p : patches)
         all.push_back ({ SoundChoice::From::fxp, p.file.getFileNameWithoutExtension(), {}, p.file, -1, p.group });
+    // DX7 cartridges in Dexed's folder: every voice by name. Another version of Dexed is offered them when it takes the first.
+    auto voices = dexedVoicesFor (desc);
+    if (! voices.empty() && desc.pluginFormatName != "VST3")
+    {
+        MemoryBlock now, made;
+        if (! plugin->getState (now, 10000) || dexedVoiceState (voices.front().file, 0, now, made).failed()) voices.clear();
+    }
+    for (const auto& v : voices)
+        all.push_back ({ SoundChoice::From::dexed, v.name, v.file.getFileNameWithoutExtension() + ", voice " + String (v.index + 1), v.file, v.index, v.group });
 
     /* The maker's sounds are made for the plugin's VST3 version. Another
        version is offered them only when it reads the same sound (Surge XT's
@@ -3848,11 +3857,12 @@ String MainComponent::giveSound (int input, int program, int slot, const SoundCh
             problem = e.setPluginSound (input, program, slot, -1, s.file, s.name);
             break;
         case SoundChoice::From::fxp:
+        case SoundChoice::From::dexed:
         {
             MemoryBlock now, state;
             auto* p = e.getPlugin (input, program, slot);
             if (p == nullptr || ! p->getState (now, 10000)) { problem = "the plugin did not answer"; break; }
-            const auto r = fxpState (s.file, now, state);
+            const auto r = s.from == SoundChoice::From::fxp ? fxpState (s.file, now, state) : dexedVoiceState (s.file, s.program, now, state);
             problem = r.failed() ? r.getErrorMessage() : e.setPluginState (input, program, slot, -1, state, s.name);
             break;
         }

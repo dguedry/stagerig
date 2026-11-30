@@ -169,6 +169,10 @@ list...** and **Record the gig**. *The look*: **Colours**. *StageRig*:
 **Download sounds and plugins...** and **Check for updates once a day**. Each
 is explained where it matters below.
 
+Ready sounds come from the sound packs, from the free-plugins pack (its own,
+made with the plugins in it, under its `Sounds` folder) and from **My
+sounds** beside the settings.
+
 **Options ▸ Download sounds and plugins...** is StageRig Sounds: the sampled
 pianos, electric pianos, band, drums, orchestra and organs, and a set of
 free synths and effects (Surge XT, Dexed, OB-Xf, setBfree, Dragonfly and

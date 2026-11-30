@@ -4,6 +4,7 @@
 #include "PluginHost.h"
 #include "SamplerPluginFormat.h"
 #include "SfzSynth.h"
+#include "SoundsPacks.h"
 
 #include <map>
 
@@ -255,6 +256,8 @@ Array<SoundFiles::Info> SoundFiles::installed (const File& settingsFolder, Plugi
 
     auto roots = SfzSynth::searchRoots (settingsFolder);
     roots.push_back ({ mySoundsFolder (settingsFolder), true });
+    // The free-plugins pack's own ready sounds, made with the plugins in it, travel with them.
+    for (const auto& r : SoundsPacks::pluginRoots()) roots.push_back ({ r, true });
     std::function<void (const File&, int, const String&)> look = [&] (const File& d, int depth, const String& library)
     {
         for (const auto& f : d.findChildFiles (File::findFiles, false, String ("*") + extension))

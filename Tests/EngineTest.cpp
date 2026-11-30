@@ -37,6 +37,7 @@
 
 #include "Surfaces.h"
 #include "ControlMaps.h"
+#include "PluginId.h"
 #include "LowLatency.h"
 
 using namespace perf;
@@ -797,6 +798,39 @@ static int probeSounds (const String& wanted)
             CHECK (afresh > 0.001f);
         }
     }
+    /* DX7 cartridges in Dexed's folder: a voice chosen by name, heard, and what the
+       plugin then keeps names that voice (Dexed 1.1 writes its name; 1.0 its number). */
+    if (const auto voices = dexedVoicesFor (desc); ! voices.empty())
+    {
+        const auto& v = voices[jmin ((size_t) 1, voices.size() - 1)];
+        MemoryBlock now, made;
+        CHECK (plugin->getState (now) && dexedVoiceState (v.file, v.index, now, made).wasOk());
+        CHECK (engine.setPluginState (0, 0, 0, -1, made, v.name).isEmpty());
+        CHECK (slot().soundName == v.name);
+        const float peak = heardInTime();
+        CHECK (peak > 0.001f);
+        MemoryBlock kept, raw;
+        bool named = false;
+        String saw;
+        if (plugin->getState (kept) && rawSoundFromState (kept, desc.pluginFormatName, raw))
+            if (auto xml = AudioProcessor::getXmlFromBinary (raw.getData(), (int) raw.getSize()))
+            {
+                if (auto* cart = xml->getChildByName ("cartridge"))
+                {
+                    saw = cart->getStringAttribute ("voiceName").trim() + " (voice " + String (cart->getIntAttribute ("program") + 1) + ")";
+                    named = cart->getStringAttribute ("voiceName").trim() == v.name && cart->getIntAttribute ("program") == v.index;
+                }
+                else if (xml->hasTagName ("dexedState"))
+                {
+                    saw = "voice " + String (xml->getIntAttribute ("currentProgram") + 1);
+                    named = xml->getIntAttribute ("currentProgram") == v.index;
+                }
+            }
+        CHECK (named);
+        std::printf ("     DX7 cartridge %s, voice %d \"%s\": a chord peaks at %.4f; the plugin now keeps %s\n",
+                     v.file.getFileName().toRawUTF8(), v.index + 1, v.name.toRawUTF8(), peak, saw.isEmpty() ? "(no cartridge in its state)" : saw.toRawUTF8());
+    }
+
     if (sounds.size() < 2) { std::printf ("SOUNDS %s: %d failure(s)\n", wanted.toRawUTF8(), failures); std::fflush (stdout); std::_Exit (failures == 0 ? 0 : 1); }
 
     const auto& a = sounds.front();
@@ -839,6 +873,125 @@ static int probeSounds (const String& wanted)
     std::printf ("SOUNDS %s: %d failure(s)\n", wanted.toRawUTF8(), failures);
     std::fflush (stdout);
     std::_Exit (failures == 0 ? 0 : 1);
+}
+
+/** STAGERIG_TEST_EXPORT_SOUND=<spec file, or one spec line>: a plugin's sound as a
+    .stagerig-sound slot, made headless the way Sounds... makes it, for the
+    ready sounds in stagerig-sounds. Each line:
+        <format>|<bundle path, or LV2 URI>|<sound>|<out file>
+    `sound` is a program of the plugin's own by name (or "#<n>", 1-based), a
+    preset file (.fxp for Surge XT, .nksf, a DX7 .syx for Dexed with ":<voice>"
+    after it, 1-based), or empty for the plugin's default. The out file gets
+    JSON: { "slot": <SlotDef as a setup writes it>, "stableId", "plugin",
+    "format", "soundName", "peak" } -- `peak` is what a held chord came to,
+    so a sound that is silent is caught. Prints a line per sound; the exit
+    code is the number that failed. Starts Wine for a bridged plugin. */
+static int exportSounds (const String& spec)
+{
+    StringArray lines;
+    if (const File f (spec); f.existsAsFile()) lines.addLines (f.loadFileAsString()); else lines.add (spec);
+    lines.removeEmptyStrings();
+    const File scratch = File::getSpecialLocation (File::tempDirectory).getChildFile ("StageRigExportTest-" + String (Time::currentTimeMillis()));
+    scratch.createDirectory();
+    struct Cleanup { File d; ~Cleanup() { d.deleteRecursively(); } } cleanup { scratch };
+    PropertiesFile::Options opts;
+    opts.applicationName = "StageRigExportTest";
+    opts.filenameSuffix = "settings";
+    PropertiesFile settings (scratch.getChildFile ("test.settings"), opts);
+    PluginHost host (settings);
+    int failed = 0;
+    for (const auto& line : lines)
+    {
+        if (line.trim().startsWith ("#")) continue;
+        auto parts = StringArray::fromTokens (line, "|", {});
+        while (parts.size() < 4) parts.add ({});
+        const auto format = parts[0].trim(), where = parts[1].trim(), sound = parts[2].trim();
+        const File out (parts[3].trim());
+        auto fail = [&] (const String& why) { std::printf ("EXPORT %s: FAILED: %s\n", out.getFileName().toRawUTF8(), why.toRawUTF8()); ++failed; };
+
+        PluginDescription desc;
+        bool found = false;
+        for (auto* f : host.getFormatManager().getFormats())
+            if (f->getName().equalsIgnoreCase (format))
+            {
+                OwnedArray<PluginDescription> types;
+                f->findAllTypesForFile (types, where);
+                for (auto* t : types) if (! found || t->isInstrument) { desc = *t; found = true; }
+            }
+        if (! found) { fail ("no " + format + " plugin at " + where); continue; }
+
+        Engine engine (host, settings, /*startAudioDevice*/ false);
+        auto settle = [&engine] { const auto t0 = Time::getMillisecondCounterHiRes(); pump (30);
+                                  while (engine.hasPendingLoads() && Time::getMillisecondCounterHiRes() - t0 < 180000.0) pump (50); };
+        String err;
+        if (! engine.addSlot (0, 0, desc, err)) { fail ("could not add " + desc.name + ": " + err); continue; }
+        settle();
+        auto* plugin = engine.getPlugin (0, 0, 0);
+        if (plugin == nullptr || ! plugin->isAlive()) { fail ("could not start " + desc.name + ": " + engine.getPluginLoadError (0, 0, 0)); continue; }
+
+        String problem, soundName;
+        const File presetFile (sound.upToLastOccurrenceOf (":", false, false).isNotEmpty() && File (sound.upToLastOccurrenceOf (":", false, false)).existsAsFile()
+                                   ? sound.upToLastOccurrenceOf (":", false, false) : sound);
+        if (sound.isEmpty()) {}
+        else if (presetFile.existsAsFile() && presetFile.hasFileExtension (".fxp"))
+        {
+            MemoryBlock now, made;
+            if (! plugin->getState (now, 10000)) problem = "the plugin did not answer";
+            else if (const auto r = fxpState (presetFile, now, made); r.failed()) problem = r.getErrorMessage();
+            else { soundName = presetFile.getFileNameWithoutExtension(); problem = engine.setPluginState (0, 0, 0, -1, made, soundName); }
+        }
+        else if (presetFile.existsAsFile() && presetFile.hasFileExtension (".syx"))
+        {
+            const int voice = sound.fromLastOccurrenceOf (":", false, false).getIntValue();
+            StringArray names;
+            MemoryBlock now, made;
+            if (! dexedCartridgeNames (presetFile, names)) problem = presetFile.getFileName() + " is not a DX7 cartridge";
+            else if (! plugin->getState (now, 10000)) problem = "the plugin did not answer";
+            else if (const auto r = dexedVoiceState (presetFile, jlimit (1, 32, voice) - 1, now, made); r.failed()) problem = r.getErrorMessage();
+            else { soundName = names[jlimit (1, 32, voice) - 1]; problem = engine.setPluginState (0, 0, 0, -1, made, soundName); }
+        }
+        else if (presetFile.existsAsFile() && presetFile.hasFileExtension (".nksf"))
+        {
+            soundName = presetFile.getFileNameWithoutExtension();
+            problem = engine.setPluginSound (0, 0, 0, -1, presetFile, soundName);
+        }
+        else
+        {
+            const auto programs = plugin->getProgramNames();
+            int index = -1;
+            if (sound.startsWith ("#")) index = sound.substring (1).getIntValue() - 1;
+            else for (int i = 0; i < programs.size() && index < 0; ++i) if (programs[i].trim().equalsIgnoreCase (sound)) index = i;
+            if (index < 0 || index >= programs.size()) problem = "no program called " + sound + " (" + String (programs.size()) + " programs)";
+            else { soundName = programs[index].trim().isNotEmpty() ? programs[index].trim() : "Program " + String (index + 1); problem = engine.setPluginProgram (0, 0, 0, -1, index, soundName); }
+        }
+        if (problem.isNotEmpty()) { fail (problem); continue; }
+
+        // Heard: a chord held, so a sound that is silent is caught. A sampler loads on after it says it is ready.
+        float peak = 0.0f;
+        for (int t = 0; t < 20 && peak <= 0.001f; ++t)
+        {
+            for (int n : { 48, 60, 64, 67 }) engine.injectMidi (0, MidiMessage::noteOn (1, n, (uint8) 110));
+            for (int i = 0; i < 40; ++i) { peak = jmax (peak, render (engine, 8)); pump (20); }
+            for (int n : { 48, 60, 64, 67 }) engine.injectMidi (0, MidiMessage::noteOff (1, n));
+            render (engine, 20);
+        }
+        const auto captured = engine.captureProgram (0, 0);
+        if (captured.slots.empty() || captured.slots[0].state.getSize() == 0) { fail ("the plugin gave no state"); continue; }
+        auto* o = new DynamicObject();
+        o->setProperty ("slot", captured.slots[0].toVar());
+        o->setProperty ("stableId", stablePluginId (desc));
+        o->setProperty ("plugin", desc.name);
+        o->setProperty ("format", desc.pluginFormatName);
+        o->setProperty ("soundName", soundName);
+        o->setProperty ("peak", peak);
+        out.getParentDirectory().createDirectory();
+        if (! out.replaceWithText (JSON::toString (var (o)))) { fail ("could not write " + out.getFullPathName()); continue; }
+        std::printf ("EXPORT %s: %s (%s) \"%s\", %d bytes of state, a chord peaks at %.4f%s\n", out.getFileName().toRawUTF8(), desc.name.toRawUTF8(),
+                     desc.pluginFormatName.toRawUTF8(), soundName.toRawUTF8(), (int) captured.slots[0].state.getSize(), peak, peak > 0.001f ? "" : "  (SILENT)");
+        if (peak <= 0.001f) ++failed;
+    }
+    std::fflush (stdout);
+    std::_Exit (failed);
 }
 
 /* A keyboard speaking MIDI-CI Property Exchange, played by JUCE's own
@@ -1194,6 +1347,8 @@ int main()
         return probeNks (String (n));
     if (const char* n = std::getenv ("STAGERIG_TEST_SOUNDS"); n != nullptr && *n != 0)
         return probeSounds (String (n));
+    if (const char* n = std::getenv ("STAGERIG_TEST_EXPORT_SOUND"); n != nullptr && *n != 0)
+        return exportSounds (String (n));
     if (const char* n = std::getenv ("STAGERIG_TEST_LEVELS"); n != nullptr && *n != 0)
         return probeLevels (String (n));
     if (const char* n = std::getenv ("STAGERIG_TEST_SAMPLER"); n != nullptr && *n != 0)
@@ -3149,6 +3304,33 @@ int main()
         MemoryBlock comp;
         CHECK (got != nullptr && got->getChildByName ("IComponent") != nullptr && comp.fromBase64Encoding (got->getChildByName ("IComponent")->getAllSubText())
                && comp.getSize() == (size_t) chunk.length() && std::memcmp (comp.getData(), chunk.toRawUTF8(), comp.getSize()) == 0);
+        /* A DX7 cartridge for Dexed: 32 voices named in the dump; a voice's state
+           is Dexed's 1.0 form, the cartridge whole and the voice number. */
+        {
+            MemoryBlock syx (4104, true);
+            auto* d = static_cast<uint8*> (syx.getData());
+            d[0] = 0xf0; d[1] = 0x43; d[2] = 0x00; d[3] = 0x09; d[4] = 0x20; d[5] = 0x00; d[4103] = 0xf7;
+            std::memcpy (d + 6 + 118, "E.PIANO 1 ", 10);
+            std::memcpy (d + 6 + 128 + 118, "TUB BELLS ", 10);
+            const auto cart = dir.getChildFile ("rom1a.syx");
+            CHECK (cart.replaceWithData (syx.getData(), syx.getSize()));
+            StringArray names;
+            CHECK (dexedCartridgeNames (cart, names) && names.size() == 32 && names[0] == "E.PIANO 1" && names[1] == "TUB BELLS" && names[2] == "Voice 3");
+            CHECK (! dexedCartridgeNames (f, names));         // the .fxp is not one
+            MemoryBlock made;
+            CHECK (dexedVoiceState (cart, 1, current, made).wasOk());
+            auto wrapped = AudioProcessor::getXmlFromBinary (made.getData(), (int) made.getSize());
+            MemoryBlock inner;
+            CHECK (wrapped != nullptr && wrapped->getChildByName ("IComponent") != nullptr && inner.fromBase64Encoding (wrapped->getChildByName ("IComponent")->getAllSubText()));
+            auto dexed = AudioProcessor::getXmlFromBinary (inner.getData(), (int) inner.getSize());
+            CHECK (dexed != nullptr && dexed->hasTagName ("dexedState") && dexed->getIntAttribute ("currentProgram") == 1);
+            NamedValueSet blob;
+            if (dexed != nullptr && dexed->getChildByName ("dexedBlob") != nullptr) blob.setFromXmlAttributes (*dexed->getChildByName ("dexedBlob"));
+            const auto* bin = blob["sysex"].getBinaryData();
+            CHECK (bin != nullptr && bin->getSize() == 4104 && std::memcmp (bin->getData(), syx.getData(), 4104) == 0);
+            PluginDescription dx; dx.name = "Dexed"; dx.pluginFormatName = "VST3";
+            CHECK (dexedVoicesFor (dx).size() % 32 == 0);      // whatever cartridges this computer has, 32 voices each
+        }
         // A CLAP that keeps its sound the same way takes the chunk as it is; one that does not is left alone
         const MemoryBlock clapNow ("sub3 what it plays now", 22);
         CHECK (fxpState (f, clapNow, out).wasOk() && out.getSize() == (size_t) chunk.length());

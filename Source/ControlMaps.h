@@ -189,6 +189,18 @@ std::vector<FxpPatch> fxpPatchFilesFor (const juce::PluginDescription&);
 /** The state for one such file (rawSoundToState of its chunk). */
 juce::Result fxpState (const juce::File&, const juce::MemoryBlock& current, juce::MemoryBlock& out);
 
+/** DX7 cartridges for Dexed: every voice of every .syx (a 32-voice bulk dump,
+    4104 bytes) in Dexed's own cartridge folder, on Linux and in the Wine
+    prefixes, by name. `group` is "DX7 cartridges", the subfolders, the file. */
+struct DexedVoice { juce::File file; int index; juce::String name; juce::StringArray group; };
+std::vector<DexedVoice> dexedVoicesFor (const juce::PluginDescription&);
+/** The 32 voice names of a cartridge file, or false when it is not one. */
+bool dexedCartridgeNames (const juce::File&, juce::StringArray& names);
+/** Dexed's state for voice `index` of that cartridge, in the form every Dexed
+    reads (its 1.0 "dexedState": the cartridge and the voice number, so the
+    voice is taken from the cartridge), wrapped for the plugin's format. */
+juce::Result dexedVoiceState (const juce::File&, int index, const juce::MemoryBlock& current, juce::MemoryBlock& out);
+
 /** The standard VST3 preset files (.vstpreset) made for this plugin: in the
     places VST3 keeps them, on Linux and inside the Wine prefixes Windows
     plugins run in ("VST3 Presets/<maker>/<plugin>"), each checked to name
