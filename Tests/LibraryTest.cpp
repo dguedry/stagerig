@@ -157,6 +157,14 @@ int main()
         CHECK (SoundsPacks::userFolder (packs.back()).getFullPathName().endsWith ("/.local/share/stagerig/StageRig Plugins")
                && SoundsPacks::systemFolder (packs[0]) == File ("/usr/share/stagerig/instruments/StageRig Pianos"));
         CHECK (SoundsPacks::releaseUrl().startsWith ("https://github.com/dguedry/stagerig-sounds/releases/") || SystemStats::getEnvironmentVariable ("STAGERIG_SOUNDS_URL", {}).isNotEmpty());
+        // A pack newer than this StageRig, from its zip's name, as install.sh names them.
+        const auto strings = SoundsPacks::packFromZip ("StageRig-Solo-Strings.zip");
+        CHECK (strings.id == "solo-strings" && strings.folder == "StageRig Solo Strings" && strings.name == "Solo Strings" && strings.megabytes == 0 && ! strings.plugins);
+        CHECK (SoundsPacks::packFromZip ("StageRig-Pianos.zip").megabytes == packs[0].megabytes);       // a known one is itself
+        const auto news = SoundsPacks::whatsNew ({ { "StageRig-Solo-Strings.zip", String::repeatedString ("a", 64) }, { "install.sh", String::repeatedString ("b", 64) } });
+        bool listed = false;
+        for (const auto& p : news.toDownload) listed = listed || p.id == "solo-strings";
+        CHECK (listed && news.key.contains ("StageRig-Solo-Strings.zip=") && ! news.key.contains ("install.sh"));
         const auto cmd = SoundsPacks::installCommand (File ("/tmp/x/install.sh"), { "pianos", "plugins" });
         CHECK (cmd.size() == 4 && cmd[0] == "/bin/sh" && cmd[1] == "/tmp/x/install.sh" && cmd[3] == "plugins");
     }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SoundsPacks.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <functional>
 
@@ -15,5 +16,9 @@ namespace perf
 
     `status` is told the outcome, on the message thread. */
 void showSoundsDownload (juce::PropertiesFile& settings, bool firstTime, std::function<void (const juce::String&)> status);
+
+/** The same window for what the release has new (SoundsPacks::whatsNew): those
+    packs ticked and the rest not, packs this StageRig does not know listed too. */
+void showSoundsNews (juce::PropertiesFile& settings, const std::vector<SoundsPacks::Pack>& news, std::function<void (const juce::String&)> status);
 
 } // namespace perf

@@ -19,15 +19,31 @@ namespace SoundsPacks
 {
     struct Pack
     {
-        const char* id;        // "pianos": what install.sh is told
-        const char* folder;    // "StageRig Pianos": the folder it unpacks to
-        const char* name;      // for the player
-        const char* about;     // one line on what is in it
-        int megabytes;         // the download
-        bool plugins;          // the free-plugins pack, which goes elsewhere
-        juce::String zip() const { return juce::String (folder).replace (" ", "-") + ".zip"; }
+        juce::String id;       // "pianos": what install.sh is told
+        juce::String folder;   // "StageRig Pianos": the folder it unpacks to
+        juce::String name;     // for the player
+        juce::String about;    // one line on what is in it
+        int megabytes = 0;     // the download; 0 when not known (a pack newer than this StageRig)
+        bool plugins = false;  // the free-plugins pack, which goes elsewhere
+        juce::String zip() const { return folder.replace (" ", "-") + ".zip"; }
     };
     const std::vector<Pack>& packs();
+    /** A pack from its zip's name, as install.sh names them ("StageRig-Strings.zip" is
+        "strings", unpacking to "StageRig Strings"): for one newer than this StageRig. */
+    Pack packFromZip (const juce::String& zip);
+
+    /** What the release has that this computer should hear about: packs installed
+        here whose release is newer, and packs this StageRig does not know at all.
+        Those installed for everyone (the stagerig-sounds package) come with the
+        system's updates instead, and are listed apart. */
+    struct News
+    {
+        std::vector<Pack> toDownload;     // out of date in the home folder, or new
+        juce::StringArray bySystem;       // out of date in the system folders: names
+        juce::String key;                 // what was announced, to say it once
+        bool empty() const { return toDownload.empty() && bySystem.isEmpty(); }
+    };
+    News whatsNew (const std::map<juce::String, juce::String>& sums);
 
     /** The release the packs come from (STAGERIG_SOUNDS_URL overrides it, as it does install.sh's). */
     juce::String releaseUrl();

@@ -6,17 +6,56 @@ using namespace juce;
 
 const std::vector<Pack>& packs()
 {
-    // The sizes are the zips as released (1.3); a little off is fine, they are for choosing.
+    // The sizes are the zips as released (1.4); a little off is fine, they are for choosing.
     static const std::vector<Pack> all {
         { "pianos",             "StageRig Pianos",             "Pianos",             "Grand and upright pianos, sampled",                              860, false },
         { "electric-pianos",    "StageRig Electric Pianos",    "Electric pianos",    "Rhodes, Wurlitzer and a clavinet",                               120, false },
-        { "band",               "StageRig Band",               "Band",               "Basses, guitars, brass and more for a band",                     740, false },
+        { "band",               "StageRig Band",               "Band",               "Basses, guitars, saxes and more for a band",                     920, false },
         { "drums",              "StageRig Drums",              "Drums",              "Drum kits and percussion",                                       810, false },
-        { "orchestra",          "StageRig Orchestra",          "Orchestra",          "Strings, winds, brass and choir",                                470, false },
+        { "orchestra",          "StageRig Orchestra",          "Orchestra",          "Strings, solo cello, winds and brass",                           600, false },
         { "organs-and-mallets", "StageRig Organs and Mallets", "Organs and mallets", "Organs, vibes, marimba and bells",                               280, false },
         { "plugins",            "StageRig Plugins",            "Free plugins",       "Surge XT, Dexed, OB-Xf, setBfree, Calf, Guitarix, Dragonfly and more synths and effects", 560, true },
     };
     return all;
+}
+
+Pack packFromZip (const String& zip)
+{
+    for (const auto& p : packs()) if (p.zip() == zip) return p;
+    Pack p;
+    const auto stem = zip.upToLastOccurrenceOf (".zip", false, true);
+    p.folder = stem.replace ("-", " ");
+    p.name = p.folder.fromFirstOccurrenceOf ("StageRig ", false, false);
+    if (p.name.isEmpty()) p.name = p.folder;
+    p.id = stem.fromFirstOccurrenceOf ("StageRig-", false, false).toLowerCase();
+    if (p.id.isEmpty()) p.id = stem.toLowerCase();
+    p.about = "New in StageRig Sounds";
+    p.plugins = p.id == "plugins";
+    return p;
+}
+
+News whatsNew (const std::map<String, String>& sums)
+{
+    News n;
+    for (const auto& [zip, sum] : sums)
+    {
+        if (! zip.endsWithIgnoreCase (".zip")) continue;
+        const auto p = packFromZip (zip);
+        bool known = false;
+        for (const auto& k : packs()) known = known || k.zip() == zip;
+        File where;
+        const auto have = installedStamp (p, &where);
+        if (where == File())
+        {
+            if (! known) { n.toDownload.push_back (p); n.key << zip << '=' << sum << ';'; }    // a pack this StageRig never knew
+            continue;
+        }
+        if (have == sum) continue;
+        n.key << zip << '=' << sum << ';';
+        if (where == systemFolder (p)) n.bySystem.add (p.name);
+        else n.toDownload.push_back (p);
+    }
+    return n;
 }
 
 String releaseUrl()

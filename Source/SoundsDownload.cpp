@@ -16,8 +16,8 @@ namespace
     class DownloadComponent : public Component
     {
     public:
-        DownloadComponent (PropertiesFile& s, bool first, std::function<void (const String&)> st)
-            : settings (s), firstTime (first), status (std::move (st))
+        DownloadComponent (PropertiesFile& s, bool first, std::function<void (const String&)> st, std::vector<Pack> newsIn = {})
+            : settings (s), firstTime (first), status (std::move (st)), news (std::move (newsIn))
         {
             addAndMakeVisible (intro);
             intro.setColour (Label::textColourId, textDim);
@@ -28,7 +28,14 @@ namespace
                                    "They are also the stagerig-sounds package, for everyone on the computer.")
                            + (firstTime ? " Nothing is downloaded unless you say so." : String()), dontSendNotification);
 
-            for (const auto& p : packs())
+            auto all = packs();
+            for (const auto& p : news)          // packs newer than this StageRig, listed with the rest
+            {
+                bool known = false;
+                for (const auto& k : all) known = known || k.zip() == p.zip();
+                if (! known) all.push_back (p);
+            }
+            for (const auto& p : all)
             {
                 auto row = std::make_unique<Row> (p);
                 row->box.setToggleState (true, dontSendNotification);
@@ -94,7 +101,7 @@ namespace
             explicit Row (const Pack& p) : pack (p)
             {
                 addAndMakeVisible (box);
-                box.setButtonText (String (p.name) + "   " + String (p.megabytes) + " MB");
+                box.setButtonText (p.name + "   " + (p.megabytes > 0 ? String (p.megabytes) + " MB" : String ("new")));
                 box.setTooltip (p.about);
                 addAndMakeVisible (about);
                 about.setText (p.about, dontSendNotification);
@@ -113,7 +120,7 @@ namespace
                 box.setBounds (r.removeFromLeft (230));
                 about.setBounds (r);
             }
-            const Pack& pack;
+            const Pack pack;
             ToggleButton box;
             Label about, state;
         };
@@ -129,7 +136,13 @@ namespace
                                   : st == State::outOfDate ? "update available" : "installed", dontSendNotification);
                 row->state.setColour (Label::textColourId, st == State::outOfDate ? amber : textDim);
                 row->box.setEnabled (get || sums.empty());
-                row->box.setToggleState (get && (st == State::outOfDate || firstTime || ! anythingInstalled()), dontSendNotification);
+                bool ticked = get && (st == State::outOfDate || firstTime || ! anythingInstalled());
+                if (! news.empty())             // what the release has new, and only that
+                {
+                    ticked = false;
+                    for (const auto& p : news) ticked = ticked || (p.zip() == row->pack.zip() && get);
+                }
+                row->box.setToggleState (ticked, dontSendNotification);
                 anyToGet = anyToGet || get;
             }
             refreshButtons();
@@ -139,9 +152,10 @@ namespace
         void refreshButtons()
         {
             int n = 0, mb = 0;
-            for (auto& row : rows) if (row->box.getToggleState() && row->box.isEnabled()) { ++n; mb += row->pack.megabytes; }
+            bool unknown = false;
+            for (auto& row : rows) if (row->box.getToggleState() && row->box.isEnabled()) { ++n; mb += row->pack.megabytes; unknown = unknown || row->pack.megabytes == 0; }
             downloadBtn.setEnabled (n > 0 && ! running);
-            downloadBtn.setButtonText (n == 0 ? "Download" : "Download  (" + (mb >= 1000 ? String (mb / 1000.0, 1) + " GB" : String (mb) + " MB") + ")");
+            downloadBtn.setButtonText (n == 0 ? "Download" : unknown && mb == 0 ? String ("Download") : "Download  (" + (mb >= 1000 ? String (mb / 1000.0, 1) + " GB" : String (mb) + " MB") + (unknown ? " and more" : "") + ")");
         }
 
         void fetchSums()
@@ -244,6 +258,7 @@ namespace
         PropertiesFile& settings;
         const bool firstTime;
         std::function<void (const String&)> status;
+        std::vector<Pack> news;
         std::map<String, String> sums;
         bool running = false;
         std::shared_ptr<std::atomic<bool>> stop;
@@ -252,6 +267,12 @@ namespace
         TextEditor log;
         TextButton downloadBtn { "Download" }, laterBtn { "Not now" }, neverBtn { "Don't ask again" };
     };
+}
+
+void showSoundsNews (PropertiesFile& settings, const std::vector<SoundsPacks::Pack>& news, std::function<void (const String&)> status)
+{
+    auto* content = new DownloadComponent (settings, false, std::move (status), news);
+    perf::theme::launchDialog (content, "StageRig Sounds: new sounds", 720, content->preferredHeight());
 }
 
 void showSoundsDownload (PropertiesFile& settings, bool firstTime, std::function<void (const String&)> status)

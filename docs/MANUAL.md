@@ -180,7 +180,11 @@ more), each a pack you tick, with its size and whether it is installed, up
 to date or out of date. **Download** fetches them into your home folder and
 shows how it goes; a download that stopped is picked up where it was. The
 first time StageRig starts with none of them it asks, with **Not now** and
-**Don't ask again**. The same packs come as the stagerig-sounds package, for
+**Don't ask again**. When StageRig Sounds has new or updated packs, a
+**New sounds** button appears at the bottom of the window, once per release:
+it opens the same list with those ticked. StageRig reads the release's list of
+packs once a run and daily after, and sends nothing; **Options ▸ Tell me when
+StageRig Sounds has new sounds** turns it off. The same packs come as the stagerig-sounds package, for
 everyone on the computer (see *Install*); StageRig finds either. The free
 plugins are looked for first, so a sound saved with one of them plays with
 that copy even where the distribution has its own.

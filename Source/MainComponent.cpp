@@ -24,6 +24,7 @@
 #include "SoundBrowser.h"
 #include "UpdateCheck.h"
 #include "SoundsDownload.h"
+#include <thread>
 #include "SoundsPacks.h"
 #include <optional>
 
@@ -3165,6 +3166,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
         }
         m.addSectionHeader ("StageRig");
         m.addItem (16, "Download sounds and plugins...  (StageRig's free sampled instruments and plugins, and their updates)");
+        m.addItem (17, "Tell me when StageRig Sounds has new sounds  (reads the release's list of packs; sends nothing)", true, settings.getValue ("soundsNews") != "0");
         m.addItem (14, "Check for updates once a day  (sends the version and a random number, nothing else)", true, settings.getValue ("updateCheck") == "1");
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (optionsBtn), [this] (int r)
         {
@@ -3221,6 +3223,14 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
                 case 1: engine.setPreloadAllPrograms (! s.preloadAllPrograms); break;
                 case 2: engine.setHoldAcrossChange (! s.holdAcrossChange); break;
                 case 15: engine.setProgramChangesPickScenes (! s.programChangesPickScenes); break;
+                case 17:
+                {
+                    const bool on = settings.getValue ("soundsNews") == "0";
+                    settings.setValue ("soundsNews", on ? "1" : "0");
+                    if (on) { lastSoundsCheck = -1.0e12; checkForSounds(); }
+                    showSoundsButton();
+                    break;
+                }
                 case 16: showSoundsDownload (settings, false, [self = SafePointer<MainComponent> (this)] (const String& t) { if (self != nullptr) self->showStatus (t); }); break;
                 case 3: engine.refreshMidiDevices(); showStatus ("MIDI devices rescanned"); break;
                 case 4: printProgramMap(); break;
@@ -3593,6 +3603,66 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
         URL (url).launchInDefaultBrowser();
     };
     showUpdateButton();     // off unless turned on under Options: nothing asks at startup
+
+    addChildComponent (soundsBtn);
+    soundsBtn.setColour (TextButton::buttonColourId, accentDim);
+    soundsBtn.setTooltip ("StageRig Sounds has new or updated sounds. Opens the download, with those ticked; nothing is downloaded until you say so.");
+    soundsBtn.onClick = [this]
+    {
+        settings.setValue ("soundsNewsSeen", soundsNews.key);
+        const auto news = soundsNews;
+        soundsNews = {};
+        showSoundsButton();
+        if (! news.toDownload.empty())
+            showSoundsNews (settings, news.toDownload, [self = SafePointer<MainComponent> (this)] (const String& t) { if (self != nullptr) self->showStatus (t); });
+        if (! news.bySystem.isEmpty())
+            showStatus ("New sounds for " + news.bySystem.joinIntoString (", ") + " come with your system's updates (the update manager, or sudo apt upgrade, dnf upgrade, pacman -Syu).");
+    };
+}
+
+void MainComponent::checkForSounds()
+{
+    if (settings.getValue ("soundsNews") == "0" || soundsChecking || ! SoundsPacks::anythingInstalled()) return;
+    if (Time::getMillisecondCounterHiRes() - lastSoundsCheck < 24.0 * 3600000.0) return;
+    // Not at the very start, when plugins are loading: a minute in.
+    if (Time::getMillisecondCounterHiRes() < 60000.0 + startedAt) return;
+    lastSoundsCheck = Time::getMillisecondCounterHiRes();
+    soundsChecking = true;
+    std::thread ([self = SafePointer<MainComponent> (this)]
+    {
+        String text;
+        if (auto in = URL (SoundsPacks::releaseUrl() + "/SHA256SUMS").createInputStream (URL::InputStreamOptions (URL::ParameterHandling::inAddress)
+                                                                                        .withConnectionTimeoutMs (8000)
+                                                                                        .withExtraHeaders ("User-Agent: StageRig")))
+            text = in->readEntireStreamAsString();
+        const auto news = SoundsPacks::whatsNew (SoundsPacks::parseSums (text));
+        const bool reached = ! SoundsPacks::parseSums (text).empty();
+        MessageManager::callAsync ([self, news, reached]
+        {
+            if (self == nullptr) return;
+            self->soundsChecking = false;
+            if (! reached) { self->lastSoundsCheck -= 23.0 * 3600000.0; return; }     // offline: tried again in an hour
+            self->soundsNews = news;
+            self->showSoundsButton();
+        });
+    }).detach();
+}
+
+void MainComponent::showSoundsButton()
+{
+    const bool show = ! soundsNews.empty() && soundsNews.key != settings.getValue ("soundsNewsSeen") && settings.getValue ("soundsNews") != "0";
+    if (show)
+    {
+        StringArray names;
+        for (const auto& p : soundsNews.toDownload) names.add (p.name);
+        names.addArray (soundsNews.bySystem);
+        soundsBtn.setButtonText ("New sounds: " + names.joinIntoString (", "));
+    }
+    if (show != soundsBtn.isVisible())
+    {
+        soundsBtn.setVisible (show);
+        resized();
+    }
 }
 
 static String runningVersion()
@@ -4012,6 +4082,12 @@ void MainComponent::resized()
         updateBtn.setBounds (status.removeFromRight (220));
         status.removeFromRight (6);
     }
+    if (soundsBtn.isVisible())
+    {
+        status.removeFromRight (6);
+        soundsBtn.setBounds (status.removeFromRight (jmin (260, status.getWidth() / 2)));
+        status.removeFromRight (6);
+    }
     statusLabel.setBounds (status);
 
     if (keyboardPanel != nullptr && keyboardPanel->isVisible())
@@ -4140,6 +4216,7 @@ void MainComponent::timerCallback()
 {
     PluginView::dropDeadSessions();      // a mirrored window that was closed ends its session
     checkForUpdates();                    // once a day, when the player said yes
+    checkForSounds();                     // new sounds in StageRig Sounds, once a run and daily after
 
     /* Where the show is, kept as it changes: a StageRig restarted after a
        crash comes back exactly here. A few numbers, written only when one

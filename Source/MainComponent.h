@@ -10,6 +10,7 @@
 #include "Library.h"
 #include "PluginWatch.h"
 #include "Surfaces.h"
+#include "SoundsPacks.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <map>
 #include <mutex>
@@ -165,6 +166,17 @@ private:
     void checkForUpdates();
     void showUpdateButton();
     juce::TextButton updateBtn;
+    /* StageRig Sounds: the release looked at once a run and daily after, while
+       any pack is here (on unless turned off under Options; it reads one public
+       file and sends nothing). New or updated packs put a button in the status
+       bar, said once per release (settings "soundsNewsSeen"). */
+    void checkForSounds();
+    void showSoundsButton();
+    juce::TextButton soundsBtn;
+    SoundsPacks::News soundsNews;
+    bool soundsChecking = false;
+    double lastSoundsCheck = -1.0e12;
+    const double startedAt = juce::Time::getMillisecondCounterHiRes();
     bool updateChecking = false;
     double lastUpdateAttempt = -1.0e12;
 
