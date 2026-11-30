@@ -1,4 +1,8 @@
 #include "PluginHost.h"
+#include "PluginId.h"
+#include "SoundsPacks.h"
+#include <cstdlib>
+#include <map>
 #include "RemotePlugin.h"
 #include <cstdio>
 #include <functional>
@@ -20,12 +24,31 @@ namespace perf
 struct PluginHost::ListListener : public ChangeListener
 {
     explicit ListListener (PluginHost& h) : host (h) {}
-    void changeListenerCallback (ChangeBroadcaster*) override { host.saveKnownPlugins(); }
+    void changeListenerCallback (ChangeBroadcaster*) override { if (host.preferPackPlugins() == 0) host.saveKnownPlugins(); }   // dropping one changes the list again: saved then
     PluginHost& host;
 };
 
+/** LV2 plugins are found at load time through LV2_PATH (lilv's, in every
+    process: this one and the plugin hosts, which inherit it), not through the
+    scan folders. So the path is set here, before any LV2 world exists: the
+    free-plugins pack first, so its copy of a plugin is the one lilv keeps,
+    then what the environment or lilv's defaults had, then the distributions'
+    own folders, which lilv's defaults leave out. */
+static void setLv2Path()
+{
+    StringArray path;
+    for (const auto& f : PluginHost::packPluginFolders ("LV2")) path.add (f.getFullPathName());
+    const auto was = SystemStats::getEnvironmentVariable ("LV2_PATH", {});
+    if (was.isNotEmpty()) path.addTokens (was, ":", {});
+    else path.addArray ({ File::getSpecialLocation (File::userHomeDirectory).getChildFile (".lv2").getFullPathName(), "/usr/lib/lv2", "/usr/local/lib/lv2" });
+    for (const auto& f : PluginHost::distributionPluginFolders ("LV2", { File ("/usr/lib"), File ("/usr/local/lib") })) path.addIfNotAlreadyThere (f.getFullPathName());
+    path.removeEmptyStrings();
+    ::setenv ("LV2_PATH", path.joinIntoString (":").toRawUTF8(), 1);
+}
+
 PluginHost::PluginHost (PropertiesFile& s) : settings (s)
 {
+    setLv2Path();
     addDefaultFormatsToManager (formatManager);
     // JUCE has no CLAP format; ours goes alongside its own.
     formatManager.addFormat (new ClapPluginFormat());
@@ -63,9 +86,47 @@ Array<File> PluginHost::distributionPluginFolders (const String& formatName, con
     return out;
 }
 
+Array<File> PluginHost::packPluginFolders (const String& formatName)
+{
+    const auto name = formatName == "VST3" ? "vst3" : formatName == "LV2" ? "lv2" : formatName == "CLAP" ? "clap" : "";
+    Array<File> out;
+    if (name[0] == 0) return out;
+    for (const auto& root : SoundsPacks::pluginRoots())
+        if (const auto f = root.getChildFile (name); f.isDirectory()) out.add (f);
+    return out;
+}
+
+bool PluginHost::isPackPlugin (const PluginDescription& d)
+{
+    for (const auto& root : SoundsPacks::pluginRoots())
+        if (d.fileOrIdentifier.startsWith (root.getFullPathName() + "/")) return true;
+    return false;
+}
+
+int PluginHost::preferPackPlugins()
+{
+    std::map<String, Array<PluginDescription>> byId;
+    for (const auto& d : knownPlugins.getTypes())
+        if (d.pluginFormatName != "LV2")
+            if (const auto id = stablePluginId (d); id.isNotEmpty()) byId[id].add (d);
+    int dropped = 0;
+    for (auto& [id, same] : byId)
+    {
+        if (same.size() < 2) continue;
+        bool packHasIt = false;
+        for (const auto& d : same) packHasIt = packHasIt || isPackPlugin (d);
+        if (! packHasIt) continue;
+        for (const auto& d : same)
+            if (! isPackPlugin (d)) { knownPlugins.removeType (d); ++dropped; }
+    }
+    return dropped;
+}
+
 FileSearchPath PluginHost::getScanPaths (AudioPluginFormat& format) const
 {
-    auto paths = format.getDefaultLocationsToSearch();
+    FileSearchPath paths;
+    for (const auto& f : packPluginFolders (format.getName())) paths.add (f);     // first: its copy of a plugin is the one kept
+    paths.addPath (format.getDefaultLocationsToSearch());
     for (const auto& f : distributionPluginFolders (format.getName(), { File ("/usr/lib"), File ("/usr/local/lib") }))
         paths.addIfNotAlreadyThere (f);
     for (auto& p : StringArray::fromTokens (settings.getValue ("extraScanFolders"), "\n", {}))

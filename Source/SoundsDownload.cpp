@@ -1,0 +1,263 @@
+#include "SoundsDownload.h"
+#include "SoundsPacks.h"
+#include "Theme.h"
+#include <thread>
+
+namespace perf
+{
+
+using namespace juce;
+
+namespace
+{
+    using namespace perf::theme;
+    using namespace SoundsPacks;
+
+    class DownloadComponent : public Component
+    {
+    public:
+        DownloadComponent (PropertiesFile& s, bool first, std::function<void (const String&)> st)
+            : settings (s), firstTime (first), status (std::move (st))
+        {
+            addAndMakeVisible (intro);
+            intro.setColour (Label::textColourId, textDim);
+            intro.setFont (FontOptions (12.5f));
+            intro.setJustificationType (Justification::topLeft);
+            intro.setText (String ("StageRig's free sounds: sampled pianos, keys, drums, a band and an orchestra, and a set of free synths and effects, "
+                                   "all ready to play. Tick what you want; each is a download into your home folder, kept up to date from here. "
+                                   "They are also the stagerig-sounds package, for everyone on the computer.")
+                           + (firstTime ? " Nothing is downloaded unless you say so." : String()), dontSendNotification);
+
+            for (const auto& p : packs())
+            {
+                auto row = std::make_unique<Row> (p);
+                row->box.setToggleState (true, dontSendNotification);
+                row->box.onClick = [this] { refreshButtons(); };
+                addAndMakeVisible (*row);
+                rows.push_back (std::move (row));
+            }
+
+            addAndMakeVisible (log);
+            log.setMultiLine (true);
+            log.setReadOnly (true);
+            log.setScrollbarsShown (true);
+            log.setFont (FontOptions (Font::getDefaultMonospacedFontName(), 12.0f, Font::plain));
+            log.setVisible (false);
+
+            addAndMakeVisible (downloadBtn);
+            downloadBtn.setColour (TextButton::buttonColourId, accentDim);
+            downloadBtn.onClick = [this] { start(); };
+            addAndMakeVisible (laterBtn);
+            laterBtn.setButtonText (firstTime ? "Not now" : "Close");
+            laterBtn.onClick = [this] { close(); };
+            addChildComponent (neverBtn);
+            neverBtn.setVisible (firstTime);
+            neverBtn.setTooltip ("StageRig stops asking. Options > Download sounds and plugins... is still there when you want them.");
+            neverBtn.onClick = [this] { settings.setValue ("soundsOffer", "never"); close(); };
+
+            addAndMakeVisible (note);
+            note.setColour (Label::textColourId, textDim);
+            note.setFont (FontOptions (12.0f));
+            note.setText ("Looking up the latest release...", dontSendNotification);
+            refreshStates();
+            fetchSums();
+        }
+
+        ~DownloadComponent() override { if (stop != nullptr) stop->store (true); }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (12);
+            intro.setBounds (r.removeFromTop (62));
+            r.removeFromTop (8);
+            auto bottom = r.removeFromBottom (28);
+            r.removeFromBottom (6);
+            note.setBounds (r.removeFromBottom (20));
+            r.removeFromBottom (6);
+            downloadBtn.setBounds (bottom.removeFromLeft (140));   bottom.removeFromLeft (8);
+            laterBtn.setBounds (bottom.removeFromLeft (90));       bottom.removeFromLeft (8);
+            if (neverBtn.isVisible()) neverBtn.setBounds (bottom.removeFromLeft (130));
+            if (log.isVisible())
+            {
+                for (auto& row : rows) row->setBounds (r.removeFromTop (0));
+                log.setBounds (r);
+                return;
+            }
+            for (auto& row : rows) { row->setBounds (r.removeFromTop (30)); r.removeFromTop (4); }
+        }
+
+        int preferredHeight() const { return 12 + 62 + 8 + (int) rows.size() * 34 + 6 + 20 + 6 + 28 + 12; }
+
+    private:
+        struct Row : public Component
+        {
+            explicit Row (const Pack& p) : pack (p)
+            {
+                addAndMakeVisible (box);
+                box.setButtonText (String (p.name) + "   " + String (p.megabytes) + " MB");
+                box.setTooltip (p.about);
+                addAndMakeVisible (about);
+                about.setText (p.about, dontSendNotification);
+                about.setColour (Label::textColourId, textDim);
+                about.setFont (FontOptions (12.0f));
+                about.setMinimumHorizontalScale (0.7f);
+                addAndMakeVisible (state);
+                state.setJustificationType (Justification::centredRight);
+                state.setFont (FontOptions (12.0f));
+            }
+            void paint (Graphics& g) override { g.setColour (bgRow); g.fillRoundedRectangle (getLocalBounds().toFloat(), 4.0f); }
+            void resized() override
+            {
+                auto r = getLocalBounds().reduced (6, 2);
+                state.setBounds (r.removeFromRight (120));
+                box.setBounds (r.removeFromLeft (230));
+                about.setBounds (r);
+            }
+            const Pack& pack;
+            ToggleButton box;
+            Label about, state;
+        };
+
+        void refreshStates()
+        {
+            bool anyToGet = false;
+            for (auto& row : rows)
+            {
+                const auto st = stateOf (row->pack, sums);
+                const bool get = st == State::notInstalled || st == State::outOfDate;
+                row->state.setText (st == State::notInstalled ? "" : st == State::current ? "installed, up to date"
+                                  : st == State::outOfDate ? "update available" : "installed", dontSendNotification);
+                row->state.setColour (Label::textColourId, st == State::outOfDate ? amber : textDim);
+                row->box.setEnabled (get || sums.empty());
+                row->box.setToggleState (get && (st == State::outOfDate || firstTime || ! anythingInstalled()), dontSendNotification);
+                anyToGet = anyToGet || get;
+            }
+            refreshButtons();
+            juce::ignoreUnused (anyToGet);
+        }
+
+        void refreshButtons()
+        {
+            int n = 0, mb = 0;
+            for (auto& row : rows) if (row->box.getToggleState() && row->box.isEnabled()) { ++n; mb += row->pack.megabytes; }
+            downloadBtn.setEnabled (n > 0 && ! running);
+            downloadBtn.setButtonText (n == 0 ? "Download" : "Download  (" + (mb >= 1000 ? String (mb / 1000.0, 1) + " GB" : String (mb) + " MB") + ")");
+        }
+
+        void fetchSums()
+        {
+            std::thread ([self = SafePointer<DownloadComponent> (this)]
+            {
+                String text;
+                if (auto in = URL (releaseUrl() + "/SHA256SUMS").createInputStream (URL::InputStreamOptions (URL::ParameterHandling::inAddress)
+                                                                                    .withConnectionTimeoutMs (8000)
+                                                                                    .withExtraHeaders ("User-Agent: StageRig")))
+                    text = in->readEntireStreamAsString();
+                MessageManager::callAsync ([self, text]
+                {
+                    if (self == nullptr) return;
+                    self->sums = parseSums (text);
+                    self->note.setText (self->sums.empty() ? "Could not reach the release just now (are you online?). What is installed is still listed."
+                                                           : "Downloads come from " + releaseUrl().replace ("/download", ""), dontSendNotification);
+                    self->refreshStates();
+                });
+            }).detach();
+        }
+
+        void start()
+        {
+            StringArray ids;
+            for (auto& row : rows) if (row->box.getToggleState() && row->box.isEnabled()) ids.add (row->pack.id);
+            if (ids.isEmpty()) return;
+            running = true;
+            refreshButtons();
+            for (auto& row : rows) row->setVisible (false);
+            log.setVisible (true);
+            log.setText ("Downloading the installer...\n");
+            laterBtn.setButtonText ("Close");
+            neverBtn.setVisible (false);
+            resized();
+            settings.setValue ("soundsOffer", "asked");
+
+            stop = std::make_shared<std::atomic<bool>> (false);
+            std::thread ([self = SafePointer<DownloadComponent> (this), ids, stop = stop]
+            {
+                auto say = [self] (const String& line)
+                {
+                    MessageManager::callAsync ([self, line] { if (self != nullptr) { self->log.moveCaretToEnd(); self->log.insertTextAtCaret (line); } });
+                };
+                TemporaryFile script ("install.sh");
+                bool ok = false;
+                {
+                    auto in = URL (releaseUrl() + "/install.sh").createInputStream (URL::InputStreamOptions (URL::ParameterHandling::inAddress)
+                                                                                    .withConnectionTimeoutMs (10000)
+                                                                                    .withExtraHeaders ("User-Agent: StageRig"));
+                    const auto text = in != nullptr ? in->readEntireStreamAsString() : String();
+                    if (text.startsWith ("#!/bin/sh")) ok = script.getFile().replaceWithText (text, false, false, "\n");     // sh wants plain newlines, not JUCE's default CRLF
+                    else say ("Could not fetch the installer from " + releaseUrl() + " (are you online?)\n");
+                }
+                if (ok)
+                {
+                    ChildProcess p;
+                    ok = p.start (installCommand (script.getFile(), ids), ChildProcess::wantStdOut | ChildProcess::wantStdErr);
+                    if (! ok) say ("Could not start sh\n");
+                    char buf[4096];
+                    String carry;
+                    while (ok && p.isRunning())
+                    {
+                        if (stop->load()) { p.kill(); ok = false; break; }
+                        const int n = p.readProcessOutput (buf, sizeof (buf));
+                        if (n <= 0) { Thread::sleep (100); continue; }
+                        // curl's progress bar redraws with \r: keep the last of each run as a line of its own.
+                        auto chunk = String::fromUTF8 (buf, n).replace ("\r\n", "\n");
+                        if (chunk.containsChar ('\r')) chunk = chunk.fromLastOccurrenceOf ("\r", false, false).trimStart() + (chunk.endsWithChar ('\n') ? "" : "\n");
+                        say (chunk);
+                    }
+                    if (ok)
+                    {
+                        const int n = p.readProcessOutput (buf, sizeof (buf));
+                        if (n > 0) say (String::fromUTF8 (buf, n));
+                        ok = p.getExitCode() == 0;
+                    }
+                }
+                MessageManager::callAsync ([self, ok]
+                {
+                    if (self == nullptr) return;
+                    self->running = false;
+                    self->log.moveCaretToEnd();
+                    self->log.insertTextAtCaret (ok ? "\nDone. The sounds are under + Add instrument... > Ready sound; the plugins appear in the list by themselves in a moment.\n"
+                                                    : "\nThat did not finish. Download again picks up where it stopped.\n");
+                    self->downloadBtn.setButtonText ("Download again");
+                    self->downloadBtn.setEnabled (true);
+                    if (self->status) self->status (ok ? "StageRig Sounds are installed." : "The sounds download did not finish; Options > Download sounds and plugins... tries again.");
+                    self->refreshStates();
+                });
+            }).detach();
+        }
+
+        void close()
+        {
+            if (firstTime && settings.getValue ("soundsOffer").isEmpty()) settings.setValue ("soundsOffer", "asked");
+            if (auto* w = findParentComponentOfClass<DialogWindow>()) w->exitModalState (0);
+        }
+
+        PropertiesFile& settings;
+        const bool firstTime;
+        std::function<void (const String&)> status;
+        std::map<String, String> sums;
+        bool running = false;
+        std::shared_ptr<std::atomic<bool>> stop;
+        Label intro, note;
+        std::vector<std::unique_ptr<Row>> rows;
+        TextEditor log;
+        TextButton downloadBtn { "Download" }, laterBtn { "Not now" }, neverBtn { "Don't ask again" };
+    };
+}
+
+void showSoundsDownload (PropertiesFile& settings, bool firstTime, std::function<void (const String&)> status)
+{
+    auto* content = new DownloadComponent (settings, firstTime, std::move (status));
+    perf::theme::launchDialog (content, firstTime ? "Download StageRig's free sounds and plugins?" : "StageRig Sounds: sounds and plugins", 720, content->preferredHeight());
+}
+
+} // namespace perf

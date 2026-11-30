@@ -25,9 +25,20 @@ public:
     PluginScanner& getScanner()                           { return *scanner; }
     PluginIcons& getIcons()                               { return *icons; }
 
-    /** Folders to scan for a format: its defaults, the distributions' own
-        (distributionPluginFolders) and folders the user added. */
+    /** Folders to scan for a format: StageRig Plugins (the free-plugins pack,
+        first, so its copy of a plugin wins), its defaults, the distributions'
+        own (distributionPluginFolders) and folders the user added. */
     juce::FileSearchPath getScanPaths (juce::AudioPluginFormat&) const;
+    /** The free-plugins pack's folders for a format ("StageRig Plugins/vst3"), those that exist. */
+    static juce::Array<juce::File> packPluginFolders (const juce::String& formatName);
+    /** Is this plugin's file in the free-plugins pack? */
+    static bool isPackPlugin (const juce::PluginDescription&);
+    /** One listing per plugin: where the pack and the distribution both have
+        it (the same VST3 class id), the pack's copy stays and the other goes,
+        so saved setups and ready sounds get the pinned version. LV2s need
+        none of this: lilv keeps the first copy on LV2_PATH, and the pack is
+        first there. Returns how many were dropped. */
+    int preferPackPlugins();
     /** Where distributions put a format's plugins beside the places the format
         names: Debian's and Ubuntu's multiarch folders (/usr/lib/x86_64-linux-gnu/lv2,
         where their Calf is), Fedora's /usr/lib64. `libRoots` are the library

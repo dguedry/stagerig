@@ -23,6 +23,8 @@
 #include "ControllerWindows.h"
 #include "SoundBrowser.h"
 #include "UpdateCheck.h"
+#include "SoundsDownload.h"
+#include "SoundsPacks.h"
 #include <optional>
 
 using namespace juce;
@@ -3162,6 +3164,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
             m.addSubMenu ("Colours  (" + now + ")", looks);
         }
         m.addSectionHeader ("StageRig");
+        m.addItem (16, "Download sounds and plugins...  (StageRig's free sampled instruments and plugins, and their updates)");
         m.addItem (14, "Check for updates once a day  (sends the version and a random number, nothing else)", true, settings.getValue ("updateCheck") == "1");
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (optionsBtn), [this] (int r)
         {
@@ -3218,6 +3221,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
                 case 1: engine.setPreloadAllPrograms (! s.preloadAllPrograms); break;
                 case 2: engine.setHoldAcrossChange (! s.holdAcrossChange); break;
                 case 15: engine.setProgramChangesPickScenes (! s.programChangesPickScenes); break;
+                case 16: showSoundsDownload (settings, false, [self = SafePointer<MainComponent> (this)] (const String& t) { if (self != nullptr) self->showStatus (t); }); break;
                 case 3: engine.refreshMidiDevices(); showStatus ("MIDI devices rescanned"); break;
                 case 4: printProgramMap(); break;
                 case 5: showOutputs(); break;
@@ -3572,6 +3576,10 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
         for (const auto& in : inputs) if (in.midiDeviceIdentifier.isNotEmpty() || in.isAudio()) anyDevice = true;
         if (! anyDevice && self->engine.getPluginHost().getKnownPlugins().getTypes().isEmpty())
             self->showStatus ("Start here: Audio... picks your interface; choose each keyboard's MIDI device under INPUTS; then + Add instrument... > Ready sound gives a program a finished sound.");
+        /* The free sounds and plugins, offered once while none are here: Not now
+           asks again next time, Don't ask again does not, and Options has it always. */
+        if (self->settings.getValue ("soundsOffer") != "never" && ! SoundsPacks::anythingInstalled() && std::getenv ("STAGERIG_SETTINGS_DIR") == nullptr)
+            showSoundsDownload (self->settings, true, [self] (const String& t) { if (self != nullptr) self->showStatus (t); });
     });
 
     /* Updates: asked once, the first time; after that the timer looks once a day. */

@@ -54,9 +54,12 @@ other plugin, and it plays sampled instruments itself.
   To start with, [StageRig Sounds](https://github.com/dguedry/stagerig-sounds)
   has 44 free instruments in six packs -- pianos, electric pianos, bass,
   guitar, drums, an orchestra, organs and mallets -- each one tested in
-  StageRig, and free to gig and record with. They are a separate install
-  (`sudo apt install stagerig-sounds`, or dnf, or pacman, from the same
-  repository as StageRig), so StageRig itself stays small.
+  StageRig, and free to gig and record with, plus a seventh pack of free
+  synths and effects. They are a separate download, so StageRig itself stays
+  small: it offers them the first time it starts, and under **Options ▸
+  Download sounds and plugins...** after; or `sudo apt install
+  stagerig-sounds` (or dnf, or pacman, from the same repository as StageRig)
+  for everyone on the computer.
 
   **More free sounds.** [FreePats](https://freepats.zenvoid.org/) and
   [SFZ Instruments](https://sfzinstruments.github.io/) list free SFZ

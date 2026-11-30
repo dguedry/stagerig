@@ -9,6 +9,7 @@
 #include "Library.h"
 #include "PluginInstall.h"
 #include "UpdateCheck.h"
+#include "SoundsPacks.h"
 #include <cstdio>
 
 using namespace juce;
@@ -142,6 +143,22 @@ int main()
         CHECK (PluginInstall::siteFor ("Surge XT", "Surge Synth Team").startsWith ("https://"));
         const auto cmd = PluginInstall::installCommand ({ "calf-plugins" });
         CHECK (cmd.isEmpty() || (cmd[0] == "/usr/bin/pkexec" && cmd.contains ("calf-plugins")));
+    }
+
+    // --- StageRig Sounds: the packs as install.sh knows them, and the release's sums -----------
+    {
+        const auto& packs = SoundsPacks::packs();
+        CHECK (packs.size() == 7 && String (packs.back().id) == "plugins" && packs.back().plugins && packs.back().zip() == "StageRig-Plugins.zip");
+        CHECK (String (packs[0].id) == "pianos" && packs[0].zip() == "StageRig-Pianos.zip" && String (packs[0].folder) == "StageRig Pianos");
+        const auto sums = SoundsPacks::parseSums ("abc  not-a-sum\n"
+                                                  "318830ddbf99e4c54f50a57d0b7063ab5dedac853f314d294b0b231d332705bd  StageRig-Pianos.zip\n"
+                                                  "B10001C28A2B7A06A7E416984F91568A844AFA3DA29C67C602A64E7D5ACBFFA1 *StageRig-Plugins.zip\n");
+        CHECK (sums.size() == 2 && sums.at ("StageRig-Pianos.zip").startsWith ("318830") && sums.at ("StageRig-Plugins.zip") == "b10001c28a2b7a06a7e416984f91568a844afa3da29c67c602a64e7d5acbffa1");
+        CHECK (SoundsPacks::userFolder (packs.back()).getFullPathName().endsWith ("/.local/share/stagerig/StageRig Plugins")
+               && SoundsPacks::systemFolder (packs[0]) == File ("/usr/share/stagerig/instruments/StageRig Pianos"));
+        CHECK (SoundsPacks::releaseUrl().startsWith ("https://github.com/dguedry/stagerig-sounds/releases/") || SystemStats::getEnvironmentVariable ("STAGERIG_SOUNDS_URL", {}).isNotEmpty());
+        const auto cmd = SoundsPacks::installCommand (File ("/tmp/x/install.sh"), { "pianos", "plugins" });
+        CHECK (cmd.size() == 4 && cmd[0] == "/bin/sh" && cmd[1] == "/tmp/x/install.sh" && cmd[3] == "plugins");
     }
 
     // --- the update check: which version is newer ------------------------------------------

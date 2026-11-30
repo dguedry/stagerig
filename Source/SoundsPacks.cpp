@@ -1,0 +1,92 @@
+#include "SoundsPacks.h"
+
+namespace perf::SoundsPacks
+{
+using namespace juce;
+
+const std::vector<Pack>& packs()
+{
+    // The sizes are the zips as released (1.2); a little off is fine, they are for choosing.
+    static const std::vector<Pack> all {
+        { "pianos",             "StageRig Pianos",             "Pianos",             "Grand and upright pianos, sampled",                              860, false },
+        { "electric-pianos",    "StageRig Electric Pianos",    "Electric pianos",    "Rhodes, Wurlitzer and a clavinet",                               120, false },
+        { "band",               "StageRig Band",               "Band",               "Basses, guitars, brass and more for a band",                     740, false },
+        { "drums",              "StageRig Drums",              "Drums",              "Drum kits and percussion",                                       810, false },
+        { "orchestra",          "StageRig Orchestra",          "Orchestra",          "Strings, winds, brass and choir",                                470, false },
+        { "organs-and-mallets", "StageRig Organs and Mallets", "Organs and mallets", "Organs, vibes, marimba and bells",                               280, false },
+        { "plugins",            "StageRig Plugins",            "Free plugins",       "Surge XT, Dexed, OB-Xf, setBfree, Calf, Dragonfly and more synths and effects", 520, true },
+    };
+    return all;
+}
+
+String releaseUrl()
+{
+    const auto env = SystemStats::getEnvironmentVariable ("STAGERIG_SOUNDS_URL", {});
+    return env.isNotEmpty() ? env.trimCharactersAtEnd ("/") : "https://github.com/dguedry/stagerig-sounds/releases/latest/download";
+}
+
+static File home() { return File::getSpecialLocation (File::userHomeDirectory); }
+
+File userFolder (const Pack& p)
+{
+    return (p.plugins ? home().getChildFile (".local/share/stagerig") : home().getChildFile (".local/share/sounds/sfz")).getChildFile (p.folder);
+}
+
+File systemFolder (const Pack& p)
+{
+    return (p.plugins ? File ("/usr/lib/stagerig") : File ("/usr/share/stagerig/instruments")).getChildFile (p.folder);
+}
+
+Array<File> pluginRoots()
+{
+    return { home().getChildFile (".local/share/stagerig/StageRig Plugins"), File ("/usr/lib/stagerig/StageRig Plugins") };
+}
+
+String installedStamp (const Pack& p, File* where)
+{
+    for (const auto& f : { userFolder (p), systemFolder (p) })
+        if (f.isDirectory())
+        {
+            if (where != nullptr) *where = f;
+            return f.getChildFile (".stagerig-sounds.sha256").loadFileAsString().trim();
+        }
+    return {};
+}
+
+bool anythingInstalled()
+{
+    for (const auto& p : packs())
+        if (userFolder (p).isDirectory() || systemFolder (p).isDirectory()) return true;
+    return false;
+}
+
+std::map<String, String> parseSums (const String& text)
+{
+    std::map<String, String> out;
+    for (const auto& line : StringArray::fromLines (text))
+    {
+        const auto sum = line.upToFirstOccurrenceOf (" ", false, false).trim();
+        auto name = line.fromFirstOccurrenceOf (" ", false, false).trim().trimCharactersAtStart ("*");
+        if (sum.length() == 64 && name.isNotEmpty()) out[name] = sum.toLowerCase();
+    }
+    return out;
+}
+
+State stateOf (const Pack& p, const std::map<String, String>& sums)
+{
+    File where;
+    const auto have = installedStamp (p, &where);
+    if (where == File()) return State::notInstalled;
+    const auto it = sums.find (p.zip());
+    if (it == sums.end()) return State::unknown;
+    return have == it->second ? State::current : State::outOfDate;
+}
+
+StringArray installCommand (const File& script, const StringArray& ids)
+{
+    StringArray cmd { "/bin/sh", script.getFullPathName() };
+    cmd.addArray (ids);
+    return cmd;
+}
+
+} // namespace perf::SoundsPacks

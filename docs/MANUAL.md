@@ -166,7 +166,20 @@ change picks the song's scene** (see *Scenes*). *Sound and sync*: **Outputs &
 master effects...**, **General MIDI sounds...**, **Send MIDI clock to** and
 **Ableton Link**. *The show*: **Pre-show check...**, **Print the program
 list...** and **Record the gig**. *The look*: **Colours**. *StageRig*:
-**Check for updates once a day**. Each is explained where it matters below.
+**Download sounds and plugins...** and **Check for updates once a day**. Each
+is explained where it matters below.
+
+**Options ▸ Download sounds and plugins...** is StageRig Sounds: the sampled
+pianos, electric pianos, band, drums, orchestra and organs, and a set of
+free synths and effects (Surge XT, Dexed, OB-Xf, setBfree, Dragonfly and
+more), each a pack you tick, with its size and whether it is installed, up
+to date or out of date. **Download** fetches them into your home folder and
+shows how it goes; a download that stopped is picked up where it was. The
+first time StageRig starts with none of them it asks, with **Not now** and
+**Don't ask again**. The same packs come as the stagerig-sounds package, for
+everyone on the computer (see *Install*); StageRig finds either. The free
+plugins are looked for first, so a sound saved with one of them plays with
+that copy even where the distribution has its own.
 
 **Options ▸ Check for updates once a day** is off until you turn it on, and
 nothing asks. Turned on, StageRig looks once a day, and when a newer release
@@ -2350,9 +2363,10 @@ add, checks each one, and brings the reverbs the ready sounds play through
 download stops -- no network, a full disk -- `sudo stagerig-sounds` tries again;
 removing the package removes the packs. Updates come with the system's.
 
-Without the package, each pack is one `.zip` from
-<https://github.com/dguedry/stagerig-sounds>, added the usual way (below), or
-all of them, just for you, into `~/.local/share/sounds/sfz`:
+Without the package, **Options ▸ Download sounds and plugins...** fetches
+the packs you tick into `~/.local/share/sounds/sfz` (the plugins into
+`~/.local/share/stagerig`), and StageRig offers this itself the first time it
+starts with none of them. The same, from a terminal:
 
     curl -fsSL https://github.com/dguedry/stagerig-sounds/releases/latest/download/install.sh | sh
 
