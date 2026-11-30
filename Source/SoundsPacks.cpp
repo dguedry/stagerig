@@ -6,7 +6,7 @@ using namespace juce;
 
 const std::vector<Pack>& packs()
 {
-    // The sizes are the zips as released (1.2); a little off is fine, they are for choosing.
+    // The sizes are the zips as released (1.3); a little off is fine, they are for choosing.
     static const std::vector<Pack> all {
         { "pianos",             "StageRig Pianos",             "Pianos",             "Grand and upright pianos, sampled",                              860, false },
         { "electric-pianos",    "StageRig Electric Pianos",    "Electric pianos",    "Rhodes, Wurlitzer and a clavinet",                               120, false },
@@ -14,7 +14,7 @@ const std::vector<Pack>& packs()
         { "drums",              "StageRig Drums",              "Drums",              "Drum kits and percussion",                                       810, false },
         { "orchestra",          "StageRig Orchestra",          "Orchestra",          "Strings, winds, brass and choir",                                470, false },
         { "organs-and-mallets", "StageRig Organs and Mallets", "Organs and mallets", "Organs, vibes, marimba and bells",                               280, false },
-        { "plugins",            "StageRig Plugins",            "Free plugins",       "Surge XT, Dexed, OB-Xf, setBfree, Calf, Dragonfly and more synths and effects", 520, true },
+        { "plugins",            "StageRig Plugins",            "Free plugins",       "Surge XT, Dexed, OB-Xf, setBfree, Calf, Guitarix, Dragonfly and more synths and effects", 560, true },
     };
     return all;
 }
