@@ -432,10 +432,10 @@ SurfaceView SurfaceHub::viewFor (int input)
     v.inputName = in.name;
     v.channel = in.channel;
     v.program = program;
-    v.programName = prog.name.isNotEmpty() ? prog.name : "Program " + String (program).paddedLeft ('0', 3);
+    v.programName = prog.name.isNotEmpty() ? prog.name : "Sound " + String (program).paddedLeft ('0', 3);
     for (int p = 0; p < InputDef::numPrograms; ++p)
         if (p == program || ! in.programs[(size_t) p].isEmpty())
-            v.programs.emplace_back (p, in.programs[(size_t) p].name.isNotEmpty() ? in.programs[(size_t) p].name : "Program " + String (p).paddedLeft ('0', 3));
+            v.programs.emplace_back (p, in.programs[(size_t) p].name.isNotEmpty() ? in.programs[(size_t) p].name : "Sound " + String (p).paddedLeft ('0', 3));
     // What each knob is heard on -- the same answer the engine listens for (SurfaceControls::heardCC).
     const auto heard = in.controls.heardCC (true);
     for (int k = 0; k < SurfaceView::numKnobs; ++k) v.knobControllers[(size_t) k] = heard[(size_t) k];
@@ -444,7 +444,7 @@ SurfaceView SurfaceHub::viewFor (int input)
     {
         const int p = v.bankFirst + i;
         if (p < InputDef::numPrograms && ! in.programs[(size_t) p].isEmpty())
-            v.bankNames[(size_t) i] = in.programs[(size_t) p].name.isNotEmpty() ? in.programs[(size_t) p].name : "Program " + String (p).paddedLeft ('0', 3);
+            v.bankNames[(size_t) i] = in.programs[(size_t) p].name.isNotEmpty() ? in.programs[(size_t) p].name : "Sound " + String (p).paddedLeft ('0', 3);
     }
     for (int p = 0; p < InputDef::numPrograms; ++p)
         if (p != program && ! in.programs[(size_t) p].isEmpty())

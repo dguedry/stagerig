@@ -101,7 +101,7 @@ private:
     ListProxy songsModel { *this, false }, setModel { *this, true };
 
     juce::TextButton addBtn { "+" }, removeBtn { "-" },
-                     captureBtn { "Capture" }, editBtn { "Edit..." }, chartBtn { "Chart..." }, scenesBtn { "Scenes..." }, trackBtn { "Backing track..." };
+                     captureBtn { "Capture" }, editBtn { "Edit..." }, chartBtn { "Chart..." }, scenesBtn { "Parts..." }, trackBtn { "Backing track..." };
     juce::TextButton toSetBtn { "Add to set list >" }, fromSetBtn { "< Remove" },
                      upBtn { "^" }, downBtn { "v" };
     juce::TextButton songUpBtn { "^" }, songDownBtn { "v" };

@@ -60,7 +60,7 @@ public:
         addAndMakeVisible (subtitle);
         subtitle.setColour (Label::textColourId, textDim);
         subtitle.setJustificationType (Justification::topLeft);
-        subtitle.setText ("How it works: turning knob 1 to 8 on your keyboard turns the parameter in box 1 to 8 here, the same in every program with " + plugin.name + ". "
+        subtitle.setText ("How it works: turning knob 1 to 8 on your keyboard turns the parameter in box 1 to 8 here, the same in every sound with " + plugin.name + ". "
                           "It takes a keyboard StageRig can talk to: a Komplete Kontrol (S MK1, MK2, MK3, A or M), a Launchkey MK4, any MIDI 2.0 keyboard, "
                           "or one whose eight knobs you taught in the Controls panel. Those with a screen show these names and values.", dontSendNotification);
 
@@ -534,7 +534,7 @@ private:
             engine.setSlotControlMap (input, program, slot, edit.name);
             hub.libraryChanged();
             if (changed) changed();
-            status.setText (madeOwn ? "Saved as your layout \"" + edit.name + "\": every program with " + plugin.name + " now uses it. "
+            status.setText (madeOwn ? "Saved as your layout \"" + edit.name + "\": every sound with " + plugin.name + " now uses it. "
                                       "Automatic is still there in Layout."
                                     : "Saved.", dontSendNotification);
             madeOwn = false;
@@ -624,9 +624,9 @@ private:
         for (const auto& m : engine.getSetup().inputs[(size_t) input].programs[(size_t) program].mappings)
             if (m.slot == slot && m.effect < 0)
                 mapped.add (m.sourceDescription() + " turns " + (m.paramName.isNotEmpty() ? m.paramName : m.paramId));
-        if (! mapped.isEmpty()) text << " In this program " << mapped.joinIntoString (", ") << " (MIDI mappings).";
+        if (! mapped.isEmpty()) text << " In this sound " << mapped.joinIntoString (", ") << " (MIDI mappings).";
         where.setText (text, dontSendNotification);
-        if (livePlugin() == nullptr) status.setText ("The plugin is not running, so its parameters cannot be listed. Load the program first.", dontSendNotification);
+        if (livePlugin() == nullptr) status.setText ("The plugin is not running, so its parameters cannot be listed. Load the sound first.", dontSendNotification);
     }
 
     void showTabStates()
@@ -1270,7 +1270,7 @@ public:
         addAndMakeVisible (explain);
         explain.setColour (Label::textColourId, textDim);
         explain.setJustificationType (Justification::topLeft);
-        explain.setText ("Press Learn, then press the pedal or button. The jobs at the top work from any keyboard, in every program; "
+        explain.setText ("Press Learn, then press the pedal or button. The jobs at the top work from any keyboard, in every sound; "
                          "a keyboard's own jobs are under its name, and on a keyboard StageRig talks to can be one of its buttons.", dontSendNotification);
         addAndMakeVisible (view);
         view.setViewedComponent (&list, false);
@@ -1395,7 +1395,7 @@ private:
         rig ("Previous song", [&e] { return e.getPrevSongCC(); }, [&e] { e.armSongLearn (false); }, [&e] { e.setPrevSongCC (0); }, [&e] { return e.isSongLearnArmed (false); });
         addHeader ("BACKING TRACK");
         rig ("Start / stop the track", [&e] { return e.getTransportCC(); }, [&e] { e.armTransportLearn(); }, [&e] { e.setTransportCC (0); }, [&e] { return e.isTransportLearnArmed(); });
-        rig ("Next section, next scene, or release a vamp", [&e] { return e.getSectionCC(); }, [&e] { e.armSectionLearn(); }, [&e] { e.setSectionCC (0); }, [&e] { return e.isSectionLearnArmed(); });
+        rig ("Next section, next part, or release a vamp", [&e] { return e.getSectionCC(); }, [&e] { e.armSectionLearn(); }, [&e] { e.setSectionCC (0); }, [&e] { return e.isSectionLearnArmed(); });
         addHeader ("TEMPO");
         rig ("Tap tempo", [&e] { return e.getTapTempoCC(); }, [&e] { e.armTapTempoLearn (true); }, [&e] { e.setTapTempoCC (0); }, [&e] { return e.isTapTempoLearnArmed(); });
         addHeader ("LOOP A PASSAGE  (on the keyboard the pedal is pressed on)");

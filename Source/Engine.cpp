@@ -721,7 +721,7 @@ namespace
             {
                 StringArray which;
                 for (int card : busy) which.add (String (card));
-                std::fprintf (stderr, "[audio] sound card %s still in use by another program; not opened\n", which.joinIntoString (", ").toRawUTF8());
+                std::fprintf (stderr, "[audio] sound card %s still in use by another application; not opened\n", which.joinIntoString (", ").toRawUTF8());
                 return nullptr;
             }
             std::unique_ptr<AudioIODevice> d (alsa->createDevice (out != nullptr ? out->juceName : String(), in != nullptr ? in->juceName : String()));
@@ -890,7 +890,7 @@ namespace
                        "front sockets, or another row at the back), or switch " + who + " off. Then choose Reopen audio.";
             }
             if (e.contains ("busy"))
-                return name + " is in use by another program. Close it, or choose Reopen audio.";
+                return name + " is in use by another application. Close it, or choose Reopen audio.";
             if (e.contains ("no such device") || e.contains ("no such file"))
                 return name + " is not there: switched off or unplugged. Switch it on: StageRig reconnects by itself.";
             return name + " did not open (" + error + ").";
@@ -1635,7 +1635,7 @@ const char* Engine::pedalName (Pedal p)
         case Pedal::nextSong:    return "Next song";
         case Pedal::prevSong:    return "Previous song";
         case Pedal::transport:   return "Start / stop the track";
-        case Pedal::section:     return "Next section, next scene, or release a vamp";
+        case Pedal::section:     return "Next section, next part, or release a vamp";
         case Pedal::looper:      return "Record, play, stop";
         case Pedal::looperClear: return "Clear the loop";
         case Pedal::count:       break;
@@ -3011,7 +3011,7 @@ int Engine::addScene (int songIndex, const String& name)
     if (songIndex < 0 || songIndex >= (int) setup.songs.size()) return -1;
     auto& s = setup.songs[(size_t) songIndex];
     MarkerDef m;
-    m.name = name.isNotEmpty() ? name : "Scene " + String ((int) s.markers.size() + 1);
+    m.name = name.isNotEmpty() ? name : "Part " + String ((int) s.markers.size() + 1);
     s.markers.push_back (m);
     const int index = (int) s.markers.size() - 1;
     captureScene (songIndex, index);
@@ -3313,7 +3313,7 @@ String Engine::describeAction (const ActionDef& a) const
             String what = "effect " + String (a.effect + 1);
             if (auto* chain = prog.chainFor (a.chain); chain != nullptr && a.effect < (int) chain->size())
                 what = (*chain)[(size_t) a.effect].displayName();
-            const String where = a.chain < 0 ? "the whole program"
+            const String where = a.chain < 0 ? "the whole sound"
                                : ProgramDef::slotOfChain (a.chain) < (int) prog.slots.size() ? prog.slots[(size_t) ProgramDef::slotOfChain (a.chain)].displayName()
                                                                                               : String ("an instrument");
             return String (a.on ? "Turn on " : "Bypass ") + what + " (" + where + ") on " + in.name;
@@ -5552,7 +5552,7 @@ void Engine::handleAsyncUpdate()
                 {
                     const bool last = currentScene + 1 >= getSceneCount();
                     advanceTrack();
-                    const auto msg = last ? String ("Last scene") : setup.songs[(size_t) currentSongIndex()].markers[(size_t) currentScene].name + "  (" + String (currentScene + 1) + "/" + String (getSceneCount()) + ")";
+                    const auto msg = last ? String ("Last part") : setup.songs[(size_t) currentSongIndex()].markers[(size_t) currentScene].name + "  (" + String (currentScene + 1) + "/" + String (getSceneCount()) + ")";
                     listeners.call ([msg] (Listener& l) { l.statusMessage (msg); });
                 }
                 break;
@@ -5780,8 +5780,8 @@ void Engine::housekeeping()
                 const int mb = availableMemoryMB();
                 const bool short_ = mb >= 0 && mb < preloadReserveMB;
                 if (short_ && ! preloadHeldForMemory)
-                    listeners.call ([] (Listener& l) { l.statusMessage ("Memory is low, so the programs not loaded yet will load when you choose them. "
-                                                                        "Close other programs, or tick Options > Free up memory."); });
+                    listeners.call ([] (Listener& l) { l.statusMessage ("Memory is low, so the sounds not loaded yet will load when you choose them. "
+                                                                        "Close other applications, or tick Options > Free up memory."); });
                 preloadHeldForMemory = short_;
             }
             if (preloadHeldForMemory) continue;
@@ -7017,11 +7017,11 @@ std::vector<Engine::CheckItem> Engine::showCheck() const
     if (pluginsOk > 0) add (CheckItem::good, String (pluginsOk) + (pluginsOk == 1 ? " plugin" : " plugins") + " running");
     if (loadingNow > 0) add (CheckItem::warning, String (loadingNow) + (loadingNow == 1 ? " plugin is" : " plugins are") + " still loading. Check again in a moment.");
     if (notLoaded > 0 && ! setup.preloadAllPrograms)
-        add (CheckItem::warning, String (notLoaded) + (notLoaded == 1 ? " plugin loads" : " plugins load") + " only when its program is chosen, "
-                                 "which can take seconds on stage. Untick Options > Free up memory to keep every program loaded.");
+        add (CheckItem::warning, String (notLoaded) + (notLoaded == 1 ? " plugin loads" : " plugins load") + " only when its sound is chosen, "
+                                 "which can take seconds on stage. Untick Options > Free up memory to keep every sound loaded.");
     else if (notLoaded > 0 && preloadHeldForMemory)
         add (CheckItem::warning, String (notLoaded) + (notLoaded == 1 ? " plugin is" : " plugins are") + " not loaded because memory is low: "
-                                 "each loads when its program is chosen, which can take seconds on stage. Close other programs, "
+                                 "each loads when its sound is chosen, which can take seconds on stage. Close other applications, "
                                  "or use fewer or lighter plugins.");
 
     // The songs about to be played: the set if one is chosen, else all of them.
@@ -7051,7 +7051,7 @@ std::vector<Engine::CheckItem> Engine::showCheck() const
         add (CheckItem::warning, "A plugin sent out broken audio (not a number) " + String (g) + " times; the safety guard silenced it.");
     if (const int g = guardLimited.load(); g > 0)
         add (CheckItem::warning, "The safety guard turned the output down in " + String (g) + " audio blocks: something is reaching full scale. "
-                                 "Lower the master volume, or the loudest program.");
+                                 "Lower the master volume, or the loudest sound.");
 
    #if JUCE_LINUX
     // On battery: a laptop that dies at the encore, or slows itself down to save power.

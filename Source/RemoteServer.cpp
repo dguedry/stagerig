@@ -420,7 +420,7 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
 </div>
 <div class="tabs">
   <button id="tabSongs" class="on">Set list</button>
-  <button id="tabProgs">Programs</button>
+  <button id="tabProgs">Sounds</button>
   <button id="tabCtrl">Controls</button>
 </div>
 <div id="setview"></div>
@@ -684,7 +684,7 @@ function drawControls() {
   (data.sections || []).forEach(sec => {
     const d = document.createElement("div"); d.className = "csec";
     const n = document.createElement("div"); n.className = "cname"; n.textContent = sec.name; d.appendChild(n);
-    const taught = r => r.what && r.what !== "-";            // "-": a note, like "No mappings in this program"
+    const taught = r => r.what && r.what !== "-";            // "-": a note, like "No mappings in this sound"
     const rows = sec.rows || [], unset = rows.filter(r => !taught(r)), open = controlsOpen.has(sec.name);
     const line = r => {
       const row = document.createElement("div"); row.className = "crow" + (taught(r) ? "" : " unset");
@@ -724,13 +724,13 @@ function showTransport(t) {
   /* One state, said once, in its colour. */
   const state = t.scenes ? "scenes" : !t.ready ? "loading" : t.countIn ? "counting" : t.vamping ? "vamping" : t.running ? "playing" : "stopped";
   ui.bar.className = "transport " + state;
-  ui.word.textContent = { scenes: "SCENES", loading: "LOADING", counting: "COUNT-IN", vamping: "REPEATING", playing: "PLAYING", stopped: "STOPPED" }[state];
+  ui.word.textContent = { scenes: "PARTS", loading: "LOADING", counting: "COUNT-IN", vamping: "REPEATING", playing: "PLAYING", stopped: "STOPPED" }[state];
   ui.song.textContent = t.name || "";
 
   /* The big button says what a tap does. For a song played by hand it
      steps to the next scene, as the laptop's Next scene does. */
   if (t.scenes) {
-    ui.button.textContent = "Next scene ▸";
+    ui.button.textContent = "Next part ▸";
     ui.button.classList.remove("running");
     ui.button.disabled = !(t.section + 1 < list.length);
   } else {
@@ -741,7 +741,7 @@ function showTransport(t) {
 
   /* Where it is. */
   let pos;
-  if (t.scenes) pos = sec ? sec.name + " — scene " + (t.section + 1) + " of " + list.length : "No scene chosen yet";
+  if (t.scenes) pos = sec ? sec.name + " — part " + (t.section + 1) + " of " + list.length : "No part chosen yet";
   else if (!t.ready) pos = "Getting the track ready… " + Math.round((t.loading || 0) * 100) + "%";
   else if (t.countIn) pos = "Counting in — the track starts after the count";
   else {
@@ -788,7 +788,7 @@ function showTransport(t) {
   if (partsSheet) partsSheet.refresh();
 
   /* What tapping a section will do, in words, for the state it is in. */
-  ui.caption.textContent = t.scenes ? "Tap a scene and the keyboards change at once."
+  ui.caption.textContent = t.scenes ? "Tap a part and the keyboards change at once."
     : !t.running ? (sec ? "Play starts from " + sec.name + ". Tap another section to start there instead." : "")
     : t.vamping ? (sec ? sec.name + " repeats until you tap End vamp." : "")
     : "Tap a section to go there when this one ends.";
@@ -804,12 +804,12 @@ function showTransport(t) {
   if (t.scenes && editMode && lastState && lastState.canEdit !== false) {
     /* Building a song from the stand: set the sounds, add a scene; set them
        again, add another. Capture refreshes the scene in play. */
-    const add = document.createElement("button"); add.className = "go"; add.textContent = "+ Add scene";
+    const add = document.createElement("button"); add.className = "go"; add.textContent = "+ Add part";
     add.onclick = async () => { try { showTransport(await api("/api/scene?do=add", { method: "POST" })); await refresh(true); } catch (e) { if (!e.gate) show(e.message); } };
     host.appendChild(add);
     if (list.length) {
-      const cap = document.createElement("button"); cap.className = "go"; cap.textContent = "Capture this scene";
-      cap.onclick = async () => { try { showTransport(await api("/api/scene?do=capture", { method: "POST" })); show("Scene captured: it now holds what is loaded.", 2000); } catch (e) { if (!e.gate) show(e.message); } };
+      const cap = document.createElement("button"); cap.className = "go"; cap.textContent = "Capture this part";
+      cap.onclick = async () => { try { showTransport(await api("/api/scene?do=capture", { method: "POST" })); show("Part captured: it now holds what is playing.", 2000); } catch (e) { if (!e.gate) show(e.message); } };
       host.appendChild(cap);
     }
   }
@@ -965,7 +965,7 @@ function renderSets(s) {
   if (!sets.length) {
     host.innerHTML = "";
     const e = document.createElement("div"); e.className = "empty";
-    e.textContent = "No set list yet. On the computer: capture each song (its programs and tempo) with the + button under SONGS, then put the songs in order in a set list. They appear here.";
+    e.textContent = "No set list yet. On the computer: capture each song (its sounds and tempo) with the + button under SONGS, then put the songs in order in a set list. They appear here.";
     host.appendChild(e);
     return;
   }
@@ -991,14 +991,14 @@ function renderSets(s) {
   } else if (s.track || s.scenes) {
     const bar = document.createElement("div"); bar.className = "transport stopped";
     const row = document.createElement("div"); row.className = "trow";
-    const b = document.createElement("button"); b.className = "play"; b.textContent = s.scenes ? "Next scene ▸" : "▶ Play";
+    const b = document.createElement("button"); b.className = "play"; b.textContent = s.scenes ? "Next part ▸" : "▶ Play";
     b.onclick = async () => {
       try { showTransport(await api(transportUi && transportUi.button.textContent.startsWith("Next") ? "/api/transport?do=next" : "/api/transport?do=toggle", { method: "POST" })); }
       catch (e) { if (!e.gate) show(e.message); }
     };
     const tt = document.createElement("div"); tt.className = "tt";
     const st = document.createElement("div"); st.className = "tstate";
-    const word = document.createElement("b"); word.textContent = s.scenes ? "SCENES" : "STOPPED";
+    const word = document.createElement("b"); word.textContent = s.scenes ? "PARTS" : "STOPPED";
     const song = document.createElement("span"); song.className = "tsong";
     st.appendChild(word); st.appendChild(song);
     const pos = document.createElement("div"); pos.className = "tpos";
@@ -1055,7 +1055,7 @@ function renderSets(s) {
     if (s.canEdit === false) editMode = false;                 // the computer keeps the stand from editing
     const ed = document.createElement("button"); ed.className = "editmode" + (editMode ? " on" : "");
     ed.textContent = editMode ? "Done" : "Edit";
-    ed.title = editMode ? "Back to playing" : "Build or change set lists and scenes";
+    ed.title = editMode ? "Back to playing" : "Build or change set lists and parts";
     ed.onclick = () => { editMode = !editMode; renderSets(lastState); if (transportUi) pollTransport(); };
     if (s.canEdit === false) ed.style.display = "none";
     row.appendChild(ed);
@@ -1109,8 +1109,8 @@ function renderSets(s) {
     mk("Duplicate", () => { const name = prompt("Name for the copy", curName + " copy"); if (name !== null) setEdit("do=duplicate&index=" + i + "&name=" + encodeURIComponent(name.trim())); });
     mk("Delete", () => { if (confirm("Delete the set list \u201c" + curName + "\u201d? The songs themselves are kept.")) setEdit("do=delete&index=" + i); });
     if (s.canAddScene && !s.scenes)
-      mk("+ First scene", async () => {           // a hand-played song with none yet: its first scene, holding what is loaded now
-        try { await api("/api/scene?do=add", { method: "POST" }); await refresh(true); show("Scene 1 added: it holds what is loaded now.", 2000); }
+      mk("+ First part", async () => {           // a hand-played song with none yet: its first scene, holding what is loaded now
+        try { await api("/api/scene?do=add", { method: "POST" }); await refresh(true); show("Part 1 added: it holds what is playing now.", 2000); }
         catch (e) { if (!e.gate) show(e.message); }
       });
     wrap.appendChild(bar);
@@ -1329,7 +1329,7 @@ function render(s) {
       const e = progEls[i];
       if (!e) return;
       e.num.textContent = String(inp.current).padStart(3, "0");
-      e.title.textContent = inp.currentName || inp.currentWhat || (inp.audio ? "Audio passes straight through (no effects)" : "Empty program \u2014 nothing loaded");
+      e.title.textContent = inp.currentName || inp.currentWhat || (inp.audio ? "Audio passes straight through (no effects)" : "Empty sound \u2014 nothing loaded");
       e.loading.style.display = inp.loading ? "" : "none";
       e.buttons.forEach((b, index) => b.classList.toggle("on", index === inp.current));
       loadSlots(i);
@@ -1348,7 +1348,7 @@ function render(s) {
   root.innerHTML = "";
   {
     const cap = document.createElement("div"); cap.className = "empty"; cap.style.padding = "10px 16px 0"; cap.style.fontSize = "13px";
-    cap.textContent = "Each keyboard's current program is highlighted. Tap another to switch to it now; the number is its program change. GUI opens the plugin's own window on this tablet.";
+    cap.textContent = "Each keyboard's current sound is highlighted. Tap another to switch to it now; the number is its program change. GUI opens the plugin's own window on this tablet.";
     root.appendChild(cap);
   }
   if (!s.inputs.some(inp => !inp.track)) {
@@ -1365,7 +1365,7 @@ function render(s) {
     now.querySelector(".name").textContent = inp.name.toUpperCase();
     now.querySelector(".num").textContent = String(inp.current).padStart(3, "0");
     /* An audio input with nothing in the program is not empty: the signal goes straight through. */
-    now.querySelector(".title").textContent = inp.currentName || inp.currentWhat || (inp.audio ? "Audio passes straight through (no effects)" : "Empty program — nothing loaded");
+    now.querySelector(".title").textContent = inp.currentName || inp.currentWhat || (inp.audio ? "Audio passes straight through (no effects)" : "Empty sound — nothing loaded");
 
     /* Straight to the plugin's interface from the input's own header. This is
        the thing you reach for mid-set -- the slot rows below are further down
@@ -1577,7 +1577,7 @@ function pollPanels() {
 }
 
 // ---- controls ---------------------------------------------------------------
-// Fetched separately from the program list: the programs change rarely, the
+// Fetched separately from the sound list: the programs change rarely, the
 // parameter values change while you are touching them.
 /* What each input's current program has in it, so the header button knows
    whether to open a window, offer a choice, or stay hidden. Filled by
@@ -1648,7 +1648,7 @@ async function openPluginWindow(i, slot, effect, fallbackName, btn, restore, bus
        slot brings that tab forward instead of opening another one. Browsers key
        window targets by name, so this costs nothing. */
     const state = lastState && lastState.inputs && lastState.inputs[i];
-    const label = state ? (state.currentName || state.currentWhat || ("Program " + state.current)) : fallbackName;
+    const label = state ? (state.currentName || state.currentWhat || ("Sound " + state.current)) : fallbackName;
     const target = bus >= 0 ? "stagerig-output-" + bus + "-fx" + effect
                             : "stagerig-plugin-" + i + "-" + slot + (effect >= 0 ? "-fx" + effect : "");
 
@@ -2640,11 +2640,11 @@ String RemoteServer::controlsJson() const
         }
         sections.add (var (sec.get()));
         const auto& prog = in.programs[(size_t) in.currentProgram];
-        auto mapped = section ("In " + in.name + "'s program " + String (in.currentProgram).paddedLeft ('0', 3) + (prog.name.isNotEmpty() ? "  " + prog.name : String()));
+        auto mapped = section ("In " + in.name + "'s sound " + String (in.currentProgram).paddedLeft ('0', 3) + (prog.name.isNotEmpty() ? "  " + prog.name : String()));
         for (const auto& m : prog.mappings)
         {
             String target;
-            if (m.slot < 0) target = "program effect " + String (m.effect + 1);
+            if (m.slot < 0) target = "effect " + String (m.effect + 1) + " on the whole sound";
             else if (m.slot < (int) prog.slots.size())
             {
                 target = prog.slots[(size_t) m.slot].displayName();
@@ -2652,7 +2652,7 @@ String RemoteServer::controlsJson() const
             }
             row (mapped, m.sourceDescription(), (m.paramName.isNotEmpty() ? m.paramName : m.paramId) + (target.isNotEmpty() ? "  on " + target : String()));
         }
-        if (prog.mappings.empty()) row (mapped, "No mappings in this program", "-");
+        if (prog.mappings.empty()) row (mapped, "No mappings in this sound", "-");
         sections.add (var (mapped.get()));
     }
     o->setProperty ("sections", sections);
@@ -2895,7 +2895,7 @@ String RemoteServer::slotsJson (int inputIndex) const
             }
             for (int e = 0; e < (int) def.effects.size(); ++e)
                 if (def.effects[(size_t) e].plugin.name.isNotEmpty())
-                    add (-1, e, def.effects[(size_t) e].plugin.name + " \xe2\x80\x94 effect on the whole program", ! engine.effectBypassedNow (inputIndex, prog, -1, e));
+                    add (-1, e, def.effects[(size_t) e].plugin.name + " \xe2\x80\x94 effect on the whole sound", ! engine.effectBypassedNow (inputIndex, prog, -1, e));
         }
         // And the master chain of the output this input lands on.
         if (in.output >= 0 && in.output < (int) setup.outputs.size())

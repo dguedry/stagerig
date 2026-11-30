@@ -461,7 +461,7 @@ int main()
         CHECK (html.contains ("Keystation") && html.contains ("channel 1"));
         CHECK (html.contains ("009"));
         CHECK (! html.contains ("<td class=\"n\">001</td>"));        // empty programs are omitted
-        CHECK (html.contains ("No programs yet."));                    // the second, empty input
+        CHECK (html.contains ("No sounds yet."));                    // the second, empty input
         std::printf ("     program map: %d bytes\n", html.length());
 
         // STAGERIG_MAP_FROM=setup.json STAGERIG_MAP_TO=out.html renders a real setup,

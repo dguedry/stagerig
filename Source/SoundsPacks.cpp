@@ -99,6 +99,13 @@ bool anythingInstalled()
     return false;
 }
 
+File demoFile()
+{
+    for (const auto& r : pluginRoots())
+        if (const auto f = r.getChildFile ("Demo/StageRig Demo.stagerig.json"); f.existsAsFile()) return f;
+    return {};
+}
+
 std::map<String, String> parseSums (const String& text)
 {
     std::map<String, String> out;

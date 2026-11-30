@@ -29,7 +29,7 @@ namespace
             addAndMakeVisible (empty);
             empty.setColour (Label::textColourId, textDim);
             empty.setJustificationType (Justification::centred);
-            empty.setText ("Nothing yet. + Add... puts a keyboard on a program, turns an instrument off or on, mutes a part, bypasses an effect, or cues a lighting desk.", dontSendNotification);
+            empty.setText ("Nothing yet. + Add... puts a keyboard on a sound, turns an instrument off or on, mutes a backing-track part, bypasses an effect, or cues a lighting desk.", dontSendNotification);
             rebuild();
         }
 
@@ -163,10 +163,10 @@ namespace
                     ActionDef a; a.kind = ActionDef::Kind::program; a.input = i; a.program = p;
                     add (progs, String (p).paddedLeft ('0', 3) + "  " + (pd.name.isNotEmpty() ? pd.name : String ("(unnamed)")), a, p == in.currentProgram);
                 }
-                if (progs.getNumItems() == 0) progs.addItem (-1, "No programs yet", false);
+                if (progs.getNumItems() == 0) progs.addItem (-1, "No sounds yet", false);
                 programs.addSubMenu (in.name, progs);
             }
-            menu.addSubMenu ("Put a keyboard on a program", programs);
+            menu.addSubMenu ("Put a keyboard on a sound", programs);
 
             // Parts of the MIDI files, by channel.
             {
@@ -206,14 +206,14 @@ namespace
                                 a.on = true;  add (ons, label, a);
                             }
                     };
-                    chainItems (-1, "whole program");
+                    chainItems (-1, "whole sound");
                     for (int sl = 0; sl < (int) prog.slots.size(); ++sl)
                     {
                         chainItems (sl, prog.slots[(size_t) sl].displayName());
                         chainItems (ProgramDef::midiChainOf (sl), "MIDI chain of " + prog.slots[(size_t) sl].displayName());
                     }
                     if (offs.getNumItems() == 0) continue;
-                    const String title = in.name + "  (its program now: " + String (in.currentProgram).paddedLeft ('0', 3) + " " + prog.name + ")";
+                    const String title = in.name + "  (its sound now: " + String (in.currentProgram).paddedLeft ('0', 3) + " " + prog.name + ")";
                     bypass.addSubMenu (title, offs);
                     enable.addSubMenu (title, ons);
                 }
@@ -239,7 +239,7 @@ namespace
                         a.on = true;  add (ons, name + "   (at " + String (a.gainDb, 1) + " dB, as it plays now)", a);
                     }
                     if (offs.getNumItems() == 0) continue;
-                    const String title = in.name + "  (its program now: " + String (in.currentProgram).paddedLeft ('0', 3) + " " + prog.name + ")";
+                    const String title = in.name + "  (its sound now: " + String (in.currentProgram).paddedLeft ('0', 3) + " " + prog.name + ")";
                     offMenu.addSubMenu (title, offs);
                     onMenu.addSubMenu (title, ons);
                 }

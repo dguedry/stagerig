@@ -245,7 +245,7 @@ ci::PropertyReplyHeader PropertyResponder::propertySetDataRequested (ci::MUID, c
     note ("asked to set " + request.header.resource + ": refused (405)");
     ci::PropertyReplyHeader h;
     h.status = 405;
-    h.message = request.header.resource + " is StageRig's to set: choose a program by sending its Program Change.";
+    h.message = request.header.resource + " is StageRig's to set: choose a sound by sending its Program Change.";
     return h;
 }
 

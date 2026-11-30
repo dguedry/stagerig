@@ -58,10 +58,10 @@ public:
         shareFileBtn.onClick = [this] { shareFile(); };
         for (auto* b : { &useBtn, &keepBtn, &installBtn, &reportBtn, &updateBtn, &removeBtn, &signBtn, &shareBtn, &shareFileBtn }) addAndMakeVisible (b);
         useBtn.setColour (TextButton::buttonColourId, accentDim);
-        keepBtn.setTooltip ("Saves the sound into My sounds, under Ready sound, without changing any program");
+        keepBtn.setTooltip ("Saves the sound into My sounds, under Ready sound, without changing any sound");
         installBtn.setTooltip ("Installs the free plugins this sound needs through the system's package manager; it asks for your password");
         reportBtn.setTooltip ("Tell the library's keepers about a sound that should not be here");
-        updateBtn.setTooltip ("Puts the program you are on in place of this sound of yours, for everyone; its stars and downloads stay");
+        updateBtn.setTooltip ("Puts the sound you are on in place of this sound of yours, for everyone; its stars and downloads stay");
         removeBtn.setTooltip ("Takes this sound of yours out of the library; players who fetched it keep their copy");
         updateBtn.setVisible (false);      // until a sound of yours is chosen
         removeBtn.setVisible (false);
@@ -157,7 +157,7 @@ public:
             int mine = 0;
             for (const auto& e : entries) mine += e.mine ? 1 : 0;
             self->status.setText (then.isNotEmpty() ? then
-                                : entries.isEmpty() ? String ("Nothing has been shared yet. Be the first: Share this program.")
+                                : entries.isEmpty() ? String ("Nothing has been shared yet. Be the first: Share this sound.")
                                                     : String (entries.size()) + (entries.size() == 1 ? " sound" : " sounds") + " shared by players"
                                                       + (mine > 0 ? ", " + String (mine) + " of them by you" : String()) + ". Pick one.",
                                   dontSendNotification);
@@ -379,7 +379,7 @@ private:
             if (r.failed()) { self->status.setText ("Could not fetch " + entry.name + ": " + r.getErrorMessage(), dontSendNotification); self->updateButtons(); return; }
             if (open && self->ctx.openIntoProgram != nullptr)
             {
-                self->status.setText (entry.name + " is in the program. It is also under Ready sound > " + entry.kind + " from now on.", dontSendNotification);
+                self->status.setText (entry.name + " is in the sound. It is also under Ready sound > " + entry.kind + " from now on.", dontSendNotification);
                 self->ctx.openIntoProgram (dest);
             }
             else
@@ -637,7 +637,7 @@ private:
         for (const auto& p : entry.plugins) { if (plays.isNotEmpty()) plays << ", "; plays << p.name; }
 
         auto* w = new AlertWindow (existing ? "Update " + entry.name : "Share " + entry.name,
-                                   (existing ? "The program you are on takes the place of " + entry.name + " in the library, for everyone; its stars and downloads stay. They can play it"
+                                   (existing ? "The sound you are on takes the place of " + entry.name + " in the library, for everyone; its stars and downloads stay. They can play it"
                                              : "Every player with StageRig will see it and can play it")
                                    + (plays.isNotEmpty() ? " once they have " + plays + "." : ".")
                                    + "\n\nIts settings go with it; nothing about you does but your first name.", MessageBoxIconType::NoIcon);
@@ -677,7 +677,7 @@ private:
                 if (self == nullptr) return;
                 self->busy = false;
                 if (res.failed()) { self->status.setText ((replacing ? "Not updated: " : "Not shared: ") + res.getErrorMessage(), dontSendNotification); self->updateButtons(); return; }
-                self->refresh (replacing ? "Updated: " + entry.name + " in the library is now this program."
+                self->refresh (replacing ? "Updated: " + entry.name + " in the library is now this sound."
                                          : "Shared. Thank you: " + entry.name + " is in the library for everyone.");
             };
             if (replacing) self->ctx.library->replace (file, entry, finished);
@@ -695,8 +695,8 @@ private:
     TextEditor search;
     ComboBox kinds;
     TextButton refreshBtn { "Refresh" }, useBtn { "Use" }, keepBtn { "Keep for later" }, installBtn, reportBtn { "Report..." },
-               updateBtn { "Update with this program..." }, removeBtn { "Remove it..." },
-               signBtn, shareBtn { "Share this program..." }, shareFileBtn { "Share a sound file..." };
+               updateBtn { "Update with this sound..." }, removeBtn { "Remove it..." },
+               signBtn, shareBtn { "Share this sound..." }, shareFileBtn { "Share a sound file..." };
     ListBox list;
     std::unique_ptr<FileChooser> chooser;
 };

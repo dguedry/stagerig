@@ -3,10 +3,10 @@
 StageRig is a live-performance plugin host for Linux: it runs your instrument
 and effect plugins on stage. Your keyboards play instruments; a microphone, a
 guitar or a hardware synth plugged into the audio interface runs through
-effects. You build a program for each sound you need, and change sounds from
+effects. You build a sound for each one you need, and change sounds from
 the keyboard, a footswitch or a tablet while you play.
 
-This manual covers everyday use. For building from source and how the program
+This manual covers everyday use. For building from source and how the sound
 works inside, see the [README](../README.md).
 
 - [The idea in one minute](#the-idea-in-one-minute)
@@ -14,10 +14,10 @@ works inside, see the [README](../README.md).
 - [The main window](#the-main-window)
 - [Inputs: keyboards, and audio](#inputs-keyboards-and-audio)
   - [Audio inputs](#audio-inputs)
-- [Programs: your sounds](#programs-your-sounds)
+- [Sounds](#sounds)
   - [Ready sounds](#ready-sounds)
-  - [Grouping programs](#grouping-programs)
-- [Instruments inside a program](#instruments-inside-a-program)
+  - [Grouping sounds](#grouping-sounds)
+- [Instruments inside a sound](#instruments-inside-a-sound)
   - [Routing by channel](#routing-by-channel)
   - [MIDI devices](#midi-devices)
   - [An instrument's MIDI chain](#an-instruments-midi-chain)
@@ -30,24 +30,24 @@ works inside, see the [README](../README.md).
   - [Making a song](#making-a-song)
   - [Making a set list](#making-a-set-list)
   - [Playing a set list](#playing-a-set-list)
-  - [Scenes: the parts of a song](#scenes-the-parts-of-a-song)
+  - [Parts: the sections of a song](#parts-the-sections-of-a-song)
 - [Charts on the stand](#charts-on-the-stand)
 - [Backing tracks](#backing-tracks)
   - [Audio files](#audio-files)
   - [MIDI files](#midi-files)
-  - [The Backing track input's program](#the-backing-track-inputs-program)
+  - [The Backing track input's sound](#the-backing-track-inputs-sound)
   - [Sections and vamps](#sections-and-vamps)
   - [Playing it](#playing-it)
 - [Reading the stage display](#reading-the-stage-display)
 - [The tablet](#the-tablet)
   - [Set list](#set-list)
-  - [Programs](#programs)
+  - [The Sounds tab](#the-sounds-tab)
   - [Showing a plugin's own window](#showing-a-plugins-own-window)
   - [If the tablet cannot connect](#if-the-tablet-cannot-connect)
   - [When the venue has no usable wifi](#when-the-venue-has-no-usable-wifi)
   - [Adding it to the home screen](#adding-it-to-the-home-screen)
 - [Tempo](#tempo)
-- [Printing the program list](#printing-the-program-list)
+- [Printing the sound list](#printing-the-sound-list)
 - [The on-screen keyboard](#the-on-screen-keyboard)
 - [Audio settings and latency](#audio-settings-and-latency)
 - [Saving your setup](#saving-your-setup)
@@ -75,19 +75,19 @@ An **input** is where notes or sound come from, and there are three kinds:
 - the **Backing track** -- the songs' MIDI files, which play instruments
   exactly as a keyboard would. It appears when you add the first MIDI file.
 
-Each input holds **128 programs**. On a keyboard, a program is one sound of
-your show: one or more **instruments**, each with its own key range, velocity
+Each input holds **128 sounds**. On a keyboard, a sound is one patch of
+your show, numbered as its Program Change: one or more **instruments**, each with its own key range, velocity
 range, transpose, gain, pan and effects. An instrument is a plugin, a MIDI
 device (a hardware synth, a lighting controller), the built-in General MIDI
-player, or another keyboard's program. On an audio input, a program is a row
+player, or another keyboard's sound. On an audio input, a sound is a row
 of **effects** with an input trim -- the clean vocal, the vocal with the long
 reverb, the vocoder.
 
-You change programs with the keyboard's own patch buttons (a MIDI Program
+You change sounds with the keyboard's own patch buttons (a MIDI Sound
 Change), a footswitch, a click on the laptop, or a tap on the tablet. Every
 input changes independently, so the left hand can stay on a bass while the
 right hand moves through leads, and the vocal can go to its ballad reverb
-without touching either. A **song** selects every input's program at once,
+without touching either. A **song** selects every input's sound at once,
 with its tempo, and can bring a backing track; a **set list** is the songs in
 order.
 
@@ -104,12 +104,13 @@ Every input lands on an **output** -- a pair of the interface's output
 channels -- with its own master effects and volume, so the keyboards and the
 vocal can go to the desk on separate channels.
 
-Everything here -- inputs, programs, songs, set lists, and each plugin's own
+Everything here -- inputs, sounds, songs, set lists, and each plugin's own
 settings -- is one file, the **setup** (`*.stagerig.json`). **Save As...**
 names it.
 
-If one sentence has to do: *a program is the sound a keyboard is on; a song is
-which program every keyboard is on; a set list is the songs in order.* If you
+If one sentence has to do: *a sound is what a keyboard plays -- instruments
+and effects; a song is which sound every keyboard is on, in parts that can
+change them; a set list is the songs in order.* If you
 know Ableton Live, the [appendix](#appendix-if-you-know-ableton-live) maps its
 words onto these.
 
@@ -129,9 +130,9 @@ words onto these.
    cannot take the scan down with it. No plugins yet? See
    [Good free plugins to start with](#good-free-plugins-to-start-with).
 4. Select **Upper** on the left, choose its **MIDI device** and **Channel**.
-5. Click program **000** in the middle list and press **+ Add instrument...
+5. Click sound **000** in the middle list and press **+ Add instrument...
    ▸ Ready sound** for a finished sound (see [Ready sounds](#ready-sounds)),
-   or **▸ Plugin instrument** to build one yourself; name the program.
+   or **▸ Plugin instrument** to build one yourself; name the sound.
 6. Play. Press **Save As...** when the setup is worth keeping.
 
 **Help** in the toolbar opens this manual inside StageRig, so the answer to
@@ -147,12 +148,12 @@ right-click for **Copy** and **Copy this whole section**.
 |---|---|
 | **Toolbar** (top) | **New**, **Open...**, **Save**, **Save As...**, **Tablet**, **Help**, **Audio...**, **Plugins...**, **Options**, the tempo and **Tap**, **Tail** with its seconds box, the **Songs**, **Perform**, **Stage** and **Keys** toggles, **PANIC**. |
 | **Songs** (far left, on by default) | Every song on top, the running order of the chosen set list below, and the backing track's **Play**. |
-| **Inputs** (left) | Your keyboards and audio inputs. Select one to edit its programs; its name, device, channel and Program Change settings are below the list. |
-| **Programs** (middle) | The 128 programs of the selected input. Clicking one activates it. The name box, the group box, **Copy**, **Paste** and **Clear** are below. |
-| **Instruments** (right, top) | The instruments of the current program, each with its controls, MIDI chain and effects, then **PROGRAM EFFECTS**. |
-| **MIDI mappings** (right, bottom) | Knobs and pedals mapped to plugin parameters in this program, with Learn and Suggest. |
+| **Inputs** (left) | Your keyboards and audio inputs. Select one to edit its sounds; its name, device, channel and Program Change settings are below the list. |
+| **Sounds** (middle) | The 128 sounds of the selected input. Clicking one activates it. The name box, the group box, **Copy**, **Paste** and **Clear** are below. |
+| **Instruments** (right, top) | The instruments of the current sound, each with its controls, MIDI chain and effects, then **SOUND EFFECTS**. |
+| **MIDI mappings** (right, bottom) | Knobs and pedals mapped to plugin parameters in this sound, with Learn and Suggest. |
 | **Keys** (bottom, optional) | An on-screen keyboard for trying sounds without a controller. |
-| **Status bar** | Current file, CPU, sample rate, buffer size and latency, and warnings such as *N dropouts* (a plugin answered late), *N underruns* (the audio interface ran dry: a click or a gap) or *clock held by another app*. Either count climbing means the buffer is too small for the program: raise it one step in **Audio...**. |
+| **Status bar** | Current file, CPU, sample rate, buffer size and latency, and warnings such as *N dropouts* (a plugin answered late), *N underruns* (the audio interface ran dry: a click or a gap) or *clock held by another app*. Either count climbing means the buffer is too small for the sound: raise it one step in **Audio...**. |
 
 **New** starts an empty setup, and asks first when the current one has unsaved
 changes. **Open...** opens a setup file.
@@ -161,10 +162,10 @@ changes. **Open...** opens a setup file.
 pedals*: **Your keyboards...** (what is connected and how StageRig talks to
 each), **Pedals and buttons** (the Controls panel's Everywhere tab, below
 the instruments) and **Rescan MIDI devices**. *Playing*: **Free up memory**,
-**Let held notes ring through a program change** and **A keyboard's program
-change picks the song's scene** (see *Scenes*). *Sound and sync*: **Outputs &
+**Let held notes ring through a program change** and **A keyboard's sound
+change picks the song's part** (see *Parts*). *Sound and sync*: **Outputs &
 master effects...**, **General MIDI sounds...**, **Send MIDI clock to** and
-**Ableton Link**. *The show*: **Pre-show check...**, **Print the program
+**Ableton Link**. *The show*: **Pre-show check...**, **Print the sound
 list...** and **Record the gig**. *The look*: **Colours**. *StageRig*:
 **Download sounds and plugins...** and **Check for updates once a day**. Each
 is explained where it matters below.
@@ -206,23 +207,23 @@ amber, as in the StageRig picture) or **Classic** (plain dark grey with one
 blue). The windows change at once; the tablet takes the new colours the
 next time its page is opened.
 
-Starting up is simple: StageRig comes back on the same song, scene, programs,
+Starting up is simple: StageRig comes back on the same song, part, sounds,
 tempo, chosen input and knob page, in the same window, and a keyboard switched on
 late or plugged back in is picked up by itself and named in the status bar;
 **Rescan MIDI devices** is only a fallback. A backing track comes back armed, never
 running. [The boot playbook](BOOT_PLAYBOOK.md) has the full checklist.
 
 Where a control is set, in one line: every pedal, wheel, knob and button
-is in the **CONTROLS** panel, under the instruments. Its **This program**
+is in the **CONTROLS** panel, under the instruments. Its **This sound**
 tab is a pedal, wheel or slider that moves one plugin parameter in this
-program (a MIDI mapping); its **Everywhere, and each keyboard** tab is the
+sound (a MIDI mapping); its **Everywhere, and each keyboard** tab is the
 jobs of the rig -- the set list, the track, the tempo, the loop, an
-output's volume -- and, under each keyboard's name, its programs, knob pages
+output's volume -- and, under each keyboard's name, its sounds, knob pages
 and, on a plain MIDI keyboard, its knobs. What the keyboard's eight knobs
 turn on an instrument is its **Knobs** button. Which keyboards are
 connected and how StageRig talks to each is **Your keyboards**.
 
-**Tail** is how many seconds the previous program keeps sounding after a
+**Tail** is how many seconds the previous sound keeps sounding after a
 program change, so releases and reverbs fade instead of being cut. Set it in
 the box beside the word; four seconds is a good default.
 
@@ -240,9 +241,9 @@ An input is a keyboard, usually. **+ Add** under the list offers **Keyboard
 (MIDI)**, **Audio input (microphone, guitar, hardware synth)** and **Backing
 track (the songs' MIDI files)**.
 
-An audio input's programs are effects -- there is no instrument to load, the
+An audio input's sounds are effects -- there is no instrument to load, the
 signal is the instrument -- and in every other way it is an input like the
-others: it has 128 programs, it changes them from a footswitch, a song or the
+others: it has 128 sounds, it changes them from a footswitch, a song or the
 tablet, its effects take MIDI mappings, and a program change leaves the
 outgoing effects to ring out for the tail. See *Audio inputs* below.
 
@@ -274,7 +275,7 @@ Each keyboard input has, below the list:
   keyboard had sent it, moved to the keyboard's channel whatever channel the
   box is set to, so everything that listens to the keyboard listens to them
   too: **Learn MIDI** in the mappings, the knobs taught in the Controls
-  panel, the pedal jobs (next song, next program, tap tempo), and Program
+  panel, the pedal jobs (next song, next sound, tap tempo), and Sound
   Change. A pad box's pads play notes like keys. The button then names them
   (**Also: LPD8**); one that is not plugged in is marked *unplugged* and
   joins in again when it is. Untick it in the same list to take it off.
@@ -284,14 +285,14 @@ Each keyboard input has, below the list:
   right-hand sound.
 - **Respond to Program Change** -- untick for an input whose sounds you want to
   change only by hand. A program change that gets through picks this input's
-  program of that number, or, with **the keyboards' program changes pick the
-  scene** on (see *Scenes*), the scene of the song in play.
+  sound of that number, or, with **the keyboards' program changes pick the
+  part** on (see *Parts*), the part of the song in play.
 - **Arrive on** -- which channel this input's Program Change messages arrive
   on. *Same as notes* is the default and is right for most keyboards. Some
   workstations send program changes on a fixed channel instead of the one they
   play on: a Roland Jupiter-50 sends its registration changes on channel 16
   while its parts play on 1, 3 and 4, so **Arrive on** *Ch 16* lets its
-  front-panel buttons select StageRig programs. *Any channel* accepts program
+  front-panel buttons select StageRig sounds. *Any channel* accepts sound
   changes from anywhere on that MIDI port: the setting to try when they are
   not getting through and you do not know what the keyboard sends.
 - A keyboard that speaks MIDI 2.0 is heard as MIDI 2.0 by itself: its knobs,
@@ -309,7 +310,7 @@ Each keyboard input has, below the list:
 - **Output** -- which output this input's sound goes to. See *Outputs and
   master effects*.
 
-**- Remove** takes an input and all its programs away, and asks first. There
+**- Remove** takes an input and all its sounds away, and asks first. There
 is no fixed limit of two; add an input for a pedalboard, a second tier, or a
 drum pad.
 
@@ -322,69 +323,69 @@ An audio input has, in place of the instruments:
   that are open in **Audio...**; if it says no input is open, choose an input
   device and tick its channels there first.
 - **Control MIDI device**, **Channel** and the Program Change settings work as
-  for a keyboard. Program changes step through the programs the way they step
+  for a keyboard. Program changes step through the sounds the way they step
   through sounds on a keyboard; controllers drive mapped effect parameters, the
   tap pedal, the song footswitches and an output's volume. Notes are passed to
   the effects too -- a vocoder or harmoniser wants them -- though there is no
   instrument here to play them.
-- Each program has an **INPUT TRIM** (in the header of the effects panel) and
-  its effects, added with **+ Add effect**. A program with no effects passes
+- Each sound has an **INPUT TRIM** (in the header of the effects panel) and
+  its effects, added with **+ Add effect**. A sound with no effects passes
   the signal straight through at its trim.
 - A **level meter** shows what is arriving, before the trim: in the input's
   row, beside the trim, on the stage display and on the tablet. Green to
   -12 dB, amber to -3, red above, and a mark that stays lit for two seconds
   after the signal touches full scale. Set the interface's gain so the loudest
-  you play stays out of the red; the trim is for balancing programs, not for
+  you play stays out of the red; the trim is for balancing sounds, not for
   rescuing a hot input.
 
 The tablet's **GUI** button opens an audio input's effects the way it opens a
 keyboard's instruments.
 
-## Programs: your sounds
+## Sounds
 
-The middle column is the 128 programs, numbered the way your keyboard's
+The middle column is the 128 sounds, numbered the way your keyboard's
 Program Change messages are (000-127), and the same numbers appear everywhere
-StageRig names a program. A program in **bold with a plugin count** has
+StageRig names a sound. One in **bold with an instrument count** has
 something in it.
 
-- **Click** a program to make it current and edit it.
+- **Click** a sound to make it current and edit it.
 - **Name** it in the box below the list. Names appear in the list and make a
   set list readable from a distance.
-- **Copy** / **Paste** duplicate a whole program, including plugin state, to
+- **Copy** / **Paste** duplicate a whole sound, including plugin state, to
   another number. This is the fast way to make a variation of a sound. To move
-  a program to another number: **Copy**, click the new number, **Paste**, then
+  a sound to another number: **Copy**, click the new number, **Paste**, then
   **Clear** the old one.
-- **Clear** empties a program, and asks first.
+- **Clear** empties a sound, and asks first.
 
-Every program with something in it is loaded at start and kept loaded, so
+Every sound with something in it is loaded at start and kept loaded, so
 program changes are instant. That costs memory: each plugin is a full copy.
 If the computer runs short -- less than about 1.5 GB left -- StageRig stops
 loading more and says so; what is loaded stays, and the rest loads when you
 choose it.
 
-**Options ▸ Free up memory: unload a program's plugins after changing away**
-(off by default) is for a computer that cannot hold the whole set. A program
+**Options ▸ Free up memory: unload a sound's plugins after changing away**
+(off by default) is for a computer that cannot hold the whole set. A sound
 then loads when you choose it, which takes as long as its plugins need
 (Kontakt is several seconds), and is unloaded once you change to another.
 
 **Options ▸ Let held notes ring through a program change** (on by default)
 means a program change leaves whatever you are holding to the previous
-program: keys still down and the sustain pedal keep sounding there, following
-the wheels and pedals, until you let go. New notes go to the new program from
+sound: keys still down and the sustain pedal keep sounding there, following
+the wheels and pedals, until you let go. New notes go to the new sound from
 the moment of the change. Turn it off for a clean cut at the change --
 percussive sounds, or a switch you want to land exactly on the beat.
 
-**Tail** (in the toolbar) is how long the outgoing program keeps sounding after
+**Tail** (in the toolbar) is how long the outgoing sound keeps sounding after
 that -- after you let go with the option on, after the change with it off.
 
 ### Ready sounds
 
-A ready sound is a whole program in a file: its instruments, their splits
+A ready sound is a whole sound in a file: its instruments, their splits
 and layers and levels, its effects, its knob mappings. **+ Add instrument...
 ▸ Ready sound** lists the ones on this computer by kind of sound (Pianos &
-Keys, Strings, Organs...); choose one and it becomes the program you are on,
-named after it. A program with something in it is replaced, so StageRig asks
-first. From there it is an ordinary program: change anything.
+Keys, Strings, Organs...); choose one and it becomes the sound you are on,
+named after it. A sound with something in it is replaced, so StageRig asks
+first. From there it is an ordinary sound: change anything.
 
 [StageRig Sounds](#free-sampled-instruments) comes with 43, made from its
 instruments and all set to one loudness, so changing from one to the next
@@ -393,7 +394,7 @@ cellos and basses across the keyboard), *Rhodes with Bass Split*, *Brass
 Section*, *Church Organ*. A few use instruments from two packs; until both are
 installed, the menu says what the sound needs.
 
-**Save this program as a sound...** (in the same menu) keeps the program you
+**Save this sound as a ready sound...** (in the same menu) keeps the sound you
 are on as one of your own, in `My sounds` beside the settings, listed under
 its kind from then on. **Open a sound file...** opens one from anywhere -- a
 sound another player gave you, say.
@@ -437,8 +438,8 @@ they were. Leave **Remember these choices** ticked and the pairing is kept
 instrument opens with your choice, without asking, and the library shows it
 as playable. A plugin is known by what identifies it wherever it is
 installed -- a VST3's class id, a CLAP's id, an LV2's address -- so a sound
-finds it under any file name, bridged from Windows or not. **Use in <program>** puts it in
-the program you were on (and keeps it under Ready sound, in `My sounds/
+finds it under any file name, bridged from Windows or not. **Use in <sound>** puts it in
+the sound you were on (and keeps it under Ready sound, in `My sounds/
 Community`); **Keep for later** only keeps it. **Install what it needs** does
 the same as above for its missing free plugins; a sound made with a Windows
 plugin says so, and the button leads to VST Environment instead (see *Windows
@@ -452,7 +453,7 @@ sound when it is not.
 To share a sound of your own: **Sign in to share...** -- with your Google
 account, in your browser, or with a six-digit code the library mails you,
 for which no account is needed (browsing needs no sign-in at all) -- then
-**Share this program...** or **Share a sound file...**. Give it a name, a kind and a sentence, and tick the box:
+**Share this sound...** or **Share a sound file...**. Give it a name, a kind and a sentence, and tick the box:
 everything in the library is given to everyone, public domain (CC0), so
 anyone can use it, change it and pass it on. Your first name goes with it,
 nothing else. The settings of its plugins go with it; the plugins themselves
@@ -460,30 +461,30 @@ do not, so share sounds made with free plugins where you can. **Report...**
 tells the library's keepers about a sound that should not be there.
 
 A sound you shared says *shared by you*. Pick it, signed in, and two buttons
-take Report's place: **Update with this program...** puts the program you
+take Report's place: **Update with this sound...** puts the sound you
 are on in its place, for everyone, keeping its stars and downloads (the form
 offers its name, kind and sentence, to keep or change), and **Remove it...**
 takes it out of the library. Players who already fetched it keep their copy
 either way. The same can be done at <https://stagerig.org/library>: **Edit**
 on your sound changes its words, or replaces its file with one you saved.
 
-### Grouping programs
+### Grouping sounds
 
-Each program can carry a group: **Organs**, **Strings**, **Brass**, whatever
-suits your show. Type it in the box under the program name, or press the small
+Each sound can carry a group: **Organs**, **Strings**, **Brass**, whatever
+suits your show. Type it in the box under the sound name, or press the small
 button beside it to pick a group already in use on that input.
 
-A group is a label, not a folder: a program's number is fixed, because that is
+A group is a label, not a folder: a sound's number is fixed, because that is
 what your keyboard sends, so grouping never moves or renumbers anything. It
-makes 128 programs findable: the tablet's Programs tab shows a row of group
+makes 128 sounds findable: the tablet's Sounds tab shows a row of group
 buttons to filter by, and the printed list prints each group as its own
 section. Groups belong to an input, so both keyboards can have their own
-"Keys". Programs with no group are never hidden: the tablet lists them under
+"Keys". Sounds with no group are never hidden: the tablet lists them under
 **Ungrouped**, the printed list under *Other*.
 
-## Instruments inside a program
+## Instruments inside a sound
 
-Each instrument is one lane of the program (a slot, in plugin-host terms), and
+Each instrument is one lane of the sound (a slot, in plugin-host terms), and
 the notes go through it in this order:
 
 ```
@@ -493,7 +494,7 @@ the instrument's notes -> [ MIDI chain ] -> the sound -> [ effects ] -> gain, pa
 - **The sound** is a plugin instrument; a MIDI device -- a hardware synth or
   module, a lighting controller -- played through a MIDI port (see *MIDI
   devices*); the built-in **General MIDI player**; or **another keyboard's
-  program**, which hands the notes to one of that input's programs by name,
+  sound**, which hands the notes to one of that input's sounds by name,
   or to whatever it is playing.
 - **The MIDI chain** works on the notes before the sound hears them: MIDI
   effects (an arpeggiator, a chord generator), and MIDI devices that should
@@ -507,85 +508,98 @@ transpose, curve and channels decide which notes enter at all. Left to right:
 |---|---|
 | **Checkbox** | Turns the instrument on. Off is silent but stays loaded. |
 | **Icon** | The plugin's own icon where it has one, otherwise a coloured badge with its initials. |
-| **Name** | Plugin name and format, and the sound it was given with **Sounds...** (`Super 8: Moon Harp`). Red means it failed to load; hover for the reason. |
-| **Window** | Opens the plugin's own window. Shows **Reload** instead if the plugin crashed and was left off (see *When something fails on stage*); a MIDI device has **Device...** here, the General MIDI player **Sound...**. |
-| **Sounds...** | The plugin's sounds, from wherever StageRig can find them, to try while you play and keep one in this program (see *A plugin's own sounds* below). Plugins only. |
-| **Knobs** | What the keyboard's eight knobs turn on this plugin, shown as the eight knobs, and how its keys light. The same on any keyboard and in every program with the plugin (see *Keyboards: knobs, buttons, screens and lights*). Plugins only. |
+| **Name** | Plugin name and format, and the sound it was given with **Presets...** (`Super 8: Moon Harp`). Red means it failed to load; hover for the reason. |
+| **Window** | Opens the plugin's own window. Shows **Reload** instead if the plugin crashed and was left off (see *When something fails on stage*); a MIDI device has **Device...** here, the General MIDI player **Presets...**. |
+| **Presets...** | The plugin's sounds, from wherever StageRig can find them, to try while you play and keep one in this sound (see *A plugin's own presets* below). Plugins only. |
+| **Knobs** | What the keyboard's eight knobs turn on this plugin, shown as the eight knobs, and how its keys light. The same on any keyboard and in every sound with the plugin (see *Keyboards: knobs, buttons, screens and lights*). Plugins only. |
 | **X** | Removes the instrument, and asks first. |
 | **GAIN** | Level of this instrument, applied after its effects. Double-click for 0 dB. |
 | **PAN** | Stereo position, `centre`, `L 40`, `R 25`. Double-click for centre. |
 | **TRANSPOSE** | Shifts this instrument's incoming notes in semitones; `+12 st` is an octave up. (A song's **Transpose** is a different thing: it shifts every keyboard for that number. See *Making a song*.) |
-| **FROM CHANNEL** | Which MIDI channels this instrument takes notes from: *All channels*, normally, or any set of them. With the input on *All channels*, one program can give each channel its own sound -- see *Routing by channel* below. |
+| **FROM CHANNEL** | Which MIDI channels this instrument takes notes from: *All channels*, normally, or any set of them. With the input on *All channels*, one sound can give each channel its own instruments -- see *Routing by channel* below. |
 | **TO CHANNEL** | Which channel the instrument itself is on: *Same channel* as the notes came in on, normally. Set one for a hardware synth, or a multitimbral plugin such as Kontakt with a sound per channel. |
 | **KEY RANGE** | Two handles: the lowest and highest key that reach this instrument. The caption spells the range out. |
 | **VELOCITY** | Two handles: the softest and loudest note-on that reach this instrument. |
 | **VELOCITY CURVE** | Reshapes how hard your playing appears to the plugin, from `100 % softer` through `linear` to `+100 % louder`. |
 
-### A plugin's own sounds
+### A plugin's own presets
 
-**Sounds...** on an instrument lists every sound StageRig can find for that
+**Presets...** on an instrument lists every preset StageRig can find for that
 plugin, in one place, whoever made it:
 
-- **Kept by you** -- sounds you added with **Keep the sound playing now...**
+- **Kept by you** -- presets you added with **Keep the preset playing now...**
   (below).
-- **The plugin's own programs** -- the list a plugin gives its host, where it
+- **The plugin's own presets** -- the list a plugin gives its host, where it
   has a real one (LV2 plugins' presets, many synths).
 - **VST3 presets** -- the standard preset files a plugin's maker installs
   (`VST3 Presets/<maker>/<plugin>`, on Linux and inside the Wine prefixes).
 - **The maker's patch files** -- for Surge XT, its factory and third-party
   patches and the ones you saved in its own window (`Surge XT/Patches` under
   Documents), as the maker groups them; its CLAP version lists them too.
-- **The maker's NKS sounds** -- for Native Instruments' plugins and the many
+- **DX7 cartridges** -- for Dexed (below).
+- **The maker's NKS presets** -- for Native Instruments' plugins and the many
   labelled *NKS ready* (Super 8, Spitfire, Audio Modeling's SWAM and more),
   with their banks and kinds. StageRig finds these by itself, a minute or so
   after it starts.
 
-A plugin whose maker gave it no NKS sounds may still have a library someone
+A plugin whose maker gave it no NKS presets may still have a library someone
 else made: players share them, free, in the *NKS User Library* on Native
 Instruments' community site, and some are sold. Download one, unpack it into
 the `Sounds` folder beside the settings (in a folder of any name), and start
-StageRig again: its sounds are listed like the maker's own. You need the
+StageRig again: its presets are listed like the maker's own. You need the
 plugin itself. These libraries are made for a plugin's VST3 version; Surge
 XT's also load into its CLAP and LV2 versions, and so do those of any plugin
-that keeps its sounds the same way in each. Where a plugin's other version
-lists no sounds, use its VST3 version.
+that keeps its presets the same way in each. Where a plugin's other version
+lists none, use its VST3 version.
 
-A plugin with only a few sounds shows them all. One with many shows them a
+A plugin with only a few presets shows them all. One with many shows them a
 group at a time, as its maker groups them: a library (one Kontakt plays
-several), then its banks, and a bank too long to read through by kind of
-sound (*Piano / Keys*, *Bass*). Click a group to go into it; the line at the
-top (`<  All sounds`) comes back out. Each group says how many sounds it
-holds, and the list opens in the group of the sound playing now.
+several), then its banks, and a bank too long to read through by kind
+(*Piano / Keys*, *Bass*). Click a group to go into it; the line at the top
+(`<  All presets`) comes back out. Each group says how many presets it holds,
+and the list opens in the group of the preset playing now.
 
-Type to search every group at once (`pad warm`, `bass analog`); each sound
-found says which group it is in. Click a sound, or walk
-the list with the arrow keys, and the plugin plays it at once, so you can try
-sounds while you play. The program keeps the last one chosen, and the
-instrument's row shows its name (`Super 8: Moon Harp`). **The sound before**
-at the top puts back what the plugin had when the list was opened.
+Type to search every group at once (`pad warm`, `bass analog`); each preset
+found says which group it is in. Click a preset, or walk the list with the
+arrow keys, and the plugin plays it at once, so you can try presets while you
+play. The sound keeps the last one chosen, and the instrument's row shows its
+name (`Super 8: Moon Harp`). **The preset before** at the top puts back what
+the plugin had when the list was opened.
 
-**Keep the sound playing now...** is for a plugin whose sounds StageRig
-cannot list -- Kontakt's instruments, for one. Choose the sound in the
-plugin's own **Window** as usual, then keep it under a name: from then on it
-is in that plugin's list, for any program. Right-click a kept sound to remove
-it. Kept sounds live in the `Sounds` folder beside the settings, a folder per
-plugin; copy it to take them to another computer.
+**Keep the preset playing now...** is for a plugin whose presets StageRig
+cannot list -- Kontakt's instruments, for one. Choose it in the plugin's own
+**Window** as usual, then keep it under a name: from then on it is in that
+plugin's list, for any sound. Right-click a kept preset to remove it. Kept
+presets live in the `Sounds` folder beside the settings, a folder per plugin;
+copy it to take them to another computer.
 
-A sound chosen here is the plugin's whole state, as if picked in its own
-window: change it there afterwards and the program keeps the change. VST3
-presets load into the plugin's VST3 version; NKS sounds into that one, and
-into a CLAP or LV2 version that reads the same sounds (Surge XT's do).
+**DX7 cartridges.** For Dexed, **Presets...** lists every voice of every
+cartridge file (`.syx`, 32 voices each) in Dexed's own cartridge folder
+(`~/.local/share/DigitalSuburban/Dexed/Cartridges`; for the Windows Dexed,
+`AppData/Roaming/DigitalSuburban/Dexed/Cartridges` in its Wine prefix), by
+name: *E.PIANO 1*, *TUB BELLS*, *BRASS 1*. Picking one gives Dexed that
+cartridge and voice, and the sound keeps it, cartridge and all, so it plays
+the same on a computer without the file. The Yamaha factory ROMs and the VRC
+voice cartridges, 864 voices in 27 files, are at
+<https://yamahablackboxes.com/collection/yamaha-dx7-synthesizer/patches/>:
+download the `.syx` files into that folder, in subfolders if you like, and
+they are listed the next time you open **Presets...**.
 
-**The knobs follow the sound.** A plugin that holds many instruments --
+A preset chosen here is the plugin's whole state, as if picked in its own
+window: change it there afterwards and the sound keeps the change. VST3
+presets load into the plugin's VST3 version; NKS presets into that one, and
+into a CLAP or LV2 version that reads them the same way (Surge XT's do).
+
+**The knobs follow the preset.** A plugin that holds many instruments --
 Kontakt above all -- has no one set of knobs: each instrument inside it puts
-its own controls on them. When a sound comes from the maker's list, the
-keyboard's knobs, the Stage view and the tablet take that sound's own pages
-(its maker's names, in its maker's order), program by program, so two
-programs with two Kontakt instruments each have the right knobs. An
-instrument chosen in the plugin's own window and kept with **Keep...** has no
-such pages: StageRig picks from the parameters the plugin shows, and
-**Knobs** on the instrument is where you lay them out and name the layout
-(one per instrument inside the plugin, chosen per program).
+its own controls on them. When a preset comes from the maker's list, the
+keyboard's knobs, the Stage view and the tablet take that preset's own pages
+(its maker's names, in its maker's order), so two sounds with two Kontakt
+instruments each have the right knobs. An instrument chosen in the plugin's
+own window and kept with **Keep...** has no such pages: StageRig picks from
+the parameters the plugin shows, and **Knobs** on the instrument is where you
+lay them out and name the layout (one per instrument inside the plugin,
+chosen per sound).
 
 
 **+ Add instrument...** asks which kind:
@@ -595,13 +609,13 @@ such pages: StageRig picks from the parameters the plugin shows, and
   interfaces plugged in. With none connected it says so; plug one in and use
   **Options ▸ Rescan MIDI devices**.
 - **General MIDI player (built in)** -- the standard 128 sounds and drum kits.
-  **Sound...** on the instrument picks the one it plays -- a piano, strings, a
-  kit on channel 10 -- or leaves it *as the notes say*, which lets program
+  **Presets...** on the instrument picks the one it plays -- a piano, strings, a
+  kit on channel 10 -- or leaves it *as the notes say*, which lets sound
   changes in the notes choose: what a MIDI file's parts do (see *Backing
   tracks*). A quick sound with nothing to install. **Sound... ▸ Soundfont**
   chooses the file those sounds come from, for this player alone: the rig's
   usual one (**Options ▸ General MIDI sounds**), any other soundfont on the
-  computer, or a file you pick. So one program can have FluidR3's piano and
+  computer, or a file you pick. So one sound can have FluidR3's piano and
   another a drum kit from a different soundfont. Each different soundfont
   in use takes its own memory. Open the setup on a computer that lacks the
   file and the player uses the usual one, and says so.
@@ -613,7 +627,7 @@ such pages: StageRig picks from the parameters the plugin shows, and
   library...** adds a folder of them you downloaded, and **Choose an SFZ
   file...** takes a single one from anywhere. From there it is a plugin like any other: its controls are on
   **Knobs**, a pedal can be mapped to one, the tablet shows them as sliders,
-  and **Sounds...** keeps a setting of them under a name. It reads the
+  and **Presets...** keeps a setting of them under a name. It reads the
   start of every recording into memory and the rest from disk as you play,
   so a piano of two gigabytes costs a small part of that, and is ready in
   under a second. A setup remembers the instrument by name: on another
@@ -625,8 +639,8 @@ such pages: StageRig picks from the parameters the plugin shows, and
   recordings). See *Free sampled instruments* for where to get them, how to
   add them and how they are sorted. Keep them on a fast disk
   (an SSD).
-- **Another keyboard's program** -- the notes go to one of that input's
-  programs by name (*Upper: Big Strings*), kept loaded and playing beside
+- **Another keyboard's sound** -- the notes go to one of that input's
+  sounds by name (*Upper: Big Strings*), kept loaded and playing beside
   whatever Upper itself is on; or to **whatever that keyboard is playing**.
   A layer from one keyboard on the other, or a MIDI file part.
 
@@ -699,9 +713,9 @@ such pages: StageRig picks from the parameters the plugin shows, and
 
 ### Routing by channel
 
-A program's instruments hear everything their input lets through, unless an
+A sound's instruments hear everything their input lets through, unless an
 instrument takes notes **from** some channels only. Set the input's channel to
-*All channels* and give each instrument its channel, and one program sorts the
+*All channels* and give each instrument its channel, and one sound sorts the
 parts by itself:
 
 | Instrument | From channel | Plays |
@@ -711,7 +725,7 @@ parts by itself:
 
 That is how a keyboard which sends its zones on different channels, or a
 multi-part MIDI file on a backing track, plays several sounds from one
-program -- no extra inputs needed. To hear one of them from the on-screen
+sound -- no extra inputs needed. To hear one of them from the on-screen
 keyboard, click its row: the keys move to its channel.
 
 ### MIDI devices
@@ -730,11 +744,11 @@ to it:
   The instrument's row turns red while the port is missing and comes back by
   itself after **Options ▸ Rescan MIDI devices**.
 - **Patch recall...** -- bank select (MSB, LSB) and a program number, sent to
-  the instrument when the program is selected, on the channel the instrument
-  plays on. So a program called *Montage Pad* also switches the Montage to its
+  the instrument when the sound is selected, on the channel the instrument
+  plays on. So a sound called *Montage Pad* also switches the Montage to its
   pad. Leave a box empty to send nothing.
 - **Audio comes back on** -- the interface inputs the instrument's outputs are
-  plugged into. Then its sound joins the program: its effects, gain, pan and
+  plugged into. Then what it plays joins the sound: its effects, gain, pan and
   output, like a plugin. *None* leaves it to go to the desk on its own.
 
 ### An instrument's MIDI chain
@@ -751,7 +765,7 @@ effects with a coloured line. Add them with the instrument's **+ Add...**:
 - **Send to a MIDI device too** -- a copy of the notes at that point goes
   out of a MIDI port, and they carry on unchanged. **Device...** chooses the
   port, the channel it **sends on** (or *Same channel*), and a **patch
-  recall** sent when the program is selected. So one keyboard can play a
+  recall** sent when the sound is selected. So one keyboard can play a
   plugin piano and double it on a hardware synth; with the send after an
   arpeggiator, the synth gets the arpeggio.
 
@@ -794,7 +808,7 @@ There are two places for effects:
 - **Per instrument** -- **+ Add... ▸ Effect on the sound** under an instrument
   puts an effect after its sound. The order is the instrument, then its effects
   top to bottom, then its gain and pan.
-- **Per program** -- **PROGRAM EFFECTS** at the bottom works on the mix of
+- **Per sound** -- **EFFECTS ON THE WHOLE SOUND** at the bottom works on the mix of
   every instrument, which is where a shared reverb or a master compressor goes.
 
 Each effect has a checkbox to bypass it, **^** and **v** to reorder, **Window**
@@ -805,14 +819,14 @@ and MIDI-controlled effects work.
 
 A mapping sends a controller message to one plugin parameter. A CC is a MIDI
 controller number: what a pedal or knob sends, so "controller 74" means CC 74.
-Mappings belong to the program, so the same knob can do different things in
+Mappings belong to the sound, so the same knob can do different things in
 different sounds. The table's columns are **Controller**, **Instrument /
 effect**, **Parameter**, **Min**, **Max** and **Pass through**.
 
 **To make one:**
 
 1. Choose the target in the first box (it lists the instruments and effects of
-   this program).
+   this sound).
 2. Choose the parameter. The list is searchable: type part of the name and use
    the arrow keys. See the note on Kontakt below.
 3. Press **Learn MIDI** and move the control on your keyboard. The source
@@ -848,7 +862,7 @@ MIDI Level 2 controllers (74 cutoff, 71 resonance, 73/75/70/72 attack, decay,
 sustain and release, 76/77 LFO rate and depth, 7 volume, 10 pan, 91 reverb,
 93 chorus, 94 detune, 5 portamento, 12 drive, 13 delay mix). Untick anything
 you do not want and press **Add selected**. **Save template** stores the current
-mappings as that plugin's default for future programs.
+mappings as that plugin's default for future sounds.
 
 **A note on Kontakt and plugins like it.** Some plugins list hundreds of
 `(ch 1) CC nn` entries first. Those are the MIDI controllers the plugin
@@ -861,21 +875,21 @@ knob) and map to that `#NNN` parameter.
 
 ## Keyboards: knobs, buttons, screens and lights
 
-A mapping (above) ties one controller to one parameter, in one program. This
+A mapping (above) ties one controller to one parameter, in one sound. This
 is the other way round: the keyboard's knobs follow whatever you are
 playing. Eight knobs turn the parameters of the instrument in play, a button
 steps to the next page of eight, another to the next instrument of the
-program, and two more step through the programs. A keyboard with a screen
-shows the program and what each knob is; one with lights shows which keys
+sound, and two more step through the sounds. A keyboard with a screen
+shows the sound and what each knob is; one with lights shows which keys
 play what.
 
 **Three kinds of control, and what each is for:**
 
 | Where | What it says | For |
 |---|---|---|
-| **CONTROLS ▸ Everywhere, and each keyboard** | A pedal or button's job; on a plain MIDI keyboard, which controller each knob is | The rig, or that keyboard, in every program |
-| An instrument's **Knobs** button | What the eight knobs turn on the plugin, in pages | The plugin, in every program that has it, on any keyboard -- and the Stage view and the tablet show the same page |
-| **CONTROLS ▸ This program** | One pedal, wheel or slider to one parameter (a MIDI mapping) | This program only |
+| **CONTROLS ▸ Everywhere, and each keyboard** | A pedal or button's job; on a plain MIDI keyboard, which controller each knob is | The rig, or that keyboard, in every sound |
+| An instrument's **Knobs** button | What the eight knobs turn on the plugin, in pages | The plugin, in every sound that has it, on any keyboard -- and the Stage view and the tablet show the same page |
+| **CONTROLS ▸ This sound** | One pedal, wheel or slider to one parameter (a MIDI mapping) | This sound only |
 
 **What the knobs turn.** Each instrument has pages of eight knobs, worked
 out from one of three places, tried in this order; the first that gives
@@ -914,9 +928,9 @@ pages wins:
    compressor, limiter, EQ or gate section: an effect's *attack* is not the
    envelope's, and turning it with the effect off changes nothing you hear.
 
-The pages are the plugin's, not the program's: the same in every program
+The pages are the plugin's, not the sound's: the same in every sound
 that has it, on any keyboard, and the Stage view and the tablet show the
-page the keyboard's knobs are on. In a program of several instruments the
+page the keyboard's knobs are on. In a sound of several instruments the
 knobs start on the one with a layout of yours, else one with the maker's
 pages, else the first; **Next instrument** (or the Stage view's buttons)
 moves them on.
@@ -926,7 +940,7 @@ through Wine name every parameter `<unassigned>` -- gets automatic pages
 of eight `<unassigned>` knobs, which is all its list allows. The cure is a
 layout of your own: open its Knobs window, click a knob, press **Pick it in
 the plugin's window** and move the control in the plugin's own window, and
-give it a short name; once is enough, for every program with that plugin.
+give it a short name; once is enough, for every sound with that plugin.
 
 **Your keyboards.** **Options ▸ Your keyboards...** lists every keyboard
 your inputs play from, with how StageRig talks to it and what that gives:
@@ -934,7 +948,7 @@ names on its screen, its keys lit, its knobs working by themselves. StageRig
 talks to a keyboard in the most standard way it answers to -- MIDI-CI, the
 MIDI 2.0 standard, when it answers that; else its maker's protocol, where
 StageRig knows it; else plain MIDI, which every keyboard is -- and nothing
-is chosen. The choices here are about the keyboard, not a program: **Plain
+is chosen. The choices here are about the keyboard, not a sound: **Plain
 MIDI** -- its keys, pedals and taught knobs only, and StageRig sends it
 nothing; tick it for a keyboard that misbehaves when StageRig talks to it
 (a Komplete Kontrol MK1 starts plain, since StageRig talks to it in a way it
@@ -961,14 +975,14 @@ one.
 go to it) is every pedal and button job in one list, each with **Learn**
 and **Forget**: the set list's **Next song** and
 **Previous song**; the backing track's **Start / stop** and **Next section,
-next scene, or release a vamp**; **Tap tempo**; the loop's **Record, play,
+next part, or release a vamp**; **Tap tempo**; the loop's **Record, play,
 stop** and **Clear**; each output's volume; and, for each keyboard, **Next
-program**, **Previous program**, **Next knob page**, **Previous knob page**,
-**Next instrument**, **Next 8 programs** and **Previous 8 programs**. The
-jobs of the rig work from a pedal on any keyboard, in every program; a
+sound**, **Previous sound**, **Next knob page**, **Previous knob page**,
+**Next instrument**, **Next 8 sounds** and **Previous 8 sounds**. The
+jobs of the rig work from a pedal on any keyboard, in every sound; a
 keyboard's own jobs are per keyboard, and on a keyboard StageRig talks to
-can be one of its own buttons. **Next program** passes over empty programs.
-**Next 8 programs** goes to the next eight (8–15 after 0–7) that have
+can be one of its own buttons. **Next sound** passes over empty sounds.
+**Next 8 sounds** goes to the next eight (8–15 after 0–7) that have
 anything in them, to the same place among them if that one has something,
 else to the first that does: for a long set list.
 
@@ -976,7 +990,7 @@ else to the first that does: for a long set list.
 eight knobs as eight boxes, in the order they sit on any keyboard, each
 with the parameter it turns, its value, and a bar of how far up it is; the
 box of a knob you turn on the keyboard lights up. The layout belongs to the
-plugin, so every program with that plugin uses it. It takes a keyboard
+plugin, so every sound with that plugin uses it. It takes a keyboard
 StageRig can talk to: a Komplete Kontrol (S MK1, MK2, MK3, A or M), a
 Launchkey MK4, any MIDI 2.0 keyboard, or one whose eight knobs you taught
 in Options > Your keyboards; those with a screen show the names and values.
@@ -986,7 +1000,7 @@ in Options > Your keyboards; those with a screen show the names and values.
   panel's knobs) and then every parameter, eight at a time. Change anything
   and the layout becomes **yours**, saved as you go, with Automatic still
   there to go back to. A plugin that holds many instruments (Kontakt) can
-  have a layout per instrument, and each program chooses the one it has
+  have a layout per instrument, and each sound chooses the one it has
   loaded.
 - **Pages**: tabs across the top, or a list when there are many. **+ Page**
   adds one; the name is what the keyboard's page buttons step to.
@@ -1011,7 +1025,7 @@ in Options > Your keyboards; those with a screen show the names and values.
   has. Notes are as the plugin hears them (**C1**, **F#2**, or a number),
   so they stay right whatever the instrument is transposed by.
 - The line at the bottom says which keyboards show or turn these knobs, and
-  which pedals this program maps to the plugin, so the two kinds of control
+  which pedals this sound maps to the plugin, so the two kinds of control
   are never a mystery to each other.
 
 **Sharing a layout.** **Share... ▸ Export** writes the layout to a file
@@ -1033,10 +1047,10 @@ are also driven directly, and are found when plugged in, also mid-show:
 
 | Keyboard | What it does | Notes |
 |---|---|---|
-| Novation Launchkey MK4 (and Mini MK4) | Its encoders turn the knobs without teaching. Its screen shows the input, program and page, and each knob's name and value as you turn it. Its buttons and pads can be taught. | Built from Novation's published programmer's guide. Found by itself; **Plain MIDI** in **Your keyboards** turns it off for one. |
-| Native Instruments Komplete Kontrol S MK2 and MK3, A-series, M-series | StageRig is the DAW and each program a track: the eight programs the one in play is among (0–7, 8–15 and so on) are named across its screen, with the one in play selected. Its track buttons (and preset arrows) step to the next or previous program, past empty ones, and choosing a track plays that program. In the mixer view its bank arrows go to the next or previous eight programs; in the plugin view they turn the knob page. Its knobs turn the instrument's knobs, named and valued in the plugin view; in the mixer view each knob's name and value show beneath the program names. On an S MK3 the plugin view also lists the program's plugins, and choosing one there gives it the knobs. Its other buttons can be taught. | Speaks Native Instruments' DAW protocol, as REAPER's ReaKontrol does. Found by itself; an MK3 that answers MIDI-CI is talked to that way instead, and **Plain MIDI** in **Your keyboards** turns it off for one. An MK3 has the port itself. For an MK2, an A or an M the port comes from NI's Host Integration, so it works on Windows and macOS with NI's software installed; on Linux these can only be taught. Checked byte for byte against ReaKontrol's source (the handshake, every message both ways, the port names), with tests pinning each; not yet tried on one of these keyboards: tell us how it goes. One known gap: on Windows and macOS, Host Integration gives an MK1 the same DAW port, where it speaks Mackie Control rather than this protocol, so StageRig would address an MK1 there in the wrong language; on Linux an MK1 is driven directly instead. |
-| Any keyboard that speaks MIDI-CI Property Exchange (MIDI 2.0's standard way to share names), such as Korg's Keystage | Its screen shows the program in play, and it can choose among the programs with something in them. Its knobs are named and valued as the instrument's knobs; those not taught are told to send controllers 102 to 109, which then turn the knobs. | StageRig asks each keyboard an input plays from, once, when it finds it; one that does not speak MIDI-CI ignores the question, and a Komplete Kontrol MK1 is never asked. The standard, so it comes first: a keyboard that answers it is talked to this way even when StageRig also knows its maker's protocol. The knob names use Korg's own resources, which its Keystage reads. Built from the MIDI Association's published specifications and Korg's; not yet tried on a keyboard: tell us how it goes. |
-| Native Instruments Komplete Kontrol S25/S49/S61/S88 MK1 | Its eight knobs turn the knobs without teaching, and its light guide shows the keys. Its nine small screens show the program's name on the first and, over each knob, its name, its value and a bar of how far up it is; names too long for eight letters are shortened. Its buttons can be taught. | Linux only, and plain MIDI until **Plain MIDI** is unticked for it in **Your keyboards**. As plain MIDI only its keys, pedals, wheels and touch strip are heard: the knobs and buttons never reach its MIDI port (they speak only to Komplete Kontrol's own software), so they cannot be taught, and Learn waits in vain. Untick **Plain MIDI** and they work by themselves. Worked out from the keyboard, not a published guide. Tried on an S88: the lights, all eight knobs (turned and touched) and the buttons, and unplugging and plugging it back in, which StageRig picks up by itself. The screens were worked out with the help of shaduzlabs' cabl library. Plug it into a port on the computer itself: through a hub (an internal one counts) it has been seen to fail to start, and a full power-down at its switch brings it back. If it stops answering, StageRig says so and the keys still play. StageRig's package lets you reach it; built from source, install `Resources/70-stagerig-komplete-kontrol.rules` in `/etc/udev/rules.d` and plug it in again. The lights assume the keyboard's own Octave and Transpose buttons are left alone; use StageRig's transpose instead. |
+| Novation Launchkey MK4 (and Mini MK4) | Its encoders turn the knobs without teaching. Its screen shows the input, sound and page, and each knob's name and value as you turn it. Its buttons and pads can be taught. | Built from Novation's published programmer's guide. Found by itself; **Plain MIDI** in **Your keyboards** turns it off for one. |
+| Native Instruments Komplete Kontrol S MK2 and MK3, A-series, M-series | StageRig is the DAW and each sound a track: the eight sounds the one in play is among (0–7, 8–15 and so on) are named across its screen, with the one in play selected. Its track buttons (and preset arrows) step to the next or previous sound, past empty ones, and choosing a track plays that sound. In the mixer view its bank arrows go to the next or previous eight sounds; in the plugin view they turn the knob page. Its knobs turn the instrument's knobs, named and valued in the plugin view; in the mixer view each knob's name and value show beneath the sound names. On an S MK3 the plugin view also lists the sound's plugins, and choosing one there gives it the knobs. Its other buttons can be taught. | Speaks Native Instruments' DAW protocol, as REAPER's ReaKontrol does. Found by itself; an MK3 that answers MIDI-CI is talked to that way instead, and **Plain MIDI** in **Your keyboards** turns it off for one. An MK3 has the port itself. For an MK2, an A or an M the port comes from NI's Host Integration, so it works on Windows and macOS with NI's software installed; on Linux these can only be taught. Checked byte for byte against ReaKontrol's source (the handshake, every message both ways, the port names), with tests pinning each; not yet tried on one of these keyboards: tell us how it goes. One known gap: on Windows and macOS, Host Integration gives an MK1 the same DAW port, where it speaks Mackie Control rather than this protocol, so StageRig would address an MK1 there in the wrong language; on Linux an MK1 is driven directly instead. |
+| Any keyboard that speaks MIDI-CI Property Exchange (MIDI 2.0's standard way to share names), such as Korg's Keystage | Its screen shows the sound in play, and it can choose among the sounds with something in them. Its knobs are named and valued as the instrument's knobs; those not taught are told to send controllers 102 to 109, which then turn the knobs. | StageRig asks each keyboard an input plays from, once, when it finds it; one that does not speak MIDI-CI ignores the question, and a Komplete Kontrol MK1 is never asked. The standard, so it comes first: a keyboard that answers it is talked to this way even when StageRig also knows its maker's protocol. The knob names use Korg's own resources, which its Keystage reads. Built from the MIDI Association's published specifications and Korg's; not yet tried on a keyboard: tell us how it goes. |
+| Native Instruments Komplete Kontrol S25/S49/S61/S88 MK1 | Its eight knobs turn the knobs without teaching, and its light guide shows the keys. Its nine small screens show the sound's name on the first and, over each knob, its name, its value and a bar of how far up it is; names too long for eight letters are shortened. Its buttons can be taught. | Linux only, and plain MIDI until **Plain MIDI** is unticked for it in **Your keyboards**. As plain MIDI only its keys, pedals, wheels and touch strip are heard: the knobs and buttons never reach its MIDI port (they speak only to Komplete Kontrol's own software), so they cannot be taught, and Learn waits in vain. Untick **Plain MIDI** and they work by themselves. Worked out from the keyboard, not a published guide. Tried on an S88: the lights, all eight knobs (turned and touched) and the buttons, and unplugging and plugging it back in, which StageRig picks up by itself. The screens were worked out with the help of shaduzlabs' cabl library. Plug it into a port on the computer itself: through a hub (an internal one counts) it has been seen to fail to start, and a full power-down at its switch brings it back. If it stops answering, StageRig says so and the keys still play. StageRig's package lets you reach it; built from source, install `Resources/70-stagerig-komplete-kontrol.rules` in `/etc/udev/rules.d` and plug it in again. The lights assume the keyboard's own Octave and Transpose buttons are left alone; use StageRig's transpose instead. |
 
 The keys of every one of these are ordinary MIDI and play as any keyboard.
 Other keyboards can be taught as above. The light guides of the Komplete
@@ -1059,7 +1073,7 @@ can be more:
   click track on the in-ear pair.
 - Every output has a **Master volume** and **MASTER EFFECTS**, applied to
   everything that lands on it: a limiter or EQ on the way to the desk. These
-  effects are not part of any program, so a program change never restarts
+  effects are not part of any sound, so a program change never restarts
   them.
 - A pedal or knob can move that volume -- a master fader without touching a
   plugin -- taught where every pedal is: **Pedals...** opens **Pedals and
@@ -1072,8 +1086,8 @@ that lands on it.
 
 ## Songs and set lists
 
-A program is a sound. A **song** is the moment the band starts playing: one
-program on each keyboard, at the right tempo. A **set list** is the order the
+A **song** is the moment the band starts playing: one
+sound on each keyboard, at the right tempo. A **set list** is the order the
 songs come in. Without this layer, starting a number means picking Upper 002,
 then Lower 001, then the tempo -- three actions, at the wrong moment.
 
@@ -1081,24 +1095,24 @@ The songs panel is at the far left: every song on top under **SONGS**, the
 running order of the chosen set list below under **SET LIST**. **Songs** in
 the toolbar hides and shows it.
 
-Each song's row shows its name, then its tempo, a program per keyboard
+Each song's row shows its name, then its tempo, a sound per keyboard
 (*002 Rhodes   001 Bass*), *♪ chart* when it has one, or *(no sounds stored
 yet: press Capture)*. While a song's backing track is being read in, the line
 beside **Play** says *loading*.
 
 ### Making a song
 
-Get the sound right first: pick the program on each keyboard, set the tempo.
+Get it right first: pick the sound on each keyboard, set the tempo.
 Then press **+**. The dialog shows exactly what is about to be stored and
 asks for a name.
 
 That is the whole idea -- a song remembers what was loaded when you captured it,
-rather than being filled in by hand. To change which programs a song uses:
+rather than being filled in by hand. To change which sounds a song uses:
 select the song, set each keyboard to the sound you want, press **Capture**.
 It stores what each keyboard is playing now, plus the tempo and transpose.
 
 A song holds a **program number per input**, not a copy of the plugins. So
-editing program 002 changes every song that uses it: one place to fix a sound.
+editing sound 002 changes every song that uses it: one place to fix a sound.
 An input the song does not name is left alone, which is what you want for a
 keyboard you are not using in that number.
 
@@ -1130,8 +1144,8 @@ keyboard you are not using in that number.
   order: they follow the song, not its position.
 - **Chart...** is the song's sheet music: open one, **New chord chart...**,
   **Attach a file...** and **Remove** (see *Charts on the stand*).
-  **Scenes...** is the parts of the song -- verse, chorus, solo -- and what
-  every keyboard plays in each (see *Scenes*). **Backing track...** opens the
+  **Parts...** is the parts of the song -- verse, chorus, solo -- and what
+  every keyboard plays in each (see *Parts*). **Backing track...** opens the
   song's audio and MIDI files (see *Backing tracks*).
 
 ### Making a set list
@@ -1157,8 +1171,8 @@ in **SET LIST** also moves the position the footswitches step from; a click in
 **SONGS** loads the song without moving it.
 
 Loading a song is a program change on every input it names, so **Tail** and
-held notes apply as they do when you change a program by hand: nothing is cut
-off mid-note. Changing a program on a keyboard does not change the song.
+held notes apply as they do when you change a sound by hand: nothing is cut
+off mid-note. Changing a sound on a keyboard does not change the song.
 
 Two footswitches step through the set list. **Pedals...** learns them: on
 the **Next song** and **Previous song** rows press **Learn**, then the pedal,
@@ -1167,63 +1181,63 @@ unlearns one). They work whatever is loaded and whatever input they arrive
 on, and they say where you are ("2/8 Green Onions") in the status bar,
 because a pedal gives no feedback of its own. Stepping stops at the end rather
 than wrapping round to the first number. The same window learns pedals for
-**Start / stop the track**, **Next section, next scene, or release a vamp**
+**Start / stop the track**, **Next section, next part, or release a vamp**
 and **Tap tempo**. The section pedal is the one a player lives on: it steps
 the backing track's sections, releases a vamp, and for a song played by hand
-steps its scenes. One pedal is learned at a time, and closing the window
+steps its parts. One pedal is learned at a time, and closing the window
 stops any learn still waiting.
 
 On the tablet, the Set list tab is the same thing from the stand -- see *The
 tablet*.
 
-### Scenes: the parts of a song
+### Parts: the sections of a song
 
 A song is rarely one sound from start to finish: the verse wants the piano
-alone, the chorus the pad under it, the solo a lead on top. In StageRig those
-parts are **scenes**, and the song in play steps through them in order, from
-**Next scene** on the songs panel, a footswitch (**Pedals... ▸ Next section
-of the track, or next scene**), the numbered buttons under the panel's
+alone, the chorus the pad under it, the solo a lead on top. In StageRig a
+song has **parts**, and the song in play steps through them in order, from
+**Next part** on the songs panel, a footswitch (**Pedals... ▸ Next section
+of the track, or next part**), the numbered buttons under the panel's
 transport, the keyboard's own buttons or the tablet. Each change lands the
 moment you ask for it, and the keys you hold keep sounding.
 
-**Scenes...** under the songs list opens them. Building a song is done from
-the keys: set every keyboard up for the first part, press **+ Add scene**;
-set them for the next part, add another. A scene holds, for every keyboard,
-its program and each of that program's instruments on or off and at its
-level, and each of its effects on or bypassed, so one program can carry the
+**Parts...** under the songs list opens them. Building a song is done from
+the keys: set every keyboard up for the first part, press **+ Add part**;
+set them for the next part, add another. A part holds, for every keyboard,
+its sound and each of that sound's instruments on or off and at its
+level, and each of its effects on or bypassed, so one sound can carry the
 whole song: put the piano, the pad and the strings in it, turn the pad off
 and add the verse, turn it on and the piano down and add the chorus. A song
-in ten parts takes one program, not ten. The same goes for a sound you use
-in many songs: one B3 program with an amp simulator on it, the amp bypassed
+in ten parts takes one sound, not ten. The same goes for a sound you use
+in many songs: one B3 sound with an amp simulator on it, the amp bypassed
 in the songs that want it clean, on in the ones that want it driven, with
-the scene deciding. In the window each scene has **Go** (go there now),
+the part deciding. In the window each part has **Go** (go there now),
 **Capture** (make it what is playing now, keeping its other actions),
 **Actions...** (a part of the backing track muted, a cue to a lighting desk
 or a hardware synth, or any instrument or effect by hand) and **^** to move
-it up; click a name to rename it. Entering the song enters its first scene,
-and the scene in play is lit.
+it up; click a name to rename it. Entering the song enters its first part,
+and the part in play is lit.
 
-What a scene does to an instrument or an effect is for the scene only: the
-program as saved is never changed by playing it, and picking the program any
+What a part does to an instrument or an effect is for the part only: the
+sound as saved is never changed by playing it, and picking the sound any
 other way -- from the list, a pedal, the keyboard's own buttons -- plays it
 as saved. The instrument rows, the effect rows, the Stage panel and the
 tablet show what plays now. Turning an instrument or an effect on or off, or
-a level, by hand always changes the program as saved, in a scene or not; a
-scene keeps what it was captured with until you press its **Capture** again.
+a level, by hand always changes the sound as saved, in a part or not; a
+part keeps what it was captured with until you press its **Capture** again.
 
-**The keyboards' program changes pick the scene**, in the Scenes window and
+**The keyboards' program changes pick the part**, in the Parts window and
 under **Options**, is for a keyboard with patch buttons: on, while a song
-with scenes is in play, program 1 from any keyboard goes to the first scene,
+with parts is in play, program 1 from any keyboard goes to the first part,
 2 to the second, and so on, whatever song is up -- the same buttons mean
 intro, verse, chorus in every song, as in Gig Performer's setlist mode. A
-number past the last scene does nothing. With no song in play, or a song
-with no scenes, a program change picks the keyboard's own program, as it
-always does with the switch off: the keyboard's 128 programs are its bank
-of sounds, and the songs and scenes a layer on top that recalls them.
+number past the last part does nothing. With no song in play, or a song
+with no parts, a program change picks the keyboard's own sound, as it
+always does with the switch off: the keyboard's 128 sounds are its bank,
+and the songs and their parts a layer on top that recalls them.
 
-A song with a backing track is on the track's clock, so its scenes are the
+A song with a backing track is on the track's clock, so its parts are the
 track's **sections**, marked on the timeline under **Backing track...** (see
-*Sections and vamps*): Scenes... lists the same sections, to name them and
+*Sections and vamps*): Parts... lists the same sections, to name them and
 say what happens in each, and Go waits for the current one to end so the
 band stays in time.
 
@@ -1306,7 +1320,7 @@ on the song in the songs panel). Like charts, they are copied into the folder
 beside the setup, so the setup and its tracks travel together. Adding a file
 also selects the song, so **Play** plays it straight away.
 
-![Backing track for one song: three audio stems on the main output, a MIDI file whose keys, bass and drums play on General MIDI and whose strings play Upper's Strings program, and the sections on a timeline of waveforms and notes, with the intro marked as a vamp](images/backing-track.png)
+![Backing track for one song: three audio stems on the main output, a MIDI file whose keys, bass and drums play on General MIDI and whose strings play Upper's Strings sound, and the sections on a timeline of waveforms and notes, with the intro marked as a vamp](images/backing-track.png)
 
 ### Audio files
 
@@ -1340,20 +1354,20 @@ demo.mid                                              [Edit notes...] [X]
    and the parts can play on your own instruments meanwhile.
 2. **Click a part's sound to change it.** The menu offers: the General MIDI
    instrument the file asks for (the first entry); **Another General MIDI
-   instrument** or kit; **your programs**, keyboard by keyboard --
-   ***Upper*'s programs ▸ 003 Big Strings** -- and, at the end of each
+   instrument** or kit; **your sounds**, keyboard by keyboard --
+   ***Upper*'s sounds ▸ 003 Big Strings** -- and, at the end of each
    keyboard's list, **Whatever *Upper* is playing**; **A MIDI device** straight
    from its port (a hardware synth, a lighting controller); anything
    **Already in this song**; or **Nothing**, which silences the part while the
-   file keeps it. One instrument per part. Your programs are where your sounds
+   file keeps it. One instrument per part. Your sounds are where your sounds
    already are -- the plugin with its patch, the split and the layer -- so a
    part goes straight to one of them.
 3. **Level** is the part's level: 0 dB is as the file has it, double-click
    goes back there. **M** mutes the part -- the one you will play yourself.
-4. A part on one of your programs plays that program as it is, whatever the
+4. A part on one of your sounds plays that sound as it is, whatever the
    keyboard itself is on: the strings part can play *Upper: Big Strings*
-   while you play the piano on Upper. The program is kept loaded for as long
-   as a part names it. Change the sound by changing the program, where you
+   while you play the piano on Upper. The sound is kept loaded for as long
+   as a part names it. To change what it plays, edit that sound, where you
    always do. A part on a plugin gets **Window**; a part on a MIDI device
    gets **Patch recall...** for the bank and program to send it.
 5. **Edit notes...** opens a piano roll for the file's notes: move, resize,
@@ -1375,14 +1389,14 @@ instruments keep their patches whatever the file says.
 On the tablet, the same parts appear under **Parts of the track** on the Play
 bar, to mute one or open its plugin from the stand (see *The tablet*).
 
-### The Backing track input's program
+### The Backing track input's sound
 
 To add effects to a MIDI file's instrument, or see all of them at once, choose
 **+ Add ▸ Show the backing track's instruments here** under INPUTS and select
 the **Backing track** row it adds. The row says which song it is playing for
 and how many instruments that song has. INSTRUMENTS shows them, with their effects,
 MIDI chains and everything else an instrument has. They are ordinary
-instruments in a program that StageRig makes for the song on that input --
+instruments in a sound that StageRig makes for the song on that input --
 you never choose its number, the song does. The parts window is the short way
 to the same thing. To remove a part's instrument altogether, press its **X**
 here. **- Remove** on the row, or the same menu line again, puts the row away;
@@ -1476,13 +1490,13 @@ Each section can carry a cue sheet: right-click it on the timeline (or press
 its **Actions...** button in the list) and **+ Add...** offers, in the setup's
 own words:
 
-- **Put a keyboard on a program** -- Upper to *012 Big Strings* when the
+- **Put a keyboard on a sound** -- Upper to *012 Big Strings* when the
   chorus arrives, so your hands never leave the keys.
 - **Mute** or **unmute a part of the MIDI files** -- the piano part plays
   itself in the verse and is yours in the chorus.
 - **Bypass an effect** or **turn an effect on** -- the delay only in the solo.
 - **Send MIDI to a device** -- a program change, controller or note to a
-  lighting desk or a hardware synth: scene 5 when the bridge starts.
+  lighting desk or a hardware synth: part 5 when the bridge starts.
 
 They fire the moment the track enters the section: at Play, at a jump, or by
 playing into it. A vamp going round does not fire them again. **Try** on
@@ -1521,11 +1535,11 @@ vamp go on (it reads **End vamp** then); otherwise it queues the next section.
 The tablet shows the sections as buttons under its Play bar -- tap one to go
 there when the current section ends -- with **End vamp ▸** during a vamp, and
 a footswitch can do the same: **Pedals... ▸ Next section of the track,
-or next scene / release vamp**. The panel shows the section you are in and
+or next part / release vamp**. The panel shows the section you are in and
 the one queued (*Verse 1:12 / 3:40 > Chorus*). For a song played by hand the
-same button reads **Next scene**, as does the tablet's big button, and the
-tablet's row is its scenes, which change the moment they are tapped (see
-*Scenes*).
+same button reads **Next part**, as does the tablet's big button, and the
+tablet's row is its parts, which change the moment they are tapped (see
+*Parts*).
 
 Moving to another song stops the track that is playing. Without a backing
 track playing, plugins are told the music is always running, from bar one at
@@ -1536,14 +1550,14 @@ track's beat -- set the song's tempo to the track's.
 ## Reading the stage display
 
 **Stage** in the toolbar is the performance view, at the top of the window:
-for each input, the program number and the program's name, big enough to
-read from a stand while you play. When you pick programs by number on the
-keyboard, this is your confirmation that the right sound loaded. A program
+for each input, the program number and the sound's name, big enough to
+read from a stand while you play. When you pick sounds by number on the
+keyboard, this is your confirmation that the right sound loaded. A sound
 still loading is marked *...loading*, which explains a keyboard that is
-briefly silent, and an empty program is greyed. An audio input shows its
-level meter under the program name.
+briefly silent, and an empty sound is greyed. An audio input shows its
+level meter under the sound name.
 
-Under the readout sits a **front panel** for the program's instrument: a row
+Under the readout sits a **front panel** for the sound's instrument: a row
 of knobs, as on a workstation, so the sound is shaped without opening its
 window. **Level** and **Pan** are the instrument's own (double-click puts
 them back to 0 dB and centre), and after them the eight knobs of the page
@@ -1551,7 +1565,7 @@ the keyboard's knobs are on -- the same names and values the keyboard's
 screens show, from the instrument's one layout (*What the knobs turn*,
 above), with the page name and arrows beside the instrument. There is one
 answer to "which knobs am I looking at", on the laptop, the keyboard and
-the tablet. A program with several instruments shows a button for each
+the tablet. A sound with several instruments shows a button for each
 above the knobs; pressing one gives the knobs to that instrument everywhere.
 Right-click a knob to change what the knobs turn: the instrument's Knobs
 window. A two-state parameter -- a Leslie's slow/fast, percussion on/off --
@@ -1561,8 +1575,8 @@ the width will not hold them all, Level and Pan give way first. Moving a knob mo
 moved in the plugin's own window moves the knob.
 
 **Perform** in the toolbar is the Stage view with the editing panes out of
-the way: the inputs, programs, instruments and controls go, and the window
-is the readout -- the program in letters a foot high -- with one front
+the way: the inputs, sounds, instruments and controls go, and the window
+is the readout -- the sound in letters a foot high -- with one front
 panel under it, across the whole width, grown to be read and reached from a
 stand: level, pan and the page's eight knobs in a row (two rows of four,
 without level and pan, on a narrow window). The panel is the chosen input's,
@@ -1576,7 +1590,7 @@ toolbar; **Perform** again brings the panes back.
 **Tablet** in the toolbar starts a small web app on your network. Nothing is
 installed on the tablet: it is a web page, and a laptop or phone on the same
 network does the same job. It has three tabs: **Set list** (the running order
-and the backing track), **Programs** (every program on every keyboard, with
+and the backing track), **Sounds** (every sound on every keyboard, with
 what each keyboard is on now at the top, and its front panel) and
 **Controls** (what every pedal, knob and button does, in the laptop's
 Controls panel's sections, to check from the stand; the jobs nothing is
@@ -1598,7 +1612,7 @@ StageRig shows the address and code to get here:
 ![The Tablet control dialog](images/tablet-control.png)
 
 The fast way in is the square code: point the tablet's camera at it and it
-opens StageRig directly. **Options ▸ Print the program list (for the
+opens StageRig directly. **Options ▸ Print the sound list (for the
 stand)...** puts the same code on the printed sheet. To type it instead, enter
 the address once, then the six-character code. The tablet remembers the code,
 and it does not change when StageRig restarts, so a home-screen shortcut keeps
@@ -1642,19 +1656,19 @@ song below shows **+ Add** to put it on the end -- type in the find box to
 reach one in a long list. Each tap is saved at once and every other tablet
 follows. A row tapped in this mode never starts a song; **Done** goes back to
 playing. The song being played keeps its place when the list changes around
-it. In the same mode a song played by hand gains **+ Add scene** and
-**Capture this scene** on its scene row, so a song is built from the keys
-at rehearsal: set the sounds, add a scene, set them again, add another.
+it. In the same mode a song played by hand gains **+ Add part** and
+**Capture this part** on its part row, so a song is built from the keys
+at rehearsal: set the sounds, add a part, set them again, add another.
 
 The computer decides whether the stand may edit at all: **Allow editing from
 the tablet** in the Tablet window, on by default. Off, the tablet still
-picks songs, programs, keys and scenes, but **Edit** is gone and set lists,
-scenes and what a song loads cannot be changed -- for a gig where the tablet
+picks songs, sounds, keys and parts, but **Edit** is gone and set lists,
+parts and what a song loads cannot be changed -- for a gig where the tablet
 sits unlocked on a stand and an elbow should not rearrange the night. Knobs,
 the song's key, the track and tempo are playing the show, not building it,
 and always work.
 
-The **Find a song** box matches the name, the stage notes, and the programs --
+The **Find a song** box matches the name, the stage notes, and the sounds --
 so "piano" or "002" finds a song you cannot quite name.
 
 With a song selected, the Play bar at the top says in one word what the
@@ -1678,37 +1692,37 @@ line under them says what a tap does right now:
 *Backing tracks*). **Parts** lists the MIDI files' parts --
 *Piano: Acoustic Grand Piano · General MIDI*, *Strings: Upper: Big Strings*
 -- each with **Mute** (for the part you will play yourself tonight) and, when a
-plugin in the song's own program plays it, **GUI** to open that plugin's
+plugin in the song's own sound plays it, **GUI** to open that plugin's
 window on the tablet like any other. What plays each part is chosen on the
 laptop, in the song's Backing track window; the tablet reads it.
 
-### Programs
+### The Sounds tab
 
-**Programs** shows every program on every keyboard, with a row of group
-buttons to filter by (**Ungrouped** for programs with no group):
+**Sounds** shows every sound on every keyboard, with a row of group
+buttons to filter by (**Ungrouped** for sounds with no group):
 
-![The tablet showing the programs of both keyboards, grouped by kind, with the Hammond's buttons and drawbars under the program in play](images/tablet-app.png)
+![The tablet showing the sounds of both keyboards, grouped by kind, with the Hammond's buttons and drawbars under the sound in play](images/tablet-app.png)
 
-The current program for each input is highlighted, and the big number at the top
+The current sound for each input is highlighted, and the big number at the top
 of each block is what a keyboard would send as a Program Change. Tapping a
-program switches to it immediately, and the page follows along if you change
-programs at the laptop instead.
+sound switches to it immediately, and the page follows along if you change
+sounds at the laptop instead.
 
 Under each keyboard's program list sits its **front panel**: the same knobs
 the Stage view shows on the computer and the keyboard shows on its screens,
 as sliders a thumb can work. The instrument the keyboard's knobs are on
-(buttons when the program has several: tapping one gives the knobs to it
+(buttons when the sound has several: tapping one gives the knobs to it
 everywhere), its **Level** and **Pan**, then the page of eight knobs they are
 on, named as the instrument's layout names them, with the page arrows. A
 slider moved on the stand moves the parameter at once; a parameter moved
 anywhere else moves the slider once a second, unless a thumb is on it.
 
 The button beside the instrument's name shows the sound it has now
-(`♪ Crispy Pop Piano`), or **Sounds...** when none was chosen. Tap it for that plugin's sounds, the
-same list as **Sounds...** on the computer: the ones you kept, the plugin's
-own programs, VST3 presets and the maker's sounds, in the same groups. Tap a
+(`♪ Crispy Pop Piano`), or **Presets...** when none was chosen. Tap it for that plugin's sounds, the
+same list as **Presets...** on the computer: the ones you kept, the plugin's
+own sounds, VST3 presets and the maker's sounds, in the same groups. Tap a
 group to go into it, or type to search them all; tap a sound and the
-instrument plays it at once: the list closes and the button shows its name. The program keeps it. An instrument chosen inside a plugin's own window (a Kontakt
+instrument plays it at once: the list closes and the button shows its name. The sound keeps it. An instrument chosen inside a plugin's own window (a Kontakt
 instrument not in the list) is still chosen there, through **GUI**.
 
 The same button is there for the two built-in players. On a **General MIDI
@@ -1718,20 +1732,20 @@ notes say*, which hands the choice back to the program changes in the notes.
 On a **sampled instrument** it lists the sampled instruments on the
 computer, by kind of sound, the one playing opened on: tap one and it takes
 the place of the one playing, keeping the row's level, effects and place in
-the program. Its controls are the new instrument's. An instrument recorded
+the sound. Its controls are the new instrument's. An instrument recorded
 in several playing styles (*Staccato*, *Sustain*, *Vibrato*) is a group of
-its own, its styles inside. **Sounds...** on the computer lists the same.
+its own, its styles inside. **Presets...** on the computer lists the same.
 
-The page changes only what changed: picking a program or a song relights
+The page changes only what changed: picking a sound or a song relights
 the button and rewrites the name where they stand, and nothing else on the
 page moves.
 
 ### Showing a plugin's own window
 
-**GUI** at the right of each input's header opens the current program's
+**GUI** at the right of each input's header opens the current sound's
 plugin window on the tablet, mirrored from the computer. It is level with the
-program name, so it needs no scrolling. If the program is a split or a layer
-with more than one instrument, **GUI** asks which one you meant. Programs with
+sound name, so it needs no scrolling. If the sound is a split or a layer
+with more than one instrument, **GUI** asks which one you meant. Sounds with
 no plugins have no button at all.
 
 ![IK Multimedia's Hammond B-3X mirrored to the tablet: the real drawbars, the Leslie and the vibrato, drawn by the plugin itself](images/tablet-plugin-gui.png)
@@ -1750,7 +1764,7 @@ says so if any are missing. Works on X11 and Wayland desktops. If the tablet
 shows a black rectangle, install `xwayland` and log in again. Nothing extra to
 open in a firewall.
 
-The tab is named after the program, so several open plugin windows are told
+The tab is named after the sound, so several open plugin windows are told
 apart at a glance, and pressing **GUI** again for the same instrument brings its
 existing tab forward rather than opening another.
 
@@ -1844,7 +1858,7 @@ Right-click **Tap** for the short way there, which also shows the pedal it
 has, and **Type a controller number...** for a pedal that is not to hand.
 
 A footswitch is the usual choice; most send CC 64 or CC 80.
-That controller works on any input and in any program, so it taps the tempo
+That controller works on any input and in any sound, so it taps the tempo
 whatever you happen to be playing, and only the press counts, not the release.
 
 The tablet shows the tempo and **TAP TEMPO** in its header, so you can set it
@@ -1872,7 +1886,7 @@ A footswitch is the way to do it with your hands on the keys: **Pedals...
 pedal loops the keyboard it is pressed on. Press it on the *one*: the loop
 starts the moment you press, and ends on the nearest bar line to your second
 press, so a bar's passage played a little long or short still comes round
-in time. The loop plays into whatever program the keyboard is on, so a
+in time. The loop plays into whatever sound the keyboard is on, so a
 program change changes its sound.
 
 ### Recording the gig
@@ -1914,11 +1928,11 @@ track starts, the device gets **Start**, so its bar one is the track's; when
 the track stops, **Stop**. Several devices can be ticked. The choice is saved
 with the setup.
 
-## Printing the program list
+## Printing the sound list
 
-**Options ▸ Print the program list (for the stand)...** writes a sheet of
+**Options ▸ Print the sound list (for the stand)...** writes a sheet of
 which program number plays which sound, and opens it in your browser; print it
-from there. Only programs you have filled in are listed, with each program's
+from there. Only sounds you have filled in are listed, with each sound's
 number, its name and the instruments in it, grouped by input with the MIDI
 device and channel, and by group within the input. Tape it to the keyboard and
 you never have to remember that the Rhodes is 001.
@@ -1938,10 +1952,10 @@ through exactly the same path as a real keyboard, so it works for auditioning
 sounds, checking splits and doing MIDI learn without a controller connected.
 
 The keys follow the instrument you click: **click an instrument** in the
-program and the keys play that one, on its channel. A button beside *Playing
+sound and the keys play that one, on its channel. A button beside *Playing
 into* names the channel and the instrument (*ch 5 · Upper: Big Strings*) and
-lists the others. This is how you hear one part of a Backing track program, or
-one instrument of a keyboard on *All channels* whose program gives each
+lists the others. This is how you hear one part of a Backing track sound, or
+one instrument of a keyboard on *All channels* whose sound gives each
 channel its own sound. An input with a channel of its own plays on it and
 shows no choice.
 
@@ -2019,7 +2033,7 @@ On ALSA the top one is hidden, so only the one that counts is shown.
 | 64 | 1.3 ms | A quiet machine with light plugins, and you want the tightest feel. |
 | **128** | 2.7 ms | The place to start. |
 | **256** | 5.3 ms | Any clicking at 128: the safe choice for a USB interface, and for big sample libraries. |
-| 512 | 10.7 ms | Heavy programs on a slow machine. The delay starts to be felt under the fingers. |
+| 512 | 10.7 ms | Heavy sounds on a slow machine. The delay starts to be felt under the fingers. |
 
 The delay you feel is more than one buffer: the interface keeps a few of them
 in hand, and its own electronics add a little. The status line at the top of
@@ -2027,17 +2041,17 @@ in hand, and its own electronics add a little. The status line at the top of
 latency*), which is the number to go by. On ALSA any size in between can be
 chosen too (192, 224); the round ones above are the ones to try first.
 
-**How to choose.** Start at 128 and play your heaviest program, hard, for a
+**How to choose.** Start at 128 and play your heaviest sound, hard, for a
 few minutes, watching the status bar at the bottom of the main window:
 
 - Nothing appears: stay there, or try 64.
 - ***N dropouts*** appears and climbs: a plugin is not answering within the
-  buffer. Go up one step (128 to 256), or make that program lighter.
+  buffer. Go up one step (128 to 256), or make that sound lighter.
 - ***N underruns*** appears and climbs: the interface itself ran dry -- the
   computer did not get the next buffer to it in time. Go up one step; if it
   goes on at 256, see *When the sound clicks* below.
 
-A few dropouts while a program is loading are normal and are not heard.
+A few dropouts while a sound is loading are normal and are not heard.
 Both counts start from zero each time StageRig starts, and each underrun is
 written in the log with the time and the buffer size, to look at after a
 show.
@@ -2047,7 +2061,7 @@ show.
 Clicks on a fast computer are almost never the computer being too slow. In
 order, the things that cause them:
 
-1. **The buffer is too small for this program.** One step up, as above.
+1. **The buffer is too small for this sound.** One step up, as above.
 2. **The audio is not running at realtime priority.** The sound has to be
    let ahead of everything else on the computer, or a busy moment anywhere
    -- a web page, a file being copied -- delays it. StageRig asks for this by
@@ -2067,7 +2081,7 @@ order, the things that cause them:
 5. **Another audio application.** A DAW such as Bitwig forces the whole
    sound system to its own buffer size every few seconds; on the JACK type
    StageRig then shows *clock held by another app* in the status bar and
-   cannot get its own. Close it, or use the ALSA type, which other programs
+   cannot get its own. Close it, or use the ALSA type, which other sounds
    cannot reach.
 6. **Two USB audio devices on one group of sockets.** Older (USB 1.1) audio
    devices, a keyboard's own audio among them, share a small allowance per
@@ -2115,14 +2129,14 @@ is moved to the new one by itself.
 
 ## Saving your setup
 
-A setup is one `.stagerig.json` file holding every input, program, plugin and
+A setup is one `.stagerig.json` file holding every input, sound, plugin and
 mapping, including each plugin's own state, and your songs and set lists.
 
 - **Save** / **Save As...** write the file. The last file reopens next start.
   New saves use `.stagerig.json`; a `.performer.json` from before the rename
   opens as before and keeps its name.
-- Plugin state is captured whenever you leave a program, close a plugin's
-  window, unload a program or save, so tweaks made inside a plugin's own window
+- Plugin state is captured whenever you leave a sound, close a plugin's
+  window, unload a sound or save, so tweaks made inside a plugin's own window
   persist.
 - StageRig autosaves about once a minute and on quit, to
   `~/.config/StageRig/autosave.stagerig.json`. If the autosave is newer than
@@ -2176,7 +2190,7 @@ StageRig is built so that no one failure stops the sound.
 
 - **A plugin crashes.** Each plugin runs in its own process, so a crash
   takes only that plugin. It is started again by itself, with its saved
-  state, on the program it was in. The status bar names it
+  state, on the sound it was in. The status bar names it
   (*Diva stopped (...). Restarting it...*), and nothing else stops. One that
   crashes three times in a minute is left off rather than restarted for
   ever; **Reload** on it tries again.
@@ -2192,7 +2206,7 @@ StageRig is built so that no one failure stops the sound.
   alike.
 - **StageRig itself stops.** StageRig runs under a small watchman process.
   If StageRig dies -- a crash, or the system running out of memory -- it is
-  started again at once and comes back on the song, scene and programs it
+  started again at once and comes back on the song, part and sounds it
   was on, with the tempo as it was. The backing track is ready but not
   started; press Play when the band comes back in. The status bar says it
   happened. A quit is a quit: closing the window, Ctrl+C or the desktop
@@ -2228,7 +2242,7 @@ StageRig is built so that no one failure stops the sound.
   stopping the sound is left out, so the output plays on; the status bar
   names it, and **Reopen audio** in **Audio...** tries it again. On the JACK
   type, if reopening three times has not helped, the computer's sound system
-  itself has stopped running: StageRig restarts it (other programs' sound
+  itself has stopped running: StageRig restarts it (other sounds' sound
   blinks for a moment) and the sound is back in a few seconds. On the ALSA
   type, an interface that is connected and will not play after three tries
   needs switching off and on; the status bar says so, and StageRig keeps
@@ -2244,9 +2258,9 @@ over. Save the setup to both before the show.
 
 ## How long loading takes
 
-Programs load several plugins at once, so a rig is ready in about the time its
+Sounds load several plugins at once, so a rig is ready in about the time its
 slowest plugin takes: Hammond B-3X takes about seven seconds to start under
-Wine whatever else is happening, so a program using it is ready in about seven
+Wine whatever else is happening, so a sound using it is ready in about seven
 seconds, and a rig of eight plugins is ready in about the same. Reopening a
 plugin's window is instant.
 
@@ -2354,7 +2368,7 @@ chosen and tested for playing live: pianos (a grand, an upright, a
 honky-tonk), electric pianos (Rhodes, Wurlitzer, CP-80, Pianet, FM), bass,
 guitar, alto sax, two drum kits on the General MIDI keys, an orchestra
 (strings, brass, woodwinds, harp, timpani), and organs, harpsichord, mallets,
-harmonica and accordion. Each pack also has finished programs made from its
+harmonica and accordion. Each pack also has finished sounds made from its
 instruments -- 43 in all, under **+ Add instrument ▸ Ready sound**: see
 [Ready sounds](#ready-sounds). They are not part of StageRig; add them from
 the same repository StageRig came from:
@@ -2433,7 +2447,7 @@ rename its `.sfz` file (*Clav.sfz* to *Clavinet.sfz*) to move it.
 An instrument recorded several ways comes as several files --
 *Baroque Alto Recorder - Staccato*, *- Sustain*, *- Keyswitch*. The menu
 lists it once, and picking it starts the plain one; its other styles are in
-its **Sounds...** list, together. A *keyswitch* file holds all the styles at
+its **Presets...** list, together. A *keyswitch* file holds all the styles at
 once, chosen by the lowest keys, and is listed last. Where a library has two
 versions of one instrument (Salamander has a second, *Retuned*), each is
 listed on its own, sharing the recordings.
@@ -2473,7 +2487,7 @@ the Controls panel like any plugin's parameter; and the tablet's instrument
 panel has a slider for each. **Window** opens them as plain sliders on the
 computer. A control moved by its own MIDI controller from the keyboard
 moves the knob and the slider with it. Where each control stands is saved
-with the program. (Salamander has only the three; it is a piano and nothing
+with the sound. (Salamander has only the three; it is a piano and nothing
 else.)
 
 **More instruments.** Both of these list free ones by kind -- pianos, electric
@@ -2494,7 +2508,7 @@ an instrument cannot be read at all.
 **On another computer.** A setup names the instrument, not the place it was.
 Install the same instrument there, in `Instruments`, and the setup finds it.
 Without it the row says the instrument is not on this computer and it does
-not play; the rest of the program plays as usual.
+not play; the rest of the sound plays as usual.
 
 Sampled instruments belong on a fast disk (an SSD): the sampler reads each
 note's recording from it while the note sounds.
@@ -2586,12 +2600,12 @@ switching the plugin off; scan again once the install has finished.
 | A plugin puts up a dialog every time it is looked at (no licence, a demo that nags) | It is loaded whenever its folder is scanned. | Select it in **Plugins...** and press **Remove selected**: it is switched off and left alone by later scans, until you switch it back on the same way. |
 | *N dropouts* or *N underruns* climbing while playing | The plugins, or the computer, are not keeping up with the buffer. | Raise the buffer size in **Audio...**, or check realtime scheduling. |
 | *clock held by another app* | Another audio application forces the system's buffer size. | Close it, or set its buffer size to match. |
-| *The computer's sound system has stopped running. StageRig is starting it again* | On the JACK type: the sound system (PipeWire) is there but has stopped moving sound, usually after a USB device's lock-up. | Nothing: StageRig restarts it and the sound is back in a few seconds (other programs' sound blinks too). `restartSoundSystem` in the settings file turns this off. |
+| *The computer's sound system has stopped running. StageRig is starting it again* | On the JACK type: the sound system (PipeWire) is there but has stopped moving sound, usually after a USB device's lock-up. | Nothing: StageRig restarts it and the sound is back in a few seconds (other sounds' sound blinks too). `restartSoundSystem` in the settings file turns this off. |
 | *The input ... has gone, so StageRig plays on without it* | An audio input's interface was unplugged or switched off. | Nothing: the keyboards play on, and the input is opened again when it is back. |
 | *... is connected but will not play. Switch it off and on* | An interface on the ALSA type that opens and gives no sound, three times running. | Switch it off and on, or unplug it for a few seconds. StageRig keeps trying, more slowly, so as not to lock a USB keyboard's audio up. |
 | *... has no room on its USB connection for its sound* | Two USB 1.1 audio devices (an older interface, a keyboard's own audio) share one group of USB sockets, which has room for one of them. | Plug one into a socket of another group, or into a USB 2.0 hub with a lane per socket, or switch the other off; then **Reopen audio**. |
 | *The computer's sound system has stopped answering* | A USB audio device has locked up (the kernel log says *usb_set_interface failed (-110)*), and PipeWire is stuck waiting for it. | Switch that device off and on, or unplug it for a few seconds. StageRig keeps running meanwhile and picks the device up again. |
-| On ALSA, no sound, and the log says *sound card N still in use by another program* | Another program that ignores the desktop's sound-card sharing (an old JACK server, or an app talking to the card directly) has the interface open. | Close that program and press **Reopen audio**, or choose JACK. |
+| On ALSA, no sound, and the log says *sound card N still in use by another application* | Another application that ignores the desktop's sound-card sharing (an old JACK server, or an app talking to the card directly) has the interface open. | Close that application and press **Reopen audio**, or choose JACK. |
 | Static or crackle on a USB interface under the ALSA type | The buffer is below 128 samples, or the input is on a different device from the output. | Set 256 (or 128) in **Audio...**, and the same interface for input and output; the status line says which it is. |
 | A few seconds of static about once a minute | Autosave reading a plugin's state. | Press **Save** between songs rather than mid-song. |
 | No sound, plugin loaded | Instrument turned off, key or velocity range excludes what you play, gain at minimum, or wrong MIDI channel. | Check the instrument's controls; the on-screen keyboard rules out the controller. |
@@ -2629,12 +2643,12 @@ switching the plugin off; scan again once the install has finished.
 6. Still nothing, and the device is plugged in and on: switch it off and on
    again; StageRig reconnects when it returns.
 7. Last resort: quit and start StageRig again. It comes back on the same
-   song and programs.
+   song and sounds.
 
 **One keyboard is silent.**
 
 1. Watch the input's meter in the Inputs list while you play: if it moves,
-   the notes arrive and the problem is the program (instrument off, range,
+   the notes arrive and the problem is the sound (instrument off, range,
    level).
 2. If not, check the input's **MIDI device** and **Channel**. A device shown
    as *(disconnected)* is not there: check its cable and power.
@@ -2657,7 +2671,7 @@ everything by itself; a hang that remains is a plugin that missed a note-off.
 4. Close other audio applications.
 5. *N dropouts* climbing in the status bar is a plugin answering late;
    *N underruns* is the interface running dry. Either way: a bigger buffer,
-   or a lighter program.
+   or a lighter sound.
 6. If it began after an audio device dropped out and came back, restart
    StageRig once and update it: an older version lost the audio's realtime
    priority at the first reconnection.
@@ -2763,14 +2777,14 @@ the sound it is on, the way a stage piano's patches are.
 
 | In Live | In StageRig | The difference |
 |---|---|---|
-| A **Set** (the file) | the **setup** file, `*.stagerig.json` | the whole rig: inputs, programs, songs, set lists, plugin states |
-| A MIDI **track** with *MIDI From* a device and channel | an **input**: a keyboard, or one channel of it | an input is not a sound; it is where the notes come from, and it holds 128 programs |
-| The track's **device chain** (Instrument Rack with chains, key and velocity zones, effects) | a **program**: instruments with key and velocity ranges, each with its own MIDI chain and effects, and the program's effects after them | a program is one sound of your show; a Program Change from the keyboard switches to another, and only that keyboard's sound changes |
-| Switching sounds: arm another track, or a Rack's chain selector | select another program (keys, pedal, click, tablet) | nothing to arm; each keyboard changes independently |
-| An audio track with effects | an **audio input** whose programs are effects | the vocal's reverb steps with a footswitch like any program |
+| A **Set** (the file) | the **setup** file, `*.stagerig.json` | the whole rig: inputs, sounds, songs, set lists, plugin states |
+| A MIDI **track** with *MIDI From* a device and channel | an **input**: a keyboard, or one channel of it | an input is not a sound; it is where the notes come from, and it holds 128 sounds |
+| The track's **device chain** (Instrument Rack with chains, key and velocity zones, effects) | a **sound**: instruments with key and velocity ranges, each with its own MIDI chain and effects, and the sound's effects after them | a sound is one patch of your show; a Program Change from the keyboard switches to another, and only that keyboard's sound changes |
+| Switching sounds: arm another track, or a Rack's chain selector | select another sound (keys, pedal, click, tablet) | nothing to arm; each keyboard changes independently |
+| An audio track with effects | an **audio input** whose sounds are effects | the vocal's reverb steps with a footswitch like any sound |
 | *Audio To* | the input's **output**, a pair of interface channels with master effects and a volume | |
-| A **scene** per song, or a Set per song | a **song**: a program per input, a tempo, notes, charts, a backing track | one place that says what every keyboard is on for this number |
+| A **scene** per song, or a Set per song | a **song**: a sound per input, a tempo, notes, charts, a backing track | one place that says what every keyboard is on for this number |
 | Locators in the arrangement; a looped clip | **sections** on the backing track; a **vamp** | jumps land at the end of the current section, in time |
-| The arrangement's audio and MIDI clips | the song's **audio files** and **MIDI files**, each MIDI part playing on an instrument you pick | the MIDI files' instruments live in a program on the *Backing track* input, which the song selects |
-| MIDI Map mode | **MIDI mappings**, with Learn, in the program | per program, so a pedal does different things in different sounds |
+| The arrangement's audio and MIDI clips | the song's **audio files** and **MIDI files**, each MIDI part playing on an instrument you pick | the MIDI files' instruments live in a sound on the *Backing track* input, which the song selects |
+| MIDI Map mode | **MIDI mappings**, with Learn, in the sound | per sound, so a pedal does different things in different sounds |
 | A **set list** in Live needs a plugin or a template | a **set list**: the songs in order, stepped from a pedal or the tablet | built in |

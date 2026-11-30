@@ -38,6 +38,12 @@ public:
     /** The record every plugin in the list counts in: for a rig set up before the watch. */
     static juce::var recordFromList (const juce::KnownPluginList&, const juce::Array<Folder>&);
 
+    /** Looking at the plugins now (a scan running, or about to). */
+    bool isBusy() const { return scanning; }
+    /** Look at the folders at the next tick, without waiting for them to be still:
+        something StageRig itself just installed (the free-plugins pack). */
+    void lookNow() { lastSignature = signature(); changedAt = -1.0e12; }
+
 private:
     void timerCallback() override;
     void changeListenerCallback (juce::ChangeBroadcaster*) override;

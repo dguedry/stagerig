@@ -334,7 +334,7 @@ struct SurfaceControls
     enum Action { programUp, programDown, pageUp, pageDown, instrumentNext, programBankUp, programBankDown, numActions };
     static const char* actionName (int a)
     {
-        static const char* const names[] = { "Next program", "Previous program", "Next knob page", "Previous knob page", "Next instrument", "Next 8 programs", "Previous 8 programs" };
+        static const char* const names[] = { "Next sound", "Previous sound", "Next knob page", "Previous knob page", "Next instrument", "Next 8 sounds", "Previous 8 sounds" };
         return a >= 0 && a < numActions ? names[a] : "";
     }
     std::array<juce::String, numActions> buttons;   // a control id, or empty

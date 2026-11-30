@@ -59,6 +59,8 @@ namespace SoundsPacks
     juce::String installedStamp (const Pack&, juce::File* where = nullptr);
     /** Any pack at all, in either place. */
     bool anythingInstalled();
+    /** The demo setup, which comes in the free-plugins pack ("StageRig Plugins/Demo"), or none. */
+    juce::File demoFile();
 
     /** The sums, as "<zip> -> sha256", from a SHA256SUMS text. */
     std::map<juce::String, juce::String> parseSums (const juce::String& text);

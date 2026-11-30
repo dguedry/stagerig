@@ -10,7 +10,7 @@ namespace perf
 void showPatchRecallDialog (const String& portName, int msb, int lsb, int patch, std::function<void (int, int, int)> done)
 {
     auto* w = new AlertWindow ("Patch recall",
-                               "Sent to " + portName + " when this StageRig program is selected, on the channel it "
+                               "Sent to " + portName + " when this StageRig sound is selected, on the channel it "
                                "plays on. Leave a box empty to send nothing. Use the numbers your synth's display shows (sounds 1-128).",
                                MessageBoxIconType::NoIcon);
     auto txt = [] (int v, int add) { return v >= 0 ? String (v + add) : String(); };

@@ -79,7 +79,7 @@ public:
         addAndMakeVisible (addBtn);
         addAndMakeVisible (removeBtn);
         addBtn.setTooltip ("Add a keyboard or an audio input");
-        removeBtn.setTooltip ("Remove this input and all its programs");
+        removeBtn.setTooltip ("Remove this input and all its sounds");
         addBtn.onClick = [this]
         {
             PopupMenu m;
@@ -119,7 +119,7 @@ public:
             const auto& in = engine.getSetup().inputs[(size_t) sel];
             // The backing track's row is put away, not thrown away with what plays every song's parts.
             if (in.isTrack()) { owner.getSettings().setValue ("showTrackInput", false); refresh(); lastNotified = -1; setSelected (0); return; }
-            confirm ("Remove input", "Remove \"" + in.name + "\"" + (in.isAudio() || in.isTrack() ? String (" and its programs?") : String (" and all of its programs?"))
+            confirm ("Remove input", "Remove \"" + in.name + "\"" + (in.isAudio() || in.isTrack() ? String (" and its sounds?") : String (" and all of its sounds?"))
                        + "\n\nThe songs that used it forget it. There is no undo.", "Remove", [this, sel]
             {
                 engine.removeInput (sel); lastNotified = -1; setSelected (jmax (0, sel - 1));
@@ -204,7 +204,7 @@ public:
         };
 
         addAndMakeVisible (pcToggle);
-        pcToggle.setTooltip ("When your keyboard sends a program change, switch this input to that program");
+        pcToggle.setTooltip ("When your keyboard sends a program change, switch this input to that sound");
         pcToggle.onClick = [this]
         {
             int sel = selectedInput();
@@ -639,7 +639,7 @@ public:
         list.setColour (ListBox::backgroundColourId, bgPanel);
 
         addAndMakeVisible (nameEditor);
-        nameEditor.setTextToShowWhenEmpty ("Program name", textDim);
+        nameEditor.setTextToShowWhenEmpty ("Sound name", textDim);
         nameEditor.onTextChange = [this]
         {
             engine.setProgramName (owner.getSelectedInput(), owner.getEditedProgram(), nameEditor.getText());
@@ -652,7 +652,7 @@ public:
         addAndMakeVisible (groupEditor);
         groupEditor.setTextToShowWhenEmpty ("Group", textDim);
         groupEditor.setTooltip ("Optional category -- Organs, Strings, Brass. Used to group this list "
-                                "and the tablet app; it never changes a program's number.");
+                                "and the tablet app; it never changes a sound's number.");
         groupEditor.onTextChange = [this]
         {
             engine.setProgramGroup (owner.getSelectedInput(), owner.getEditedProgram(), groupEditor.getText());
@@ -685,10 +685,10 @@ public:
         addAndMakeVisible (copyBtn);
         addAndMakeVisible (pasteBtn);
         addAndMakeVisible (clearBtn);
-        copyBtn.setTooltip ("Copy this program (instruments, effects, mappings)");
-        pasteBtn.setTooltip ("Paste the copied program here, replacing this one");
-        clearBtn.setTooltip ("Empty this program");
-        copyBtn.onClick  = [this] { clipboard = owner.getEditedProgram(); pasteBtn.setEnabled (true); owner.showStatus ("Copied program " + String (clipboard)); };
+        copyBtn.setTooltip ("Copy this sound (instruments, effects, mappings)");
+        pasteBtn.setTooltip ("Paste the copied sound here, replacing this one");
+        clearBtn.setTooltip ("Empty this sound");
+        copyBtn.onClick  = [this] { clipboard = owner.getEditedProgram(); pasteBtn.setEnabled (true); owner.showStatus ("Copied sound " + String (clipboard)); };
         pasteBtn.onClick = [this] { if (clipboard >= 0) engine.copyProgram (owner.getSelectedInput(), clipboard, owner.getEditedProgram()); };
         clearBtn.onClick = [this]
         {
@@ -697,7 +697,7 @@ public:
             if (in < 0 || in >= (int) inputs.size()) return;
             const auto& pd = inputs[(size_t) in].programs[(size_t) p];
             if (pd.isEmpty() && pd.name.isEmpty()) return;
-            confirm ("Empty program", "Empty program " + String (p).paddedLeft ('0', 3) + (pd.name.isNotEmpty() ? " " + pd.name : String())
+            confirm ("Empty sound", "Empty sound " + String (p).paddedLeft ('0', 3) + (pd.name.isNotEmpty() ? " " + pd.name : String())
                        + "?\n\nIts instruments, effects and mappings go. There is no undo.", "Empty", [this, in, p] { engine.clearProgram (in, p); });
         };
         pasteBtn.setEnabled (false);
@@ -710,7 +710,7 @@ public:
         const bool valid = in >= 0 && in < (int) inputs.size();
         list.setEnabled (valid);
         nameEditor.setEnabled (valid);
-        header.setText (valid && inputs[(size_t) in].isTrack() ? "PROGRAMS  (the backing track gets one per song; the song chooses it)" : "PROGRAMS  (click one to switch)", dontSendNotification);
+        header.setText (valid && inputs[(size_t) in].isTrack() ? "SOUNDS  (the backing track gets one per song; the song chooses it)" : "SOUNDS  (click one to switch)", dontSendNotification);
         if (valid)
         {
             const int p = inputs[(size_t) in].currentProgram;
@@ -784,9 +784,17 @@ public:
         // Dropped when the pane is squeezed: the name is what the row is for.
         if (prog.group.isNotEmpty() && w >= 240)
         {
-            g.setColour (textDim.darker (0.2f));
-            g.setFont (FontOptions (10.5f));
-            g.drawText (prog.group.toUpperCase(), 8, 0, w - 80, h, Justification::centredRight, true);
+            // Only in the room the name leaves: a long name keeps it, and the group gives way.
+            const int nameEnd = 8 + (int) std::ceil (GlyphArrangement::getStringWidth (FontOptions (13.0f, Font::bold), programTitle (row, prog))) + 10;
+            const auto group = prog.group.toUpperCase();
+            const Font groupFont (FontOptions (10.5f));
+            const int groupWidth = (int) std::ceil (GlyphArrangement::getStringWidth (groupFont, group));
+            if (nameEnd + groupWidth <= w - 104)
+            {
+                g.setColour (textDim.darker (0.2f));
+                g.setFont (groupFont);
+                g.drawText (group, nameEnd, 0, w - 104 - nameEnd, h, Justification::centredRight, true);
+            }
         }
     }
 
@@ -800,7 +808,7 @@ public:
 private:
     Engine& engine;
     MainComponent& owner;
-    Label header { {}, "PROGRAMS" };
+    Label header { {}, "SOUNDS" };
     ListBox list;
     TextEditor nameEditor, groupEditor;
     TextButton groupBtn { "v" };
@@ -908,7 +916,7 @@ public:
         addBtn.setVisible (! isMidi());
         addBtn.onClick = [this] { showAddMenu(); };
         if (slot >= 0) addBtn.setButtonText ("+ Add...");
-        addBtn.setTooltip (slot < 0 ? "Add an effect on everything in this program, after the instruments"
+        addBtn.setTooltip (slot < 0 ? "Add an effect on everything in this sound, after the instruments"
                                     : "Add to this instrument: an effect on its sound, or a MIDI effect or a send to a MIDI device for its notes before the sound");
     }
 
@@ -1663,13 +1671,13 @@ public:
             velCurve.setTooltip ("Reshapes incoming velocities: louder makes soft playing come out stronger (for a stiff keyboard or a quiet library), softer does the opposite. Double-click for linear.");
             addAndMakeVisible (guiBtn);
             addAndMakeVisible (knobsBtn);
-            knobsBtn.setTooltip ("What the keyboard's eight knobs turn on this plugin, the same on any keyboard and in every program with it");
+            knobsBtn.setTooltip ("What the keyboard's eight knobs turn on this plugin, the same on any keyboard and in every sound with it");
             knobsBtn.onClick = [this] { panel.owner.showKnobsFor (index); };
             addChildComponent (soundsBtn);
-            soundsBtn.setTooltip ("This plugin's sounds: try them while you play, and keep one in this program");
+            soundsBtn.setTooltip ("This plugin's presets: try them while you play, and keep one in this sound");
             soundsBtn.onClick = [this] { panel.owner.showSoundsFor (index); };
             addAndMakeVisible (removeBtn);
-            removeBtn.setTooltip ("Remove this instrument from the program");
+            removeBtn.setTooltip ("Remove this instrument from the sound");
             addAndMakeVisible (midiChain);
             addAndMakeVisible (chain);
 
@@ -1723,7 +1731,7 @@ public:
             removeBtn.onClick = [this, &e, &o]
             {
                 const int in = o.getSelectedInput(), p = o.getEditedProgram(), s = index;
-                confirm ("Remove instrument", "Remove " + slotDef.displayName() + " from this program?\n\nIts settings and effects go with it. There is no undo.", "Remove",
+                confirm ("Remove instrument", "Remove " + slotDef.displayName() + " from this sound?\n\nIts settings and effects go with it. There is no undo.", "Remove",
                          [&e, in, p, s] { e.removeSlot (in, p, s); });
             };
         }
@@ -1762,10 +1770,10 @@ public:
             }
             else if (inputSlot)
             {
-                name.setText (def.targetProgram >= 0 ? def.targetInputName + ": " + def.targetProgramName + "  [that keyboard's program " + String (def.targetProgram).paddedLeft ('0', 3) + "]"
+                name.setText (def.targetProgram >= 0 ? def.targetInputName + ": " + def.targetProgramName + "  [that keyboard's sound " + String (def.targetProgram).paddedLeft ('0', 3) + "]"
                                                      : def.targetInputName + "'s sounds  [whatever that keyboard is playing]", dontSendNotification);
                 name.setColour (Label::textColourId, error.isNotEmpty() ? Colours::orangered : Colours::white);
-                name.setTooltip (error.isNotEmpty() ? error : def.targetProgram >= 0 ? "The notes this gets are played by that program of that keyboard, whatever the keyboard itself is on: a layer from another keyboard, or a MIDI file part."
+                name.setTooltip (error.isNotEmpty() ? error : def.targetProgram >= 0 ? "The notes this gets are played by that sound of that keyboard, whatever the keyboard itself is on: a layer from another keyboard, or a MIDI file part."
                                                                                       : "The notes this gets are played by whatever that keyboard is playing right now: a layer from another keyboard, or a MIDI file part.");
             }
             else
@@ -1798,7 +1806,7 @@ public:
             else if (gm)
             {
                 // Running, its button picks the sound; not running, it retries the soundfont.
-                guiBtn.setButtonText (loading ? "Loading" : loaded ? "Sound..." : "Retry");
+                guiBtn.setButtonText (loading ? "Loading" : loaded ? "Presets..." : "Retry");
                 guiBtn.setTooltip (loaded ? "Pick the General MIDI sound this plays" : "The player stopped: load it again");
                 guiBtn.setEnabled (! loading);
                 guiBtn.setVisible (true);
@@ -2062,7 +2070,7 @@ public:
         Label gainCap, transposeCap, keysCap, chCap, inChCap, panCap, velCap, curveCap;
         ComboBox outCh;
         TextButton inCh { "All channels" };
-        TextButton guiBtn { "Window" }, knobsBtn { "Knobs" }, soundsBtn { "Sounds..." }, removeBtn { "X" };
+        TextButton guiBtn { "Window" }, knobsBtn { "Knobs" }, soundsBtn { "Presets..." }, removeBtn { "X" };
         EffectChainComponent midiChain, chain;
     };
 
@@ -2088,7 +2096,7 @@ public:
             header.setBounds (r.removeFromTop (22));
             chain.setBounds (r.withTrimmedLeft (24));
         }
-        Label header { {}, "PROGRAM EFFECTS  (on everything in this program)" };
+        Label header { {}, "EFFECTS ON THE WHOLE SOUND  (after its instruments)" };
         EffectChainComponent chain;
     };
 
@@ -2097,7 +2105,7 @@ public:
         styleHeader (header);
         addAndMakeVisible (header);
         addAndMakeVisible (addBtn);
-        addBtn.setTooltip ("A plugin, a MIDI device, the built-in General MIDI player, or another keyboard's program");
+        addBtn.setTooltip ("A plugin, a MIDI device, the built-in General MIDI player, or another keyboard's sound");
         addBtn.onClick = [this] { showAddMenu(); };
         addAndMakeVisible (viewport);
         viewport.setViewedComponent (&container, false);
@@ -2122,7 +2130,7 @@ public:
         trim.setSliderStyle (Slider::LinearBar);
         trim.setTextValueSuffix (" dB");
         trim.setDoubleClickReturnValue (true, 0.0);
-        trim.setTooltip ("Level of the incoming signal before this program's effects. Double-click for 0 dB.");
+        trim.setTooltip ("Level of the incoming signal before this sound's effects. Double-click for 0 dB.");
         trim.onValueChange = [this]
         {
             engine.setProgramInputGainDb (owner.getSelectedInput(), owner.getEditedProgram(), (float) trim.getValue());
@@ -2166,15 +2174,15 @@ public:
            backing track's instruments are the song's parts' -- say where
            they are chosen, so nobody builds them here by hand. */
         const bool trackInput = in >= 0 && in < (int) inputs.size() && inputs[(size_t) in].isTrack();
-        header.setText (audioInput ? "EFFECTS" : trackInput ? "INSTRUMENTS  (set per part in the song's Backing track window)"
+        header.setText (audioInput ? "EFFECTS" : trackInput ? "INSTRUMENTS  (set per MIDI part in the song's Backing track window)"
                                                             : "INSTRUMENTS", dontSendNotification);
         addBtn.setVisible (! audioInput);
         meter.setVisible (audioInput);
         trimCap.setVisible (audioInput);
         trim.setVisible (audioInput);
-        emptyLabel.setText (audioInput ? "No effects in this program. The signal passes straight through; add an effect below."
+        emptyLabel.setText (audioInput ? "No effects in this sound. The signal passes straight through; add an effect below."
                             : trackInput ? "No parts yet. Add a MIDI file to the song (Backing track... under the songs) and pick what plays each part there."
-                                         : "No instruments in this program. Click \"Add instrument...\"", dontSendNotification);
+                                         : "No instruments in this sound. Click \"Add instrument...\"", dontSendNotification);
         emptyLabel.setVisible (rows.empty() && (programChain == nullptr || def_hasNoEffects (in, prog)));
         resized();
     }
@@ -2288,7 +2296,7 @@ private:
             const auto& inputs = engine.getSetup().inputs;
             const int in = owner.getSelectedInput(), prog = owner.getEditedProgram();
             const bool hasSomething = in >= 0 && in < (int) inputs.size() && ! inputs[(size_t) in].programs[(size_t) prog].isEmpty();
-            ready.addItem (339998, "Save this program as a sound...", hasSomething);
+            ready.addItem (339998, "Save this sound as a ready sound...", hasSomething);
         }
 
         PopupMenu menu;
@@ -2310,7 +2318,7 @@ private:
             sm.addItem (319999, "Choose an instrument file  (SFZ or Decent Sampler)...");
             menu.addSubMenu ("Sampled instrument (built in)", sm);
         }
-        menu.addSubMenu ("Another keyboard's program", others);
+        menu.addSubMenu ("Another keyboard's sound", others);
 
         menu.showMenuAsync (PopupMenu::Options().withTargetComponent (&addBtn), [this, types, ports, sampled, sounds] (int result)
         {
@@ -2360,7 +2368,7 @@ private:
                 const int target = (result - 210000) / 128, program = (result - 210000) % 128;
                 if (engine.addInputSlot (in, prog, target, program))
                     owner.showStatus ("Added " + engine.getSetup().inputs[(size_t) target].name + ": " + engine.getSetup().inputs[(size_t) target].programs[(size_t) program].name
-                                      + " -- that program plays what this gets, whatever the keyboard itself is on");
+                                      + " -- that sound plays what this gets, whatever the keyboard itself is on");
                 owner.markDirty();
                 return;
             }
@@ -2384,7 +2392,7 @@ private:
     Component container;
     std::vector<std::unique_ptr<SlotRow>> rows;
     std::unique_ptr<ProgramChainRow> programChain;
-    Label emptyLabel { {}, "No instruments in this program. Click \"Add instrument...\"" };
+    Label emptyLabel { {}, "No instruments in this sound. Click \"Add instrument...\"" };
     bool audioInput = false;
     LevelMeter meter { engine };
     Label trimCap { {}, "INPUT TRIM" };
@@ -2507,7 +2515,7 @@ public:
         knobsLine.setColour (Label::textColourId, textDim);
         knobsLine.setFont (FontOptions (12.5f));
         addAndMakeVisible (knobsBtn);
-        knobsBtn.setTooltip ("What the keyboard's eight knobs turn on the instrument: the same in every program with it");
+        knobsBtn.setTooltip ("What the keyboard's eight knobs turn on the instrument: the same in every sound with it");
         knobsBtn.onClick = [this] { owner.showKnobsForFocus(); };
         addAndMakeVisible (table);
         table.setModel (this);
@@ -2567,7 +2575,7 @@ public:
         addAndMakeVisible (removeBtn);
         addAndMakeVisible (suggestBtn);
         addAndMakeVisible (templateBtn);
-        addBtn.setTooltip ("Add this mapping to the program");
+        addBtn.setTooltip ("Add this mapping to the sound");
         updateBtn.setTooltip ("Change the selected mapping to what is set above");
         removeBtn.setTooltip ("Delete the selected mapping");
         suggestBtn.setTooltip ("Propose mappings for the selected target: from its saved template, or from parameter names matched to standard MIDI controller numbers");
@@ -2624,7 +2632,7 @@ public:
                     targets.push_back ({ s, e, String (s + 1) + " > effect " + String (e + 1) + ": " + def->slots[(size_t) s].effects[(size_t) e].displayName() });
             }
             for (int e = 0; e < (int) def->effects.size(); ++e)
-                targets.push_back ({ -1, e, "Program effect " + String (e + 1) + ": " + def->effects[(size_t) e].displayName() });
+                targets.push_back ({ -1, e, "Sound effect " + String (e + 1) + ": " + def->effects[(size_t) e].displayName() });
         }
         for (int i = 0; i < (int) targets.size(); ++i)
             targetBox.addItem (targets[(size_t) i].label, i + 1);
@@ -2681,7 +2689,7 @@ public:
         if (getNumRows() > 0) return;
         g.setColour (textDim);
         g.setFont (FontOptions (13.0f));
-        g.drawFittedText ("No mappings in this program.\n\nTo make one: press Learn MIDI, move a knob or pedal on your keyboard, "
+        g.drawFittedText ("No mappings in this sound.\n\nTo make one: press Learn MIDI, move a knob or pedal on your keyboard, "
                           "pick the instrument or effect and the parameter it should move, then Add.",
                           table.getBounds().withTrimmedTop (22).reduced (24), Justification::centred, 4);
     }
@@ -2802,7 +2810,7 @@ private:
     {
         for (auto& t : targets)
             if (t.slot == slot && t.effect == effect) return t.label;
-        if (slot < 0) return "Program effect " + String (effect + 1);
+        if (slot < 0) return "Sound effect " + String (effect + 1);
         return String (slot + 1) + (effect >= 0 ? " > effect " + String (effect + 1) : String());
     }
 
@@ -2947,7 +2955,7 @@ private:
 
     Engine& engine;
     MainComponent& owner;
-    Label header { {}, "MIDI MAPPINGS  (this program only: a pedal, wheel or slider moves one parameter)" };
+    Label header { {}, "MIDI MAPPINGS  (this sound only: a pedal, wheel or slider moves one parameter)" };
     Label knobsLine;
     TextButton knobsBtn { "Knobs" };
     TableListBox table;
@@ -2988,7 +2996,7 @@ public:
             b->setColour (TextButton::buttonOnColourId, accentDim);
             b->onClick = [this] { showTab(); };
         }
-        programTab.setTooltip ("A pedal, wheel or slider that moves one parameter, in this program only");
+        programTab.setTooltip ("A pedal, wheel or slider that moves one parameter, in this sound only");
         everywhereTab.setTooltip ("The set list, the track, the tempo, the loop and the outputs' volume from a pedal on any keyboard; and each keyboard's own jobs and knobs");
         programTab.setToggleState (true, dontSendNotification);
         mappings.hideHeader();
@@ -3040,7 +3048,7 @@ private:
 
     Engine& engine;
     Label header { {}, "CONTROLS" };
-    TextButton programTab { "This program" }, everywhereTab { "Everywhere, and each keyboard" };
+    TextButton programTab { "This sound" }, everywhereTab { "Everywhere, and each keyboard" };
     std::unique_ptr<Component> pedals;
     Label noHub { {}, "Starting up..." };
 };
@@ -3075,7 +3083,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     pluginsBtn.onClick     = [this] { showPluginManager(); };
     panicBtn.onClick       = [this] { engine.panic(); engine.stopTrack(); showStatus ("Panic: all notes off, backing track stopped"); };
     panicBtn.setColour (TextButton::buttonColourId, Colours::darkred);
-    newBtn.setTooltip ("Start a new, empty setup (inputs, programs, songs: everything)");
+    newBtn.setTooltip ("Start a new, empty setup (inputs, sounds, songs: everything)");
     openBtn.setTooltip ("Open a setup file (*.stagerig.json)");
     saveBtn.setTooltip ("Save this setup");
     saveAsBtn.setTooltip ("Save this setup under a new name");
@@ -3088,7 +3096,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
        fit a 1280-wide window: the tempo readout was squashed to nothing and
        the preload checkbox hidden, on exactly the laptop this runs on. */
     addAndMakeVisible (optionsBtn);
-    optionsBtn.setTooltip ("Your keyboards and pedals; how programs change; outputs, General MIDI sounds, MIDI clock and Link; the pre-show check, the program list and recording");
+    optionsBtn.setTooltip ("Your keyboards and pedals; how sounds change; outputs, General MIDI sounds, MIDI clock and Link; the pre-show check, the sound list and recording");
     optionsBtn.onClick = [this]
     {
         const auto& setup = engine.getSetup();
@@ -3100,9 +3108,9 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
         m.addItem (13, "Pedals and buttons  (the Controls panel, Everywhere)");
         m.addItem (3, "Rescan MIDI devices");
         m.addSectionHeader ("Playing");
-        m.addItem (1, "Free up memory: unload a program's plugins after changing away  (changing back waits for them to load)", true, ! setup.preloadAllPrograms);
+        m.addItem (1, "Free up memory: unload a sound's plugins after changing away  (changing back waits for them to load)", true, ! setup.preloadAllPrograms);
         m.addItem (2, "Let held notes ring through a program change", true, setup.holdAcrossChange);
-        m.addItem (15, "A keyboard's program change picks the song's scene, not the keyboard's program  (while a song with scenes is in play)", true, setup.programChangesPickScenes);
+        m.addItem (15, "A keyboard's program change picks the song's part, not the keyboard's sound  (while a song with parts is in play)", true, setup.programChangesPickScenes);
         m.addSectionHeader ("Sound and sync");
         m.addItem (5, "Outputs & master effects...");
         {
@@ -3150,7 +3158,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
         }
         m.addSectionHeader ("The show");
         m.addItem (11, "Pre-show check...  (everything that can go wrong, before the first song)");
-        m.addItem (4, "Print the program list (for the stand)...");
+        m.addItem (4, "Print the sound list (for the stand)...");
         m.addItem (8, engine.isRecording() ? "Stop recording the gig  (" + formatElapsed (engine.getRecordingSeconds()) + ")"
                                             : "Record the gig  (every output to WAV, the keyboards to MIDI)");
         {
@@ -3166,6 +3174,9 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
         }
         m.addSectionHeader ("StageRig");
         m.addItem (16, "Download sounds and plugins...  (StageRig's free sampled instruments and plugins, and their updates)");
+        m.addItem (18, SoundsPacks::demoFile() != File() ? "Open the demo  (a set list of songs on the free sounds; what you have open is kept)"
+                                                          : "Open the demo  (comes with the free plugins: Download sounds and plugins... first)",
+                   SoundsPacks::demoFile() != File());
         m.addItem (17, "Tell me when StageRig Sounds has new sounds  (reads the release's list of packs; sends nothing)", true, settings.getValue ("soundsNews") != "0");
         m.addItem (14, "Check for updates once a day  (sends the version and a random number, nothing else)", true, settings.getValue ("updateCheck") == "1");
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (optionsBtn), [this] (int r)
@@ -3181,7 +3192,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
                 if (r - 5100 < libs.size())
                 {
                     SfzSynth::removeLibrary (folder, libs[r - 5100]);
-                    showStatus (libs[r - 5100].getFileName() + " is off the list. Programs that use its instruments keep them while the folder is there.");
+                    showStatus (libs[r - 5100].getFileName() + " is off the list. Sounds that use its instruments keep them while the folder is there.");
                 }
                 return;
             }
@@ -3231,6 +3242,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
                     showSoundsButton();
                     break;
                 }
+                case 18: openDemo(); break;
                 case 16: showSoundsDownload (settings, false, [self = SafePointer<MainComponent> (this)] (const String& t) { if (self != nullptr) self->showStatus (t); }); break;
                 case 3: engine.refreshMidiDevices(); showStatus ("MIDI devices rescanned"); break;
                 case 4: printProgramMap(); break;
@@ -3285,7 +3297,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     addAndMakeVisible (stageBtn);
     stageBtn.setClickingTogglesState (true);
     stageBtn.setColour (TextButton::buttonOnColourId, accentDim);
-    stageBtn.setTooltip ("The performance view: each input's program in large type, with a front panel of knobs for its sound -- level, pan, and the parameters a player reaches for");
+    stageBtn.setTooltip ("The performance view: each input's sound in large type, with a front panel of knobs for its sound -- level, pan, and the parameters a player reaches for");
     stageBtn.onClick = [this]
     {
         const bool show = stageBtn.getToggleState();
@@ -3370,7 +3382,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     addAndMakeVisible (remoteBtn);
     remoteBtn.setClickingTogglesState (true);
     remoteBtn.setColour (TextButton::buttonOnColourId, accentDim);
-    remoteBtn.setTooltip ("Control StageRig from a tablet on the same wifi: programs, set list, charts");
+    remoteBtn.setTooltip ("Control StageRig from a tablet on the same wifi: sounds, set list, charts");
     remoteBtn.onClick = [this] { showRemote(); };
 
     /* Tempo. Tapping is the point -- between songs you set it by ear -- but a
@@ -3439,12 +3451,12 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
 
     addAndMakeVisible (tailLabel);
     tailLabel.setColour (Label::textColourId, textDim);
-    tailLabel.setTooltip ("How long the previous program keeps sounding after a program change");
+    tailLabel.setTooltip ("How long the previous sound keeps sounding after a program change");
     addAndMakeVisible (tailSlider);
     tailSlider.setRange (0.0, 20.0, 0.5);
     tailSlider.setSliderStyle (Slider::LinearBar);
     tailSlider.setTextValueSuffix (" s");
-    tailSlider.setTooltip ("How long the previous program keeps sounding after a program change");
+    tailSlider.setTooltip ("How long the previous sound keeps sounding after a program change");
     tailSlider.onValueChange = [this] { engine.setReleaseTailSeconds (tailSlider.getValue()); };
 
     for (auto* l : { &statusLabel, &cpuLabel, &fileLabel })
@@ -3483,7 +3495,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     {
         StringArray names;
         for (const auto& sf : surfaceHub->getSurfaces()) names.add (sf.name);
-        if (! names.isEmpty()) showStatus ("Keyboard found: " + names.joinIntoString (", ") + ". Its knobs follow the program in play.");
+        if (! names.isEmpty()) showStatus ("Keyboard found: " + names.joinIntoString (", ") + ". Its knobs follow the sound in play.");
     };
     surfaceHub->onSurfaceProblem = [this] (const String& problem) { showStatus (problem); };
 
@@ -3585,11 +3597,21 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
         bool anyDevice = false;
         for (const auto& in : inputs) if (in.midiDeviceIdentifier.isNotEmpty() || in.isAudio()) anyDevice = true;
         if (! anyDevice && self->engine.getPluginHost().getKnownPlugins().getTypes().isEmpty())
-            self->showStatus ("Start here: Audio... picks your interface; choose each keyboard's MIDI device under INPUTS; then + Add instrument... > Ready sound gives a program a finished sound.");
+            self->showStatus ("Start here: Audio... picks your interface; choose each keyboard's MIDI device under INPUTS; then + Add instrument... > Ready sound gives you a finished sound to start from.");
         /* The free sounds and plugins, offered once while none are here: Not now
            asks again next time, Don't ask again does not, and Options has it always. */
         if (self->settings.getValue ("soundsOffer") != "never" && ! SoundsPacks::anythingInstalled() && std::getenv ("STAGERIG_SETTINGS_DIR") == nullptr)
-            showSoundsDownload (self->settings, true, [self] (const String& t) { if (self != nullptr) self->showStatus (t); });
+            showSoundsDownload (self->settings, true, [self] (const String& t) { if (self != nullptr) self->showStatus (t); },
+                                [self] (bool ok)
+                                {
+                                    /* The first time, with nothing set up yet: into the demo, which plays at
+                                       once -- once the free plugins just installed are looked at, or they
+                                       would be missing from it (the timer opens it then). */
+                                    if (! ok || self == nullptr || ! self->setupIsEmpty() || SoundsPacks::demoFile() == File()) return;
+                                    self->demoAfterScanSince = Time::getMillisecondCounterHiRes();
+                                    if (self->pluginWatch != nullptr) self->pluginWatch->lookNow();
+                                    self->showStatus ("Getting the new plugins ready; the demo opens in a moment.");
+                                });
     });
 
     /* Updates: asked once, the first time; after that the timer looks once a day. */
@@ -3603,6 +3625,13 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
         URL (url).launchInDefaultBrowser();
     };
     showUpdateButton();     // off unless turned on under Options: nothing asks at startup
+
+    addAndMakeVisible (whereLabel);
+    whereLabel.setFont (FontOptions (13.0f));
+    whereLabel.setColour (Label::textColourId, textDim);
+    whereLabel.setMinimumHorizontalScale (0.7f);
+    whereLabel.setTooltip ("Where the show is: the set list, the song, its part, and the sound each keyboard plays. "
+                           "A song chooses a sound for each keyboard; its parts can change them, and turn a sound's instruments and effects on or off.");
 
     addChildComponent (soundsBtn);
     soundsBtn.setColour (TextButton::buttonColourId, accentDim);
@@ -3618,6 +3647,95 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
         if (! news.bySystem.isEmpty())
             showStatus ("New sounds for " + news.bySystem.joinIntoString (", ") + " come with your system's updates (the update manager, or sudo apt upgrade, dnf upgrade, pacman -Syu).");
     };
+}
+
+String MainComponent::whereText() const
+{
+    const auto& s = engine.getSetup();
+    const String arrow = String (CharPointer_UTF8 ("  \xe2\x96\xb8  "));
+    StringArray parts;
+    const int song = engine.currentSongIndex();
+    if (song >= 0 && song < (int) s.songs.size())
+    {
+        if (s.currentSet >= 0 && s.currentSet < (int) s.sets.size() && s.currentSongInSet >= 0
+            && s.currentSongInSet < (int) s.sets[(size_t) s.currentSet].songs.size() && s.sets[(size_t) s.currentSet].songs[(size_t) s.currentSongInSet] == song)
+            parts.add (s.sets[(size_t) s.currentSet].name + " " + String (s.currentSongInSet + 1) + "/" + String ((int) s.sets[(size_t) s.currentSet].songs.size()));
+        parts.add ("Song: " + s.songs[(size_t) song].name);
+        if (const int n = engine.getSceneCount(); n > 0)
+        {
+            const int part = engine.getScene();
+            parts.add (part >= 0 && part < n ? "Part " + String (part + 1) + "/" + String (n) + ": " + s.songs[(size_t) song].markers[(size_t) part].name
+                                             : String (n) + " parts");
+        }
+    }
+    else parts.add ("No song in play");
+    StringArray playing;
+    for (const auto& in : s.inputs)
+    {
+        if (in.isTrack()) continue;
+        const auto& p = in.programs[(size_t) jlimit (0, InputDef::numPrograms - 1, in.currentProgram)];
+        playing.add (in.name + ": " + String (in.currentProgram).paddedLeft ('0', 3) + (p.name.isNotEmpty() ? " " + p.name : p.isEmpty() ? String (" (empty)") : String()));
+    }
+    if (! playing.isEmpty()) parts.add (playing.joinIntoString ("    "));
+    return parts.joinIntoString (arrow);
+}
+
+bool MainComponent::setupIsEmpty() const
+{
+    const auto& s = engine.getSetup();
+    if (! s.songs.empty()) return false;
+    for (const auto& in : s.inputs)
+        for (const auto& p : in.programs)
+            if (! p.isEmpty()) return false;
+    return true;
+}
+
+void MainComponent::openDemo (bool welcome)
+{
+    const auto demo = SoundsPacks::demoFile();
+    if (demo == File()) { showStatus ("The demo comes with the free plugins: Options > Download sounds and plugins..."); return; }
+    const auto folder = getSettings().getFile().getParentDirectory();
+    // What is open and in no file of its own is kept, so trying the demo never loses work.
+    if (! setupIsEmpty() && currentFile == File())
+        writeSetupFile (folder.getChildFile ("Before the demo " + Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M") + ".stagerig.json"), 5000);
+    else if (dirty && currentFile != File())
+        writeSetupFile (currentFile, 5000);
+    // A fresh copy to play with; the last one, if any, kept beside it.
+    const auto copy = folder.getChildFile ("StageRig Demo.stagerig.json");
+    if (copy.existsAsFile()) { Setup::backupOf (copy).deleteFile(); copy.moveFileTo (Setup::backupOf (copy)); }
+    if (! demo.copyFileTo (copy) || ! loadSetupFile (copy)) { showStatus ("Could not open the demo"); return; }
+
+    // Its keyboard input plays whatever keyboard is plugged in.
+    StringArray taken;
+    for (const auto& in : engine.getSetup().inputs) if (in.midiDeviceIdentifier.isNotEmpty()) taken.add (in.midiDeviceIdentifier);
+    Array<MidiDeviceInfo> keyboards;
+    for (const auto& d : MidiInput::getAvailableDevices())
+        if (! d.name.containsIgnoreCase ("Midi Through") && ! d.name.startsWith ("StageRig") && ! d.name.containsIgnoreCase ("DAW") && ! taken.contains (d.identifier))
+            keyboards.add (d);
+    const auto& inputs = engine.getSetup().inputs;
+    String which;
+    for (int i = 0; i < (int) inputs.size() && ! keyboards.isEmpty(); ++i)
+        if (inputs[(size_t) i].midiDeviceIdentifier.isEmpty() && ! inputs[(size_t) i].isAudio() && ! inputs[(size_t) i].isTrack())
+        {
+            engine.setInputMidiDevice (i, keyboards[0]);
+            which = keyboards[0].name;
+            break;
+        }
+    // On its set list's first song, in its first part: playing the moment a key goes down.
+    if (! engine.getSets().empty()) { if (engine.getCurrentSet() < 0) engine.selectSet (0); engine.selectSongInSet (0); }
+    refreshAll();
+    const String how = which.isNotEmpty()
+        ? "It plays from " + which + "."
+        : "Plug in your keyboard, then under INPUTS press Find it: play a key.";
+    showStatus ("The demo is open. " + how);
+    if (welcome)
+        AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, "The demo is open",
+            "Your free sounds are in, and a demo set list is open to play with.\n\n"
+            + how + "\n\n"
+            "On the left are the SONGS and the SET LIST. Pick a song: each keyboard gets its sound. A song's PARTS -- intro, verse, chorus -- "
+            "are the numbered buttons under Play; Next part steps through them, or a footswitch does.\n\n"
+            "In the middle are each keyboard's SOUNDS. Click one to play it; on the right are the instruments and effects inside it.\n\n"
+            "Nothing here is yours to lose: this is a copy. New, at the top left, starts your own.");
 }
 
 void MainComponent::checkForSounds()
@@ -3821,7 +3939,7 @@ std::vector<SoundChoice> MainComponent::soundChoicesFor (int input, int program,
     const auto programs = plugin->getProgramNames();
     for (int i = 0; i < programs.size(); ++i)
         if (programs[i].isNotEmpty())
-            all.push_back ({ SoundChoice::From::program, programs[i], "Program " + String (i + 1), {}, i, { "The plugin's own programs" } });
+            all.push_back ({ SoundChoice::From::program, programs[i], "Preset " + String (i + 1), {}, i, { "The plugin's own presets" } });
     for (const auto& f : vst3PresetFilesFor (desc))
     {
         const auto bank = f.getParentDirectory().getFileName();
@@ -3875,7 +3993,7 @@ std::vector<SoundChoice> MainComponent::soundChoicesFor (int input, int program,
 String MainComponent::giveSound (int input, int program, int slot, const SoundChoice& s, const MemoryBlock& before, const String& beforeName)
 {
     const auto& inputs = engine.getSetup().inputs;
-    if (input < 0 || input >= (int) inputs.size() || program < 0 || program >= InputDef::numPrograms) return "That program is not there.";
+    if (input < 0 || input >= (int) inputs.size() || program < 0 || program >= InputDef::numPrograms) return "That sound is not there.";
     const auto& slots = inputs[(size_t) input].programs[(size_t) program].slots;
     if (slot < 0 || slot >= (int) slots.size() || ! (slots[(size_t) slot].isPlugin() || slots[(size_t) slot].isGm())) return "That instrument is not there.";
     const auto pluginName = slots[(size_t) slot].isGm() ? String ("General MIDI player") : slots[(size_t) slot].plugin.name;
@@ -4073,6 +4191,8 @@ void MainComponent::resized()
     // Room for what it says: the tempo, a song's transpose, and Link with its peers.
     tempoLabel.setBounds (toolbar.removeFromRight (70 + (engine.getTranspose() != 0 ? 52 : 0) + (engine.isLinkEnabled() ? (engine.getLinkPeers() > 0 ? 66 : 46) : 0)));    toolbar.removeFromRight (8);
 
+    whereLabel.setBounds (r.removeFromTop (22).reduced (12, 0));
+
     auto status = r.removeFromBottom (24).reduced (8, 2);
     cpuLabel.setBounds (status.removeFromRight (470));
     fileLabel.setBounds (status.removeFromRight (320));
@@ -4217,6 +4337,19 @@ void MainComponent::timerCallback()
     PluginView::dropDeadSessions();      // a mirrored window that was closed ends its session
     checkForUpdates();                    // once a day, when the player said yes
     checkForSounds();                     // new sounds in StageRig Sounds, once a run and daily after
+    if (const auto w = whereText(); w != whereLabel.getText()) whereLabel.setText (w, dontSendNotification);
+    if (demoAfterScanSince > 0.0)
+    {
+        // The free plugins looked at: one of the pack's own is in the list, and nothing is scanning.
+        bool packKnown = false;
+        for (const auto& d : engine.getPluginHost().getKnownPlugins().getTypes()) packKnown = packKnown || PluginHost::isPackPlugin (d);
+        const bool idle = (pluginWatch == nullptr || ! pluginWatch->isBusy()) && ! engine.getPluginHost().getScanner().isScanning();
+        if ((packKnown && idle) || Time::getMillisecondCounterHiRes() - demoAfterScanSince > 300000.0)
+        {
+            demoAfterScanSince = 0.0;
+            if (setupIsEmpty()) openDemo (true);
+        }
+    }
 
     /* Where the show is, kept as it changes: a StageRig restarted after a
        crash comes back exactly here. A few numbers, written only when one
@@ -5117,7 +5250,7 @@ void MainComponent::showTempoMenu()
             auto* w = new AlertWindow ("Tap tempo",
                                        "Which controller taps the tempo? A pedal usually sends "
                                        "CC 64 (sustain) or CC 80.\n\nIt works on any input and in any "
-                                       "program, and only the press counts.",
+                                       "sound, and only the press counts.",
                                        MessageBoxIconType::NoIcon);
             w->addTextEditor ("cc", String (jmax (1, engine.getTapTempoCC())), "Controller number (CC)");
             w->addButton ("Use it", 1, KeyPress (KeyPress::returnKey));
@@ -5200,11 +5333,11 @@ void MainComponent::showRemote()
             const auto note = network.isNotEmpty()
                 ? "The tablet must join this computer's wifi network, \"" + network + "\". It remembers "
                   "the code, and the code does not change when StageRig restarts, so \"Add to Home "
-                  "Screen\" gives you a one-tap program selector.\n\n"
+                  "Screen\" gives you a one-tap sound selector.\n\n"
                   "Anyone on that network who has the code can change your sounds."
                 : "The tablet must be on the same wifi as this computer. It remembers the code, "
                   "and the code does not change when StageRig restarts, so \"Add to Home Screen\" "
-                  "gives you a one-tap program selector.\n\n"
+                  "gives you a one-tap sound selector.\n\n"
                   "No wifi at the venue? Use \"Create a wifi network\" below and the tablet joins this "
                   "computer directly.";
             g.drawFittedText (note, r.removeFromBottom (r.getHeight() - 4), Justification::topLeft, 7);
@@ -5258,12 +5391,12 @@ void MainComponent::showRemote()
         /* What the tablet may change: the show, always; the set lists and
            scenes only when allowed, so a gig cannot be rearranged by an elbow
            on a tablet left unlocked on a stand. */
-        auto* editBtn = new ToggleButton ("Allow editing from the tablet  (set lists, scenes)");
+        auto* editBtn = new ToggleButton ("Allow editing from the tablet  (set lists, parts)");
         editBtn->setBounds (18, content->getHeight() + 6, 484, 24);
         editBtn->setToggleState (settings.getBoolValue ("remoteEditing", true), dontSendNotification);
         editBtn->setColour (ToggleButton::textColourId, Colours::white);
         editBtn->setColour (ToggleButton::tickColourId, accent);
-        editBtn->setTooltip ("Off: the tablet still picks songs, programs, keys and scenes, but cannot build or change set lists or scenes");
+        editBtn->setTooltip ("Off: the tablet still picks songs, sounds, keys and parts, but cannot build or change set lists or parts");
         editBtn->onClick = [this, b = Component::SafePointer<ToggleButton> (editBtn)]
         {
             if (b == nullptr) return;
@@ -5425,8 +5558,8 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
         markDirty();
         if (left.isEmpty())
         {
-            showStatus ("Program " + String (program).paddedLeft ('0', 3) + " is now " + def.name
-                        + (standIns.isEmpty() ? String (". Change anything: it is your program now.") : ". " + standIns.joinIntoString ("; ") + "."));
+            showStatus ("Sound " + String (program).paddedLeft ('0', 3) + " is now " + def.name
+                        + (standIns.isEmpty() ? String (". Change anything: it is your sound now.") : ". " + standIns.joinIntoString ("; ") + "."));
             return;
         }
         /* What is missing: for each instrument the sound named that is not
@@ -5531,7 +5664,7 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
                 engine.replaceProgram (inputIndex, program, swapped);
                 programsPanel->refresh();
                 markDirty();
-                showStatus ("Program " + String (program).paddedLeft ('0', 3) + " is now " + swapped.name + (said.isEmpty() ? String (".") : ". " + said.joinIntoString ("; ") + "."));
+                showStatus ("Sound " + String (program).paddedLeft ('0', 3) + " is now " + swapped.name + (said.isEmpty() ? String (".") : ". " + said.joinIntoString ("; ") + "."));
                 return;
             }
             if (r != 1) return;
@@ -5548,7 +5681,7 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
                 engine.replaceProgram (inputIndex, program, again);
                 programsPanel->refresh();
                 markDirty();
-                showStatus (stillLeft.isEmpty() ? "Installed. Program " + String (program).paddedLeft ('0', 3) + " is now " + again.name + ", whole."
+                showStatus (stillLeft.isEmpty() ? "Installed. Sound " + String (program).paddedLeft ('0', 3) + " is now " + again.name + ", whole."
                                                 : "Installed what could be. Still missing: " + stillLeft.joinIntoString (", "));
             });
         }), false);
@@ -5557,7 +5690,7 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
     if (inputIndex < 0 || inputIndex >= (int) inputs.size()) return;
     const auto& now = inputs[(size_t) inputIndex].programs[(size_t) program];
     if (now.isEmpty()) { put(); return; }
-    confirm ("Replace this program", "Replace program " + String (program).paddedLeft ('0', 3) + (now.name.isNotEmpty() ? " " + now.name : String())
+    confirm ("Replace this sound", "Replace sound " + String (program).paddedLeft ('0', 3) + (now.name.isNotEmpty() ? " " + now.name : String())
                  + " with " + def.name + "?\n\nIts instruments, effects and mappings go. There is no undo.", "Replace", put);
 }
 
@@ -5577,7 +5710,7 @@ void MainComponent::saveProgramAsSound (int inputIndex, int program)
     if (inputIndex < 0 || inputIndex >= (int) inputs.size()) return;
     const auto current = inputs[(size_t) inputIndex].programs[(size_t) program].name;
     auto* w = new AlertWindow ("Save as a sound", "Its name, as the Ready sound menu will list it. It is kept in My sounds, beside the settings, "
-                                                  "and can be opened into any program.", MessageBoxIconType::NoIcon);
+                                                  "and can be opened into any sound.", MessageBoxIconType::NoIcon);
     w->addTextEditor ("name", current.isNotEmpty() ? current : String ("My sound"));
     w->addButton ("Save", 1, KeyPress (KeyPress::returnKey));
     w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
@@ -5600,7 +5733,7 @@ void MainComponent::saveProgramAsSound (int inputIndex, int program)
                 showStatus (error);
         };
         if (file.existsAsFile())
-            confirm ("Replace the saved sound", "There is a sound called " + name + " already. Replace it with this program?", "Replace", save);
+            confirm ("Replace the saved sound", "There is a sound called " + name + " already. Replace it with this sound?", "Replace", save);
         else
             save();
     }), false);
@@ -5623,7 +5756,7 @@ void MainComponent::showLibrary (int inputIndex, int program)
     ctx.writeProgramAsSound = [this, inputIndex, program] (const File& f, String& error)
     {
         auto def = engine.captureProgram (inputIndex, program);
-        if (def.isEmpty()) { error = "This program is empty: nothing to share"; return false; }
+        if (def.isEmpty()) { error = "This sound is empty: nothing to share"; return false; }
         const auto kind = SfzSynth::categories().contains (def.group) ? def.group : SfzSynth::categoryOf (def.name);
         return SoundFiles::write (f, def, kind, {}, error);
     };
@@ -5659,11 +5792,11 @@ void MainComponent::printProgramMap()
     const auto tabletUrl = (remote != nullptr && remote->isRunning()) ? remote->getUrl() : String();
     if (! out.replaceWithText (ProgramMap::toHtml (setup, title, tabletUrl)))
     {
-        showStatus ("Could not write the program map to " + out.getFullPathName());
+        showStatus ("Could not write the sound map to " + out.getFullPathName());
         return;
     }
     out.startAsProcess();
-    showStatus ("Program map opened in your browser — print it from there (Ctrl+P).");
+    showStatus ("Sound map opened in your browser — print it from there (Ctrl+P).");
 }
 
 void MainComponent::showPluginManager()

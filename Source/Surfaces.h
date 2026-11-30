@@ -25,7 +25,7 @@ struct SurfaceView
     static constexpr int numKnobs = 8;
     juce::String inputName;
     int program = -1;
-    juce::String programName;          // its name, or "Program 007" when it has none
+    juce::String programName;          // its name, or "Sound 007" when it has none
     juce::String instrument;           // the instrument the knobs turn ("Kontakt 8: Alicia's Keys"), empty for none
     juce::String pageName;
     int page = 0, pageCount = 0;

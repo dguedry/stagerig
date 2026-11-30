@@ -3,7 +3,7 @@
 **A live-performance plugin host for Linux -- for keyboards and for audio.**
 Point your keyboards at it and it plays instruments; plug a microphone, a
 guitar or a hardware synth into your audio interface and it runs them through
-effects. Build a program for each sound in your show, and change sounds from
+effects. Build a sound for each one your show needs, and change sounds from
 the keyboard or a footswitch while you play -- or from a tablet on a music
 stand, with no app to install.
 
@@ -13,7 +13,7 @@ with every knob, drawbar and menu live under your finger. Pull a drawbar on the
 tablet and the organ on stage moves.
 
 <p align="center">
-  <img src="docs/images/stagerig.png" alt="StageRig: songs and a wedding set list with tempos, two keyboards (the upper one with a pad controller added), a program list grouped by kind, and a Piano &amp; Pad program: Kontakt 8 (a Windows plugin) playing a grand piano, with a Windows synth pad layered from C3 up, 9 dB down" width="900">
+  <img src="docs/images/stagerig.png" alt="StageRig: songs and a wedding set list with tempos, two keyboards (the upper one with a pad controller added), a program list grouped by kind, and a Piano &amp; Pad sound: Kontakt 8 (a Windows plugin) playing a grand piano, with a Windows synth pad layered from C3 up, 9 dB down" width="900">
 </p>
 
 StageRig exists because the live hosts keyboard players rely on -- MainStage,
@@ -24,17 +24,17 @@ other plugin, and it plays sampled instruments itself.
 
 - **MIDI inputs and audio inputs, side by side.** An input is a keyboard (a
   MIDI device and channel) or an audio source (one or two of the interface's
-  input channels). Each has its own 128 programs, selected by MIDI Program
+  input channels). Each has its own 128 sounds, selected by MIDI Program
   Change while you play: Upper and Lower manuals change independently, and a
   vocal mic or a guitar steps through its effects from a footswitch the
-  same way. Group programs by kind -- organs, strings, brass -- to find things
+  same way. Group sounds by kind -- organs, strings, brass -- to find things
   quickly.
 - **Keyboards play instruments**, with splits and layers: per-instrument key range,
   velocity range, velocity curve, transpose, gain and pan, and the MIDI
-  channels each instrument takes notes from, so one program can sort a
+  channels each instrument takes notes from, so one sound can sort a
   multi-channel keyboard or a MIDI file into its parts.
 - **Program changes never cut a note.** Keys you are holding and the sustain
-  pedal keep sounding on the program you left while the new one plays, and
+  pedal keep sounding on the sound you left while the new one plays, and
   then ring out over a release tail you set (4 seconds unless you change it),
   so a pad held over the change carries on. On by default; Options can turn it off.
 - **Sampled instruments, built in.** Nothing to install: StageRig plays
@@ -72,12 +72,12 @@ other plugin, and it plays sampled instruments itself.
   [Free sampled instruments](docs/MANUAL.md#free-sampled-instruments) and
   [Free sounds from the big makers](docs/MANUAL.md#free-sounds-from-the-big-makers)
   say how to add each, and what to check in its licence.
-- **Ready sounds.** A whole program in a file -- instruments, splits and
-  layers, effects, levels, knob mappings -- opened into any program from
+- **Ready sounds.** A whole sound in a file -- instruments, splits and
+  layers, effects, levels, knob mappings -- opened into any sound from
   **+ Add instrument ▸ Ready sound**, sorted by kind. StageRig Sounds comes
   with 43 of them, set to one loudness: a concert grand in a hall, a string
   section across the keyboard, a Rhodes with a bass split, a church organ.
-  Save any program as one of your own, and open it into another setup or
+  Save any sound as one of your own, and open it into another setup or
   give it to another player. A sound names the plugins it needs and says
   what is missing -- and offers to install a missing free plugin through the
   system's package manager; a reverb it uses falls back to another
@@ -85,7 +85,7 @@ other plugin, and it plays sampled instruments itself.
 - **The community library.** Sounds other players shared, browsed from the
   same menu (**Ready sound ▸ Community library...**) or at
   [stagerig.org/library](https://stagerig.org/library), each saying what it
-  plays through and what this computer lacks. Fetch one into the program
+  plays through and what this computer lacks. Fetch one into the sound
   you are on, or keep it for later; share your own with a Google sign-in.
   Everything there is public domain (CC0). A Cloudflare Worker keeps the
   index and the files and answers a small JSON API; the client is
@@ -98,17 +98,17 @@ other plugin, and it plays sampled instruments itself.
   keyboard: an Akai LPD8's knobs or a MIDI footswitch are learned, mapped
   and used exactly like the keyboard's own.
 - **MIDI devices too.** An instrument can be a hardware synth or a lighting
-  controller on a MIDI port -- with patch recall when the program is
+  controller on a MIDI port -- with patch recall when the sound is
   selected, and a synth's audio back through the interface into the
-  program's effects and outputs.
+  sound's effects and outputs.
 - **Every instrument is a chain.** MIDI effects (arpeggiators, chord
   generators) before it, audio effects after it, and any MIDI device that
   should play along.
-- **Audio runs through effects.** An audio input's programs are effects
+- **Audio runs through effects.** An audio input's sounds are effects
   with an input trim -- reverb on the vocal for the ballad, drive on the guitar
   for the solo -- and a level meter on the laptop and on the tablet. Effects
   get MIDI too, so a vocoder or harmoniser plays from the keyboard.
-- **Insert effects** per instrument and per program.
+- **Insert effects** per instrument and per sound.
 - **Outputs on the interface's channels.** Each input lands on an output -- a
   pair of the interface's output channels -- so the keyboards, the vocal and
   the guitar can reach the desk on separate channels; every output has a
@@ -119,17 +119,17 @@ other plugin, and it plays sampled instruments itself.
   only itself down; the rest of the rig plays on, and the plugin is
   restarted by itself with its state.
 - **Built to stay up.** A watchman restarts StageRig itself if it ever dies,
-  back on the same song and scene; a safety guard on every output stops
+  back on the same song and part; a safety guard on every output stops
   broken audio and anything over full scale; and a **pre-show check** lists
   everything that could go wrong before the first song.
 - **Built for low latency**: a native PipeWire/JACK client, 128-sample blocks
   by default, parallel plugin loading, and a late-block counter you can watch.
 - **Loop a passage** on a keyboard from a footswitch, in whole bars at the rig's tempo, and play over it.
-- **Scenes are the parts of a song**: verse, chorus, solo, each holding what every keyboard plays, down to which instruments of a program are on, how loud, and which effects are in. One program carries a song in ten parts, and one B3 serves every song with the amp in or out. Stepped from a footswitch, the panel, the tablet or the keyboard's own patch buttons; a backing track steps through them itself, and a scene can also mute a part or cue the lights.
+- **Songs have parts**: verse, chorus, solo, each holding what every keyboard plays, down to which instruments of a sound are on, how loud, and which effects are in. One sound carries a song in ten parts, and one B3 serves every song with the amp in or out. Stepped from a footswitch, the panel, the tablet or the keyboard's own patch buttons; a backing track steps through them itself, and a part can also mute a part or cue the lights.
 - **Built-in MIDI effects**: an arpeggiator, a chord, a scale, a run and a big band (each key plays the chord on that step of the key, voiced as you set it), following the song's key; a humanizer; and a phrase player that plays a short MIDI file from each key. Nothing to install.
-- **A performance view**: each keyboard's program in large type, with a front panel under it -- level, pan, and the page of eight knobs the keyboard's own knobs are on, the same names and values as on the keyboard's screens and the tablet, with the page arrows.
-- **The keyboard's knobs follow what you play**: eight knobs turn the instrument in play, in pages, with buttons for the next page, instrument and program, taught by turning and pressing them. NKS-ready plugins (SWAM, Super 8, BBC Symphony Orchestra and the like) bring their makers' knob pages, read from their NKS presets, on any keyboard. **Knob layouts** name a plugin's knob pages and colour its keys (keyswitches, a kit's pads) and are files you can share. A Novation Launchkey MK4's screen shows the program and the knobs; a Komplete Kontrol S MK2/MK3, A or M names the programs on its screen and chooses them with its track buttons; a Komplete Kontrol S-series MK1's light guide shows each instrument's keys and its nine screens the program and the knobs, on Linux, with nothing from Native Instruments installed.
-- **MIDI 2.0 keyboards at full resolution**: a keyboard that speaks MIDI 2.0 is heard as MIDI 2.0, so mapped knobs and pedals move plugins smoothly rather than in 128 steps; the plugins still get MIDI 1.0. A keyboard that speaks MIDI-CI Property Exchange (a Korg Keystage, say) shows the program and knob names on its screen.
+- **A performance view**: each keyboard's sound in large type, with a front panel under it -- level, pan, and the page of eight knobs the keyboard's own knobs are on, the same names and values as on the keyboard's screens and the tablet, with the page arrows.
+- **The keyboard's knobs follow what you play**: eight knobs turn the instrument in play, in pages, with buttons for the next page, instrument and sound, taught by turning and pressing them. NKS-ready plugins (SWAM, Super 8, BBC Symphony Orchestra and the like) bring their makers' knob pages, read from their NKS presets, on any keyboard. **Knob layouts** name a plugin's knob pages and colour its keys (keyswitches, a kit's pads) and are files you can share. A Novation Launchkey MK4's screen shows the sound and the knobs; a Komplete Kontrol S MK2/MK3, A or M names the sounds on its screen and chooses them with its track buttons; a Komplete Kontrol S-series MK1's light guide shows each instrument's keys and its nine screens the sound and the knobs, on Linux, with nothing from Native Instruments installed.
+- **MIDI 2.0 keyboards at full resolution**: a keyboard that speaks MIDI 2.0 is heard as MIDI 2.0, so mapped knobs and pedals move plugins smoothly rather than in 128 steps; the plugins still get MIDI 1.0. A keyboard that speaks MIDI-CI Property Exchange (a Korg Keystage, say) shows the sound and knob names on its screen.
 - **A pedal for a layer or an effect**: mappings can switch an instrument or an effect, or be its level; one knob can move several things.
 - **Backing tracks follow the song's tempo and key**: find the tempo in the audio, and the files stretch and transpose with the song.
 - **Record the gig**: every output to WAV as it left for the desk, and the keyboards to a MIDI file, in a dated folder beside the setup.
@@ -138,7 +138,7 @@ other plugin, and it plays sampled instruments itself.
   have something to sync to. Tap it in the toolbar or from a footswitch.
 - **An on-screen keyboard** for building a setup without a controller attached.
 - **Tablet control -- the whole plugin, not a remote control for it.** A
-  built-in web app changes programs from a music stand, and opens any loaded
+  built-in web app changes sounds from a music stand, and opens any loaded
   plugin's own interface on the tablet, laptop or phone: the real editor,
   mirrored and fully interactive, so you can reach a Kontakt library's every
   page or a B-3X's drawbars without walking back to the computer. Nothing to
@@ -147,7 +147,7 @@ other plugin, and it plays sampled instruments itself.
 - **Backing tracks.** A song can carry audio files -- a full mix, or drums,
   bass and pads apart, plus a click and cues for the in-ears -- each on its
   own output, and MIDI files whose parts each play on what you choose: the
-  built-in General MIDI player (FluidSynth), one of your own programs by
+  built-in General MIDI player (FluidSynth), one of your own sounds by
   keyboard and by name (*Upper: Big Strings*, kept playing whatever Upper
   itself is on), or a MIDI device. A piano roll edits the notes. With a
   count-in and a click for the in-ears, started and stopped from a footswitch, the laptop or the tablet,
@@ -166,7 +166,7 @@ in the toolbar to read the same manual inside the app. If something goes
 wrong on stage, its **[When something goes wrong](https://github.com/dguedry/stagerig/blob/main/docs/MANUAL.md#when-something-goes-wrong)**
 section has a step-by-step for each symptom, and everything that happened is
 in `~/.config/StageRig/stagerig.log`. The rest of this file is for building
-from source and for how the program works inside.
+from source and for how it works inside.
 
 Requires Linux, JUCE 8 (fetched as a submodule) and a C++17 compiler.
 Licensed under the [GPL-3.0](LICENSE).
@@ -181,7 +181,7 @@ say as much. StageRig was built the other way round, and then tested by
 pulling the plugs:
 
 - **A plugin crashes:** it runs in its own process, so it takes only itself
-  down, and is started again at once with its saved state on the program it
+  down, and is started again at once with its saved state on the sound it
   was in. Three crashes in a minute and it is left off, with a Reload button.
 - **A plugin hangs or runs late:** five seconds without audio and it is
   restarted. One that misses its deadline is silent for that block while the
@@ -191,7 +191,7 @@ pulling the plugs:
   sample that is not a number becomes silence, and anything over full scale
   is turned down at once and let go over a tenth of a second.
 - **StageRig itself stops:** a watchman starts it again within a second, on
-  the same song, scene, programs and tempo, and says so in the status bar.
+  the same song, part, sounds and tempo, and says so in the status bar.
 - **A keyboard or MIDI interface drops out:** what it held is let go at once;
   when it is back it is picked up by name, whatever port it gets this time,
   knobs, screens and lights included.
@@ -207,28 +207,28 @@ first, everything that can be known before the first song.
 
 | Term | Meaning |
 |------|---------|
-| **Input** | A keyboard (a MIDI device plus an optional channel filter), an audio input (device channels, with a MIDI device for program changes and pedals), or the **Backing track** -- the songs' MIDI files, which play instruments as a keyboard would. Each input has its own current program. Two inputs may share one device (e.g. channel 1 = Upper, channel 2 = Lower). |
-| **Program** | One of 128 per input, selected by MIDI Program Change, a click, a song, a footswitch or the tablet. Holds instruments and MIDI mappings. |
-| **Instrument** | One instrument inside a program -- a plugin, a MIDI device (hardware synth, lights) on a port, the built-in General MIDI player, or another keyboard's program -- with enable, gain, pan, transpose, key range, velocity range, velocity curve and the channels it takes notes from, plus its MIDI chain and effects. Key and velocity ranges make splits and touch-switched layers; the curve matches a controller's feel to a library. |
-| **Effects** | Ordered effects with bypass. Each instrument has its own (MIDI chain → instrument → effects → gain), the MIDI chain holding MIDI effects and sends to MIDI devices; the program's **PROGRAM EFFECTS** work on the sum of all instruments. Effects receive the same MIDI as their instrument. |
+| **Input** | A keyboard (a MIDI device plus an optional channel filter), an audio input (device channels, with a MIDI device for program changes and pedals), or the **Backing track** -- the songs' MIDI files, which play instruments as a keyboard would. Each input has its own current sound. Two inputs may share one device (e.g. channel 1 = Upper, channel 2 = Lower). |
+| **Sound** | One of 128 per input, selected by MIDI Program Change, a click, a song, a footswitch or the tablet. Holds instruments and MIDI mappings. |
+| **Instrument** | One instrument inside a sound -- a plugin, a MIDI device (hardware synth, lights) on a port, the built-in General MIDI player, or another keyboard's sound -- with enable, gain, pan, transpose, key range, velocity range, velocity curve and the channels it takes notes from, plus its MIDI chain and effects. Key and velocity ranges make splits and touch-switched layers; the curve matches a controller's feel to a library. |
+| **Effects** | Ordered effects with bypass. Each instrument has its own (MIDI chain → instrument → effects → gain), the MIDI chain holding MIDI effects and sends to MIDI devices; the sound's **SOUND EFFECTS** work on the sum of all instruments. Effects receive the same MIDI as their instrument. |
 | **Mapping** | A CC / pitch-bend / aftertouch message → one parameter on any instrument or effect, scaled between min and max. Optionally also passed through to the plugin. |
 | **Output** | A pair of the interface's channels with a master effects chain and a volume. Every input lands on one; the default setup has one, "Main", on channels 1-2. |
-| **Song** | What to load for one number: a program per input, a tempo, stage notes, charts, and its backing track -- audio and MIDI files with sections and vamps. A MIDI file's **parts** (its channels) each play on an instrument of the song's program on the Backing track input. |
+| **Song** | What to load for one number: a sound per input, a tempo, stage notes, charts, and its backing track -- audio and MIDI files with sections and vamps. A MIDI file's **parts** (its channels) each play on an instrument of the song's sound on the Backing track input. |
 | **Set list** | Songs in order, stepped from a footswitch or the tablet. (Called a set list everywhere, because in Ableton Live a *Set* is the file.) |
-| **Setup** | The whole document (inputs, outputs, programs, songs, set lists, plugin states). Saved as `*.stagerig.json`, with the songs' charts and track files in a `.charts/` folder beside it. |
+| **Setup** | The whole document (inputs, outputs, sounds, songs, set lists, plugin states). Saved as `*.stagerig.json`, with the songs' charts and track files in a `.charts/` folder beside it. |
 
 If you know Ableton Live: a Live *Set* is StageRig's setup file; a MIDI
-track with its device chain is an **input** with the **program** it is on;
-a Rack's zones are a program's instruments with their key and velocity
+track with its device chain is an **input** with the **sound** it is on;
+a Rack's zones are a sound's instruments with their key and velocity
 ranges; a scene per song is a **song**; locators are **sections**. The manual
 has the full table (*If you know Ableton Live*).
 
-A program change leaves what you are holding to the previous program: keys
+A program change leaves what you are holding to the previous sound: keys
 down and the sustain pedal keep sounding there until you let go, and then a
 configurable release tail lets it ring out, so a pad held under the change or a
-pedal down over the bar line is never cut. Every used program is loaded at
+pedal down over the bar line is never cut. Every used sound is loaded at
 start and stays loaded, so changes are instant; on a computer short of memory,
-**Free up memory** unloads a program once you change away from it.
+**Free up memory** unloads a sound once you change away from it.
 
 ## Install
 
@@ -343,16 +343,16 @@ cmake --install build --prefix ~/.local                  # optional: binaries, l
 
 ## Using it
 
-See the **[user manual](https://github.com/dguedry/stagerig/blob/main/docs/MANUAL.md)**: inputs and keyboards, programs,
+See the **[user manual](https://github.com/dguedry/stagerig/blob/main/docs/MANUAL.md)**: inputs and keyboards, sounds,
 instruments, splits and layers, effects, MIDI mappings, the on-screen keyboard, audio
 settings and latency, live checklist, troubleshooting and the files StageRig
 uses.
 
 The short version: **Audio...** to pick an output, **Plugins...** to scan for
-plugins, select an input and give it a MIDI device, click a program, press
+plugins, select an input and give it a MIDI device, click a sound, press
 **+ Add instrument...**, then **Save As...**.
 
-**Perform** gives the window to the performance view: each keyboard's program
+**Perform** gives the window to the performance view: each keyboard's sound
 in letters a foot high, and under it the page of knobs the keyboard's own knobs
 are on.
 
@@ -360,10 +360,10 @@ are on.
 
 With the editing panes shown, **Stage** keeps the performance view above them.
 
-![The Stage view above the editing panes: Horn Section and B3 Organ in large type with the B3's drawbar knobs, then songs and the set list, inputs, the organ programs and the Controls panel](docs/images/stage-view.png)
+![The Stage view above the editing panes: Horn Section and B3 Organ in large type with the B3's drawbar knobs, then songs and the set list, inputs, the organ sounds and the Controls panel](docs/images/stage-view.png)
 
 An instrument's **Knobs** window is what the keyboard's eight knobs turn on it,
-in pages; the layout is the plugin's, so it is the same in every program.
+in pages; the layout is the plugin's, so it is the same in every sound.
 
 ![The Knobs window for a Hammond plugin: eight knob boxes named Reverb Size, Vibrato and Chorus, Leslie Drive and the drawbars, on a page called Sound](docs/images/knobs-window.png)
 
@@ -375,11 +375,11 @@ talks to it.
 **Backing track...** under the songs list holds the song's audio and MIDI
 files. Each audio file has its output and level; each part of a MIDI file
 says what plays it -- here the keys, bass and drums on the General MIDI
-player and the strings on one of your own programs. Below, the sections on a
+player and the strings on one of your own sounds. Below, the sections on a
 timeline of the files: the intro vamps until a pedal lets it go on, and the
 chorus puts Upper on its strings by itself.
 
-![Backing track for one song: three audio stems on the main output, a MIDI file whose keys, bass and drums play on General MIDI and whose strings play Upper's Strings program, and the sections on a timeline of waveforms and notes, with the intro marked as a vamp](docs/images/backing-track.png)
+![Backing track for one song: three audio stems on the main output, a MIDI file whose keys, bass and drums play on General MIDI and whose strings play Upper's Strings sound, and the sections on a timeline of waveforms and notes, with the intro marked as a vamp](docs/images/backing-track.png)
 
 **Edit notes...** opens the MIDI file in a piano roll, part by part.
 
@@ -388,20 +388,20 @@ chorus puts Upper on its strings by itself.
 ## Tablet control
 
 **Tablet** in the toolbar starts a small web app on your network, for picking
-programs from a music stand instead of the laptop.
+sounds from a music stand instead of the laptop.
 
 ![The tablet set list for a Saturday wedding: September highlighted with its key, Horn Section on the upper keyboard and B3 Organ on the lower, the rest of the running order, and a search](docs/images/tablet-setlist.png)
 
-The Programs tab is the same page's other half -- every program on every
+The Sounds tab is the same page's other half -- every sound on every
 keyboard, grouped, with a GUI button per input:
 
-![The tablet showing the programs of both keyboards, grouped by kind: Piano & Pad on the upper with the pad's filter, chorus and envelope knobs, and B3 Organ on the lower with the Hammond's buttons](docs/images/tablet-app.png)
+![The tablet showing the sounds of both keyboards, grouped by kind: Piano & Pad on the upper with the pad's filter, chorus and envelope knobs, and B3 Organ on the lower with the Hammond's buttons](docs/images/tablet-app.png)
 
 ![The Tablet control dialog](docs/images/tablet-control.png)
 
 Scan the square code with the tablet's camera, or type the address and the
 six-character code. The code survives a restart, so a home-screen shortcut keeps
-working, and **Options ▸ Print the program list (for the stand)...** puts the same scannable code on the printed program
+working, and **Options ▸ Print the sound list (for the stand)...** puts the same scannable code on the printed sound
 sheet.
 
 ### The plugin itself, on the stand
@@ -410,7 +410,7 @@ The tablet opens on the set list: the song you are on in large type with what
 each keyboard is playing, the rest of the running order underneath, and a search
 once there are enough songs to need one.
 
-**GUI** beside each input's program puts that plugin's own interface on the
+**GUI** beside each input's sound puts that plugin's own interface on the
 tablet -- not a picture of it, but the working editor:
 
 ![IK Multimedia's Hammond B-3X mirrored to the tablet: the real drawbars, the Leslie and the vibrato, drawn by the plugin itself](docs/images/tablet-plugin-gui.png)
@@ -435,7 +435,7 @@ switches to panning and pinching, and **Full screen** hides the browser's addres
 Taps arrive on the computer as real clicks, so the plugin window must not be
 covered by another window there -- StageRig keeps it above everything else for
 as long as a tablet is looking at it. Each plugin gets its own tab, named after the
-program. Needs `x11vnc`, `websockify`, `xdotool` and `novnc`, and works on
+sound. Needs `x11vnc`, `websockify`, `xdotool` and `novnc`, and works on
 Wayland desktops as well as X11 ones -- StageRig and plugin editors are X11
 windows, so they run through XWayland, which `x11vnc` reads and writes
 normally. A Wayland session with no XWayland is the one case that does not
@@ -445,7 +445,7 @@ With a song selected, the Set list tab carries **Play** / **Stop**, the track's
 sections (tap one to go there when the current one ends, or **End vamp ▸** to let a vamp go
 on), and **Parts of the track** -- the MIDI files' parts, each with what plays it, a
 **Mute** for the one you will play yourself tonight, and **GUI** when a
-plugin in the song's own program plays it.
+plugin in the song's own sound plays it.
 
 If the tablet cannot connect, the usual cause is a firewall on the computer
 rather than anything else; the desktop can still open the address itself, which
@@ -510,7 +510,7 @@ real-time: loading, state, parameter lists, editor windows and notifications.
   that block, a late effect lets the sound past dry, and the note-offs and
   pedals a busy plugin missed reach it with its next block.
 - Plugin editors are windows of the host process, so they survive independently
-  of StageRig's UI. Instruments of one program render in parallel, one process
+  of StageRig's UI. Instruments of one sound render in parallel, one process
   per core; effect chains run in order.
 - Plugin scanning also happens in helper processes (`stagerig-plugin-host --scan`),
   so a crashing plugin can't kill the scan.
@@ -526,11 +526,11 @@ tree, then via `$STAGERIG_PLUGIN_HOST`.
 - `Source/MappingSuggestions.*` – per-plugin mapping templates and name-based CC suggestions.
 - `Source/PluginIcons.*` – plugin icons: Windows PE icon resources, VST3 snapshots, generated badges.
 - `Source/SfzSynth.*`, `Source/SamplerPluginFormat.*` – the built-in sampler (sfizz) and its instrument list; `Source/DecentSampler.*` – Decent Sampler presets as SFZ.
-- `Source/Engine.*` – audio/MIDI engine: device management, program loading and switching, MIDI routing, mappings, learn.
+- `Source/Engine.*` – audio/MIDI engine: device management, program (sound) loading and switching, MIDI routing, mappings, learn.
 - `Source/RemotePlugin.*` – host-side proxy for one plugin process (spawn, control channel, real-time block exchange).
 - `Source/Ipc/Protocol.*` – shared-memory layout and framing shared by both executables.
 - `Source/PluginHostProcess/PluginHostMain.cpp` – the `stagerig-plugin-host` executable.
-- `Source/MainComponent.*` – the UI (inputs, programs, slots, mappings panels).
+- `Source/MainComponent.*` – the UI (inputs, sounds, slots, mappings panels).
 - `Source/KeyboardPanel.h` – on-screen keyboard and test controllers.
 - `Source/ParamPicker.h` – searchable parameter picker; `Source/AudioSettingsComponent.h` – the Audio window.
 - `Source/LowLatency.*` – PipeWire JACK preload, quantum control, realtime checks.

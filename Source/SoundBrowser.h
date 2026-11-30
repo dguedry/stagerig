@@ -54,7 +54,7 @@ public:
     {
         SoundChoice before;
         before.from = SoundChoice::From::before;
-        before.name = "The sound before";
+        before.name = "The preset before";
         before.detail = "What " + plugin + " had when this list was opened";
         sounds.insert (sounds.begin(), before);
 
@@ -73,8 +73,8 @@ public:
         list.setColour (juce::ListBox::backgroundColourId, theme::bgDark);
 
         addAndMakeVisible (keepBtn);
-        keepBtn.setTooltip ("Adds the sound " + plugin + " is playing now to this list, to choose in any program: "
-                            "pick a sound in the plugin's own window first (a Kontakt instrument, say)");
+        keepBtn.setTooltip ("Adds the preset " + plugin + " is playing now to this list, to choose in any sound: "
+                            "pick one in the plugin's own window first (a Kontakt instrument, say)");
         keepBtn.onClick = [this] { askToKeep(); };
 
         addAndMakeVisible (hint);
@@ -198,9 +198,9 @@ private:
 
     void askToKeep()
     {
-        auto* w = new juce::AlertWindow ("Keep this sound",
-                                         "A name for the sound " + plugin + " is playing now. It is added to this list, "
-                                         "to choose in any program with " + plugin + ".", juce::MessageBoxIconType::NoIcon, this);
+        auto* w = new juce::AlertWindow ("Keep this preset",
+                                         "A name for the preset " + plugin + " is playing now. It is added to this list, "
+                                         "to choose in any sound with " + plugin + ".", juce::MessageBoxIconType::NoIcon, this);
         w->addTextEditor ("name", playing, "Name");
         w->addButton ("Keep", 1, juce::KeyPress (juce::KeyPress::returnKey));
         w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
@@ -314,7 +314,7 @@ private:
             {
                 auto above = at; above.remove (above.size() - 1);
                 while (above.size() > floor.size() && passesThrough (above)) above.remove (above.size() - 1);
-                rows.push_back ({ -1, true, above.size() > floor.size() ? above[above.size() - 1] : juce::String ("All sounds"), 0, at.joinIntoString ("  >  ") });
+                rows.push_back ({ -1, true, above.size() > floor.size() ? above[above.size() - 1] : juce::String ("All presets"), 0, at.joinIntoString ("  >  ") });
             }
             for (const auto& name : groupsUnder (at))
             {
@@ -331,10 +331,10 @@ private:
         list.updateContent();
         list.deselectAllRows();
         list.repaint();
-        const juce::String how = " Click a sound, or use the arrow keys, to hear it while you play: the program keeps the last one chosen.";
-        hint.setText (total == 0 ? "No sounds for " + plugin + " were found to list. Choose one in its own window, then Keep it here."
-                      : searching || ! grouped ? juce::String (listed) + " of " + juce::String (total) + " sounds." + how
-                      : juce::String (total) + " sounds, in groups: click a group to go into it, or type to search them all." + how,
+        const juce::String how = " Click a preset, or use the arrow keys, to hear it while you play: the sound keeps the last one chosen.";
+        hint.setText (total == 0 ? "No presets for " + plugin + " were found to list. Choose one in its own window, then Keep it here."
+                      : searching || ! grouped ? juce::String (listed) + " of " + juce::String (total) + " presets." + how
+                      : juce::String (total) + " presets, in groups: click a group to go into it, or type to search them all." + how,
                       juce::dontSendNotification);
     }
 
@@ -360,7 +360,7 @@ private:
     juce::TextEditor search;
     juce::ListBox list;
     juce::Label hint;
-    juce::TextButton keepBtn { "Keep the sound playing now..." };
+    juce::TextButton keepBtn { "Keep the preset playing now..." };
 };
 
 } // namespace perf

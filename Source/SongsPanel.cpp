@@ -67,7 +67,7 @@ SongsPanel::SongsPanel (Engine& e) : engine (e)
     addAndMakeVisible (captureBtn);
     captureBtn.setColour (TextButton::buttonColourId, accentDim);
     captureBtn.setTooltip ("Capture stores in this song what each keyboard is playing now, plus the tempo and transpose. "
-                           "This is how you change which sounds a song loads: select it, change the programs, then press this.");
+                           "This is how you change which sounds a song loads: select it, change the sounds, then press this.");
     captureBtn.onClick = [this] { captureIntoSelectedSong(); };
 
     addAndMakeVisible (editBtn);
@@ -80,7 +80,7 @@ SongsPanel::SongsPanel (Engine& e) : engine (e)
     chartBtn.onClick = [this] { showChartMenu(); };
     addAndMakeVisible (scenesBtn);
     scenesBtn.setTooltip ("The parts of this song -- verse, chorus, solo -- and what every keyboard plays in each. "
-                          "One program can carry a whole song: each scene turns its instruments on or off and sets their levels.");
+                          "One sound can carry a whole song: each part turns its instruments on or off and sets their levels.");
     scenesBtn.onClick = [this] { if (selectedSong >= 0) showScenesDialog (selectedSong); };
     addAndMakeVisible (trackBtn);
     trackBtn.setTooltip ("The song's backing track: its audio and MIDI files, their sections on a timeline, count-in, click and tempo. Or drop files on the song.");
@@ -101,7 +101,7 @@ SongsPanel::SongsPanel (Engine& e) : engine (e)
     playBtn.onClick = [this] { engine.toggleTrack(); refreshTransport(); };
     addAndMakeVisible (nextBtn);
     nextBtn.setTooltip ("Releases a vamp at the end of its pass, or queues the next section of the backing track; "
-                        "for a song played by hand, its next scene. A pedal can do the same (Controls, Everywhere).");
+                        "for a song played by hand, its next part. A pedal can do the same (Controls, Everywhere).");
     nextBtn.onClick = [this] { engine.advanceTrack(); refreshTransport(); };
     addAndMakeVisible (trackLabel);
     trackLabel.setFont (FontOptions (12.0f));
@@ -134,7 +134,7 @@ SongsPanel::SongsPanel (Engine& e) : engine (e)
     setBtn.onClick = [this] { showSetMenu(); };
 
     addAndMakeVisible (footBtn);
-    footBtn.setTooltip ("Every pedal and button job in one list: the set list, the backing track, the tempo, the loop, the outputs' volume, each keyboard's programs and pages");
+    footBtn.setTooltip ("Every pedal and button job in one list: the set list, the backing track, the tempo, the loop, the outputs' volume, each keyboard's sounds and pages");
     footBtn.onClick = [this] { if (onShowPedals) onShowPedals(); };
 
     /* The set can move without anyone touching this panel -- a footswitch, the
@@ -170,7 +170,7 @@ void SongsPanel::resized()
     r.removeFromTop (4);
     auto transport = r.removeFromTop (24);
     playBtn.setBounds (transport.removeFromLeft (46).reduced (1, 0));
-    nextBtn.setBounds (transport.removeFromLeft (72).reduced (1, 0));       // room for "Next scene" on one line
+    nextBtn.setBounds (transport.removeFromLeft (72).reduced (1, 0));       // room for "Next part" on one line
     transport.removeFromLeft (4);
     trackLabel.setBounds (transport);
     if (! sceneButtons.empty())
@@ -378,7 +378,7 @@ void SongsPanel::refreshSceneStrip()
     {
         auto& b = *sceneButtons[(size_t) i];
         const auto name = i < (int) markers.size() ? markers[(size_t) i].name : String();
-        b.setTooltip (name.isNotEmpty() ? name : "Scene " + String (i + 1));
+        b.setTooltip (name.isNotEmpty() ? name : "Part " + String (i + 1));
         b.setColour (TextButton::buttonColourId, i == current ? amberDim : getLookAndFeel().findColour (TextButton::buttonColourId));
         b.setColour (TextButton::textColourOffId, i == current ? Colours::white : getLookAndFeel().findColour (TextButton::textColourOffId));
     }
@@ -398,17 +398,17 @@ void SongsPanel::refreshTransport()
     playBtn.setButtonText (engine.isTrackRunning() ? "Stop" : "Play");
     const bool vamping = engine.isTrackVamping();
     nextBtn.setEnabled ((has && engine.getTrackSectionCount() > 1) || (scenes && engine.getScene() + 1 < engine.getSceneCount()));
-    nextBtn.setButtonText (vamping ? "End vamp" : scenes ? "Next scene" : "Next");
+    nextBtn.setButtonText (vamping ? "End vamp" : scenes ? "Next part" : "Next");
     nextBtn.setColour (TextButton::buttonColourId, vamping ? perf::theme::gold.darker (0.45f) : getLookAndFeel().findColour (TextButton::buttonColourId));
     playBtn.setColour (TextButton::buttonColourId, engine.isTrackRunning() ? amberDim : getLookAndFeel().findColour (TextButton::buttonColourId));
 
     String text;
     if (scenes)
         text = (engine.getScene() >= 0 && engine.getScene() < engine.getSceneCount()
-                  ? "Scene " + String (engine.getScene() + 1) + "/" + String (engine.getSceneCount()) + ": " + songs[(size_t) sceneSong].markers[(size_t) engine.getScene()].name
-                  : String (engine.getSceneCount()) + " scenes: Next scene starts them");
+                  ? "Part " + String (engine.getScene() + 1) + "/" + String (engine.getSceneCount()) + ": " + songs[(size_t) sceneSong].markers[(size_t) engine.getScene()].name
+                  : String (engine.getSceneCount()) + " parts: Next part starts them");
     else if (! has)
-        text = sceneSong >= 0 && sceneSong < (int) songs.size() ? "No scenes yet (Scenes...)" : "No song in play";
+        text = sceneSong >= 0 && sceneSong < (int) songs.size() ? "No parts yet (Parts...)" : "No song in play";
     else if (! engine.isTrackReady())
         text = songs[(size_t) song].name + "  -- loading " + String (roundToInt (engine.getTrackLoadProgress() * 100.0f)) + "%";
     else if (engine.isTrackCountingIn())
@@ -590,7 +590,7 @@ void SongsPanel::addSong()
     auto* w = new AlertWindow ("New song",
                                "The song will remember what is loaded now:\n\n"
                                  + describeCurrent()
-                                 + "\n\nChanging a program later changes every song that uses it.",
+                                 + "\n\nChanging a sound later changes every song that uses it.",
                                MessageBoxIconType::NoIcon);
     w->addTextEditor ("name", suggested);
     w->getTextEditor ("name")->setTextToShowWhenEmpty ("song name", textDim);
@@ -1282,8 +1282,8 @@ public:
         scenes = sg.isPlayedByHand();
         sectionsHeader.setText (scenes ? "NO BACKING TRACK" : "SECTIONS", dontSendNotification);
         for (auto* c : std::initializer_list<Component*> { timeline.get(), &playBtn, &addSectionBtn, &zoomOutBtn, &zoomInBtn, &fitBtn }) c->setVisible (! scenes);
-        timelineHint.setText (scenes ? String ("This song is played by hand: no files, no click. Its parts -- verse, chorus, solo -- are its scenes, "
-                                               "under Scenes... on the songs panel. Add audio or MIDI files, or turn on the click, and it gets a timeline "
+        timelineHint.setText (scenes ? String ("This song is played by hand: no files, no click. Its parts -- verse, chorus, solo -- are "
+                                               "under Parts... on the songs panel. Add audio or MIDI files, or turn on the click, and it gets a timeline "
                                                "here instead, with sections the track plays through.")
                                      : String (kTimelineHint), dontSendNotification);
         if (timeline != nullptr && ! scenes) timeline->refresh();
@@ -1653,10 +1653,10 @@ private:
                                       true, keysNow && cur->targetInput == i && cur->targetProgram == k);
                     any = true;
                 }
-                if (! any) programs.addItem (9999, "No programs yet: select that keyboard under INPUTS and name a program in the Programs list", false);
+                if (! any) programs.addItem (9999, "No sounds yet: select that keyboard under INPUTS and name a sound in the Sounds list", false);
                 programs.addSeparator();
                 programs.addItem (2000 + i, "Whatever " + in.name + " is playing", true, keysNow && cur->targetInput == i && cur->targetProgram < 0);
-                m.addSubMenu (in.name + "'s programs", programs, true, nullptr, keysNow && cur->targetInput == i);
+                m.addSubMenu (in.name + "'s sounds", programs, true, nullptr, keysNow && cur->targetInput == i);
             }
             // A MIDI device straight from the port: a hardware synth or module, a lighting controller.
             Array<MidiDeviceInfo> ports;
@@ -1761,17 +1761,17 @@ private:
             vamp.onClick = [this] { const bool v = vamp.getToggleState(); owner.updateMarker (index, [v] (MarkerDef& d) { d.vamp = v; }); };
 
             addAndMakeVisible (go);
-            go.setTooltip (isScene ? "Go to this scene now" : "Go here: at the end of the current section if the backing track is playing, otherwise where Play starts");
+            go.setTooltip (isScene ? "Go to this part now" : "Go here: at the end of the current section if the backing track is playing, otherwise where Play starts");
             go.onClick = [this] { owner.goToMarker (index); };
 
             addAndMakeVisible (actions);
             actions.setButtonText (m.actions.empty() ? "Actions..." : String ((int) m.actions.size()) + (m.actions.size() == 1 ? " action..." : " actions..."));
-            actions.setTooltip (isScene ? "What happens on going to this scene: a keyboard's program, a part muted, an effect bypassed, a cue to the lights"
-                                        : "What happens when the track enters this section: a keyboard's program, a part muted, an effect bypassed, a cue to the lights");
+            actions.setTooltip (isScene ? "What happens on going to this part: a keyboard's sound, a backing-track part muted, an effect bypassed, a cue to the lights"
+                                        : "What happens when the track enters this section: a keyboard's sound, a backing-track part muted, an effect bypassed, a cue to the lights");
             actions.onClick = [this] { owner.editActions (index); };
 
             addAndMakeVisible (remove);
-            remove.setTooltip (isScene ? "Remove this scene" : "Remove this section marker (the music is untouched)");
+            remove.setTooltip (isScene ? "Remove this part" : "Remove this section marker (the music is untouched)");
             remove.onClick = [this] { owner.removeMarker (index); };
 
             if (isScene)
@@ -1779,10 +1779,10 @@ private:
                 time.setVisible (false);
                 vamp.setVisible (false);
                 addAndMakeVisible (capture);
-                capture.setTooltip ("This scene's programs become what is loaded on every keyboard now, each instrument on or off and at its level as it plays now; its other actions stay");
+                capture.setTooltip ("This part's sounds become what is loaded on every keyboard now, each instrument on or off and at its level as it plays now; its other actions stay");
                 capture.onClick = [this] { owner.captureScene (index); };
                 addAndMakeVisible (up);
-                up.setTooltip ("Move this scene up");
+                up.setTooltip ("Move this part up");
                 up.onClick = [this] { owner.moveScene (index, index - 1); };
             }
         }

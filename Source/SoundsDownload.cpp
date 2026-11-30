@@ -16,8 +16,9 @@ namespace
     class DownloadComponent : public Component
     {
     public:
-        DownloadComponent (PropertiesFile& s, bool first, std::function<void (const String&)> st, std::vector<Pack> newsIn = {})
-            : settings (s), firstTime (first), status (std::move (st)), news (std::move (newsIn))
+        DownloadComponent (PropertiesFile& s, bool first, std::function<void (const String&)> st, std::vector<Pack> newsIn = {},
+                           std::function<void (bool)> fin = {})
+            : settings (s), firstTime (first), status (std::move (st)), news (std::move (newsIn)), finished (std::move (fin))
         {
             addAndMakeVisible (intro);
             intro.setColour (Label::textColourId, textDim);
@@ -244,6 +245,7 @@ namespace
                     self->downloadBtn.setButtonText ("Download again");
                     self->downloadBtn.setEnabled (true);
                     if (self->status) self->status (ok ? "StageRig Sounds are installed." : "The sounds download did not finish; Options > Download sounds and plugins... tries again.");
+                    if (self->finished) self->finished (ok);
                     self->refreshStates();
                 });
             }).detach();
@@ -259,6 +261,7 @@ namespace
         const bool firstTime;
         std::function<void (const String&)> status;
         std::vector<Pack> news;
+        std::function<void (bool)> finished;
         std::map<String, String> sums;
         bool running = false;
         std::shared_ptr<std::atomic<bool>> stop;
@@ -275,9 +278,9 @@ void showSoundsNews (PropertiesFile& settings, const std::vector<SoundsPacks::Pa
     perf::theme::launchDialog (content, "StageRig Sounds: new sounds", 720, content->preferredHeight());
 }
 
-void showSoundsDownload (PropertiesFile& settings, bool firstTime, std::function<void (const String&)> status)
+void showSoundsDownload (PropertiesFile& settings, bool firstTime, std::function<void (const String&)> status, std::function<void (bool)> finished)
 {
-    auto* content = new DownloadComponent (settings, firstTime, std::move (status));
+    auto* content = new DownloadComponent (settings, firstTime, std::move (status), {}, std::move (finished));
     perf::theme::launchDialog (content, firstTime ? "Download StageRig's free sounds and plugins?" : "StageRig Sounds: sounds and plugins", 720, content->preferredHeight());
 }
 

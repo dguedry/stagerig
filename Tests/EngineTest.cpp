@@ -6279,7 +6279,7 @@ int main()
                     const int solo = engine.addScene (staged, {});
                     CHECK (verse == 0 && chorus == 1 && solo == 2 && engine.songHasScenes (staged));
                     const auto& sg = engine.getSongs()[(size_t) staged];
-                    CHECK (sg.markers.size() == 3 && sg.markers[2].name == "Scene 3");
+                    CHECK (sg.markers.size() == 3 && sg.markers[2].name == "Part 3");
                     CHECK (sg.markers[0].actions.size() >= 1 && sg.markers[0].actions[0].kind == ActionDef::Kind::program && sg.markers[0].actions[0].input == 0 && sg.markers[0].actions[0].program == 92);
                     CHECK (sg.markers[1].actions[0].program == 93 && sg.markers[2].actions[0].program == 94);
                     engine.selectSong (staged); settle();
@@ -6312,7 +6312,7 @@ int main()
                                && acts.back().kind == ActionDef::Kind::midi);
                     }
                     engine.moveScene (staged, 2, 0);
-                    CHECK (sg.markers[0].name == "Scene 3" && sg.markers[1].name == "Verse" && engine.getScene() == 1);   // the scene in play moved with it
+                    CHECK (sg.markers[0].name == "Part 3" && sg.markers[1].name == "Verse" && engine.getScene() == 1);   // the scene in play moved with it
                     {
                         // A scene removed before the one in play: it stays the one in play.
                         auto m = sg.markers;
@@ -6712,7 +6712,7 @@ int main()
         // The programs around this one, for a keyboard that names them; choosing one, and an instrument, from it.
         {
             const auto v = fake->views.back();
-            CHECK (v.bankFirst == 96 && v.bankNames[4] == "Lead" && v.bankNames[7] == "Program 103" && v.bankNames[5].isEmpty());
+            CHECK (v.bankFirst == 96 && v.bankNames[4] == "Lead" && v.bankNames[7] == "Sound 103" && v.bankNames[5].isEmpty());
             CHECK (v.programAfter && v.pluginNames.size() == 1 && v.focusPlugin == 0 && v.knobLevels[0] >= 0.0f);
             ControlSurface::Touch t;
             t.type = ControlSurface::Touch::program; t.index = 7;

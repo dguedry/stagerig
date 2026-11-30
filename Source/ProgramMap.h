@@ -38,7 +38,7 @@ struct ProgramMap
     {
         juce::String h;
         h << "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\">\n"
-          << "<title>" << escape (title) << " - program map</title>\n<style>\n"
+          << "<title>" << escape (title) << " - sound map</title>\n<style>\n"
           << "  body { font-family: system-ui, sans-serif; margin: 18mm 14mm; color: #000; }\n"
           << "  h1 { font-size: 15pt; margin: 0 0 2mm; }\n"
           << "  .sub { font-size: 9pt; color: #555; margin-bottom: 6mm; }\n"
@@ -55,7 +55,7 @@ struct ProgramMap
           << "  .qrcap { font-size: 7.5pt; color: #555; margin-top: 1mm; line-height: 1.3; }\n"
           << "  @media print { body { margin: 10mm; } h2 { break-after: avoid; } tr { break-inside: avoid; } }\n"
           << "</style></head><body>\n"
-          << "<h1>" << escape (title) << "</h1>\n<div class=\"sub\">Program map";
+          << "<h1>" << escape (title) << "</h1>\n<div class=\"sub\">Sound map";
         h << " &middot; send these numbers as MIDI Program Change</div>\n";
 
         // A scannable code, so the sheet taped to the keyboard is also the way
@@ -63,7 +63,7 @@ struct ProgramMap
         if (tabletUrl.isNotEmpty())
             if (const auto qr = QrCode::encode (tabletUrl); qr.isValid())
                 h << "<div class=\"qr\">" << qr.toSvg (28)
-                  << "<div class=\"qrcap\">Scan to pick programs<br>from a tablet</div></div>\n";
+                  << "<div class=\"qrcap\">Scan to pick sounds<br>from a tablet</div></div>\n";
 
         for (const auto& in : setup.inputs)
         {
@@ -102,7 +102,7 @@ struct ProgramMap
                          << "<td class=\"what\">" << escape (summarise (p)) << "</td></tr>\n";
                 }
             }
-            if (rows.isEmpty()) h << "<p class=\"none\">No programs yet.</p>\n";
+            if (rows.isEmpty()) h << "<p class=\"none\">No sounds yet.</p>\n";
             else                h << "<table>\n" << rows << "</table>\n";
         }
         h << "</body></html>\n";

@@ -15,7 +15,8 @@ namespace perf
     Options ▸ Download sounds and plugins... any time after.
 
     `status` is told the outcome, on the message thread. */
-void showSoundsDownload (juce::PropertiesFile& settings, bool firstTime, std::function<void (const juce::String&)> status);
+void showSoundsDownload (juce::PropertiesFile& settings, bool firstTime, std::function<void (const juce::String&)> status,
+                         std::function<void (bool installed)> finished = {});
 
 /** The same window for what the release has new (SoundsPacks::whatsNew): those
     packs ticked and the rest not, packs this StageRig does not know listed too. */

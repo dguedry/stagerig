@@ -426,7 +426,7 @@ StringArray RemotePlugin::getProgramNames()
     for (int i = 0; i < n && ! in.isExhausted(); ++i)
     {
         /* A name that is only a number is no sound: "Program 3", "Default",
-           Kontakt's 128 "MIDI channel 0 program 5", Analog Lab's "ProgramChange 5"
+           Kontakt's 128 "MIDI channel 0 sound 5", Analog Lab's "ProgramChange 5"
            and FM8's "<disabled>", which are slots for program changes. Left blank, so the rest keep their numbers. */
         auto name = in.readString().trim();
         auto words = StringArray::fromTokens (name.toLowerCase(), " _-:#.", "");

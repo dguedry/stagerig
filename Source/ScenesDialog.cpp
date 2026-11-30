@@ -33,7 +33,7 @@ namespace
 
             addAndMakeVisible (addBtn);
             addBtn.setColour (TextButton::buttonColourId, accentDim);
-            addBtn.setTooltip ("A new scene at the end: what every keyboard plays right now -- its program, each instrument on or off and at its level");
+            addBtn.setTooltip ("A new part at the end: what every keyboard plays right now -- its sound, each instrument on or off and at its level");
             addBtn.onClick = [this]
             {
                 engine.addScene (songIndex, {});
@@ -46,9 +46,9 @@ namespace
             empty.setJustificationType (Justification::centred);
 
             addAndMakeVisible (pcPicks);
-            pcPicks.setTooltip ("On: while a song with scenes is in play, a keyboard's patch buttons go to its scenes -- 1 the first, 2 the second -- "
+            pcPicks.setTooltip ("On: while a song with parts is in play, a keyboard's patch buttons go to its parts -- 1 the first, 2 the second -- "
                                 "whatever song is up, and the same buttons work in every song (Gig Performer's setlist mode). "
-                                "Off: a program change picks the keyboard's own program, as a synth does. The same switch is under Options.");
+                                "Off: a program change picks the keyboard's own sound, as a synth does. The same switch is under Options.");
             pcPicks.setToggleState (engine.getSetup().programChangesPickScenes, dontSendNotification);
             pcPicks.onClick = [this] { engine.setProgramChangesPickScenes (pcPicks.getToggleState()); tell(); };
 
@@ -70,15 +70,15 @@ namespace
                 rows.push_back (std::move (row));
             }
             intro.setText (byHand
-                ? String ("A scene is one part of the song -- verse, chorus, solo -- and what every keyboard plays in it: "
-                          "its program, each instrument on or off and at its level, plus any part, effect or cue you add under Actions. "
-                          "Set the sounds up for the first part and press + Add scene; set them for the next part and add another. "
-                          "Entering the song enters the first scene. Next scene on the songs panel, a footswitch and the tablet step through them; Go goes straight to one.")
-                : String ("This song has a backing track, so its scenes are the track's sections, and the track enters them as it plays: "
+                ? String ("A part is a section of the song -- intro, verse, chorus, solo -- and what every keyboard plays in it: "
+                          "its sound, each instrument on or off and at its level, plus a backing-track part muted, an effect, or a cue you add under Actions. "
+                          "Set the sounds up for the first part and press + Add part; set them for the next part and add another. "
+                          "Entering the song enters the first part. Next part on the songs panel, a footswitch and the tablet step through them; Go goes straight to one.")
+                : String ("This song has a backing track, so its parts are the track's sections, and the track enters them as it plays: "
                           "Next, a footswitch or the tablet goes to the next one when the current one ends. "
                           "Mark where each starts on the timeline under Backing track...; here you name them and say what happens in each."),
                 dontSendNotification);
-            empty.setText (byHand ? "No scenes yet. Set every keyboard's sound for the first part of the song, then press + Add scene."
+            empty.setText (byHand ? "No parts yet. Set every keyboard's sound for the first part of the song, then press + Add part."
                                   : "No sections yet. Under Backing track..., double-click the timeline where each part of the song starts.",
                            dontSendNotification);
             empty.setVisible (rows.empty());
@@ -129,22 +129,22 @@ namespace
                 name.onTextChange = [this] { owner.update (index, [this] (MarkerDef& d) { d.name = name.getText().trim(); }); };
 
                 addAndMakeVisible (go);
-                go.setTooltip (byHand ? "Go to this scene now" : "Go here when the current section ends (while the track plays), or start Play here");
+                go.setTooltip (byHand ? "Go to this part now" : "Go here when the current section ends (while the track plays), or start Play here");
                 go.onClick = [this] { owner.go (index); };
                 addAndMakeVisible (actions);
                 actions.setButtonText (m.actions.empty() ? "Actions..." : String ((int) m.actions.size()) + (m.actions.size() == 1 ? " action..." : " actions..."));
-                actions.setTooltip ("What happens on going here: each keyboard's program and instruments, a part muted, an effect bypassed, a cue to the lights");
+                actions.setTooltip ("What happens on going here: each keyboard's sound and instruments, a backing-track part muted, an effect bypassed, a cue to the lights");
                 actions.onClick = [this] { owner.editActions (index); };
                 addAndMakeVisible (remove);
-                remove.setTooltip (byHand ? "Remove this scene" : "Remove this section (the music is untouched)");
+                remove.setTooltip (byHand ? "Remove this part" : "Remove this section (the music is untouched)");
                 remove.onClick = [this] { owner.removeAt (index); };
                 if (byHand)
                 {
                     addAndMakeVisible (capture);
-                    capture.setTooltip ("This scene becomes what every keyboard plays right now: its program, each instrument on or off and at its level. Its other actions stay.");
+                    capture.setTooltip ("This part becomes what every keyboard plays right now: its sound, each instrument on or off and at its level. Its other actions stay.");
                     capture.onClick = [this] { owner.capture (index); };
                     addAndMakeVisible (up);
-                    up.setTooltip ("Move this scene up");
+                    up.setTooltip ("Move this part up");
                     up.setEnabled (index > 0);
                     up.onClick = [this] { owner.move (index, index - 1); };
                 }
@@ -263,8 +263,8 @@ namespace
         Label intro, empty;
         Viewport viewport;
         Component list;
-        TextButton addBtn { "+ Add scene" };
-        ToggleButton pcPicks { "The keyboards' program changes pick the scene" };
+        TextButton addBtn { "+ Add part" };
+        ToggleButton pcPicks { "The keyboards' program changes pick the part" };
         std::vector<std::unique_ptr<Row>> rows;
     };
 }
@@ -308,7 +308,7 @@ void showScenesDialog (Engine& engine, int songIndex, std::function<void()> chan
     const auto& sg = songs[(size_t) songIndex];
     auto* content = new ScenesComponent (engine, songIndex, std::move (changed));
     const int height = 12 + 74 + 6 + jmax (60, (int) sg.markers.size() * 34) + 8 + 28 + 12;
-    new ScenesWindow ("Scenes: " + (sg.name.isNotEmpty() ? sg.name : String ("this song")), content, 680, jlimit (300, 720, height + 40));   // deletes itself when closed
+    new ScenesWindow ("Parts: " + (sg.name.isNotEmpty() ? sg.name : String ("this song")), content, 680, jlimit (300, 720, height + 40));   // deletes itself when closed
 }
 
 } // namespace perf

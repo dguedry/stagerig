@@ -172,7 +172,17 @@ private:
        bar, said once per release (settings "soundsNewsSeen"). */
     void checkForSounds();
     void showSoundsButton();
+    /** The demo (in the free-plugins pack): a fresh copy beside the settings opened,
+        its keyboard input given the keyboard plugged in. What was open is kept. */
+    void openDemo (bool welcome = false);
+    bool setupIsEmpty() const;
+    /** The first download just finished: the demo opens once the new plugins are looked at (or after a while regardless). */
+    double demoAfterScanSince = 0.0;
     juce::TextButton soundsBtn;
+    /** Where the show is, in one line under the toolbar: set list > song > part >
+        what each keyboard plays. How songs, parts and sounds nest, said by showing it. */
+    juce::Label whereLabel;
+    juce::String whereText() const;
     SoundsPacks::News soundsNews;
     bool soundsChecking = false;
     double lastSoundsCheck = -1.0e12;
