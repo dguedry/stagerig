@@ -66,6 +66,14 @@ struct SoundFiles
         was named, else stays empty. False: nothing here fits. */
     static bool findPlugin (juce::PluginDescription& d, const juce::File& settingsFolder, PluginHost&, juce::String* standIn = nullptr);
 
+    /** findPlugin for every instrument and effect of a whole setup, as it is
+        opened: a setup made on another computer (the demo, one a friend sent)
+        names that computer's paths. What is here as named is left alone; what
+        is found another way is pointed at it, its state converted when the
+        format changed. `changed` gets a line for each stand-in, `missing` the
+        names of what nothing here fits. Returns how many were re-pointed. */
+    static int resolveSetup (Setup&, const juce::File& settingsFolder, PluginHost&, juce::StringArray* changed = nullptr, juce::StringArray* missing = nullptr);
+
     /** What identifies a plugin wherever it is installed, whatever its file is
         called, on Windows or Linux alike: "vst3:<class id hash>", "clap:<id>",
         "lv2:<uri>"; empty for a sampled instrument and for formats without one. */

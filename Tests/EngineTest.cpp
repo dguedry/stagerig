@@ -994,6 +994,139 @@ static int exportSounds (const String& spec)
     std::_Exit (failed);
 }
 
+/** STAGERIG_TEST_OPEN_SETUP=<setup file>: a setup opened the way StageRig opens
+    it (its plugins and sampled instruments looked up here: SoundFiles::resolveSetup,
+    with this computer's plugin list and the free-plugins pack), then every sound
+    on every keyboard chosen and played, and every song with each of its parts.
+    For the demo in stagerig-sounds. Prints what is missing, what fails to load
+    and what is silent; the exit code counts them. Starts Wine for a bridged plugin. */
+static int openSetup (const String& path)
+{
+    const File scratch = File::getSpecialLocation (File::tempDirectory).getChildFile ("StageRigOpenSetup-" + String (Time::currentTimeMillis()));
+    scratch.createDirectory();
+    struct Cleanup { File d; ~Cleanup() { d.deleteRecursively(); } } cleanup { scratch };
+    PropertiesFile::Options opts;
+    opts.applicationName = "StageRigOpenSetup";
+    opts.filenameSuffix = "settings";
+    PropertiesFile settings (scratch.getChildFile ("test.settings"), opts);
+    /* STAGERIG_TEST_PLUGINS_PACK=<a "StageRig Plugins" folder> and STAGERIG_TEST_LIBRARIES=<folders, colon-separated>:
+       the packs as built, before they are installed (LV2_PATH is read when the host starts). */
+    const String packDir (std::getenv ("STAGERIG_TEST_PLUGINS_PACK") != nullptr ? std::getenv ("STAGERIG_TEST_PLUGINS_PACK") : "");
+    if (packDir.isNotEmpty())
+    {
+        const auto was = SystemStats::getEnvironmentVariable ("LV2_PATH", "~/.lv2:/usr/lib/lv2:/usr/local/lib/lv2");
+        ::setenv ("LV2_PATH", (File (packDir).getChildFile ("lv2").getFullPathName() + ":" + was).toRawUTF8(), 1);
+    }
+    File soundsSettings = File::getSpecialLocation (File::userApplicationDataDirectory).getChildFile ("StageRig");
+    if (const char* libs = std::getenv ("STAGERIG_TEST_LIBRARIES"); libs != nullptr && *libs != 0)
+    {
+        soundsSettings = scratch;
+        scratch.getChildFile ("Sample libraries.txt").replaceWithText (StringArray::fromTokens (libs, ":", {}).joinIntoString ("\n") + "\n");
+    }
+    PluginHost host (settings);
+    // This computer's plugin list, as StageRig has it, and the free-plugins pack's.
+    if (auto xml = parseXML (File::getSpecialLocation (File::userApplicationDataDirectory).getChildFile ("StageRig/StageRig.settings")))
+        for (auto* v : xml->getChildWithTagNameIterator ("VALUE"))
+            if (v->getStringAttribute ("name") == "pluginList")
+                if (auto* kp = v->getChildByName ("KNOWNPLUGINS")) host.getKnownPlugins().recreateFromXml (*kp);
+    for (auto* f : host.getFormatManager().getFormats())
+    {
+        auto folders = PluginHost::packPluginFolders (f->getName());
+        if (packDir.isNotEmpty() && (f->getName() == "VST3" || f->getName() == "LV2"))
+            folders.insert (0, File (packDir).getChildFile (f->getName().toLowerCase()));
+        for (const auto& folder : folders)
+            for (const auto& bundle : folder.findChildFiles (File::findFilesAndDirectories, false))
+            {
+                OwnedArray<PluginDescription> types;
+                f->findAllTypesForFile (types, bundle.getFullPathName());
+                for (auto* t : types) host.getKnownPlugins().addType (*t);
+            }
+    }
+    // The pack as built counts as the pack: its copy of a plugin wins, as it does installed.
+    if (packDir.isNotEmpty())
+        for (const auto& d : host.getKnownPlugins().getTypes())
+            if (! d.fileOrIdentifier.startsWith (packDir) && d.pluginFormatName == "VST3")
+                for (const auto& o : host.getKnownPlugins().getTypes())
+                    if (o.fileOrIdentifier.startsWith (packDir) && stablePluginId (o) == stablePluginId (d)) { host.getKnownPlugins().removeType (d); break; }
+    host.preferPackPlugins();
+
+    Setup setup;
+    if (const auto r = Setup::loadFromFile (File (path), setup); r.failed()) { std::printf ("OPEN: could not read %s: %s\n", path.toRawUTF8(), r.getErrorMessage().toRawUTF8()); return 1; }
+    int problems = 0;
+    StringArray changed, missing;
+    // Sampled instruments are looked for where StageRig on this computer looks, its sample libraries too.
+    const int repointed = SoundFiles::resolveSetup (setup, soundsSettings, host, &changed, &missing);
+    std::printf ("OPEN %s: %d inputs, %d songs, %d sets; %d plugins or instruments found where this computer keeps them\n", File (path).getFileName().toRawUTF8(),
+                 (int) setup.inputs.size(), (int) setup.songs.size(), (int) setup.sets.size(), repointed);
+    for (const auto& c : changed) std::printf ("  stand-in: %s\n", c.toRawUTF8());
+    for (const auto& m : missing) { std::printf ("  MISSING: %s\n", m.toRawUTF8()); ++problems; }
+
+    Engine engine (host, settings, /*startAudioDevice*/ false);
+    engine.setPreloadAllPrograms (false);
+    auto settle = [&engine] { const auto t0 = Time::getMillisecondCounterHiRes(); pump (30);
+                              while (engine.hasPendingLoads() && Time::getMillisecondCounterHiRes() - t0 < 180000.0) pump (50); };
+    engine.loadSetup (setup);
+    settle();
+    auto chord = [&engine] (int input)
+    {
+        float peak = 0.0f;
+        for (int t = 0; t < 10 && peak <= 0.001f; ++t)
+        {
+            // A chord, and every other try a drum kit's kick, snare and hi-hat (a chord falls past most kits' keys).
+            const std::vector<int> notes = (t % 2 == 0) ? std::vector<int> { 48, 60, 64, 67 } : std::vector<int> { 36, 38, 42 };
+            for (int n : notes) engine.injectMidi (input, MidiMessage::noteOn (1, n, (uint8) 100));
+            for (int i = 0; i < 30; ++i) { peak = jmax (peak, render (engine, 8)); pump (15); }
+            for (int n : notes) engine.injectMidi (input, MidiMessage::noteOff (1, n));
+            render (engine, 40);
+        }
+        return peak;
+    };
+    const auto& inputs = engine.getSetup().inputs;
+    for (int i = 0; i < (int) inputs.size(); ++i)
+    {
+        if (inputs[(size_t) i].isTrack() || inputs[(size_t) i].isAudio()) continue;
+        for (int p = 0; p < InputDef::numPrograms; ++p)
+        {
+            const auto& prog = inputs[(size_t) i].programs[(size_t) p];
+            if (prog.slots.empty()) continue;
+            engine.selectProgram (i, p);
+            settle();
+            String errors;
+            for (int sl = 0; sl < (int) prog.slots.size(); ++sl)
+                if (const auto e = engine.getPluginLoadError (i, p, sl); e.isNotEmpty()) errors << "  " << e;
+            const float peak = chord (i);
+            const bool bad = errors.isNotEmpty() || peak <= 0.001f;
+            std::printf ("  %s %s %03d %-28s %s peak %.3f%s\n", bad ? "FAIL" : "ok  ", inputs[(size_t) i].name.toRawUTF8(), p,
+                         (prog.name + (prog.group.isNotEmpty() ? " [" + prog.group + "]" : String())).toRawUTF8(),
+                         String ((int) prog.slots.size()).toRawUTF8(), peak, errors.toRawUTF8());
+            if (bad) ++problems;
+        }
+    }
+    const auto songs = engine.getSongs();
+    for (int s = 0; s < (int) songs.size(); ++s)
+    {
+        engine.selectSong (s);
+        settle();
+        const int parts = engine.getSceneCount();
+        for (int part = 0; part < jmax (1, parts); ++part)
+        {
+            if (parts > 0) { engine.selectScene (part); settle(); }
+            float peak = 0.0f;
+            for (int i = 0; i < (int) inputs.size(); ++i)
+                if (! inputs[(size_t) i].isTrack() && ! inputs[(size_t) i].isAudio() && ! inputs[(size_t) i].programs[(size_t) inputs[(size_t) i].currentProgram].slots.empty())
+                    peak = jmax (peak, chord (i));
+            const bool bad = peak <= 0.001f;
+            std::printf ("  %s song %-24s %s peak %.3f\n", bad ? "FAIL" : "ok  ", songs[(size_t) s].name.toRawUTF8(),
+                         parts > 0 ? ("part " + String (part + 1) + "/" + String (parts) + " " + songs[(size_t) s].markers[(size_t) part].name).toRawUTF8() : "(no parts)", peak);
+            if (bad) ++problems;
+        }
+    }
+    for (const auto& set : engine.getSets()) std::printf ("  set list %s: %d songs\n", set.name.toRawUTF8(), (int) set.songs.size());
+    std::printf ("OPEN: %d problem(s)\n", problems);
+    std::fflush (stdout);
+    std::_Exit (problems);
+}
+
 /* A keyboard speaking MIDI-CI Property Exchange, played by JUCE's own
    MIDI-CI: it finds StageRig, reads the program in play, the programs and the
    knobs, and is told when the program changes. Each answer is checked against
@@ -1349,6 +1482,8 @@ int main()
         return probeSounds (String (n));
     if (const char* n = std::getenv ("STAGERIG_TEST_EXPORT_SOUND"); n != nullptr && *n != 0)
         return exportSounds (String (n));
+    if (const char* n = std::getenv ("STAGERIG_TEST_OPEN_SETUP"); n != nullptr && *n != 0)
+        return openSetup (String (n));
     if (const char* n = std::getenv ("STAGERIG_TEST_LEVELS"); n != nullptr && *n != 0)
         return probeLevels (String (n));
     if (const char* n = std::getenv ("STAGERIG_TEST_SAMPLER"); n != nullptr && *n != 0)
@@ -5702,6 +5837,10 @@ int main()
                     // One shared word is too little to choose by: nothing, and the player is asked
                     CHECK (SfzSynth::find (settingsDir, "Bosendorfer Piano", "x.sfz", &standIn) == File());
                     CHECK (SfzSynth::find (settingsDir, "Flugelhorn", "x.sfz", &standIn) == File());
+                    // A telling word in another kind of instrument is not a stand-in: a French horn is no French harpsichord
+                    settingsDir.getChildFile ("Instruments/Old Keys/Harpsichord, French.sfz").create();
+                    settingsDir.getChildFile ("Instruments/Old Keys/Harpsichord, French.sfz").replaceWithText ("<region> sample=*sine\n");
+                    CHECK (SfzSynth::find (settingsDir, "French Horn", "x.sfz", &standIn) == File());
                     settingsDir.getChildFile ("Instruments").deleteRecursively();
                 }
 

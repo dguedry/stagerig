@@ -80,7 +80,7 @@ bool SoundFiles::findPlugin (PluginDescription& d, const File& settingsFolder, P
     {
         String s;
         const auto f = SfzSynth::find (settingsFolder, d.name, d.fileOrIdentifier, &s);
-        if (f != File() && s.isEmpty()) return true;                      // the instrument itself
+        if (f != File() && s.isEmpty()) { d.fileOrIdentifier = f.getFullPathName(); return true; }      // the instrument itself, where it is here
         PluginDescription remembered;
         if (rememberedStandIn (settingsFolder, d, remembered) && pluginExists (remembered, settingsFolder, host)) return chosen (remembered);
         if (f == File()) return false;
@@ -112,6 +112,51 @@ bool SoundFiles::findPlugin (PluginDescription& d, const File& settingsFolder, P
     PluginDescription remembered;
     if (rememberedStandIn (settingsFolder, d, remembered) && pluginExists (remembered, settingsFolder, host)) return chosen (remembered);
     return false;
+}
+
+int SoundFiles::resolveSetup (Setup& setup, const File& settingsFolder, PluginHost& host, StringArray* changed, StringArray* missing)
+{
+    int repointed = 0;
+    std::map<String, std::pair<bool, PluginDescription>> seen;     // each plugin looked up once
+    auto resolve = [&] (PluginDescription& d, MemoryBlock& state, String& stateFormat)
+    {
+        if (d.name.isEmpty() && d.fileOrIdentifier.isEmpty()) return;
+        // Here as named: nothing to look up (and no library search for a sampled instrument at every start).
+        if (isSampler (d) ? (File::isAbsolutePath (d.fileOrIdentifier) && File (d.fileOrIdentifier).existsAsFile()) : pluginExists (d, settingsFolder, host)) return;
+        const auto key = d.pluginFormatName + "|" + d.fileOrIdentifier + "|" + d.name;
+        auto it = seen.find (key);
+        String standIn;
+        if (it == seen.end())
+        {
+            auto found = d;
+            const bool ok = findPlugin (found, settingsFolder, host, &standIn);
+            it = seen.emplace (key, std::make_pair (ok, found)).first;
+            if (! ok && missing != nullptr) missing->addIfNotAlreadyThere (d.name);
+            if (ok && standIn.isNotEmpty() && changed != nullptr) changed->addIfNotAlreadyThere (standIn);
+        }
+        if (! it->second.first) return;
+        const auto was = d.pluginFormatName;
+        d = it->second.second;
+        if (d.pluginFormatName != was && state.getSize() > 0 && stateFormat.isEmpty()) stateFormat = was;
+        ++repointed;
+    };
+    auto chain = [&] (std::vector<EffectDef>& effects)
+    {
+        for (auto& e : effects) if (e.isPlugin()) resolve (e.plugin, e.state, e.stateFormat);
+    };
+    for (auto& in : setup.inputs)
+        for (auto& p : in.programs)
+        {
+            for (auto& s : p.slots)
+            {
+                if (s.kind == SlotDef::Kind::plugin) resolve (s.plugin, s.state, s.stateFormat);
+                chain (s.effects);
+                chain (s.midiEffects);
+            }
+            chain (p.effects);
+        }
+    for (auto& o : setup.outputs) chain (o.chain.effects);
+    return repointed;
 }
 
 bool SoundFiles::write (const File& file, const ProgramDef& program, const String& kind, const String& about, String& error)

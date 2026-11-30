@@ -4577,6 +4577,10 @@ bool MainComponent::loadSetupFile (const File& f)
         }
     }
     const int madeBy = s.loadedFormatVersion;
+    /* Made on another computer (the demo, a friend's): its plugins and sampled
+       instruments are looked up here, as a shared sound's are. */
+    StringArray changed, missing;
+    const int repointed = SoundFiles::resolveSetup (s, getSettings().getFile().getParentDirectory(), engine.getPluginHost(), &changed, &missing);
     engine.loadSetup (std::move (s));
     setCurrentFile (f == getAutosaveFile() ? File() : f);
     if (madeBy > Setup::formatVersion)
@@ -4601,7 +4605,11 @@ bool MainComponent::loadSetupFile (const File& f)
         showStatus ("Loaded " + f.getFileName() + ".  A newer autosave exists ("
                     + getAutosaveFile().getLastModificationTime().toString (false, true, false, true) + "): Open... > " + getAutosaveFile().getFileName());
     else
-        showStatus ("Loaded " + f.getFileName());
+        showStatus ("Loaded " + f.getFileName()
+                    + (! missing.isEmpty() ? ".  Not on this computer: " + missing.joinIntoString (", ")
+                       : repointed > 0 ? ".  " + String (repointed) + (repointed == 1 ? " instrument or effect was" : " instruments and effects were") + " found where this computer keeps them" : String())
+                    + (changed.isEmpty() ? String() : ".  " + changed[0] + (changed.size() > 1 ? " (and " + String (changed.size() - 1) + " more)" : String())));
+    if (repointed > 0) dirty = true;      // saved as this computer has them
     return true;
 }
 

@@ -311,6 +311,8 @@ const SfzSynth::Instrument* SfzSynth::standInFor (const String& wanted, const Ar
         const auto where = nameWords (i.path.isNotEmpty() ? i.library + "/" + i.path : i.library + "/" + i.name);
         bool named = false;
         for (const auto& w : telling) named = named || where.contains (w);
+        // A telling word names a library, not a kind of sound: "French" is not a French horn's harpsichord.
+        if (named && wantedKind != "Other" && i.category != "Other" && i.category != wantedKind) named = false;
         const auto fam = nameWords (i.family);
         int shared = 0;
         for (const auto& w : fam) shared += want.contains (w) ? 1 : 0;
