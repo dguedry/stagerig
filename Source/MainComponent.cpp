@@ -923,7 +923,9 @@ public:
         for (int i = 0; i < (int) effects.size(); ++i)
         {
             auto row = std::make_unique<Row> (*this, i);
-            row->update (effects[(size_t) i],
+            auto shown = effects[(size_t) i];        // on or bypassed as it is now: a scene may have it for itself
+            if (! Engine::isOutputAddress (inputIndex)) shown.bypassed = engine.effectBypassedNow (inputIndex, program, slot, i);
+            row->update (shown,
                          engine.isPluginAlive (inputIndex, program, slot, i),
                          engine.isPluginLoading (inputIndex, program, slot, i),
                          engine.getPluginLoadError (inputIndex, program, slot, i),
@@ -3097,6 +3099,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
         m.addSectionHeader ("Playing");
         m.addItem (1, "Free up memory: unload a program's plugins after changing away  (changing back waits for them to load)", true, ! setup.preloadAllPrograms);
         m.addItem (2, "Let held notes ring through a program change", true, setup.holdAcrossChange);
+        m.addItem (15, "A keyboard's program change picks the song's scene, not the keyboard's program  (while a song with scenes is in play)", true, setup.programChangesPickScenes);
         m.addSectionHeader ("Sound and sync");
         m.addItem (5, "Outputs & master effects...");
         {
@@ -3214,6 +3217,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
             {
                 case 1: engine.setPreloadAllPrograms (! s.preloadAllPrograms); break;
                 case 2: engine.setHoldAcrossChange (! s.holdAcrossChange); break;
+                case 15: engine.setProgramChangesPickScenes (! s.programChangesPickScenes); break;
                 case 3: engine.refreshMidiDevices(); showStatus ("MIDI devices rescanned"); break;
                 case 4: printProgramMap(); break;
                 case 5: showOutputs(); break;

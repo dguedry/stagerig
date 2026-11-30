@@ -45,6 +45,13 @@ namespace
             empty.setColour (Label::textColourId, textDim);
             empty.setJustificationType (Justification::centred);
 
+            addAndMakeVisible (pcPicks);
+            pcPicks.setTooltip ("On: while a song with scenes is in play, a keyboard's patch buttons go to its scenes -- 1 the first, 2 the second -- "
+                                "whatever song is up, and the same buttons work in every song (Gig Performer's setlist mode). "
+                                "Off: a program change picks the keyboard's own program, as a synth does. The same switch is under Options.");
+            pcPicks.setToggleState (engine.getSetup().programChangesPickScenes, dontSendNotification);
+            pcPicks.onClick = [this] { engine.setProgramChangesPickScenes (pcPicks.getToggleState()); tell(); };
+
             rebuild();
             startTimerHz (4);
         }
@@ -90,6 +97,8 @@ namespace
             auto bottom = r.removeFromBottom (28);
             r.removeFromBottom (8);
             addBtn.setBounds (bottom.removeFromLeft (130));
+            bottom.removeFromLeft (16);
+            pcPicks.setBounds (bottom);
             if (rows.empty())
             {
                 empty.setBounds (r.removeFromTop (60));
@@ -243,6 +252,7 @@ namespace
             if (sg == nullptr) return;
             const int current = engine.currentSongIndex() == songIndex && sg->isPlayedByHand() ? engine.getScene() : -1;
             if ((int) sg->markers.size() != lastCount || current != lastCurrent || sg->isPlayedByHand() != byHand) rebuild();
+            pcPicks.setToggleState (engine.getSetup().programChangesPickScenes, dontSendNotification);     // Options may have switched it
         }
 
         Engine& engine;
@@ -254,6 +264,7 @@ namespace
         Viewport viewport;
         Component list;
         TextButton addBtn { "+ Add scene" };
+        ToggleButton pcPicks { "The keyboards' program changes pick the scene" };
         std::vector<std::unique_ptr<Row>> rows;
     };
 }

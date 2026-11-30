@@ -863,6 +863,7 @@ var Setup::toVar() const
     o->setProperty ("preloadAllPrograms", preloadAllPrograms);     // for StageRig 0.1.106 and older
     o->setProperty ("releaseTailSeconds", releaseTailSeconds);
     o->setProperty ("holdAcrossChange", holdAcrossChange);
+    o->setProperty ("programChangesPickScenes", programChangesPickScenes);
     o->setProperty ("tempoBpm", tempoBpm);
     o->setProperty ("tapTempoCC", tapTempoCC);
     if (! clockOut.empty())
@@ -921,6 +922,7 @@ Setup Setup::fromVar (const var& v)
     s.preloadAllPrograms = ! prop<bool> (v, "unloadAfterChange", false);
     s.releaseTailSeconds = prop<double> (v, "releaseTailSeconds", 4.0);
     s.holdAcrossChange = prop<bool> (v, "holdAcrossChange", true);
+    s.programChangesPickScenes = prop<bool> (v, "programChangesPickScenes", false);
     s.tempoBpm           = prop<double> (v, "tempoBpm", 120.0);   // absent in older setups
     s.tapTempoCC         = prop<int>    (v, "tapTempoCC", 0);
     if (auto* ports = obj (v) != nullptr ? obj (v)->getProperty ("clockOut").getArray() : nullptr)

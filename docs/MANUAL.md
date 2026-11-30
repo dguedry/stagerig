@@ -160,8 +160,9 @@ changes. **Open...** opens a setup file.
 **Options** holds the things set once, in six groups. *Keyboards and
 pedals*: **Your keyboards...** (what is connected and how StageRig talks to
 each), **Pedals and buttons** (the Controls panel's Everywhere tab, below
-the instruments) and **Rescan MIDI devices**. *Playing*: **Free up memory** and **Let
-held notes ring through a program change**. *Sound and sync*: **Outputs &
+the instruments) and **Rescan MIDI devices**. *Playing*: **Free up memory**,
+**Let held notes ring through a program change** and **A keyboard's program
+change picks the song's scene** (see *Scenes*). *Sound and sync*: **Outputs &
 master effects...**, **General MIDI sounds...**, **Send MIDI clock to** and
 **Ableton Link**. *The show*: **Pre-show check...**, **Print the program
 list...** and **Record the gig**. *The look*: **Colours**. *StageRig*:
@@ -261,7 +262,9 @@ Each keyboard input has, below the list:
   channels, which is how a single controller drives both a left-hand and a
   right-hand sound.
 - **Respond to Program Change** -- untick for an input whose sounds you want to
-  change only by hand.
+  change only by hand. A program change that gets through picks this input's
+  program of that number, or, with **the keyboards' program changes pick the
+  scene** on (see *Scenes*), the scene of the song in play.
 - **Arrive on** -- which channel this input's Program Change messages arrive
   on. *Same as notes* is the default and is right for most keyboards. Some
   workstations send program changes on a fixed channel instead of the one they
@@ -1166,23 +1169,36 @@ moment you ask for it, and the keys you hold keep sounding.
 the keys: set every keyboard up for the first part, press **+ Add scene**;
 set them for the next part, add another. A scene holds, for every keyboard,
 its program and each of that program's instruments on or off and at its
-level, so one program can carry the whole song: put the piano, the pad and
-the strings in it, turn the pad off and add the verse, turn it on and the
-piano down and add the chorus. A song in ten parts takes one program, not
-ten. In the window each scene has **Go** (go there now), **Capture** (make it
-what is playing now, keeping its other actions), **Actions...** (a part of
-the backing track muted, an effect bypassed, an instrument turned off or
-to a level, a cue to a lighting desk or a hardware synth) and **^** to move
+level, and each of its effects on or bypassed, so one program can carry the
+whole song: put the piano, the pad and the strings in it, turn the pad off
+and add the verse, turn it on and the piano down and add the chorus. A song
+in ten parts takes one program, not ten. The same goes for a sound you use
+in many songs: one B3 program with an amp simulator on it, the amp bypassed
+in the songs that want it clean, on in the ones that want it driven, with
+the scene deciding. In the window each scene has **Go** (go there now),
+**Capture** (make it what is playing now, keeping its other actions),
+**Actions...** (a part of the backing track muted, a cue to a lighting desk
+or a hardware synth, or any instrument or effect by hand) and **^** to move
 it up; click a name to rename it. Entering the song enters its first scene,
 and the scene in play is lit.
 
-What a scene does to an instrument is for the scene only: the program as
-saved is never changed by playing it, and picking the program any other way
--- from the list, a pedal, the keyboard's own buttons -- plays it as saved.
-The instrument rows, the Stage panel and the tablet show what plays now.
-Turning an instrument on or off, or its level, by hand always changes the
-program as saved, in a scene or not; a scene keeps what it was captured with
-until you press its **Capture** again.
+What a scene does to an instrument or an effect is for the scene only: the
+program as saved is never changed by playing it, and picking the program any
+other way -- from the list, a pedal, the keyboard's own buttons -- plays it
+as saved. The instrument rows, the effect rows, the Stage panel and the
+tablet show what plays now. Turning an instrument or an effect on or off, or
+a level, by hand always changes the program as saved, in a scene or not; a
+scene keeps what it was captured with until you press its **Capture** again.
+
+**The keyboards' program changes pick the scene**, in the Scenes window and
+under **Options**, is for a keyboard with patch buttons: on, while a song
+with scenes is in play, program 1 from any keyboard goes to the first scene,
+2 to the second, and so on, whatever song is up -- the same buttons mean
+intro, verse, chorus in every song, as in Gig Performer's setlist mode. A
+number past the last scene does nothing. With no song in play, or a song
+with no scenes, a program change picks the keyboard's own program, as it
+always does with the switch off: the keyboard's 128 programs are its bank
+of sounds, and the songs and scenes a layer on top that recalls them.
 
 A song with a backing track is on the track's clock, so its scenes are the
 track's **sections**, marked on the timeline under **Backing track...** (see

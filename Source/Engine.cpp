@@ -1522,6 +1522,7 @@ Setup Engine::captureSetup (int budgetMs, bool onlyChanged)
 void Engine::setPreloadAllPrograms (bool b)  { setup.preloadAllPrograms = b; }
 void Engine::setReleaseTailSeconds (double s) { setup.releaseTailSeconds = jlimit (0.0, 30.0, s); }
 void Engine::setHoldAcrossChange (bool b)     { setup.holdAcrossChange = b; }
+void Engine::setProgramChangesPickScenes (bool b) { setup.programChangesPickScenes = b; }
 
 //==============================================================================
 void Engine::setTempoBpm (double bpm)
@@ -3025,13 +3026,14 @@ void Engine::captureScene (int songIndex, int sceneIndex)
     auto& s = setup.songs[(size_t) songIndex];
     if (sceneIndex < 0 || sceneIndex >= (int) s.markers.size()) return;
     auto& actions = s.markers[(size_t) sceneIndex].actions;
-    /* The program and instrument actions go, replaced by what plays now: one
-       program per input, then each of its instruments, on or off and at its
-       level -- the scene's variation, all of it, so the scene sounds the same
-       whatever the program was last saved as. Playing the scene later sets
-       them for itself only (setSlotLive). Parts, effects and cues stay. */
+    /* The program, instrument and effect actions go, replaced by what plays
+       now: one program per input, then each of its instruments, on or off and
+       at its level, and each effect, on or bypassed -- the scene's variation,
+       all of it, so the scene sounds the same whatever the program was last
+       saved as. Playing the scene later sets them for itself only
+       (setSlotLive, setEffectLive). Parts and cues stay. */
     actions.erase (std::remove_if (actions.begin(), actions.end(), [] (const ActionDef& a)
-        { return a.kind == ActionDef::Kind::program || a.kind == ActionDef::Kind::instrument; }), actions.end());
+        { return a.kind == ActionDef::Kind::program || a.kind == ActionDef::Kind::instrument || a.kind == ActionDef::Kind::effect; }), actions.end());
     std::vector<ActionDef> programs;
     for (int i = 0; i < (int) setup.inputs.size(); ++i)
     {
@@ -3041,6 +3043,17 @@ void Engine::captureScene (int songIndex, int sceneIndex)
         if (a.program < 0) continue;
         programs.push_back (a);
         const auto& prog = setup.inputs[(size_t) i].programs[(size_t) a.program];
+        auto effectsOf = [&] (int chain)
+        {
+            const auto* c = prog.chainFor (chain);
+            for (int e = 0; c != nullptr && e < (int) c->size(); ++e)
+            {
+                ActionDef v;
+                v.kind = ActionDef::Kind::effect; v.input = i; v.program = a.program; v.chain = chain; v.effect = e;
+                v.on = ! effectBypassedNow (i, a.program, chain, e);
+                programs.push_back (v);
+            }
+        };
         for (int sl = 0; sl < (int) prog.slots.size(); ++sl)
         {
             const bool on = slotEnabledNow (i, a.program, sl);
@@ -3048,7 +3061,10 @@ void Engine::captureScene (int songIndex, int sceneIndex)
             ActionDef v;
             v.kind = ActionDef::Kind::instrument; v.input = i; v.program = a.program; v.slot = sl; v.on = on; v.gainDb = dB;
             programs.push_back (v);
+            effectsOf (ProgramDef::midiChainOf (sl));
+            effectsOf (sl);
         }
+        effectsOf (-1);
     }
     actions.insert (actions.begin(), programs.begin(), programs.end());
     listeners.call ([] (Listener& l) { l.transportChanged(); l.setupChanged(); });
@@ -3248,7 +3264,7 @@ void Engine::performAction (int songIndex, const ActionDef& a)
         }
         case ActionDef::Kind::effect:
             if (validInput (a.input))
-                setEffectBypassed (a.input, a.program >= 0 ? a.program : setup.inputs[(size_t) a.input].currentProgram, a.chain, a.effect, ! a.on);
+                setEffectLive (a.input, a.program >= 0 ? a.program : setup.inputs[(size_t) a.input].currentProgram, a.chain, a.effect, a.on);
             break;
         case ActionDef::Kind::instrument:
             if (validInput (a.input))
@@ -3864,11 +3880,18 @@ void Engine::selectProgram (int inputIndex, int program)
        was captured. */
     {
         const auto& progDef = def.programs[(size_t) program];
+        auto restoreChain = [] (std::vector<std::unique_ptr<EffectRuntime>>& rt, const std::vector<EffectDef>& def)
+        {
+            for (size_t e = 0; e < rt.size() && e < def.size(); ++e) rt[e]->bypassed.store (def[e].bypassed);
+        };
         for (size_t sl = 0; sl < next->slots.size() && sl < progDef.slots.size(); ++sl)
         {
             next->slots[sl]->enabled.store (progDef.slots[sl].enabled);
             next->slots[sl]->gain.store (Decibels::decibelsToGain (progDef.slots[sl].gainDb, -60.0f));
+            restoreChain (next->slots[sl]->effects, progDef.slots[sl].effects);
+            restoreChain (next->slots[sl]->midiEffects, progDef.slots[sl].midiEffects);
         }
+        restoreChain (next->effects, progDef.effects);
     }
 
     // `active` only changes on this thread, so reading it outside the lock is safe.
@@ -4563,6 +4586,28 @@ void Engine::setSlotLive (int inputIndex, int program, int slotIndex, bool on, f
     rt->slots[(size_t) slotIndex]->enabled.store (on);
     rt->slots[(size_t) slotIndex]->gain.store (Decibels::decibelsToGain (jlimit (-60.0f, 12.0f, gainDb), -60.0f));
     listeners.call ([=] (Listener& l) { l.slotLiveChanged (inputIndex, program, slotIndex); });
+}
+
+void Engine::setEffectLive (int inputIndex, int program, int chain, int effect, bool on)
+{
+    auto* rt = getLoaded (inputIndex, program);
+    if (rt == nullptr) return;
+    auto* c = runtimeChainFor (*rt, chain);
+    if (c == nullptr || effect < 0 || effect >= (int) c->size()) return;
+    (*c)[(size_t) effect]->bypassed.store (! on);
+    listeners.call ([=] (Listener& l) { l.slotLiveChanged (inputIndex, program, ProgramDef::slotOfChain (chain)); });
+}
+
+bool Engine::effectBypassedNow (int inputIndex, int program, int chain, int effect) const
+{
+    if (! validInput (inputIndex) || ! validProgram (program)) return false;
+    auto& def = const_cast<ProgramDef&> (setup.inputs[(size_t) inputIndex].programs[(size_t) program]);
+    const auto* dc = defChainFor (def, chain);
+    if (dc == nullptr || effect < 0 || effect >= (int) dc->size()) return false;
+    if (auto* rt = getLoaded (inputIndex, program))
+        if (const auto* c = runtimeChainFor (*rt, chain); c != nullptr && effect < (int) c->size())
+            return (*c)[(size_t) effect]->bypassed.load();
+    return (*dc)[(size_t) effect].bypassed;
 }
 
 bool Engine::slotEnabledNow (int inputIndex, int program, int slotIndex) const
@@ -5417,6 +5462,22 @@ void Engine::handleAsyncUpdate()
         switch (e.type)
         {
             case Event::programChange:
+                /* In a song with scenes, when asked for, the number is the scene (1 the first):
+                   the keyboard's patch buttons mean intro, verse, chorus of whatever song is up.
+                   A number past the last scene does nothing. Otherwise the keyboard's program. */
+                if (setup.programChangesPickScenes)
+                {
+                    if (const int song = currentSongIndex(); songHasScenes (song))
+                    {
+                        if (e.a < getSceneCount()) selectScene (e.a);
+                        break;
+                    }
+                    if (hasTrack() && getTrackSong() == currentSongIndex() && getTrackSectionCount() > 1)
+                    {
+                        if (e.a < getTrackSectionCount()) queueTrackSection (e.a);
+                        break;
+                    }
+                }
                 selectProgram (e.input, e.a);
                 break;
 

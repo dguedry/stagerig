@@ -68,7 +68,7 @@ public:
         virtual void programContentChanged (int inputIndex, int program) { juce::ignoreUnused (inputIndex, program); }
         /** A program just left held plugins changed in their own windows, now in the setup: a change to save. */
         virtual void pluginStateCaptured (int inputIndex, int program) { juce::ignoreUnused (inputIndex, program); }
-        /** A scene turned an instrument on or off, or to a level, for now (Engine::setSlotLive). */
+        /** A scene turned an instrument on or off, or to a level, or an effect on or bypassed, for now (Engine::setSlotLive, setEffectLive). */
         virtual void slotLiveChanged (int inputIndex, int program, int slot) { juce::ignoreUnused (inputIndex, program, slot); }
         /** A MIDI controller arrived while learn mode was armed. */
         virtual void learnReceived (int inputIndex, MappingDef::Source source, int number) { juce::ignoreUnused (inputIndex, source, number); }
@@ -139,6 +139,7 @@ public:
         pedals but no new notes, and its tail starts when the last is let go),
         or releases everything at the change and lets the tail cover it. */
     void setHoldAcrossChange (bool);
+    void setProgramChangesPickScenes (bool);
 
     // Tempo ----------------------------------------------------------------------
     /** One tempo for the whole rig, handed to every plugin so tempo-synced
@@ -570,6 +571,9 @@ public:
     /** What the instrument does now: a scene's live setting, else as saved. */
     bool  slotEnabledNow (int inputIndex, int program, int slot) const;
     float slotGainDbNow  (int inputIndex, int program, int slot) const;
+    /** A scene's effect action: bypassed or on for now, the program as saved left as it is. */
+    void setEffectLive (int inputIndex, int program, int chain, int effect, bool on);
+    bool effectBypassedNow (int inputIndex, int program, int chain, int effect) const;
     void setSlotTranspose (int inputIndex, int program, int slot, int);
     void setSlotKeyRange  (int inputIndex, int program, int slot, int low, int high);
     void setSlotVelocityRange (int inputIndex, int program, int slot, int low, int high);

@@ -481,10 +481,11 @@ struct StemDef
     a MIDI message to a device -- a lighting desk's cue. The stage manager's
     cue sheet, kept with the song.
 
-    An instrument action is live only, like a variation in other hosts: the
-    program as saved is not changed, and picking the program any other way
-    plays it as saved again. A scene's capture records every instrument of
-    each program it puts a keyboard on, after that program action. */
+    An instrument or effect action is live only, like a variation in other
+    hosts: the program as saved is not changed, and picking the program any
+    other way plays it as saved again. A scene's capture records every
+    instrument and effect of each program it puts a keyboard on, after that
+    program action. */
 struct ActionDef
 {
     enum class Kind { program, part, effect, midi, instrument };
@@ -664,6 +665,10 @@ struct Setup
     bool preloadAllPrograms = true;
     double releaseTailSeconds = 4.0;  // how long the outgoing program keeps sounding
     bool holdAcrossChange = true;     // a program change leaves held notes and the pedal to the player
+    /** A Program Change from a keyboard picks the song's scene (1 the first) while a song
+        with scenes is in play, instead of the keyboard's own program: Gig Performer's setlist
+        mode. With no song in play, or one with no scenes, it picks the program as ever. */
+    bool programChangesPickScenes = false;
 
     /** Tempo handed to every plugin, for tempo-synced delays and arpeggiators.
         One tempo for the whole rig rather than one per program: a band plays a

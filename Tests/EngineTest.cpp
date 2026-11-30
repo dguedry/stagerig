@@ -6054,6 +6054,55 @@ int main()
                         const auto kept = engine.captureSetup (-1, false);
                         CHECK (kept.inputs[0].programs[96].slots[1].enabled);    // a scene's setting is never saved into the program
 
+                        /* An effect, the same way: the amp on the organ, on in the chorus and
+                           bypassed in the verse, captured with the scene and live only. */
+                        {
+                            EffectDef amp; amp.kind = EffectDef::Kind::humanize;      // built in: no plugin to find
+                            auto withAmp = engine.captureProgram (0, 96);
+                            withAmp.slots[0].midiEffects.push_back (amp);
+                            engine.replaceProgram (0, 96, withAmp);
+                            engine.selectProgram (0, 96); settle();
+                            const int chain = ProgramDef::midiChainOf (0);
+                            engine.setEffectBypassed (0, 96, chain, 0, true);
+                            engine.captureScene (varied, verseV);
+                            engine.setEffectBypassed (0, 96, chain, 0, false);
+                            engine.setSlotEnabled (0, 96, 1, false);              // the outro keeps its pad off, as first captured
+                            engine.captureScene (varied, outro);
+                            engine.setSlotEnabled (0, 96, 1, true);
+                            auto effectIn = [&] (int scene) -> const ActionDef*
+                            {
+                                for (const auto& a : vs.markers[(size_t) scene].actions)
+                                    if (a.kind == ActionDef::Kind::effect && a.input == 0 && a.program == 96 && a.chain == chain && a.effect == 0) return &a;
+                                return nullptr;
+                            };
+                            CHECK (effectIn (verseV) != nullptr && ! effectIn (verseV)->on && effectIn (outro) != nullptr && effectIn (outro)->on);
+                            engine.selectScene (verseV); settle();
+                            CHECK (engine.effectBypassedNow (0, 96, chain, 0));
+                            CHECK (! engine.getSetup().inputs[0].programs[96].slots[0].midiEffects[0].bypassed);   // as saved: on
+                            engine.selectScene (outro); settle();
+                            CHECK (! engine.effectBypassedNow (0, 96, chain, 0));
+                            engine.selectScene (verseV); settle();
+                            engine.selectProgram (0, 96); settle();                   // picked by itself: as saved
+                            CHECK (! engine.effectBypassedNow (0, 96, chain, 0));
+                        }
+
+                        /* A keyboard's program change picks the scene, when asked for: number 1
+                           (0 on the wire) is the first scene; past the last it does nothing; and
+                           with the switch off, or no song with scenes up, the program as ever. */
+                        {
+                            engine.setProgramChangesPickScenes (true);
+                            engine.selectScene (outro); settle();
+                            engine.injectMidi (0, MidiMessage::programChange (1, verseV)); settle();
+                            CHECK (engine.getScene() == verseV && engine.getSetup().inputs[0].currentProgram == 96);
+                            engine.injectMidi (0, MidiMessage::programChange (1, 50)); settle();
+                            CHECK (engine.getScene() == verseV && engine.getSetup().inputs[0].currentProgram == 96);    // past the last: nothing
+                            engine.setProgramChangesPickScenes (false);
+                            engine.injectMidi (0, MidiMessage::programChange (1, 95)); settle();
+                            CHECK (engine.getSetup().inputs[0].currentProgram == 95);
+                            engine.selectProgram (0, 96); settle();
+                            engine.selectScene (outro); settle();
+                        }
+
                         // The piano taken out: the scenes' actions for it go, the pad's follow it down.
                         engine.removeSlot (0, 96, 0);
                         CHECK (find (outro, 1) == nullptr && find (outro, 0) != nullptr && ! find (outro, 0)->on);

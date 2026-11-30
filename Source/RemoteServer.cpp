@@ -2884,18 +2884,18 @@ String RemoteServer::slotsJson (int inputIndex) const
                 // In the slot's signal order: its MIDI processors (a send has no window), the sound, its effects.
                 for (int e = 0; e < (int) slot.midiEffects.size(); ++e)
                     if (const auto& md = slot.midiEffects[(size_t) e]; ! md.isSend() && md.plugin.name.isNotEmpty())
-                        add (ProgramDef::midiChainOf (sIdx), e, md.plugin.name + " \xe2\x80\x94 MIDI chain of " + slot.displayName(), ! md.bypassed);
+                        add (ProgramDef::midiChainOf (sIdx), e, md.plugin.name + " \xe2\x80\x94 MIDI chain of " + slot.displayName(), ! engine.effectBypassedNow (inputIndex, prog, ProgramDef::midiChainOf (sIdx), e));
                 // An external instrument has no window of its own; its effects still do.
                 if (slot.plugin.name.isNotEmpty() && slot.isPlugin())
                     add (sIdx, -1, slot.plugin.name + " (instrument " + String (sIdx + 1) + ")", engine.slotEnabledNow (inputIndex, prog, sIdx));
                 for (int e = 0; e < (int) slot.effects.size(); ++e)
                     if (slot.effects[(size_t) e].plugin.name.isNotEmpty())
                         add (sIdx, e, slot.effects[(size_t) e].plugin.name + " \xe2\x80\x94 effect on " + slot.displayName(),
-                             ! slot.effects[(size_t) e].bypassed);
+                             ! engine.effectBypassedNow (inputIndex, prog, sIdx, e));
             }
             for (int e = 0; e < (int) def.effects.size(); ++e)
                 if (def.effects[(size_t) e].plugin.name.isNotEmpty())
-                    add (-1, e, def.effects[(size_t) e].plugin.name + " \xe2\x80\x94 effect on the whole program", ! def.effects[(size_t) e].bypassed);
+                    add (-1, e, def.effects[(size_t) e].plugin.name + " \xe2\x80\x94 effect on the whole program", ! engine.effectBypassedNow (inputIndex, prog, -1, e));
         }
         // And the master chain of the output this input lands on.
         if (in.output >= 0 && in.output < (int) setup.outputs.size())
