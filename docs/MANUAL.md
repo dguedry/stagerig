@@ -974,8 +974,8 @@ one.
 **Options ▸ Pedals and buttons** and **Pedals...** in the songs panel, which
 go to it) is every pedal and button job in one list, each with **Learn**
 and **Forget**: the set list's **Next song** and
-**Previous song**; the backing track's **Start / stop** and **Next section,
-next part, or release a vamp**; **Tap tempo**; the loop's **Record, play,
+**Previous song**; the song's **Next part, or end a vamp** and **Start / stop the
+backing track**; **Tap tempo**; the loop's **Record, play,
 stop** and **Clear**; each output's volume; and, for each keyboard, **Next
 sound**, **Previous sound**, **Next knob page**, **Previous knob page**,
 **Next instrument**, **Next 8 sounds** and **Previous 8 sounds**. The
@@ -1181,8 +1181,8 @@ unlearns one). They work whatever is loaded and whatever input they arrive
 on, and they say where you are ("2/8 Green Onions") in the status bar,
 because a pedal gives no feedback of its own. Stepping stops at the end rather
 than wrapping round to the first number. The same window learns pedals for
-**Start / stop the track**, **Next section, next part, or release a vamp**
-and **Tap tempo**. The section pedal is the one a player lives on: it steps
+**Next part, or end a vamp**, **Start / stop the backing track**
+and **Tap tempo**. The next-part pedal is the one a player lives on: it steps
 the backing track's sections, releases a vamp, and for a song played by hand
 steps its parts. One pedal is learned at a time, and closing the window
 stops any learn still waiting.
@@ -1195,8 +1195,8 @@ tablet*.
 A song is rarely one sound from start to finish: the verse wants the piano
 alone, the chorus the pad under it, the solo a lead on top. In StageRig a
 song has **parts**, and the song in play steps through them in order, from
-**Next part** on the songs panel, a footswitch (**Pedals... ▸ Next section
-of the track, or next part**), the numbered buttons under the panel's
+**Next part** on the songs panel, a footswitch (**Controls ▸ Next part,
+or end a vamp**), the numbered buttons under the panel's
 transport, the keyboard's own buttons or the tablet. Each change lands the
 moment you ask for it, and the keys you hold keep sounding.
 
@@ -1527,15 +1527,14 @@ short fade:
 - **Play** at the top of the songs panel (it reads **Stop** while playing),
   which also shows where the track is (*0:42 / 3:51*);
 - the Play bar at the top of the tablet's Set list tab;
-- a footswitch: **Pedals... ▸ Start / stop the track ▸ Learn**, then press
+- a footswitch: **Controls ▸ Start / stop the backing track ▸ Learn**, then press
   the pedal. It works on any keyboard and channel, like the song pedals.
 
 **Next** beside Play does the job of one pedal: during a vamp it lets the
 vamp go on (it reads **End vamp** then); otherwise it queues the next section.
 The tablet shows the sections as buttons under its Play bar -- tap one to go
 there when the current section ends -- with **End vamp ▸** during a vamp, and
-a footswitch can do the same: **Pedals... ▸ Next section of the track,
-or next part / release vamp**. The panel shows the section you are in and
+a footswitch can do the same: **Controls ▸ Next part, or end a vamp**. The panel shows the section you are in and
 the one queued (*Verse 1:12 / 3:40 > Chorus*). For a song played by hand the
 same button reads **Next part**, as does the tablet's big button, and the
 tablet's row is its parts, which change the moment they are tapped (see

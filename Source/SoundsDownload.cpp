@@ -188,7 +188,8 @@ namespace
             refreshButtons();
             for (auto& row : rows) row->setVisible (false);
             log.setVisible (true);
-            log.setText ("Downloading the installer...\n");
+            logText.clear(); returned = false;
+            feed ("Downloading the installer...\n");
             laterBtn.setButtonText ("Close");
             neverBtn.setVisible (false);
             resized();
@@ -199,7 +200,7 @@ namespace
             {
                 auto say = [self] (const String& line)
                 {
-                    MessageManager::callAsync ([self, line] { if (self != nullptr) { self->log.moveCaretToEnd(); self->log.insertTextAtCaret (line); } });
+                    MessageManager::callAsync ([self, line] { if (self != nullptr) self->feed (line); });
                 };
                 TemporaryFile script ("install.sh");
                 bool ok = false;
@@ -223,10 +224,7 @@ namespace
                         if (stop->load()) { p.kill(); ok = false; break; }
                         const int n = p.readProcessOutput (buf, sizeof (buf));
                         if (n <= 0) { Thread::sleep (100); continue; }
-                        // curl's progress bar redraws with \r: keep the last of each run as a line of its own.
-                        auto chunk = String::fromUTF8 (buf, n).replace ("\r\n", "\n");
-                        if (chunk.containsChar ('\r')) chunk = chunk.fromLastOccurrenceOf ("\r", false, false).trimStart() + (chunk.endsWithChar ('\n') ? "" : "\n");
-                        say (chunk);
+                        say (String::fromUTF8 (buf, n));     // feed redraws curl's \r progress bar in place
                     }
                     if (ok)
                     {
@@ -239,8 +237,7 @@ namespace
                 {
                     if (self == nullptr) return;
                     self->running = false;
-                    self->log.moveCaretToEnd();
-                    self->log.insertTextAtCaret (ok ? "\nDone. The sounds are under + Add instrument... > Ready sound; the plugins appear in the list by themselves in a moment.\n"
+                    self->feed (ok ? "\nDone. The sounds are under + Add instrument... > Ready sound; the plugins appear in the list by themselves in a moment.\n"
                                                     : "\nThat did not finish. Download again picks up where it stopped.\n");
                     self->downloadBtn.setButtonText ("Download again");
                     self->downloadBtn.setEnabled (true);
@@ -268,6 +265,32 @@ namespace
         Label intro, note;
         std::vector<std::unique_ptr<Row>> rows;
         TextEditor log;
+        String logText;          // what the installer said, with each \r redraw already applied
+        bool returned = false;   // a \r came last: the next text replaces the current line
+
+        /** Adds the installer's output. curl redraws its progress bar after a \r,
+            so that replaces the line in place; a bar line shows as its percentage. */
+        void feed (const String& text)
+        {
+            for (auto c : text)
+            {
+                if (c == '\r') { returned = true; continue; }
+                if (returned && c != '\n') logText = logText.upToLastOccurrenceOf ("\n", true, false);
+                returned = false;
+                logText << String::charToString (c);
+            }
+            StringArray lines;
+            lines.addLines (logText);
+            for (auto& l : lines)
+            {
+                const auto t = l.trim();
+                if (t.isNotEmpty() && t.containsOnly ("#=O- 0123456789.%") && t.containsChar ('#'))
+                    l = t.endsWithChar ('%') ? "  " + t.fromLastOccurrenceOf (" ", false, false).trimCharactersAtStart ("#") + " downloaded"
+                                             : "  downloading...";
+            }
+            log.setText (lines.joinIntoString ("\n"), false);
+            log.moveCaretToEnd();
+        }
         TextButton downloadBtn { "Download" }, laterBtn { "Not now" }, neverBtn { "Don't ask again" };
     };
 }

@@ -1634,8 +1634,8 @@ const char* Engine::pedalName (Pedal p)
         case Pedal::tapTempo:    return "Tap tempo";
         case Pedal::nextSong:    return "Next song";
         case Pedal::prevSong:    return "Previous song";
-        case Pedal::transport:   return "Start / stop the track";
-        case Pedal::section:     return "Next section, next part, or release a vamp";
+        case Pedal::transport:   return "Start / stop the backing track";
+        case Pedal::section:     return "Next part, or end a vamp";
         case Pedal::looper:      return "Record, play, stop";
         case Pedal::looperClear: return "Clear the loop";
         case Pedal::count:       break;
