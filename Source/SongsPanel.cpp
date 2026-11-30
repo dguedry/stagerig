@@ -1,4 +1,5 @@
 #include "SongsPanel.h"
+#include "ScenesDialog.h"
 #include "TimeText.h"
 #include "Theme.h"
 #include "Confirm.h"
@@ -77,8 +78,12 @@ SongsPanel::SongsPanel (Engine& e) : engine (e)
     chartBtn.setTooltip ("The song's sheet music, for the stand: open one, write a chord chart, or attach a PDF, an image, "
                          "a text chart or a ChordPro file. Or drop a file on the song.");
     chartBtn.onClick = [this] { showChartMenu(); };
+    addAndMakeVisible (scenesBtn);
+    scenesBtn.setTooltip ("The parts of this song -- verse, chorus, solo -- and what every keyboard plays in each. "
+                          "One program can carry a whole song: each scene turns its instruments on or off and sets their levels.");
+    scenesBtn.onClick = [this] { if (selectedSong >= 0) showScenesDialog (selectedSong); };
     addAndMakeVisible (trackBtn);
-    trackBtn.setTooltip ("The song's backing track: its audio and MIDI files, sections, count-in, click and tempo. Or drop files on the song.");
+    trackBtn.setTooltip ("The song's backing track: its audio and MIDI files, their sections on a timeline, count-in, click and tempo. Or drop files on the song.");
     trackBtn.onClick = [this] { if (selectedSong >= 0) showTracksDialog (selectedSong); };
 
     addAndMakeVisible (loopBtn);
@@ -164,10 +169,18 @@ void SongsPanel::resized()
     loopBtn.setBounds (top.reduced (1, 0));
     r.removeFromTop (4);
     auto transport = r.removeFromTop (24);
-    playBtn.setBounds (transport.removeFromLeft (52).reduced (1, 0));
-    nextBtn.setBounds (transport.removeFromLeft (48).reduced (1, 0));
+    playBtn.setBounds (transport.removeFromLeft (46).reduced (1, 0));
+    nextBtn.setBounds (transport.removeFromLeft (72).reduced (1, 0));       // room for "Next scene" on one line
     transport.removeFromLeft (4);
     trackLabel.setBounds (transport);
+    if (! sceneButtons.empty())
+    {
+        // Numbered, so ten fit in the panel's width; the name is the tooltip and the label above.
+        r.removeFromTop (3);
+        auto strip = r.removeFromTop (22);
+        const int w = jmax (22, strip.getWidth() / (int) sceneButtons.size());
+        for (auto& b : sceneButtons) b->setBounds (strip.removeFromLeft (w).reduced (1, 0));
+    }
     r.removeFromTop (6);
 
     // The set list is what you play from, so it gets the larger half.
@@ -192,7 +205,8 @@ void SongsPanel::resized()
     removeBtn.setBounds (songButtons.removeFromLeft (28).reduced (1, 0));
     captureBtn.setBounds (songButtons.removeFromLeft (songButtons.getWidth() / 2).reduced (1, 0));
     editBtn.setBounds (songButtons.reduced (1, 0));
-    chartBtn.setBounds (songFiles.removeFromLeft (songFiles.getWidth() * 2 / 5).reduced (1, 0));
+    chartBtn.setBounds (songFiles.removeFromLeft (songFiles.getWidth() * 28 / 100).reduced (1, 0));
+    scenesBtn.setBounds (songFiles.removeFromLeft (songFiles.getWidth() * 42 / 100).reduced (1, 0));
     trackBtn.setBounds (songFiles.reduced (1, 0));
 
     setHeader.setBounds (r.removeFromTop (14));
@@ -249,6 +263,7 @@ void SongsPanel::refresh()
     captureBtn.setEnabled (haveSong);
     editBtn.setEnabled (haveSong);
     chartBtn.setEnabled (haveSong);
+    scenesBtn.setEnabled (haveSong);
     trackBtn.setEnabled (haveSong);
     toSetBtn.setEnabled (haveSong && haveSet);
     toSetBtn.setTooltip (haveSet ? "Put the selected song at the end of the set list" : "Make or choose a set list first (Set list...)");
@@ -336,8 +351,42 @@ void SongsPanel::timerCallback()
     refreshTransport();
 }
 
+void SongsPanel::refreshSceneStrip()
+{
+    const auto& songs = engine.getSongs();
+    const int song = engine.currentSongIndex();
+    const int count = engine.getSceneCount();
+    const bool show = count > 0 && song >= 0 && song < (int) songs.size() && ! engine.hasTrack();
+    if ((show ? song : -1) != sceneStripSong || (show ? count : 0) != sceneStripCount)
+    {
+        sceneStripSong = show ? song : -1;
+        sceneStripCount = show ? count : 0;
+        sceneButtons.clear();
+        for (int i = 0; i < sceneStripCount; ++i)
+        {
+            auto b = std::make_unique<TextButton> (String (i + 1));
+            b->onClick = [this, i] { engine.selectScene (i); refreshTransport(); };
+            addAndMakeVisible (*b);
+            sceneButtons.push_back (std::move (b));
+        }
+        resized();
+    }
+    if (! show) return;
+    const auto& markers = songs[(size_t) song].markers;
+    const int current = engine.getScene();
+    for (int i = 0; i < (int) sceneButtons.size(); ++i)
+    {
+        auto& b = *sceneButtons[(size_t) i];
+        const auto name = i < (int) markers.size() ? markers[(size_t) i].name : String();
+        b.setTooltip (name.isNotEmpty() ? name : "Scene " + String (i + 1));
+        b.setColour (TextButton::buttonColourId, i == current ? amberDim : getLookAndFeel().findColour (TextButton::buttonColourId));
+        b.setColour (TextButton::textColourOffId, i == current ? Colours::white : getLookAndFeel().findColour (TextButton::textColourOffId));
+    }
+}
+
 void SongsPanel::refreshTransport()
 {
+    refreshSceneStrip();
     auto mmss = [] (double s) { return clockText (s); };
     const int song = engine.getTrackSong();
     const auto& songs = engine.getSongs();
@@ -355,12 +404,11 @@ void SongsPanel::refreshTransport()
 
     String text;
     if (scenes)
-        text = songs[(size_t) sceneSong].name + "  --  "
-             + (engine.getScene() >= 0 && engine.getScene() < engine.getSceneCount()
-                  ? "scene " + String (engine.getScene() + 1) + "/" + String (engine.getSceneCount()) + ": " + songs[(size_t) sceneSong].markers[(size_t) engine.getScene()].name
+        text = (engine.getScene() >= 0 && engine.getScene() < engine.getSceneCount()
+                  ? "Scene " + String (engine.getScene() + 1) + "/" + String (engine.getSceneCount()) + ": " + songs[(size_t) sceneSong].markers[(size_t) engine.getScene()].name
                   : String (engine.getSceneCount()) + " scenes: Next scene starts them");
     else if (! has)
-        text = "No backing track";
+        text = sceneSong >= 0 && sceneSong < (int) songs.size() ? "No scenes yet (Scenes...)" : "No song in play";
     else if (! engine.isTrackReady())
         text = songs[(size_t) song].name + "  -- loading " + String (roundToInt (engine.getTrackLoadProgress() * 100.0f)) + "%";
     else if (engine.isTrackCountingIn())
@@ -1180,12 +1228,7 @@ public:
         addAndMakeVisible (addSectionBtn);
         addSectionBtn.setTooltip ("A new section where the track is playing now, or at the green cue while it is stopped. "
                                   "Or double-click the timeline where the section should start.");
-        addSectionBtn.onClick = [this]
-        {
-            if (! scenes) { timeline->markHere(); return; }
-            engine.addScene (songIndex, {});
-            MessageManager::callAsync ([self = SafePointer<TracksComponent> (this)] { if (self != nullptr) self->rebuild(); });
-        };
+        addSectionBtn.onClick = [this] { timeline->markHere(); };
         addAndMakeVisible (zoomOutBtn);
         addAndMakeVisible (zoomInBtn);
         addAndMakeVisible (fitBtn);
@@ -1232,26 +1275,26 @@ public:
             rows.push_back (std::move (row));
         }
 
-        /* No files and no click: a song played by hand. Its sections are
-           scenes, stepped by hand, so the timeline and its tools make way. */
+        /* No files and no click: a song played by hand. It has no timeline,
+           and its parts are scenes, which have a window of their own
+           (Scenes... on the songs panel): this one says so and keeps to the
+           track. */
         scenes = sg.isPlayedByHand();
-        sectionsHeader.setText (scenes ? "SCENES" : "SECTIONS", dontSendNotification);
-        addSectionBtn.setButtonText (scenes ? "+ Add scene" : "Mark section here");
-        addSectionBtn.setTooltip (scenes ? "A new scene at the end, holding the programs loaded on every keyboard now, each instrument on or off and at its level"
-                                         : "A new section where the track is playing now, or at the green cue while it is stopped. "
-                                           "Or double-click the timeline where the section should start.");
-        for (auto* c : std::initializer_list<Component*> { timeline.get(), &playBtn, &zoomOutBtn, &zoomInBtn, &fitBtn }) c->setVisible (! scenes);
-        timelineHint.setText (scenes ? String ("Verse, chorus, solo: each scene is what happens when you go to it -- every keyboard's program, a part, an effect, "
-                                               "a cue. Entering the song enters the first. Next, the section footswitch and the tablet step through them; Go goes straight there.")
+        sectionsHeader.setText (scenes ? "NO BACKING TRACK" : "SECTIONS", dontSendNotification);
+        for (auto* c : std::initializer_list<Component*> { timeline.get(), &playBtn, &addSectionBtn, &zoomOutBtn, &zoomInBtn, &fitBtn }) c->setVisible (! scenes);
+        timelineHint.setText (scenes ? String ("This song is played by hand: no files, no click. Its parts -- verse, chorus, solo -- are its scenes, "
+                                               "under Scenes... on the songs panel. Add audio or MIDI files, or turn on the click, and it gets a timeline "
+                                               "here instead, with sections the track plays through.")
                                      : String (kTimelineHint), dontSendNotification);
         if (timeline != nullptr && ! scenes) timeline->refresh();
         sectionRows.clear();
-        for (int i = 0; i < (int) sg.markers.size(); ++i)
-        {
-            auto row = std::make_unique<SectionRow> (*this, i, sg.markers[(size_t) i], scenes);
-            addAndMakeVisible (row.get());
-            sectionRows.push_back (std::move (row));
-        }
+        if (! scenes)
+            for (int i = 0; i < (int) sg.markers.size(); ++i)
+            {
+                auto row = std::make_unique<SectionRow> (*this, i, sg.markers[(size_t) i]);
+                addAndMakeVisible (row.get());
+                sectionRows.push_back (std::move (row));
+            }
 
         refreshTempoRow();
         fillOutputs (countInOutBox, sg.countInOutput);
@@ -1279,11 +1322,7 @@ public:
         }
         r.removeFromTop (4);
         if (scenes)
-        {
             timelineHint.setBounds (r.removeFromTop (44));
-            r.removeFromTop (4);
-            addSectionBtn.setBounds (r.removeFromTop (26).removeFromLeft (150));
-        }
         else
         {
             auto b = r.removeFromTop (26);
@@ -2050,6 +2089,11 @@ namespace
             return DocumentWindow::keyPressed (k);
         }
     };
+}
+
+void SongsPanel::showScenesDialog (int songIndex)
+{
+    perf::showScenesDialog (engine, songIndex, [self = SafePointer<SongsPanel> (this)] { if (self != nullptr) self->refresh(); });
 }
 
 void SongsPanel::showTracksDialog (int songIndex)

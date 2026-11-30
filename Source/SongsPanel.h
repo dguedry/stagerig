@@ -101,7 +101,7 @@ private:
     ListProxy songsModel { *this, false }, setModel { *this, true };
 
     juce::TextButton addBtn { "+" }, removeBtn { "-" },
-                     captureBtn { "Capture" }, editBtn { "Edit..." }, chartBtn { "Chart..." }, trackBtn { "Backing track..." };
+                     captureBtn { "Capture" }, editBtn { "Edit..." }, chartBtn { "Chart..." }, scenesBtn { "Scenes..." }, trackBtn { "Backing track..." };
     juce::TextButton toSetBtn { "Add to set list >" }, fromSetBtn { "< Remove" },
                      upBtn { "^" }, downBtn { "v" };
     juce::TextButton songUpBtn { "^" }, songDownBtn { "v" };
@@ -118,8 +118,13 @@ private:
     juce::TextButton playBtn { "Play" }, nextBtn { "Next" };
     LoopButton loopBtn { *this };
     juce::Label trackLabel;
+    /** The scenes of the song in play, a numbered button each, the one in play lit: a row under the transport, only when it has any. */
+    std::vector<std::unique_ptr<juce::TextButton>> sceneButtons;
+    int sceneStripSong = -1, sceneStripCount = 0;
+    void refreshSceneStrip();
     void refreshTransport();
     void showTracksDialog (int songIndex);
+    void showScenesDialog (int songIndex);
 public:
     /** Copies an audio file beside the setup and adds it to the song as a stem. */
     void addTrackFile (const juce::File&, int songIndex);

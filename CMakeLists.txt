@@ -84,6 +84,7 @@ target_sources(StageRig PRIVATE
     Source/DeviceReservation.cpp
     Source/HelpWindow.cpp
     Source/SongsPanel.cpp
+    Source/ScenesDialog.cpp
     Source/TrackTimeline.cpp
     Source/TempoDetect.cpp
     Source/ChartViewer.cpp

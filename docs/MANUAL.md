@@ -30,6 +30,7 @@ works inside, see the [README](../README.md).
   - [Making a song](#making-a-song)
   - [Making a set list](#making-a-set-list)
   - [Playing a set list](#playing-a-set-list)
+  - [Scenes: the parts of a song](#scenes-the-parts-of-a-song)
 - [Charts on the stand](#charts-on-the-stand)
 - [Backing tracks](#backing-tracks)
   - [Audio files](#audio-files)
@@ -1105,7 +1106,9 @@ keyboard you are not using in that number.
   order: they follow the song, not its position.
 - **Chart...** is the song's sheet music: open one, **New chord chart...**,
   **Attach a file...** and **Remove** (see *Charts on the stand*).
-  **Backing track...** opens the song's track (see *Backing tracks*).
+  **Scenes...** is the parts of the song -- verse, chorus, solo -- and what
+  every keyboard plays in each (see *Scenes*). **Backing track...** opens the
+  song's audio and MIDI files (see *Backing tracks*).
 
 ### Making a set list
 
@@ -1148,6 +1151,44 @@ stops any learn still waiting.
 
 On the tablet, the Set list tab is the same thing from the stand -- see *The
 tablet*.
+
+### Scenes: the parts of a song
+
+A song is rarely one sound from start to finish: the verse wants the piano
+alone, the chorus the pad under it, the solo a lead on top. In StageRig those
+parts are **scenes**, and the song in play steps through them in order, from
+**Next scene** on the songs panel, a footswitch (**Pedals... ▸ Next section
+of the track, or next scene**), the numbered buttons under the panel's
+transport, the keyboard's own buttons or the tablet. Each change lands the
+moment you ask for it, and the keys you hold keep sounding.
+
+**Scenes...** under the songs list opens them. Building a song is done from
+the keys: set every keyboard up for the first part, press **+ Add scene**;
+set them for the next part, add another. A scene holds, for every keyboard,
+its program and each of that program's instruments on or off and at its
+level, so one program can carry the whole song: put the piano, the pad and
+the strings in it, turn the pad off and add the verse, turn it on and the
+piano down and add the chorus. A song in ten parts takes one program, not
+ten. In the window each scene has **Go** (go there now), **Capture** (make it
+what is playing now, keeping its other actions), **Actions...** (a part of
+the backing track muted, an effect bypassed, an instrument turned off or
+to a level, a cue to a lighting desk or a hardware synth) and **^** to move
+it up; click a name to rename it. Entering the song enters its first scene,
+and the scene in play is lit.
+
+What a scene does to an instrument is for the scene only: the program as
+saved is never changed by playing it, and picking the program any other way
+-- from the list, a pedal, the keyboard's own buttons -- plays it as saved.
+The instrument rows, the Stage panel and the tablet show what plays now.
+Turning an instrument on or off, or its level, by hand always changes the
+program as saved, in a scene or not; a scene keeps what it was captured with
+until you press its **Capture** again.
+
+A song with a backing track is on the track's clock, so its scenes are the
+track's **sections**, marked on the timeline under **Backing track...** (see
+*Sections and vamps*): Scenes... lists the same sections, to name them and
+say what happens in each, and Go waits for the current one to end so the
+band stays in time.
 
 ## Charts on the stand
 
@@ -1417,32 +1458,6 @@ the pass you are in. **Go** goes to a section when the current one ends, so
 the band stays in time; while the track plays, clicking a section on the
 timeline does the same. While the track is stopped, Go sets where Play starts.
 Removing a section never touches the music.
-
-#### Scenes: sections for a song played by hand
-
-A song with no files and no click is on nobody's clock, so its sections are
-**scenes**: verse, chorus, solo, each a cue sheet that happens at once when
-you go to it. Under **Backing track...** such a song shows **SCENES** instead
-of the timeline: **+ Add scene** makes one holding the programs loaded on
-every keyboard right now, and each of their instruments on or off and at its
-level, so building a song is "set the sounds for the verse, add a scene; set
-them for the chorus, add a scene". One program can carry a whole song this
-way: put the piano, the pad and the strings in it, turn the pad off and add
-the verse, turn it on and the piano down and add the chorus. A song in ten
-parts takes one program, not ten. **Capture** on a scene does the same again
-later; **Actions...** adds parts, effects, instruments and cues to it; **Go** goes there; **^** moves it up. Entering the song enters
-its first scene. From there, **Next scene** on the songs panel, the section
-footswitch and the scene buttons on the tablet step through them, and each
-change lands the moment you ask for it. Give the song a click and its
-sections are back on the clock.
-
-What a scene does to an instrument is for the scene only: the program as saved
-is never changed by playing it, and picking the program any other way -- from
-the list, a pedal, the keyboard's own buttons -- plays it as saved. The
-instrument rows, the Stage panel and the tablet show what plays now. Turning
-an instrument on or off, or its level, by hand always changes the program as
-saved, in a scene or not; a scene keeps what it was captured with until you
-press its **Capture** again.
 
 ### Playing it
 
