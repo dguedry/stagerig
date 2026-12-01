@@ -67,6 +67,9 @@ public:
     void openPluginEditor (int inputIndex, int program, int slot, int effect = -1);
 
     void showStatus (const juce::String&);
+    /** Does option `id` of the Options window (OptionsWindow.cpp lists them). */
+    void runOption (int id);
+    Engine& getEngine() { return engine; }
     /** A file chooser for one General MIDI player's own soundfont. */
     void chooseSlotSoundfont (int inputIndex, int program, int slot);
     /** A sample library's folder chosen (unpacked from somewhere, says `how`): added, and said in a box. */

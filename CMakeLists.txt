@@ -104,6 +104,7 @@ target_sources(StageRig PRIVATE
     Source/SongsPanel.cpp
     Source/SoundsPacks.cpp
     Source/SoundsDownload.cpp
+    Source/OptionsWindow.cpp
     Source/TrackTimeline.cpp
     Source/TempoDetect.cpp
     Source/ChartViewer.cpp

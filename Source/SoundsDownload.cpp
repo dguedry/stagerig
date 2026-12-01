@@ -60,7 +60,7 @@ namespace
             laterBtn.onClick = [this] { close(); };
             addChildComponent (neverBtn);
             neverBtn.setVisible (firstTime);
-            neverBtn.setTooltip ("StageRig stops asking. Options > Download sounds and plugins... is still there when you want them.");
+            neverBtn.setTooltip ("StageRig stops asking. Options > Sounds and plugins > Download sounds and plugins... is still there when you want them.");
             neverBtn.onClick = [this] { settings.setValue ("soundsOffer", "never"); close(); };
 
             addAndMakeVisible (note);
@@ -241,7 +241,7 @@ namespace
                                                     : "\nThat did not finish. Download again picks up where it stopped.\n");
                     self->downloadBtn.setButtonText ("Download again");
                     self->downloadBtn.setEnabled (true);
-                    if (self->status) self->status (ok ? "StageRig Sounds are installed." : "The sounds download did not finish; Options > Download sounds and plugins... tries again.");
+                    if (self->status) self->status (ok ? "StageRig Sounds are installed." : "The sounds download did not finish; Options > Sounds and plugins > Download sounds and plugins... tries again.");
                     if (self->finished) self->finished (ok);
                     self->refreshStates();
                 });

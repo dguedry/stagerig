@@ -5791,7 +5791,7 @@ void Engine::housekeeping()
                 const bool short_ = mb >= 0 && mb < preloadReserveMB;
                 if (short_ && ! preloadHeldForMemory)
                     listeners.call ([] (Listener& l) { l.statusMessage ("Memory is low, so the sounds not loaded yet will load when you choose them. "
-                                                                        "Close other applications, or tick Options > Free up memory."); });
+                                                                        "Close other applications, or tick Options > Keyboards > Free up memory."); });
                 preloadHeldForMemory = short_;
             }
             if (preloadHeldForMemory) continue;
@@ -7028,7 +7028,7 @@ std::vector<Engine::CheckItem> Engine::showCheck() const
     if (loadingNow > 0) add (CheckItem::warning, String (loadingNow) + (loadingNow == 1 ? " plugin is" : " plugins are") + " still loading. Check again in a moment.");
     if (notLoaded > 0 && ! setup.preloadAllPrograms)
         add (CheckItem::warning, String (notLoaded) + (notLoaded == 1 ? " plugin loads" : " plugins load") + " only when its sound is chosen, "
-                                 "which can take seconds on stage. Untick Options > Free up memory to keep every sound loaded.");
+                                 "which can take seconds on stage. Untick Options > Keyboards > Free up memory to keep every sound loaded.");
     else if (notLoaded > 0 && preloadHeldForMemory)
         add (CheckItem::warning, String (notLoaded) + (notLoaded == 1 ? " plugin is" : " plugins are") + " not loaded because memory is low: "
                                  "each loads when its sound is chosen, which can take seconds on stage. Close other applications, "

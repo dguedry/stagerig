@@ -1,4 +1,6 @@
 #include "MainComponent.h"
+#include "OptionsWindow.h"
+#include "VstenvFlow.h"
 #include <map>
 #include "TimeText.h"
 #include "Theme.h"
@@ -135,7 +137,7 @@ public:
         };
 
         addAndMakeVisible (deviceBox);
-        deviceBox.setTooltip ("The MIDI device this keyboard is plugged in as. Missing? Plug it in, then Options > Rescan MIDI devices.");
+        deviceBox.setTooltip ("The MIDI device this keyboard is plugged in as. Missing? Plug it in, then Options > Keyboards > Rescan MIDI devices.");
         deviceBox.onChange = [this]
         {
             int sel = selectedInput();
@@ -213,7 +215,7 @@ public:
         };
 
         addAndMakeVisible (outputBox);
-        outputBox.setTooltip ("Which output this input's sound goes to. An output is a pair of interface channels with its own master effects and volume. Set them up under Options > Outputs & master effects.");
+        outputBox.setTooltip ("Which output this input's sound goes to. An output is a pair of interface channels with its own master effects and volume. Set them up under Options > Audio and sync > Outputs and master effects.");
         outputBox.onChange = [this]
         {
             int sel = selectedInput();
@@ -317,7 +319,7 @@ public:
         deviceBox.addItem ("(no MIDI device)", 1);
         if (devices.isEmpty())
         {
-            deviceBox.addItem ("No MIDI device connected: plug one in, then Options > Rescan MIDI devices", 999);
+            deviceBox.addItem ("No MIDI device connected: plug one in, then Options > Keyboards > Rescan MIDI devices", 999);
             deviceBox.setItemEnabled (999, false);
         }
         /* Shown the way the engine opens it (Engine::openMidiDevices): the name says
@@ -893,7 +895,7 @@ static void addPortItems (PopupMenu& m, const Array<MidiDeviceInfo>& ports, int 
     if (ports.isEmpty())
     {
         m.addItem (idBase - 2, "No MIDI interface connected", false);
-        m.addItem (idBase - 3, "Plug one in, then Options > Rescan MIDI devices", false);
+        m.addItem (idBase - 3, "Plug one in, then Options > Keyboards > Rescan MIDI devices", false);
     }
 }
 
@@ -3096,178 +3098,8 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
        fit a 1280-wide window: the tempo readout was squashed to nothing and
        the preload checkbox hidden, on exactly the laptop this runs on. */
     addAndMakeVisible (optionsBtn);
-    optionsBtn.setTooltip ("Your keyboards and pedals; how sounds change; outputs, General MIDI sounds, MIDI clock and Link; the pre-show check, the sound list and recording");
-    optionsBtn.onClick = [this]
-    {
-        const auto& setup = engine.getSetup();
-        PopupMenu m;
-        /* In sections, each a question a player asks: what is plugged in,
-           how it plays, where the sound goes, and the show itself. */
-        m.addSectionHeader ("Keyboards and pedals");
-        m.addItem (12, "Your keyboards...  (what is connected, and how StageRig talks to each)");
-        m.addItem (13, "Pedals and buttons  (the Controls panel, Everywhere)");
-        m.addItem (3, "Rescan MIDI devices");
-        m.addSectionHeader ("Playing");
-        m.addItem (1, "Free up memory: unload a sound's plugins after changing away  (changing back waits for them to load)", true, ! setup.preloadAllPrograms);
-        m.addItem (2, "Let held notes ring through a program change", true, setup.holdAcrossChange);
-        m.addItem (15, "A keyboard's program change picks the song's part, not the keyboard's sound  (while a song with parts is in play)", true, setup.programChangesPickScenes);
-        m.addSectionHeader ("Sound and sync");
-        m.addItem (5, "Outputs & master effects...");
-        {
-            const auto sf = GmSynth::findSoundfont (engine.getGmSoundfont());
-            m.addItem (7, "General MIDI sounds (soundfont file)..." + (sf != File() ? "  (" + sf.getFileName() + ")" : String ("  (none found)")));
-        }
-        {
-            /* Sample libraries: folders of SFZ instruments, read where they are. */
-            const auto folder = settings.getFile().getParentDirectory();
-            const auto libs = SfzSynth::libraries (folder);
-            const auto found = SfzSynth::installedInstruments (folder);
-            PopupMenu lm;
-            lm.addItem (5001, "Add a .zip file you downloaded...");
-            lm.addItem (5000, "Add a folder...");
-            if (! libs.isEmpty()) lm.addSeparator();
-            for (int i = 0; i < libs.size(); ++i)
-            {
-                StringArray families;      // instruments, not files: a recorder in four styles is one
-                for (const auto& f : found) if (f.file.isAChildOf (libs[i])) families.addIfNotAlreadyThere (f.category + "/" + f.family);
-                const int n = families.size();
-                PopupMenu one;
-                one.addItem (5100 + i, "Remove from StageRig  (the folder stays where it is)");
-                lm.addSubMenu (libs[i].getFileName() + "  (" + String (n) + (n == 1 ? " instrument" : " instruments")
-                               + (libs[i].isDirectory() ? String() : String (", not found")) + ")", one);
-            }
-            m.addSubMenu ("Sample libraries" + (libs.isEmpty() ? String() : "  (" + String (libs.size()) + ")"), lm);
-        }
-        {
-            /* MIDI clock to hardware: tick a device and it keeps time with the
-               rig -- a drum machine, a synth's arpeggiator, a delay pedal. */
-            PopupMenu clock;
-            const auto devices = engine.midiOutputDevices();
-            for (int i = 0; i < devices.size(); ++i)
-                clock.addItem (100 + i, devices[i].name, true, engine.sendsClockTo (devices[i].identifier));
-            if (devices.isEmpty()) clock.addItem (-1, "No MIDI devices found", false);
-            const int sending = (int) setup.clockOut.size();
-            m.addSubMenu ("Send MIDI clock to" + (sending > 0 ? "  (" + String (sending) + (sending == 1 ? " device)" : " devices)") : String()), clock);
-        }
-        {
-            const int peers = engine.getLinkPeers();
-            m.addItem (9, "Ableton Link: share the tempo and the beat over the network"
-                           + (engine.isLinkEnabled() ? (peers == 0 ? String ("  (no one else yet)") : "  (" + String (peers) + (peers == 1 ? " other)" : " others)")) : String()),
-                       true, engine.isLinkEnabled());
-            m.addItem (10, "Link also starts and stops the others", engine.isLinkEnabled(), engine.isLinkStartStopSync());
-        }
-        m.addSectionHeader ("The show");
-        m.addItem (11, "Pre-show check...  (everything that can go wrong, before the first song)");
-        m.addItem (4, "Print the sound list (for the stand)...");
-        m.addItem (8, engine.isRecording() ? "Stop recording the gig  (" + formatElapsed (engine.getRecordingSeconds()) + ")"
-                                            : "Record the gig  (every output to WAV, the keyboards to MIDI)");
-        {
-            /* The look: a few named sets of colours, the one in use ticked. */
-            const auto folder = settings.getFile().getParentDirectory();
-            const auto now = perf::theme::findLook (folder, settings.getValue ("look")).name;
-            PopupMenu looks;
-            int id = 200;
-            for (const auto& l : perf::theme::allLooks (folder))
-                looks.addItem (id++, l.name, true, l.name == now);
-            m.addSectionHeader ("The look");
-            m.addSubMenu ("Colours  (" + now + ")", looks);
-        }
-        m.addSectionHeader ("StageRig");
-        m.addItem (16, "Download sounds and plugins...  (StageRig's free sampled instruments and plugins, and their updates)");
-        m.addItem (18, SoundsPacks::demoFile() != File() ? "Open the demo  (a set list of songs on the free sounds; what you have open is kept)"
-                                                          : "Open the demo  (comes with the free plugins: Download sounds and plugins... first)",
-                   SoundsPacks::demoFile() != File());
-        m.addItem (17, "Tell me when StageRig Sounds has new sounds  (reads the release's list of packs; sends nothing)", true, settings.getValue ("soundsNews") != "0");
-        m.addItem (14, "Check for updates once a day  (sends the version and a random number, nothing else)", true, settings.getValue ("updateCheck") == "1");
-        m.showMenuAsync (PopupMenu::Options().withTargetComponent (optionsBtn), [this] (int r)
-        {
-            const auto& s = engine.getSetup();
-            if (r == 8) { toggleRecording(); return; }
-            if (r == 5000) { chooseSampleLibrary(); return; }
-            if (r == 5001) { chooseSampleZip(); return; }
-            if (r >= 5100 && r < 5200)
-            {
-                const auto folder = settings.getFile().getParentDirectory();
-                const auto libs = SfzSynth::libraries (folder);
-                if (r - 5100 < libs.size())
-                {
-                    SfzSynth::removeLibrary (folder, libs[r - 5100]);
-                    showStatus (libs[r - 5100].getFileName() + " is off the list. Sounds that use its instruments keep them while the folder is there.");
-                }
-                return;
-            }
-            if (r >= 200)
-            {
-                const auto looks = perf::theme::allLooks (settings.getFile().getParentDirectory());
-                if (r - 200 < (int) looks.size())
-                {
-                    settings.setValue ("look", looks[(size_t) (r - 200)].name);
-                    settings.saveIfNeeded();
-                    perf::theme::changeLook (looks[(size_t) (r - 200)]);
-                    showStatus ("Colours: " + looks[(size_t) (r - 200)].name + ". The tablet takes them when its page is opened again.");
-                }
-                return;
-            }
-            if (r == 9)
-            {
-                engine.setLinkEnabled (! engine.isLinkEnabled());
-                showStatus (engine.isLinkEnabled() ? "Link on: the tempo and the beat are shared with everything on the network that has Link. Play waits for the next shared bar."
-                                                   : "Link off");
-                updateTempoLabel();
-                return;
-            }
-            if (r == 10) { engine.setLinkStartStopSync (! engine.isLinkStartStopSync()); return; }
-            if (r >= 100)
-            {
-                const auto devices = engine.midiOutputDevices();
-                if (r - 100 < devices.size())
-                {
-                    const auto& d = devices[r - 100];
-                    engine.setClockTo (d, ! engine.sendsClockTo (d.identifier));
-                    showStatus (engine.sendsClockTo (d.identifier) ? "Sending MIDI clock to " + d.name + " at the rig's tempo; Start and Stop with the backing track"
-                                                                    : "No longer sending MIDI clock to " + d.name);
-                }
-                return;
-            }
-            switch (r)
-            {
-                case 1: engine.setPreloadAllPrograms (! s.preloadAllPrograms); break;
-                case 2: engine.setHoldAcrossChange (! s.holdAcrossChange); break;
-                case 15: engine.setProgramChangesPickScenes (! s.programChangesPickScenes); break;
-                case 17:
-                {
-                    const bool on = settings.getValue ("soundsNews") == "0";
-                    settings.setValue ("soundsNews", on ? "1" : "0");
-                    if (on) { lastSoundsCheck = -1.0e12; checkForSounds(); }
-                    showSoundsButton();
-                    break;
-                }
-                case 18: openDemo(); break;
-                case 16: showSoundsDownload (settings, false, [self = SafePointer<MainComponent> (this)] (const String& t) { if (self != nullptr) self->showStatus (t); }); break;
-                case 3: engine.refreshMidiDevices(); showStatus ("MIDI devices rescanned"); break;
-                case 4: printProgramMap(); break;
-                case 5: showOutputs(); break;
-                case 7: chooseGmSoundfont(); break;
-                case 11: showShowCheck(); break;
-                case 12: showControllers(); break;
-                case 13: showPedals(); break;
-                case 14:
-                {
-                    const bool on = settings.getValue ("updateCheck") != "1";
-                    settings.setValue ("updateCheck", on ? "1" : "0");
-                    settings.setValue ("updateCheckedDay", String());
-                    settings.saveIfNeeded();
-                    lastUpdateAttempt = -1.0e12;
-                    if (on) checkForUpdates();
-                    showUpdateButton();
-                    showStatus (on ? "StageRig looks for a newer version once a day; a button down here says when there is one."
-                                   : "StageRig no longer looks for updates. The newest is always on github.com/dguedry/stagerig.");
-                    break;
-                }
-                default: break;
-            }
-        });
-    };
+    optionsBtn.setTooltip ("Getting sounds and Windows plugins; your keyboards and pedals; outputs, MIDI clock and Link; the pre-show check and recording; colours and updates");
+    optionsBtn.onClick = [this] { showOptionsWindow (*this); };
 
     keyboardPanel = std::make_unique<KeyboardPanel> (engine);
     addChildComponent (keyboardPanel.get());
@@ -3693,7 +3525,7 @@ bool MainComponent::setupIsEmpty() const
 void MainComponent::openDemo (bool welcome)
 {
     const auto demo = SoundsPacks::demoFile();
-    if (demo == File()) { showStatus ("The demo comes with the free plugins: Options > Download sounds and plugins..."); return; }
+    if (demo == File()) { showStatus ("The demo comes with the free plugins: Options > Sounds and plugins > Download sounds and plugins..."); return; }
     const auto folder = getSettings().getFile().getParentDirectory();
     // What is open and in no file of its own is kept, so trying the demo never loses work.
     if (! setupIsEmpty() && currentFile == File())
@@ -5804,6 +5636,106 @@ void MainComponent::showPluginManager()
     auto* content = new PluginManagerComponent (engine.getPluginHost(), [this] (const String& s) { showStatus (s); });
     content->setSize (1080, 600);
     perf::theme::launchDialog (content, "Plugins", 0, 0);
+}
+
+
+//==============================================================================
+/* What each option in the Options window does, by its number (OptionsWindow
+   lists them; the numbers are the ones the old Options menu used). */
+void MainComponent::runOption (int r)
+{
+    const auto& s = engine.getSetup();
+    if (r == 6000)
+    {
+        openOrInstallVstenv ([self = SafePointer<MainComponent> (this)] (const String& t) { if (self != nullptr) self->showStatus (t); });
+        return;
+    }
+    if (r == 6001) { showAudioSettings(); return; }
+    if (r == 6002) { showPluginManager(); return; }
+    if (r == 8) { toggleRecording(); return; }
+    if (r == 5000) { chooseSampleLibrary(); return; }
+    if (r == 5001) { chooseSampleZip(); return; }
+    if (r >= 5100 && r < 5200)
+    {
+        const auto folder = settings.getFile().getParentDirectory();
+        const auto libs = SfzSynth::libraries (folder);
+        if (r - 5100 < libs.size())
+        {
+            SfzSynth::removeLibrary (folder, libs[r - 5100]);
+            showStatus (libs[r - 5100].getFileName() + " is off the list. Sounds that use its instruments keep them while the folder is there.");
+        }
+        return;
+    }
+    if (r >= 200)
+    {
+        const auto looks = perf::theme::allLooks (settings.getFile().getParentDirectory());
+        if (r - 200 < (int) looks.size())
+        {
+            settings.setValue ("look", looks[(size_t) (r - 200)].name);
+            settings.saveIfNeeded();
+            perf::theme::changeLook (looks[(size_t) (r - 200)]);
+            showStatus ("Colours: " + looks[(size_t) (r - 200)].name + ". The tablet takes them when its page is opened again.");
+        }
+        return;
+    }
+    if (r == 9)
+    {
+        engine.setLinkEnabled (! engine.isLinkEnabled());
+        showStatus (engine.isLinkEnabled() ? "Link on: the tempo and the beat are shared with everything on the network that has Link. Play waits for the next shared bar."
+                                           : "Link off");
+        updateTempoLabel();
+        return;
+    }
+    if (r == 10) { engine.setLinkStartStopSync (! engine.isLinkStartStopSync()); return; }
+    if (r >= 100)
+    {
+        const auto devices = engine.midiOutputDevices();
+        if (r - 100 < devices.size())
+        {
+            const auto& d = devices[r - 100];
+            engine.setClockTo (d, ! engine.sendsClockTo (d.identifier));
+            showStatus (engine.sendsClockTo (d.identifier) ? "Sending MIDI clock to " + d.name + " at the rig's tempo; Start and Stop with the backing track"
+                                                            : "No longer sending MIDI clock to " + d.name);
+        }
+        return;
+    }
+    switch (r)
+    {
+        case 1: engine.setPreloadAllPrograms (! s.preloadAllPrograms); break;
+        case 2: engine.setHoldAcrossChange (! s.holdAcrossChange); break;
+        case 15: engine.setProgramChangesPickScenes (! s.programChangesPickScenes); break;
+        case 17:
+        {
+            const bool on = settings.getValue ("soundsNews") == "0";
+            settings.setValue ("soundsNews", on ? "1" : "0");
+            if (on) { lastSoundsCheck = -1.0e12; checkForSounds(); }
+            showSoundsButton();
+            break;
+        }
+        case 18: openDemo(); break;
+        case 16: showSoundsDownload (settings, false, [self = SafePointer<MainComponent> (this)] (const String& t) { if (self != nullptr) self->showStatus (t); }); break;
+        case 3: engine.refreshMidiDevices(); showStatus ("MIDI devices rescanned"); break;
+        case 4: printProgramMap(); break;
+        case 5: showOutputs(); break;
+        case 7: chooseGmSoundfont(); break;
+        case 11: showShowCheck(); break;
+        case 12: showControllers(); break;
+        case 13: showPedals(); break;
+        case 14:
+        {
+            const bool on = settings.getValue ("updateCheck") != "1";
+            settings.setValue ("updateCheck", on ? "1" : "0");
+            settings.setValue ("updateCheckedDay", String());
+            settings.saveIfNeeded();
+            lastUpdateAttempt = -1.0e12;
+            if (on) checkForUpdates();
+            showUpdateButton();
+            showStatus (on ? "StageRig looks for a newer version once a day; a button down here says when there is one."
+                           : "StageRig no longer looks for updates. The newest is always on github.com/dguedry/stagerig.");
+            break;
+        }
+        default: break;
+    }
 }
 
 } // namespace perf

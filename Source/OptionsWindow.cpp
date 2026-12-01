@@ -1,0 +1,382 @@
+#include "OptionsWindow.h"
+#include "MainComponent.h"
+#include "GmSynth.h"
+#include "PluginInstall.h"
+#include "SfzSynth.h"
+#include "SoundsPacks.h"
+#include "Theme.h"
+#include <memory>
+#include <vector>
+
+namespace perf
+{
+
+using namespace juce;
+using namespace perf::theme;
+
+namespace
+{
+    /** One tab: rows of buttons and ticks, each with a line saying what it
+        does, under headings. Built by a function from the state as it is, and
+        built again when that state changes (a tick from elsewhere, a library
+        added, Link finding someone). */
+    class OptionsPage : public Component
+    {
+    public:
+        OptionsPage (MainComponent& m, std::function<void (OptionsPage&)> b) : main (m), build (std::move (b)) {}
+
+        void header (const String& text)
+        {
+            auto* l = keep (std::make_unique<Label> (String(), text.toUpperCase()));
+            l->setColour (Label::textColourId, heading);
+            l->setFont (FontOptions (13.0f, Font::bold));
+            rows.push_back ({ l, nullptr, rows.empty() ? 22 : 34, true });
+        }
+
+        /** A button that does something, with what it does beside it. */
+        void action (const String& button, const String& what, int id, bool enabled = true, bool accent = false)
+        {
+            auto* b = keep (std::make_unique<TextButton> (button));
+            b->setEnabled (enabled);
+            if (accent) b->setColour (TextButton::buttonColourId, accentDim);
+            b->onClick = [this, id] { run (id); };
+            rows.push_back ({ b, describe (what), 40, false });
+        }
+
+        /** A tick, on or off, with what it does under it. */
+        void toggle (const String& label, const String& what, bool on, int id, bool enabled = true)
+        {
+            auto* t = keep (std::make_unique<ToggleButton> (label));
+            t->setToggleState (on, dontSendNotification);
+            t->setEnabled (enabled);
+            t->onClick = [this, id] { run (id); };
+            // A long line wraps to two.
+            rows.push_back ({ t, what.isNotEmpty() ? describe (what) : nullptr, what.isEmpty() ? 28 : what.length() > 120 ? 62 : 46, false, true });
+        }
+
+        void note (const String& text)
+        {
+            rows.push_back ({ describe (text), nullptr, 34, false });
+        }
+
+        void rebuild()
+        {
+            rows.clear();
+            owned.clear();
+            build (*this);
+            layout();
+        }
+
+        void layout()
+        {
+            const int w = jmax (300, getWidth());
+            int y = 8;
+            for (auto& r : rows)
+            {
+                if (r.isHeader) { r.main->setBounds (12, y + r.height - 22, w - 24, 20); y += r.height; continue; }
+                if (r.isToggle)
+                {
+                    r.main->setBounds (12, y, w - 24, 24);
+                    if (r.what != nullptr) r.what->setBounds (40, y + 22, w - 52, r.height - 24);
+                }
+                else if (r.what != nullptr)
+                {
+                    r.main->setBounds (12, y + 4, 250, 28);
+                    r.what->setBounds (274, y, w - 286, r.height);
+                }
+                else r.main->setBounds (12, y, w - 24, r.height);
+                y += r.height + 2;
+            }
+            setSize (w, y + 12);
+        }
+
+    private:
+        struct Row { Component* main; Label* what; int height; bool isHeader; bool isToggle = false; };
+
+        template <typename C>
+        C* keep (std::unique_ptr<C> c)
+        {
+            addAndMakeVisible (*c);
+            auto* p = c.get();
+            owned.push_back (std::move (c));
+            return p;
+        }
+
+        Label* describe (const String& text)
+        {
+            auto* l = keep (std::make_unique<Label> (String(), text));
+            l->setColour (Label::textColourId, textDim);
+            l->setFont (FontOptions (12.5f));
+            l->setJustificationType (Justification::centredLeft);
+            l->setMinimumHorizontalScale (1.0f);
+            return l;
+        }
+
+        void run (int id)
+        {
+            main.runOption (id);
+            // What it changed shows at once; the window's timer catches what changes later.
+            if (auto* p = findParentComponentOfClass<TabbedComponent>()) p->repaint();
+            MessageManager::callAsync ([self = SafePointer<OptionsPage> (this)] { if (self != nullptr) self->rebuild(); });
+        }
+
+        MainComponent& main;
+        std::function<void (OptionsPage&)> build;
+        std::vector<Row> rows;
+        std::vector<std::unique_ptr<Component>> owned;
+    };
+
+    /** A tab's page in a viewport, so a long one scrolls. */
+    class ScrollingPage : public Viewport
+    {
+    public:
+        ScrollingPage (MainComponent& m, std::function<void (OptionsPage&)> b) : page (m, std::move (b))
+        {
+            setViewedComponent (&page, false);
+            setScrollBarsShown (true, false);
+        }
+        void resized() override
+        {
+            Viewport::resized();
+            page.setSize (getMaximumVisibleWidth(), page.getHeight());
+            page.layout();
+        }
+        OptionsPage page;
+    };
+
+    //==============================================================================
+    void soundsTab (MainComponent& main, OptionsPage& p)
+    {
+        auto& settings = main.getSettings();
+        const auto folder = settings.getFile().getParentDirectory();
+
+        p.header ("Get sounds and plugins");
+        p.action ("Download sounds and plugins...",
+                  "StageRig's own free sounds: sampled pianos, keys, a band, drums and an orchestra, and free synths and effects "
+                  "(Surge XT, Dexed, setBfree and more). Also where their updates come from.", 16, true, true);
+        p.action ("Windows plugins...",
+                  PluginInstall::vstenvInstalled()
+                      ? String ("Opens VST Environment, which installs Windows plugins (Kontakt, Pianoteq, Arturia...) from their makers' own installers. "
+                                "They then appear in StageRig by themselves.")
+                      : String ("Installs VST Environment, a free app that installs Windows plugins (Kontakt, Pianoteq, Arturia...) from their "
+                                "makers' own installers. They then appear in StageRig by themselves."),
+                  6000, true, true);
+        const bool demo = SoundsPacks::demoFile() != File();
+        p.action ("Open the demo",
+                  demo ? String ("A set list of songs made with the free sounds, to play and take apart. What you have open is saved first.")
+                       : String ("Comes with the free plugins: Download sounds and plugins... first."),
+                  18, demo);
+        p.toggle ("Tell me when StageRig Sounds has new sounds",
+                  "A button down at the bottom says when there are new or updated packs. It only reads the release's list of packs; it sends nothing.",
+                  settings.getValue ("soundsNews") != "0", 17);
+
+        p.header ("Your own sample libraries");
+        p.action ("Add a .zip file...", "A sample library you downloaded as a zip (SFZ instruments): StageRig unpacks it and lists its instruments.", 5001);
+        p.action ("Add a folder...", "A folder of SFZ instruments already on this computer, read where it is.", 5000);
+        const auto libs = SfzSynth::libraries (folder);
+        const auto found = SfzSynth::installedInstruments (folder);
+        for (int i = 0; i < libs.size(); ++i)
+        {
+            StringArray families;      // instruments, not files: a recorder in four styles is one
+            for (const auto& f : found) if (f.file.isAChildOf (libs[i])) families.addIfNotAlreadyThere (f.category + "/" + f.family);
+            const int n = families.size();
+            p.action ("Remove " + libs[i].getFileName(),
+                      libs[i].getFullPathName() + "  --  " + String (n) + (n == 1 ? " instrument" : " instruments")
+                          + (libs[i].isDirectory() ? String() : String (", not found")) + ". Removing takes it off StageRig's list; the folder stays.",
+                      5100 + i);
+        }
+
+        p.header ("Plugins on this computer");
+        p.action ("Plugins...", "Every plugin StageRig has found -- Linux, Windows (through VST Environment) -- to look again, switch one off, or see why one would not load. "
+                                "Also Plugins... in the toolbar.", 6002);
+
+        p.header ("General MIDI");
+        const auto sf = GmSynth::findSoundfont (main.getEngine().getGmSoundfont());
+        p.action ("Choose a soundfont...",
+                  "The sounds of the General MIDI player, which plays MIDI files and the GM sounds: "
+                      + (sf != File() ? sf.getFileName() : String ("none found yet")) + ".",
+                  7);
+    }
+
+    void keyboardsTab (MainComponent& main, OptionsPage& p)
+    {
+        const auto& setup = main.getEngine().getSetup();
+        p.header ("What is plugged in");
+        p.action ("Your keyboards...", "Every keyboard connected, and how StageRig talks to each: its screens, lights, knobs and buttons.", 12, true, true);
+        p.action ("Pedals and buttons...", "The Controls panel: teach a pedal or button its job -- next song, next part, start the track, tap tempo, loop.", 13);
+        p.action ("Rescan MIDI devices", "Looks again for keyboards and MIDI devices. StageRig notices most by itself.", 3);
+
+        p.header ("How sounds change");
+        p.toggle ("Let held notes ring through a program change",
+                  "Keys you hold and the sustain pedal keep the old sound until you let go, so a change never cuts a note.",
+                  setup.holdAcrossChange, 2);
+        p.toggle ("The keyboards' program changes pick the part",
+                  "Off: a keyboard's program change picks a sound, on that keyboard only. On: in a song with parts, it picks the part "
+                  "(1 the first) on every keyboard. See the manual's \"What a program change changes\".",
+                  setup.programChangesPickScenes, 15);
+        p.toggle ("Free up memory",
+                  "Unload a sound's plugins after changing away from it. Saves memory on a small computer, but changing back waits for them to load.",
+                  ! setup.preloadAllPrograms, 1);
+    }
+
+    void audioTab (MainComponent& main, OptionsPage& p)
+    {
+        auto& engine = main.getEngine();
+        const auto& setup = engine.getSetup();
+        p.header ("Outputs");
+        p.action ("Audio interface...", "Which interface StageRig plays through, its buffer size (lower: less delay, more work) and sample rate. Also Audio... in the toolbar.", 6001, true, true);
+        p.action ("Outputs and master effects...", "Where the sound goes: each pair of your interface's outputs, its volume and its master effects.", 5);
+
+        p.header ("MIDI clock to hardware");
+        const auto devices = engine.midiOutputDevices();
+        if (devices.isEmpty()) p.note ("No MIDI devices found. A drum machine, a synth's arpeggiator or a delay pedal plugged in shows here.");
+        for (int i = 0; i < devices.size(); ++i)
+            p.toggle (devices[i].name, String(), engine.sendsClockTo (devices[i].identifier), 100 + i);
+        if (! devices.isEmpty())
+            p.note ("A ticked device keeps time with the rig's tempo, and starts and stops with the backing track.");
+        (void) setup;
+
+        p.header ("Ableton Link");
+        const int peers = engine.getLinkPeers();
+        p.toggle ("Share the tempo and the beat over the network",
+                  "With Ableton Live, a drum app or another StageRig on the same network. "
+                      + (engine.isLinkEnabled() ? (peers == 0 ? String ("No one else is there yet.")
+                                                              : String (peers) + (peers == 1 ? " other is joined." : " others are joined."))
+                                                : String()),
+                  engine.isLinkEnabled(), 9);
+        p.toggle ("Link also starts and stops the others", "Play and Stop here start and stop them too, on the shared bar.",
+                  engine.isLinkStartStopSync(), 10, engine.isLinkEnabled());
+    }
+
+    void showTab (MainComponent& main, OptionsPage& p)
+    {
+        auto& engine = main.getEngine();
+        p.header ("Before the show");
+        p.action ("Pre-show check...", "Everything that can go wrong, checked before the first song: the interface, missing files, plugins, memory.", 11, true, true);
+        p.action ("Print the sound list...", "Every keyboard's sounds by number, and the set list, on a page for the stand.", 4);
+        p.header ("During the show");
+        p.action (engine.isRecording() ? "Stop recording the gig" : "Record the gig",
+                  engine.isRecording() ? String ("Recording now: every output to WAV, the keyboards to MIDI. Press to stop and keep it.")
+                                       : String ("Every output to WAV and the keyboards to MIDI, from now until you stop it, into a folder beside the setup."),
+                  8);
+    }
+
+    void stageRigTab (MainComponent& main, OptionsPage& p)
+    {
+        auto& settings = main.getSettings();
+        const auto folder = settings.getFile().getParentDirectory();
+        p.header ("Colours");
+        const auto now = findLook (folder, settings.getValue ("look")).name;
+        int id = 200;
+        for (const auto& l : allLooks (folder))
+            p.toggle (l.name, String(), l.name == now, id++);
+
+        p.header ("Updates");
+        p.toggle ("Check for updates once a day",
+                  "A button down at the bottom says when a newer StageRig is out. Sends the version and a random number, nothing else.",
+                  settings.getValue ("updateCheck") == "1", 14);
+    }
+
+    //==============================================================================
+    class OptionsComponent : public Component,
+                             private Timer
+    {
+    public:
+        explicit OptionsComponent (MainComponent& m) : main (m)
+        {
+            tabs.setTabBarDepth (34);
+            tabs.setOutline (0);
+            addTab ("Sounds and plugins", soundsTab);
+            addTab ("Keyboards",          keyboardsTab);
+            addTab ("Audio and sync",     audioTab);
+            addTab ("The show",           showTab);
+            addTab ("StageRig",           stageRigTab);
+            tabs.setCurrentTabIndex (lastTab, false);
+            addAndMakeVisible (tabs);
+            last = signature();
+            startTimer (1000);
+        }
+        ~OptionsComponent() override { lastTab = tabs.getCurrentTabIndex(); }
+
+        void resized() override { tabs.setBounds (getLocalBounds()); }
+        void paint (Graphics& g) override { g.fillAll (bgPanel); }
+
+    private:
+        void addTab (const String& name, void (*fill) (MainComponent&, OptionsPage&))
+        {
+            auto* page = new ScrollingPage (main, [this, fill] (OptionsPage& p) { fill (main, p); });
+            pages.push_back (page);
+            tabs.addTab (name, bgPanel, page, true);
+            page->page.rebuild();
+        }
+
+        /* What the pages show that can change from elsewhere: when it does, they are built again. */
+        String signature() const
+        {
+            auto& engine = main.getEngine();
+            auto& settings = main.getSettings();
+            const auto& setup = engine.getSetup();
+            const auto folder = settings.getFile().getParentDirectory();
+            String s;
+            s << (int) setup.holdAcrossChange << (int) setup.programChangesPickScenes << (int) setup.preloadAllPrograms
+              << (int) engine.isLinkEnabled() << (int) engine.isLinkStartStopSync() << engine.getLinkPeers()
+              << (int) engine.isRecording() << settings.getValue ("soundsNews") << settings.getValue ("updateCheck") << settings.getValue ("look")
+              << (int) PluginInstall::vstenvInstalled() << (int) (SoundsPacks::demoFile() != File())
+              << SfzSynth::libraries (folder).size() << engine.getGmSoundfont().getFullPathName();
+            for (const auto& d : engine.midiOutputDevices()) s << d.identifier << (int) engine.sendsClockTo (d.identifier);
+            return s;
+        }
+
+        void timerCallback() override
+        {
+            const auto now = signature();
+            if (now == last) return;
+            last = now;
+            for (auto* p : pages) p->page.rebuild();
+        }
+
+        MainComponent& main;
+        TabbedComponent tabs { TabbedButtonBar::TabsAtTop };
+        std::vector<ScrollingPage*> pages;      // owned by the tabs
+        String last;
+        static inline int lastTab = 0;
+    };
+
+    class OptionsWindow : public DocumentWindow
+    {
+    public:
+        explicit OptionsWindow (MainComponent& m)
+            : DocumentWindow (windowTitle ("Options"), bgPanel, DocumentWindow::closeButton)
+        {
+            auto* c = new OptionsComponent (m);
+            c->setSize (860, 600);
+            setContentOwned (c, true);
+            setUsingNativeTitleBar (true);
+            setResizable (true, true);
+            setResizeLimits (640, 380, 10000, 10000);
+            centreWithSize (jmin (getWidth(), getParentMonitorArea().getWidth() - 80), jmin (getHeight(), getParentMonitorArea().getHeight() - 80));
+            setVisible (true);
+            toFront (true);
+        }
+        void closeButtonPressed() override
+        {
+            setVisible (false);
+            MessageManager::callAsync ([w = this] { delete w; });
+        }
+        bool keyPressed (const KeyPress& k) override
+        {
+            if (k == KeyPress::escapeKey) { closeButtonPressed(); return true; }
+            return DocumentWindow::keyPressed (k);
+        }
+    };
+
+    Component::SafePointer<OptionsWindow> openWindow;
+}
+
+void showOptionsWindow (MainComponent& main)
+{
+    if (openWindow != nullptr && openWindow->isVisible()) { openWindow->toFront (true); return; }
+    openWindow = new OptionsWindow (main);      // deletes itself when closed
+}
+
+} // namespace perf

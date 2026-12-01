@@ -107,7 +107,7 @@ String GmSynth::unavailableReason (const File& preferred)
     if (! isAvailable())
         return "the General MIDI player needs FluidSynth (install libfluidsynth3, or fluidsynth-libs on Fedora)";
     if (findSoundfont (preferred) == File())
-        return "no General MIDI soundfont found (install fluid-soundfont-gm, or choose one under Options)";
+        return "no General MIDI soundfont found (install fluid-soundfont-gm, or choose one under Options > Sounds and plugins)";
     return {};
 }
 

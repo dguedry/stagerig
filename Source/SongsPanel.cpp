@@ -1230,7 +1230,7 @@ public:
         addAndMakeVisible (pcPicks);
         pcPicks.setTooltip ("On: while a song with parts is in play, a keyboard's patch buttons go to its parts -- 1 the first, 2 the second -- "
                             "whatever song is up, and the same buttons work in every song (Gig Performer's setlist mode). "
-                            "Off: a program change picks the keyboard's own sound, as a synth does. The same switch is under Options.");
+                            "Off: a program change picks the keyboard's own sound, as a synth does. The same switch is under Options > Keyboards.");
         pcPicks.setToggleState (engine.getSetup().programChangesPickScenes, dontSendNotification);
         pcPicks.onClick = [this] { engine.setProgramChangesPickScenes (pcPicks.getToggleState()); tell(); };
         addAndMakeVisible (jumpLabel);

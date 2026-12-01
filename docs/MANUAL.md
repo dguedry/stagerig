@@ -160,23 +160,34 @@ right-click for **Copy** and **Copy this whole section**.
 **New** starts an empty setup, and asks first when the current one has unsaved
 changes. **Open...** opens a setup file.
 
-**Options** holds the things set once, in six groups. *Keyboards and
-pedals*: **Your keyboards...** (what is connected and how StageRig talks to
-each), **Pedals and buttons** (the Controls panel's Everywhere tab, below
-the instruments) and **Rescan MIDI devices**. *Playing*: **Free up memory**,
-**Let held notes ring through a program change** and **A keyboard's sound
-change picks the song's part** (see *Parts*). *Sound and sync*: **Outputs &
-master effects...**, **General MIDI sounds...**, **Send MIDI clock to** and
-**Ableton Link**. *The show*: **Pre-show check...**, **Print the sound
-list...** and **Record the gig**. *The look*: **Colours**. *StageRig*:
-**Download sounds and plugins...** and **Check for updates once a day**. Each
-is explained where it matters below.
+**Options** opens a window of the things set once, in five tabs. Each row
+is a button or a tick with a line beside it saying what it does, so nothing
+needs looking up; each is explained where it matters below.
+
+| Tab | What is in it |
+| --- | --- |
+| **Sounds and plugins** (it opens here) | **Download sounds and plugins...** (StageRig's free sounds and plugins), **Windows plugins...** (installs or opens VST Environment), **Open the demo**, **Tell me when StageRig Sounds has new sounds**; your own sample libraries (**Add a .zip file...**, **Add a folder...**, **Remove** each); **Plugins...**; the General MIDI player's soundfont (**Choose a soundfont...**) |
+| **Keyboards** | **Your keyboards...**, **Pedals and buttons...**, **Rescan MIDI devices**; how sounds change: **Let held notes ring through a program change**, **The keyboards' program changes pick the part**, **Free up memory** |
+| **Audio and sync** | **Audio interface...**, **Outputs and master effects...**, MIDI clock to each MIDI device, **Ableton Link** |
+| **The show** | **Pre-show check...**, **Print the sound list...**, **Record the gig** |
+| **StageRig** | **Colours**, **Check for updates once a day** |
+
+Pressing **Options** again brings the window forward; Escape closes it, and
+it opens on the tab you last used.
 
 Ready sounds come from the sound packs, from the free-plugins pack (its own,
 made with the plugins in it, under its `Sounds` folder) and from **My
 sounds** beside the settings.
 
-**Options ▸ Download sounds and plugins...** is StageRig Sounds: the sampled
+**Options ▸ Sounds and plugins ▸ Windows plugins...** is the way to plugins
+made for Windows -- Kontakt, Pianoteq, Arturia, most commercial instruments.
+They run through VST Environment (vstenv), a separate free app that installs
+each from its maker's own installer and bridges it in. The button installs
+VST Environment the first time (around a gigabyte; StageRig keeps working) and
+opens it after that. Whatever it installs appears in StageRig by itself a
+moment later, ready to add; the status line says so. See *Windows plugins*.
+
+**Options ▸ Sounds and plugins ▸ Download sounds and plugins...** is StageRig Sounds: the sampled
 pianos, electric pianos, band, drums, orchestra and organs, and a set of
 free synths and effects (Surge XT, Dexed, OB-Xf, setBfree, Dragonfly and
 more), each a pack you tick, with its size and whether it is installed, up
@@ -186,13 +197,12 @@ first time StageRig starts with none of them it asks, with **Not now** and
 **Don't ask again**. When StageRig Sounds has new or updated packs, a
 **New sounds** button appears at the bottom of the window, once per release:
 it opens the same list with those ticked. StageRig reads the release's list of
-packs once a run and daily after, and sends nothing; **Options ▸ Tell me when
-StageRig Sounds has new sounds** turns it off. The same packs come as the stagerig-sounds package, for
+packs once a run and daily after, and sends nothing; **Options ▸ Sounds and plugins ▸ Tell me when StageRig Sounds has new sounds** turns it off. The same packs come as the stagerig-sounds package, for
 everyone on the computer (see *Install*); StageRig finds either. The free
 plugins are looked for first, so a sound saved with one of them plays with
 that copy even where the distribution has its own.
 
-**Options ▸ Check for updates once a day** is off until you turn it on, and
+**Options ▸ StageRig ▸ Check for updates once a day** is off until you turn it on, and
 nothing asks. Turned on, StageRig looks once a day, and when a newer release
 is out a button at the bottom of the window opens its download page; it never
 installs anything itself, so updating stays something you do after the show.
@@ -203,7 +213,7 @@ number for each day, which is how StageRig knows how many people play it.
 When the server cannot be reached, GitHub answers instead and nothing is
 counted.
 
-**Options ▸ Colours** chooses how StageRig looks: **Calm** (nearly black,
+**Options ▸ StageRig ▸ Colours** chooses how StageRig looks: **Calm** (nearly black,
 soft blue, amber only on what is live now), **Vivid** (deep blue and bright
 amber, as in the StageRig picture) or **Classic** (plain dark grey with one
 blue). The windows change at once; the tablet takes the new colours the
@@ -365,12 +375,12 @@ If the computer runs short -- less than about 1.5 GB left -- StageRig stops
 loading more and says so; what is loaded stays, and the rest loads when you
 choose it.
 
-**Options ▸ Free up memory: unload a sound's plugins after changing away**
+**Options ▸ Keyboards ▸ Free up memory**
 (off by default) is for a computer that cannot hold the whole set. A sound
 then loads when you choose it, which takes as long as its plugins need
 (Kontakt is several seconds), and is unloaded once you change to another.
 
-**Options ▸ Let held notes ring through a program change** (on by default)
+**Options ▸ Keyboards ▸ Let held notes ring through a program change** (on by default)
 means a program change leaves whatever you are holding to the previous
 sound: keys still down and the sustain pedal keep sounding there, following
 the wheels and pedals, until you let go. New notes go to the new sound from
@@ -609,14 +619,14 @@ chosen per sound).
 - **Plugin instrument** -- your instrument plugins, grouped by manufacturer.
 - **MIDI device (hardware synth, module, lights)** -- the MIDI ports of the
   interfaces plugged in. With none connected it says so; plug one in and use
-  **Options ▸ Rescan MIDI devices**.
+  **Options ▸ Keyboards ▸ Rescan MIDI devices**.
 - **General MIDI player (built in)** -- the standard 128 sounds and drum kits.
   **Presets...** on the instrument picks the one it plays -- a piano, strings, a
   kit on channel 10 -- or leaves it *as the notes say*, which lets sound
   changes in the notes choose: what a MIDI file's parts do (see *Backing
   tracks*). A quick sound with nothing to install. **Sound... ▸ Soundfont**
   chooses the file those sounds come from, for this player alone: the rig's
-  usual one (**Options ▸ General MIDI sounds**), any other soundfont on the
+  usual one (**Options ▸ Sounds and plugins ▸ Choose a soundfont...**), any other soundfont on the
   computer, or a file you pick. So one sound can have FluidR3's piano and
   another a drum kit from a different soundfont. Each different soundfont
   in use takes its own memory. Open the setup on a computer that lacks the
@@ -744,7 +754,7 @@ to it:
 
 - **MIDI port** -- which port, if it changes (a different USB socket, say).
   The instrument's row turns red while the port is missing and comes back by
-  itself after **Options ▸ Rescan MIDI devices**.
+  itself after **Options ▸ Keyboards ▸ Rescan MIDI devices**.
 - **Patch recall...** -- bank select (MSB, LSB) and a program number, sent to
   the instrument when the sound is selected, on the channel the instrument
   plays on. So a sound called *Montage Pad* also switches the Montage to its
@@ -944,7 +954,7 @@ layout of your own: open its Knobs window, click a knob, press **Pick it in
 the plugin's window** and move the control in the plugin's own window, and
 give it a short name; once is enough, for every sound with that plugin.
 
-**Your keyboards.** **Options ▸ Your keyboards...** lists every keyboard
+**Your keyboards.** **Options ▸ Keyboards ▸ Your keyboards...** lists every keyboard
 your inputs play from, with how StageRig talks to it and what that gives:
 names on its screen, its keys lit, its knobs working by themselves. StageRig
 talks to a keyboard in the most standard way it answers to -- MIDI-CI, the
@@ -973,7 +983,7 @@ is never a MIDI mapping: **Learn MIDI** in the mappings says so if you turn
 one.
 
 **Everywhere, and each keyboard.** The Controls panel's second tab (also
-**Options ▸ Pedals and buttons** and **Pedals...** in the songs panel, which
+**Options ▸ Keyboards ▸ Pedals and buttons...** and **Pedals...** in the songs panel, which
 go to it) is every pedal and button job in one list, each with **Learn**
 and **Forget**: the set list's **Next song** and
 **Previous song**; the song's **Next part, or end a vamp** and **Start / stop the
@@ -995,7 +1005,7 @@ box of a knob you turn on the keyboard lights up. The layout belongs to the
 plugin, so every sound with that plugin uses it. It takes a keyboard
 StageRig can talk to: a Komplete Kontrol (S MK1, MK2, MK3, A or M), a
 Launchkey MK4, any MIDI 2.0 keyboard, or one whose eight knobs you taught
-in Options > Your keyboards; those with a screen show the names and values.
+in Options ▸ Keyboards ▸ Your keyboards...; those with a screen show the names and values.
 
 - **Layout** says what the knobs follow. **Automatic** is the maker's
   pages, for a plugin that has them, or else StageRig's picks (the front
@@ -1062,7 +1072,7 @@ Kontrol MK2 and MK3 are not driven yet.
 
 Everything an input makes lands on an **output**: a pair of the audio
 interface's channels. A new setup has one, *Main*, on channels 1-2, and that is
-all most rigs need. **Options ▸ Outputs & master effects...** is where there
+all most rigs need. **Options ▸ Audio and sync ▸ Outputs and master effects...** is where there
 can be more:
 
 - **+ Add** makes an output on the next free pair -- *Output 2* on 3-4, say. If
@@ -1408,7 +1418,7 @@ demo.mid                                              [Edit notes...] [X]
    asks for: drums on channel 10, bass, strings, whatever each channel's
    program change says. Nothing to set up. The player's sounds come from a
    soundfont, a file of General MIDI sounds; the one your distribution
-   installs is fine, and **Options ▸ General MIDI sounds (soundfont file)...**
+   installs is fine, and **Options ▸ Sounds and plugins ▸ Choose a soundfont...**
    swaps in another. Without a player or a soundfont the parts window says so,
    and the parts can play on your own instruments meanwhile.
 2. **Click a part's sound to change it.** The menu offers: the General MIDI
@@ -1714,8 +1724,7 @@ StageRig shows the address and code to get here:
 ![The Tablet control dialog](images/tablet-control.png)
 
 The fast way in is the square code: point the tablet's camera at it and it
-opens StageRig directly. **Options ▸ Print the sound list (for the
-stand)...** puts the same code on the printed sheet. To type it instead, enter
+opens StageRig directly. **Options ▸ The show ▸ Print the sound list...** puts the same code on the printed sheet. To type it instead, enter
 the address once, then the six-character code. The tablet remembers the code,
 and it does not change when StageRig restarts, so a home-screen shortcut keeps
 working.
@@ -1994,18 +2003,18 @@ program change changes its sound.
 
 ### Recording the gig
 
-**Options ▸ Record the gig** writes every output to its own WAV file --
+**Options ▸ The show ▸ Record the gig** writes every output to its own WAV file --
 *Main.wav*, *In-ears.wav* -- exactly as it left for the desk, after the
 master effects and volume, and everything the keyboards sent to
 *keyboards.mid*, a track per input, timed to the clock. The status bar reads
-**REC** with the time; **Options ▸ Stop recording** finishes the files. A
+**REC** with the time; **Options ▸ The show ▸ Stop recording the gig** finishes the files. A
 take is a folder named by date and time inside `MySetup.stagerig.recordings/`
 beside the setup, so it travels with it like the charts. Listen back to a
 rehearsal, or keep the night that went well.
 
 ### Ableton Link
 
-**Options ▸ Ableton Link** shares the tempo and the beat over the network
+**Options ▸ Audio and sync ▸ Ableton Link** shares the tempo and the beat over the network
 with anything else that has Link: Live or Bitwig on another laptop, a loop
 app on a phone, a DJ's software, a drum machine that speaks it. Nothing to
 connect: they find each other on the wifi (StageRig's own hotspot works
@@ -2023,7 +2032,7 @@ README.
 
 ### MIDI clock to hardware
 
-**Options ▸ Send MIDI clock to** lists the MIDI devices on the computer; tick
+**Options ▸ Audio and sync ▸ MIDI clock to hardware** lists the MIDI devices on the computer; tick
 one and StageRig sends it MIDI clock -- 24 ticks a beat at the rig's tempo --
 so a drum machine, a hardware synth's arpeggiator or a delay pedal keeps time
 with everything else. A tapped tempo reaches it at once. When the backing
@@ -2033,7 +2042,7 @@ with the setup.
 
 ## Printing the sound list
 
-**Options ▸ Print the sound list (for the stand)...** writes a sheet of
+**Options ▸ The show ▸ Print the sound list...** writes a sheet of
 which program number plays which sound, and opens it in your browser; print it
 from there. Only sounds you have filled in are listed, with each sound's
 number, its name and the instruments in it, grouped by input with the MIDI
@@ -2256,7 +2265,7 @@ A setup file is plain text, so a copy is a backup.
 
 ## Playing live
 
-**Options ▸ Pre-show check...** looks at everything that can be known before
+**Options ▸ The show ▸ Pre-show check...** looks at everything that can be known before
 the first song and lists it, worst first, with a red dot for what must be
 fixed, amber for what to look at, and green for what is fine:
 
@@ -2276,7 +2285,7 @@ fixed, amber for what to look at, and green for what is fine:
 Fix the red ones, press **Check again**, and play. Then the rest of the
 checklist:
 
-- Leave **Options ▸ Free up memory** off and give StageRig time to load
+- Leave **Options ▸ Keyboards ▸ Free up memory** off and give StageRig time to load
   everything before the first song. The status bar stops showing loading
   activity when it is done.
 - Check that the status bar shows the buffer size you expect and no *late*
@@ -2457,7 +2466,7 @@ plugin:
 
 | The files you have | What plays them | Where to put them |
 |---|---|---|
-| **SFZ**: a small `.sfz` file and a folder of recordings (WAV, FLAC, AIFF or Ogg) | **Sampled instrument (built in)** | Anywhere: add the folder in **Options ▸ Sample libraries** |
+| **SFZ**: a small `.sfz` file and a folder of recordings (WAV, FLAC, AIFF or Ogg) | **Sampled instrument (built in)** | Anywhere: add the folder in **Options ▸ Sounds and plugins ▸ Your own sample libraries** |
 | **Decent Sampler**: a `.dspreset` file and its recordings, or one packed `.dslibrary` file | **Sampled instrument (built in)** | The same: add the folder |
 | **SF2** or **SF3**: one soundfont file | **General MIDI player (built in)**, with that file as its soundfont | `~/.config/StageRig/Soundfonts/`, or the system's `/usr/share/sounds/sf2/` |
 
@@ -2488,7 +2497,7 @@ add, checks each one, and brings the reverbs the ready sounds play through
 download stops -- no network, a full disk -- `sudo stagerig-sounds` tries again;
 removing the package removes the packs. Updates come with the system's.
 
-Without the package, **Options ▸ Download sounds and plugins...** fetches
+Without the package, **Options ▸ Sounds and plugins ▸ Download sounds and plugins...** fetches
 the packs you tick into `~/.local/share/sounds/sfz` (the plugins into
 `~/.local/share/stagerig`), and StageRig offers this itself the first time it
 starts with none of them. The same, from a terminal:
@@ -2521,8 +2530,7 @@ Zero). It is at <https://github.com/sgossner/VCSL> (6 GB unpacked).
 To add a library -- either of these, or any other in SFZ or Decent Sampler:
 
 1. Download it. Most libraries come as one `.zip` file.
-2. In StageRig: **Options ▸ Sample libraries ▸ Add a .zip file you
-   downloaded...**, and choose it. StageRig unpacks it into a folder beside
+2. In StageRig: **Options ▸ Sounds and plugins ▸ Add a .zip file...**, and choose it. StageRig unpacks it into a folder beside
    it (in Downloads, say) and adds that folder; once the instrument plays,
    the `.zip` can be deleted. Unpacked it yourself already? **Add a
    folder...** instead, and choose the folder it unpacked into. Either way
@@ -2532,9 +2540,8 @@ To add a library -- either of these, or any other in SFZ or Decent Sampler:
 3. **Add instrument ▸ Sampled instrument (built in)**: its instruments are
    in the menu, sorted by kind of sound.
 
-No restart is needed: the menu looks again each time it opens. **Options ▸
-Sample libraries** lists each library with how many instruments were found
-in it; **Remove from StageRig** takes one off the list and leaves the folder
+No restart is needed: the menu looks again each time it opens. **Options ▸ Sounds and plugins ▸ Your own sample libraries** lists each library with how many instruments were found
+in it; **Remove** beside it takes it off the list and leaves the folder
 alone. (A library's folder can also go in `~/.config/StageRig/Instruments/`,
 or `/usr/share/stagerig/instruments/` for every user of the computer.)
 
@@ -2663,7 +2670,8 @@ Three things to know before you start:
 
 ## Windows plugins
 
-**Plugins... ▸ Windows plugins (vstenv)...** is the way in. It opens
+**Options ▸ Sounds and plugins ▸ Windows plugins...** is the way in (the same
+button is in **Plugins...** as **Windows plugins (vstenv)...**). It opens
 [VST Environment](https://github.com/dguedry/vstenv) (vstenv), a separate free
 app that installs Windows plugins from their makers' own installers and apps
 (Native Access, the IK Product Manager and the like), sets up the Windows
@@ -2717,7 +2725,7 @@ switching the plugin off; scan again once the install has finished.
 | *Audio: X has gone. Switch it back on: StageRig reconnects by itself.* | The audio device you chose disappeared. | Check its power and cable. *X is back: sound restored* follows within about two seconds of its return. |
 | *Audio: X stopped playing. StageRig is reopening it.* | The sound stopped with the device still connected. | Usually nothing: *back* follows. If it repeats, see *No sound at all* below. |
 | *Audio: the input X keeps stopping the sound, so StageRig plays on without it.* | That input device is stuck and was holding up the output. | Check it, then press **Reopen audio** in **Audio...**. A reboot clears a stuck device. |
-| The keyboard is silent after plugging it in | The input is set to another device, often one shown as *(disconnected)*, or to the wrong channel. | Check the input's **MIDI device** and **Channel**. A keyboard can have several ports: play on the one for its keys (on a Studiologic SL, *SL CTRL*). **Options ▸ Rescan MIDI devices** is only a fallback. |
+| The keyboard is silent after plugging it in | The input is set to another device, often one shown as *(disconnected)*, or to the wrong channel. | Check the input's **MIDI device** and **Channel**. A keyboard can have several ports: play on the one for its keys (on a Studiologic SL, *SL CTRL*). **Options ▸ Keyboards ▸ Rescan MIDI devices** is only a fallback. |
 | A pad box, knob box or footswitch does nothing, and Learn MIDI does not hear it | StageRig listens only to the devices your inputs are on: a second device is not heard until it belongs to one. | Select the keyboard's input and press **Add a controller...** under its MIDI device, then tick the device. Its knobs can then be learned like the keyboard's own. |
 | No sound at all, even from **Test** in **Audio...** | The computer's volume for that output is down, or the sound system has stalled: a stuck input on the same device holds the output too. | Raise **Computer volume** in **Audio...**. If that is not it, press **Reopen audio**; if still silent, choose another input (or none) for StageRig. A reboot clears a stuck device. |
 | A keyboard with its own USB audio keeps disconnecting every few seconds | Its digital (IEC958) output was chosen, which some keyboards cannot play. | Choose its analog output instead (for example *SL Analog Stereo*), in **Audio...** and in the system's sound settings. |
@@ -2760,7 +2768,7 @@ switching the plugin off; scan again once the install has finished.
    as *(disconnected)* is not there: check its cable and power.
 3. A keyboard with several ports must use the one for its keys (on a
    Studiologic SL, *SL CTRL*).
-4. **Options ▸ Rescan MIDI devices**, as a fallback.
+4. **Options ▸ Keyboards ▸ Rescan MIDI devices**, as a fallback.
 
 **A note hangs.** Press **PANIC**. A keyboard that disconnects lets go of
 everything by itself; a hang that remains is a plugin that missed a note-off.
@@ -2827,7 +2835,7 @@ problem, include the log and say what you were doing and when.
 | `~/.config/StageRig/icons/` | Cached plugin icons. |
 | `~/.config/StageRig/Instruments/` | Sampled instruments for the built-in sampler: a folder each, with its `.sfz` file and recordings. |
 | `~/.config/StageRig/My sounds/` | Ready sounds you saved, one `.stagerig-sound` file each. |
-| `~/.config/StageRig/Sample libraries.txt` | The sample library folders added in **Options ▸ Sample libraries**, one a line. |
+| `~/.config/StageRig/Sample libraries.txt` | The sample library folders added in **Options ▸ Sounds and plugins ▸ Your own sample libraries**, one a line. |
 | `~/.config/StageRig/Looks/` | Colours of your own, if you want them: see below. |
 | `~/.config/StageRig/RecentlyCrashedPluginsList` | Plugins that crashed while scanning. |
 | your `*.stagerig.json` | Your setup. Keep it wherever you like. |
@@ -2835,11 +2843,11 @@ problem, include the log and say what you were doing and when.
 
 The General MIDI player is FluidSynth (*libfluidsynth3*, Fedora's
 *fluidsynth-libs*) with the soundfont your distribution installs
-(*fluid-soundfont-gm*); **Options ▸ General MIDI sounds (soundfont file)...**
+(*fluid-soundfont-gm*); **Options ▸ Sounds and plugins ▸ Choose a soundfont...**
 chooses another, such as GeneralUser GS.
 
 To make a look of your own, put a text file in the `Looks` folder, named as
-it should appear under **Options ▸ Colours** (`Dusk.txt`), with a line for
+it should appear under **Options ▸ StageRig ▸ Colours** (`Dusk.txt`), with a line for
 each colour you change:
 
     from Vivid
