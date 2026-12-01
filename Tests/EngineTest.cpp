@@ -5374,6 +5374,8 @@ int main()
             engine.setSongMarkers (secSong, ms);
         }
         engine.setSongJumpAt (secSong, SongDef::JumpAt::endOfPart);
+        engine.selectProgram (0, 0);                                     // B's cue put Upper on program 3: back, as the tests after expect
+        pump (30);
 
         /* A MIDI file plays into the backing-track input. The first file
            makes that input, and gives the song a program there named after
