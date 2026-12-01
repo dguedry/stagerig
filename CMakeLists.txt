@@ -13,18 +13,29 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # StageRig's few changes to JUCE live in patches/juce-*.patch and are applied to the
 # submodule's checkout here; one already applied is left alone.
 file(GLOB STAGERIG_JUCE_PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/patches/juce-*.patch")
-foreach(patch ${STAGERIG_JUCE_PATCHES})
-    execute_process(COMMAND git apply --reverse --check "${patch}"
-                    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE"
-                    RESULT_VARIABLE already OUTPUT_QUIET ERROR_QUIET)
+# git where there is one; otherwise patch, which every distribution's build root has
+# (a source tarball built by rpmbuild or dpkg-buildpackage has no git).
+find_program(STAGERIG_GIT git)
+find_program(STAGERIG_PATCH patch)
+foreach(p ${STAGERIG_JUCE_PATCHES})
+    if(STAGERIG_GIT)
+        set(check_cmd ${STAGERIG_GIT} apply --reverse --check "${p}")
+        set(apply_cmd ${STAGERIG_GIT} apply "${p}")
+    elseif(STAGERIG_PATCH)
+        set(check_cmd ${STAGERIG_PATCH} -p1 -R --dry-run --silent -i "${p}")
+        set(apply_cmd ${STAGERIG_PATCH} -p1 --forward --silent -i "${p}")
+    else()
+        message(FATAL_ERROR "Neither git nor patch is installed: one is needed to apply ${p} to external/JUCE")
+    endif()
+    execute_process(COMMAND ${check_cmd} WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE"
+                    INPUT_FILE /dev/null RESULT_VARIABLE already OUTPUT_QUIET ERROR_QUIET)
     if(NOT already EQUAL 0)
-        execute_process(COMMAND git apply "${patch}"
-                        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE"
-                        RESULT_VARIABLE applied)
+        execute_process(COMMAND ${apply_cmd} WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE"
+                        INPUT_FILE /dev/null RESULT_VARIABLE applied)
         if(NOT applied EQUAL 0)
-            message(FATAL_ERROR "Could not apply ${patch} to external/JUCE")
+            message(FATAL_ERROR "Could not apply ${p} to external/JUCE")
         endif()
-        message(STATUS "Applied ${patch} to JUCE")
+        message(STATUS "Applied ${p} to JUCE")
     endif()
 endforeach()
 
