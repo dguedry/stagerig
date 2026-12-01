@@ -1,0 +1,17 @@
+diff --git a/modules/juce_audio_processors_headless/format_types/juce_LV2PluginFormatImpl.h b/modules/juce_audio_processors_headless/format_types/juce_LV2PluginFormatImpl.h
+index 37f8dad6f8..c4590ca3e2 100644
+--- a/modules/juce_audio_processors_headless/format_types/juce_LV2PluginFormatImpl.h
++++ b/modules/juce_audio_processors_headless/format_types/juce_LV2PluginFormatImpl.h
+@@ -1985,6 +1985,12 @@ public:
+ 
+             if (minSize != nullptr)
+                 atomPort.ensureSizeInBytes ((size_t) lilv_node_as_int (minSize.get()));
++
++            // StageRig: DPF plugins (ZynAddSubFX, Dragonfly) send their whole state to their UI
++            // through the event output, and retry every block until it fits: 8 KB is too small
++            // for a ZynAddSubFX patch.
++            if (atomPort.header.direction == Port::Direction::output)
++                atomPort.ensureSizeInBytes ((size_t) 512 * 1024);
+         }
+ 
+         return successful ? makeOptional (std::move (value)) : nullopt;

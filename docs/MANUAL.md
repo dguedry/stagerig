@@ -1501,8 +1501,9 @@ own words:
   lighting desk or a hardware synth: part 5 when the bridge starts.
 
 They fire the moment the song enters the part: at Play, at a jump, or by
-playing into it. A vamp going round does not fire them again. **Try** on
-each one does it now, to hear or see it; the part shows how many it has.
+playing into it. A vamp going round does not fire them again. **Go** on the
+part does them all now, to hear or see them; **Send** beside a MIDI cue sends
+that one to its device, to check it answers. The part shows how many it has.
 Removing a part removes its sheet.
 
 A **Vamp** part repeats until it is released: the intro goes round while

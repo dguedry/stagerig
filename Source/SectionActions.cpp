@@ -23,7 +23,7 @@ namespace
             intro.setFont (FontOptions (12.5f));
             intro.setJustificationType (Justification::topLeft);
             intro.setText ("On going to this part -- with Next part, Go, a jump, or the backing track playing into it -- these happen, "
-                           "in this order. A vamp going round does not fire them again. Try does one now.", dontSendNotification);
+                           "in this order. A vamp going round does not fire them again. Go on the part does them all now; Send sends one cue to its device.", dontSendNotification);
             addAndMakeVisible (addBtn);
             addBtn.onClick = [this] { showAddMenu(); };
             addAndMakeVisible (empty);
@@ -73,8 +73,10 @@ namespace
                 addAndMakeVisible (text);
                 text.setText (owner.engine.describeAction (a), dontSendNotification);
                 text.setMinimumHorizontalScale (0.8f);
-                addAndMakeVisible (tryBtn);
-                tryBtn.setTooltip ("Do this now, to hear or see it");
+                // Go on the part does the rest; a cue to a device is worth sending alone, to check it answers.
+                addChildComponent (tryBtn);
+                tryBtn.setVisible (a.kind == ActionDef::Kind::midi);
+                tryBtn.setTooltip ("Send this to the device now, to check the lighting desk or synth answers");
                 tryBtn.onClick = [this] { owner.engine.performAction (owner.songIndex, def); };
                 addAndMakeVisible (remove);
                 remove.setTooltip ("Take this off the part");
@@ -93,7 +95,7 @@ namespace
             int index;
             ActionDef def;
             Label num, text;
-            TextButton tryBtn { "Try" }, remove { "X" };
+            TextButton tryBtn { "Send" }, remove { "X" };
         };
 
         const MarkerDef* marker() const

@@ -10,6 +10,24 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# StageRig's few changes to JUCE live in patches/juce-*.patch and are applied to the
+# submodule's checkout here; one already applied is left alone.
+file(GLOB STAGERIG_JUCE_PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/patches/juce-*.patch")
+foreach(patch ${STAGERIG_JUCE_PATCHES})
+    execute_process(COMMAND git apply --reverse --check "${patch}"
+                    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE"
+                    RESULT_VARIABLE already OUTPUT_QUIET ERROR_QUIET)
+    if(NOT already EQUAL 0)
+        execute_process(COMMAND git apply "${patch}"
+                        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE"
+                        RESULT_VARIABLE applied)
+        if(NOT applied EQUAL 0)
+            message(FATAL_ERROR "Could not apply ${patch} to external/JUCE")
+        endif()
+        message(STATUS "Applied ${patch} to JUCE")
+    endif()
+endforeach()
+
 add_subdirectory(external/JUCE EXCLUDE_FROM_ALL)   # keeps JUCE's own install rules out of ours
 
 # sfizz: the engine of the built-in sampler (SFZ instruments), compiled in. BSD
