@@ -1,6 +1,8 @@
 #include "MainComponent.h"
 #include "OptionsWindow.h"
 #include "VstenvFlow.h"
+#include "SystemVolume.h"
+#include "Confirm.h"
 #include <map>
 #include "TimeText.h"
 #include "Theme.h"
@@ -4170,6 +4172,12 @@ void MainComponent::timerCallback()
     checkForUpdates();                    // once a day, when the player said yes
     checkForSounds();                     // new sounds in StageRig Sounds, once a run and daily after
     if (const auto w = whereText(); w != whereLabel.getText()) whereLabel.setText (w, dontSendNotification);
+    {
+        // Each audio interface, once it is open: is the computer turning it down?
+        auto& dm = engine.getDeviceManager();
+        const auto device = dm.getCurrentAudioDevice() != nullptr ? dm.getCurrentAudioDeviceType() + "|" + dm.getAudioDeviceSetup().outputDeviceName : String();
+        if (device != systemVolumeChecked) { systemVolumeChecked = device; if (device.isNotEmpty()) checkSystemVolume(); }
+    }
     if (demoAfterScanSince > 0.0)
     {
         // The free plugins looked at: one of the pack's own is in the list, and nothing is scanning.
@@ -5736,6 +5744,52 @@ void MainComponent::runOption (int r)
         }
         default: break;
     }
+}
+
+//==============================================================================
+/* The computer's own volume for the interface StageRig plays into (PipeWire's)
+   turns StageRig's sound down after it is mixed: level and quality lost for
+   nothing, and a level that is not where a player looks for it. The first time
+   an interface is found below 100%, StageRig offers once to move that to its
+   own outputs: they go down by exactly what the computer took off, then the
+   computer's goes to 100%, so nothing gets louder. Never by itself -- on
+   headphones a sudden 100% could hurt. */
+void MainComponent::checkSystemVolume()
+{
+    const auto sink = SystemVolume::forDevice (engine.getDeviceManager());
+    if (sink.name.isEmpty() || sink.percent <= 0 || sink.percent >= 100) return;      // none, muted on purpose, or already full
+    const auto key = "systemVolumeAsked." + sink.name;
+    if (settings.containsKey (key)) return;
+    settings.setValue (key, "1");
+    settings.saveIfNeeded();
+    if (engine.getSetup().outputs.empty()) return;
+    const double move = jmax (-60.0, sink.db);
+    const String by = String (std::abs (move), 1) + " dB";
+    perf::confirm ("The computer is turning StageRig down",
+                   "Linux has " + sink.description + " at " + String (sink.percent) + "%. That turns StageRig's sound down after "
+                   "StageRig has mixed it, which costs level and quality, and puts the volume where you would not look for it.\n\n"
+                   "Move it to StageRig? StageRig's outputs go down by " + by + " and the computer's volume for this interface goes "
+                   "to 100%, so the rig sounds just as loud as now. Set the level from then on in Options > Audio and sync > "
+                   "Outputs and master effects. Other programs playing on " + sink.description + " will be louder.\n\n"
+                   "Cancel leaves it as it is, and StageRig will not ask again for this interface.",
+                   "Move it to StageRig",
+                   [self = SafePointer<MainComponent> (this), sink, move]
+    {
+        if (self == nullptr) return;
+        auto& e = self->engine;
+        for (int o = 0; o < (int) e.getSetup().outputs.size(); ++o)
+            e.setOutputGainDb (o, (float) jlimit (-60.0, 12.0, (double) e.getSetup().outputs[(size_t) o].gainDb + move));
+        self->markDirty();
+        if (SystemVolume::setPercent (sink.name, 100))
+            self->showStatus ("The computer's volume for " + sink.description + " is 100%; StageRig's outputs went down "
+                              + String (std::abs (move), 1) + " dB to match. The level is now in Outputs and master effects.");
+        else
+        {
+            for (int o = 0; o < (int) e.getSetup().outputs.size(); ++o)       // the computer said no: put StageRig's back
+                e.setOutputGainDb (o, (float) jlimit (-60.0, 12.0, (double) e.getSetup().outputs[(size_t) o].gainDb - move));
+            self->showStatus ("Could not change the computer's volume for " + sink.description + "; nothing was changed.");
+        }
+    });
 }
 
 } // namespace perf

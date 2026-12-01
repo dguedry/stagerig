@@ -2114,12 +2114,23 @@ LATENCY** section:
   slow down between notes and answer late, a common cause of crackle. The
   computer goes back to its usual mode when StageRig quits, or crashes. Needs
   the system's power-profiles service, which Ubuntu, Mint and Fedora have.
-- **Computer volume** -- the computer's own volume for the chosen output,
-  applied after StageRig's levels. A newly plugged-in USB device often starts
-  well below full, which makes everything quiet. **100%** passes StageRig
-  through untouched, which is best on stage: set loudness with StageRig and
-  your amplifier. Turn your speakers down before you press it, as the jump can
-  be large. An output without a computer volume of its own says so.
+- **Linux volume** -- Linux's own volume for the chosen interface: the same
+  setting as the desktop's volume slider for that device. It is applied after
+  StageRig's levels, to every program playing on that interface, so it is not
+  StageRig's output level (that is **Options ▸ Audio and sync ▸ Outputs and
+  master effects...**). A newly plugged-in USB device often starts well below
+  full, which makes everything quiet. **100%** passes StageRig through
+  untouched, which is best on stage: set loudness with StageRig and your
+  amplifier. Turn your speakers down before you press it, as the jump can be
+  large. An interface without a Linux volume of its own says so.
+
+  StageRig never changes it by itself. The first time it plays into an
+  interface that Linux has below 100%, it asks once: **Move it to StageRig**
+  lowers StageRig's outputs by exactly what Linux was taking off (28% is about
+  33 dB) and then sets the Linux volume to 100%, so the rig sounds just as
+  loud as before and its level is where you will look for it. Other programs
+  on that interface get louder. **Cancel** leaves it, and StageRig does not ask
+  again for that interface.
 - A status line shows the device, the buffer size actually delivered, the
   resulting latency, whether realtime scheduling is available, and warnings.
 
@@ -2739,7 +2750,7 @@ switching the plugin off; scan again once the install has finished.
 | *Audio: the input X keeps stopping the sound, so StageRig plays on without it.* | That input device is stuck and was holding up the output. | Check it, then press **Reopen audio** in **Audio...**. A reboot clears a stuck device. |
 | The keyboard is silent after plugging it in | The input is set to another device, often one shown as *(disconnected)*, or to the wrong channel. | Check the input's **MIDI device** and **Channel**. A keyboard can have several ports: play on the one for its keys (on a Studiologic SL, *SL CTRL*). **Options ▸ Keyboards ▸ Rescan MIDI devices** is only a fallback. |
 | A pad box, knob box or footswitch does nothing, and Learn MIDI does not hear it | StageRig listens only to the devices your inputs are on: a second device is not heard until it belongs to one. | Select the keyboard's input and press **Add a controller...** under its MIDI device, then tick the device. Its knobs can then be learned like the keyboard's own. |
-| No sound at all, even from **Test** in **Audio...** | The computer's volume for that output is down, or the sound system has stalled: a stuck input on the same device holds the output too. | Raise **Computer volume** in **Audio...**. If that is not it, press **Reopen audio**; if still silent, choose another input (or none) for StageRig. A reboot clears a stuck device. |
+| No sound at all, even from **Test** in **Audio...** | Linux's volume for that interface is down, or the sound system has stalled: a stuck input on the same device holds the output too. | Raise **Linux volume** in **Audio...**. If that is not it, press **Reopen audio**; if still silent, choose another input (or none) for StageRig. A reboot clears a stuck device. |
 | A keyboard with its own USB audio keeps disconnecting every few seconds | Its digital (IEC958) output was chosen, which some keyboards cannot play. | Choose its analog output instead (for example *SL Analog Stereo*), in **Audio...** and in the system's sound settings. |
 | Program changes from the keyboard do nothing | They arrive on a channel the input is not watching, or **Respond to Program Change** is off. | Set **Arrive on** to *Any channel*; tick **Respond to Program Change**. |
 | A program change changes every keyboard, or the part, instead of one sound | **The keyboards' program changes pick the part** is on, and the song in play has parts. | Turn it off (song window or **Options**) to have program changes pick sounds; see *What a program change changes*. |
@@ -2763,7 +2774,7 @@ switching the plugin off; scan again once the install has finished.
 2. Look at the status bar for an *Audio:* message, and wait two or three
    seconds: a device that dropped out is reconnected by itself.
 3. Press **PANIC**: a plugin may be holding a muted or stuck state.
-4. Open **Audio...**. Check the output device, and that **Computer volume**
+4. Open **Audio...**. Check the output device, and that **Linux volume**
    is up. Press **Test**.
 5. Press **Reopen audio**.
 6. Still nothing, and the device is plugged in and on: switch it off and on

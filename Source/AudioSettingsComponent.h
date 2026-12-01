@@ -54,7 +54,7 @@ public:
         volumeSlider.setTextValueSuffix ("%");
         volumeSlider.setSliderStyle (juce::Slider::LinearHorizontal);
         volumeSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 56, 22);
-        volumeSlider.setTooltip ("The computer's own volume for this output, applied after StageRig's levels. "
+        volumeSlider.setTooltip ("Linux's own volume for this interface (the desktop's volume slider), for every program on it, applied after StageRig's levels. "
                                  "100% passes StageRig through untouched: set loudness with StageRig and your amplifier.");
         volumeSlider.onValueChange = [this] { volumeWanted (juce::roundToInt (volumeSlider.getValue())); };
         addAndMakeVisible (fullBtn);
@@ -316,13 +316,13 @@ private:
         fullBtn.setEnabled (known && percent != 100);
         if (! known)
         {
-            volumeNote.setText ("This output has no computer volume of its own.", juce::dontSendNotification);
+            volumeNote.setText ("This interface has no Linux volume of its own: StageRig's outputs set the level.", juce::dontSendNotification);
             return;
         }
         if (! volumeSlider.isMouseButtonDown() && pendingVolume < 0)
             volumeSlider.setValue (juce::jmin (100, percent), juce::dontSendNotification);
-        volumeNote.setText (percent >= 100 ? out.second + ": full level, StageRig's sound untouched."
-                                           : out.second + ": turned down by the computer. 100% is best for a stage rig.",
+        volumeNote.setText (percent >= 100 ? out.second + ": 100%, StageRig's sound untouched. Set the level in StageRig's outputs."
+                                           : out.second + ": turned down by Linux, for every program on it. 100% is best: set the level in StageRig's outputs.",
                             juce::dontSendNotification);
     }
 
@@ -452,7 +452,7 @@ private:
     juce::ToggleButton performance { "Keep the processor at full speed while StageRig runs" };
     juce::ToggleButton takeover { "Make the whole system use this buffer size while StageRig runs" };
     juce::TextButton applyBtn { "Reopen audio" }, fullBtn { "100%" };
-    juce::Label volumeLabel { {}, "Computer volume" }, volumeNote,
+    juce::Label volumeLabel { {}, "Linux volume" }, volumeNote,
                 keptNote { {}, "Every change here takes effect at once and is kept." },
                 typeNote { {}, "Device type: choose JACK for the least delay. It plays through the computer's sound system, "
                                "which keeps little sound waiting and shares the interface with other apps. ALSA gives StageRig "

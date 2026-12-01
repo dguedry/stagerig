@@ -69,6 +69,9 @@ public:
     void showStatus (const juce::String&);
     /** Does option `id` of the Options window (OptionsWindow.cpp lists them). */
     void runOption (int id);
+    /** Offers, once an interface, to move the computer's volume for it into StageRig's outputs. */
+    void checkSystemVolume();
+    juce::String systemVolumeChecked;
     Engine& getEngine() { return engine; }
     /** A file chooser for one General MIDI player's own soundfont. */
     void chooseSlotSoundfont (int inputIndex, int program, int slot);
