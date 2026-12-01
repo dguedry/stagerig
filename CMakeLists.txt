@@ -147,9 +147,13 @@ if(NOT CURL_HEADER_DIR)
 endif()
 target_include_directories(StageRig PRIVATE ${CURL_HEADER_DIR})
 
+# The version goes to Main.cpp alone: as a definition on every file it would make
+# each release recompile all of them, and CI's compiler cache miss every time.
+set_property(SOURCE Source/Main.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    "JUCE_APPLICATION_VERSION_STRING=\"${PROJECT_VERSION}\"")
+
 target_compile_definitions(StageRig PRIVATE
     JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:StageRig,JUCE_PRODUCT_NAME>"
-    JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:StageRig,JUCE_VERSION>"
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=1
     JUCE_LOAD_CURL_SYMBOLS_LAZILY=1

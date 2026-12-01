@@ -82,7 +82,13 @@ jobs:
           sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build \
             libasound2-dev libcurl4-openssl-dev libjack-jackd2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev \
             libxext-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev ladspa-sdk \
-            calf-plugins xvfb dpkg-dev file
+            calf-plugins xvfb dpkg-dev file ccache
+      # The compiler cache, kept between runs: a release recompiles only what changed.
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-deb-${{ github.run_id }}
+          restore-keys: ccache-deb-
       - name: Version
         id: ver
         run: |
@@ -92,8 +98,10 @@ jobs:
           echo "v=$V" >> "$GITHUB_OUTPUT"
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTAGERIG_VERSION=${{ steps.ver.outputs.v }}
+               -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
-        run: cmake --build build
+        env: { CCACHE_DIR: "${{ github.workspace }}/.ccache", CCACHE_BASEDIR: "${{ github.workspace }}", CCACHE_MAXSIZE: 2G, CCACHE_SLOPPINESS: time_macros }
+        run: ccache -z && cmake --build build && ccache -s
       - name: Test
         run: xvfb-run -a ctest --test-dir build --output-on-failure
       - name: Package
@@ -115,7 +123,7 @@ jobs:
           dnf install -y git cmake ninja-build gcc-c++ rpm-build \
             alsa-lib-devel libcurl-devel pipewire-jack-audio-connection-kit-devel libX11-devel libXrandr-devel \
             libXinerama-devel libXcursor-devel libXext-devel freetype-devel fontconfig-devel \
-            mesa-libGL-devel ladspa-devel lv2-calf-plugins xorg-x11-server-Xvfb procps-ng libatomic
+            mesa-libGL-devel ladspa-devel lv2-calf-plugins xorg-x11-server-Xvfb procps-ng libatomic ccache zstd
       - uses: actions/checkout@v4
         with:
           submodules: recursive
@@ -127,10 +135,17 @@ jobs:
           elif [[ -n "${{ needs.auto-tag.outputs.version }}" ]]; then V="${{ needs.auto-tag.outputs.version }}"
           else V="$(sed -n 's/^set(STAGERIG_VERSION "\([^"]*\)".*/\1/p' CMakeLists.txt)"; fi
           echo "v=$V" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-rpm-${{ github.run_id }}
+          restore-keys: ccache-rpm-
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTAGERIG_VERSION=${{ steps.ver.outputs.v }}
+               -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
-        run: cmake --build build
+        env: { CCACHE_DIR: "${{ github.workspace }}/.ccache", CCACHE_BASEDIR: "${{ github.workspace }}", CCACHE_MAXSIZE: 2G, CCACHE_SLOPPINESS: time_macros }
+        run: ccache -z && cmake --build build && ccache -s
       - name: Test
         # the engine test plays Calf Monosynth: on Fedora that is lv2-calf-plugins (calf alone is the JACK host)
         run: xvfb-run -a ctest --test-dir build --output-on-failure
