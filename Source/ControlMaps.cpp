@@ -1103,6 +1103,10 @@ namespace
     Array<File> dexedCartridgeFolders()
     {
         Array<File> out;
+        // StageRig Plugins' own (StageRig Sounds): Yamaha's factory and VRC cartridges, in the user's install or the package's
+        for (const auto& pack : { File::getSpecialLocation (File::userHomeDirectory).getChildFile (".local/share/stagerig/StageRig Plugins"),
+                                  File ("/usr/lib/stagerig/StageRig Plugins") })
+            out.add (pack.getChildFile ("DX7 cartridges"));
         out.add (File::getSpecialLocation (File::userApplicationDataDirectory).getChildFile ("DigitalSuburban/Dexed/Cartridges"));
         for (const auto& drive : wineDrives())
             for (const auto& user : drive.getChildFile ("users").findChildFiles (File::findDirectories, false))
