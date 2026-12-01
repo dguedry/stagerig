@@ -336,7 +336,7 @@ void SongPlayer::setMarkers (const std::vector<MarkerDef>& markers)
         if (n >= kMaxSections) break;
         const auto& m = markers[(size_t) idx];
         sectionSeconds[n] = jmax (0.0, m.seconds);
-        sectionName[n] = m.name.isNotEmpty() ? m.name : "Section " + String (n + 1);
+        sectionName[n] = m.name.isNotEmpty() ? m.name : "Part " + String (n + 1);
         sectionVamp[n] = m.vamp;
         sectionMarker[n] = idx;
         ++n;

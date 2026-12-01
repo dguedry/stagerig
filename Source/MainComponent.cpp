@@ -100,7 +100,7 @@ public:
                     owner.getSettings().setValue ("showTrackInput", show);
                     refresh();
                     lastNotified = -1; setSelected (show ? engine.getTrackInput() : 0);
-                    if (show) owner.showStatus ("The backing track's instruments for the song in play: what plays each part is chosen in the song's Backing track window");
+                    if (show) owner.showStatus ("The backing track's instruments for the song in play: what plays each part is chosen in the song's window (Parts and backing track...)");
                     return;
                 }
                 const bool audio = r == 2;
@@ -1766,7 +1766,7 @@ public:
                                   + (loading ? "   loading..." : String()), dontSendNotification);
                 name.setColour (Label::textColourId, error.isNotEmpty() ? Colours::orangered : (loading ? textDim : Colours::white));
                 name.setTooltip (error.isNotEmpty() ? error : "The built-in General MIDI player: the standard 128 sounds and drum kits. Sound... picks the one this plays; "
-                                                             "\"As the notes say\" lets the program changes in the notes choose, which is how a MIDI file's parts work (each part's sound is then set in the song's Backing track window).");
+                                                             "\"As the notes say\" lets the program changes in the notes choose, which is how a MIDI file's parts work (each part's sound is then set in the song's window (Parts and backing track...)).");
             }
             else if (inputSlot)
             {
@@ -2174,14 +2174,14 @@ public:
            backing track's instruments are the song's parts' -- say where
            they are chosen, so nobody builds them here by hand. */
         const bool trackInput = in >= 0 && in < (int) inputs.size() && inputs[(size_t) in].isTrack();
-        header.setText (audioInput ? "EFFECTS" : trackInput ? "INSTRUMENTS  (set per MIDI part in the song's Backing track window)"
+        header.setText (audioInput ? "EFFECTS" : trackInput ? "INSTRUMENTS  (set per MIDI part in the song's window (Parts and backing track...))"
                                                             : "INSTRUMENTS", dontSendNotification);
         addBtn.setVisible (! audioInput);
         meter.setVisible (audioInput);
         trimCap.setVisible (audioInput);
         trim.setVisible (audioInput);
         emptyLabel.setText (audioInput ? "No effects in this sound. The signal passes straight through; add an effect below."
-                            : trackInput ? "No parts yet. Add a MIDI file to the song (Backing track... under the songs) and pick what plays each part there."
+                            : trackInput ? "No backing-track parts yet. Add a MIDI file to the song (Parts and backing track... under the songs) and pick what plays each of its parts there."
                                          : "No instruments in this sound. Click \"Add instrument...\"", dontSendNotification);
         emptyLabel.setVisible (rows.empty() && (programChain == nullptr || def_hasNoEffects (in, prog)));
         resized();

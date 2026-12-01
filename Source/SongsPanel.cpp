@@ -1,5 +1,4 @@
 #include "SongsPanel.h"
-#include "ScenesDialog.h"
 #include "TimeText.h"
 #include "Theme.h"
 #include "Confirm.h"
@@ -78,13 +77,10 @@ SongsPanel::SongsPanel (Engine& e) : engine (e)
     chartBtn.setTooltip ("The song's sheet music, for the stand: open one, write a chord chart, or attach a PDF, an image, "
                          "a text chart or a ChordPro file. Or drop a file on the song.");
     chartBtn.onClick = [this] { showChartMenu(); };
-    addAndMakeVisible (scenesBtn);
-    scenesBtn.setTooltip ("The parts of this song -- verse, chorus, solo -- and what every keyboard plays in each. "
-                          "One sound can carry a whole song: each part turns its instruments on or off and sets their levels.");
-    scenesBtn.onClick = [this] { if (selectedSong >= 0) showScenesDialog (selectedSong); };
-    addAndMakeVisible (trackBtn);
-    trackBtn.setTooltip ("The song's backing track: its audio and MIDI files, their sections on a timeline, count-in, click and tempo. Or drop files on the song.");
-    trackBtn.onClick = [this] { if (selectedSong >= 0) showTracksDialog (selectedSong); };
+    addAndMakeVisible (songBtn);
+    songBtn.setTooltip ("This song's parts -- verse, chorus, solo -- and what every keyboard plays in each; and its backing track, "
+                        "if it has one: audio and MIDI files, count-in, click and tempo, with the parts on a timeline. Or drop files on the song.");
+    songBtn.onClick = [this] { if (selectedSong >= 0) showSongWindow (selectedSong); };
 
     addAndMakeVisible (loopBtn);
     loopBtn.setTooltip ("Loop a passage on the selected keyboard: press to record, press again to play it round (whole bars at the rig's tempo), "
@@ -100,8 +96,8 @@ SongsPanel::SongsPanel (Engine& e) : engine (e)
                         "A pedal can do the same (Controls, Everywhere).");
     playBtn.onClick = [this] { engine.toggleTrack(); refreshTransport(); };
     addAndMakeVisible (nextBtn);
-    nextBtn.setTooltip ("Releases a vamp at the end of its pass, or queues the next section of the backing track; "
-                        "for a song played by hand, its next part. A pedal can do the same (Controls, Everywhere).");
+    nextBtn.setTooltip ("Releases a vamp at the end of its pass, or goes to the next part: with a backing track, when the current part ends; "
+                        "played by hand, at once. A pedal can do the same (Controls, Everywhere).");
     nextBtn.onClick = [this] { engine.advanceTrack(); refreshTransport(); };
     addAndMakeVisible (trackLabel);
     trackLabel.setFont (FontOptions (12.0f));
@@ -206,8 +202,7 @@ void SongsPanel::resized()
     captureBtn.setBounds (songButtons.removeFromLeft (songButtons.getWidth() / 2).reduced (1, 0));
     editBtn.setBounds (songButtons.reduced (1, 0));
     chartBtn.setBounds (songFiles.removeFromLeft (songFiles.getWidth() * 28 / 100).reduced (1, 0));
-    scenesBtn.setBounds (songFiles.removeFromLeft (songFiles.getWidth() * 42 / 100).reduced (1, 0));
-    trackBtn.setBounds (songFiles.reduced (1, 0));
+    songBtn.setBounds (songFiles.reduced (1, 0));
 
     setHeader.setBounds (r.removeFromTop (14));
     auto setButtons = r.removeFromBottom (26);
@@ -263,8 +258,7 @@ void SongsPanel::refresh()
     captureBtn.setEnabled (haveSong);
     editBtn.setEnabled (haveSong);
     chartBtn.setEnabled (haveSong);
-    scenesBtn.setEnabled (haveSong);
-    trackBtn.setEnabled (haveSong);
+    songBtn.setEnabled (haveSong);
     toSetBtn.setEnabled (haveSong && haveSet);
     toSetBtn.setTooltip (haveSet ? "Put the selected song at the end of the set list" : "Make or choose a set list first (Set list...)");
     fromSetBtn.setEnabled (haveSet && selectedInSet >= 0);
@@ -408,7 +402,7 @@ void SongsPanel::refreshTransport()
                   ? "Part " + String (engine.getScene() + 1) + "/" + String (engine.getSceneCount()) + ": " + songs[(size_t) sceneSong].markers[(size_t) engine.getScene()].name
                   : String (engine.getSceneCount()) + " parts: Next part starts them");
     else if (! has)
-        text = sceneSong >= 0 && sceneSong < (int) songs.size() ? "No parts yet (Parts...)" : "No song in play";
+        text = sceneSong >= 0 && sceneSong < (int) songs.size() ? "No parts yet (Parts and backing track...)" : "No song in play";
     else if (! engine.isTrackReady())
         text = songs[(size_t) song].name + "  -- loading " + String (roundToInt (engine.getTrackLoadProgress() * 100.0f)) + "%";
     else if (engine.isTrackCountingIn())
@@ -1160,7 +1154,7 @@ public:
                                   "The click, the count-in and the bar lines line up with it.");
         firstBeatText.onTextChange = [this]
         {
-            engine.setSongFirstBeat (songIndex, SectionRow::parseTime (firstBeatText.getText()));
+            engine.setSongFirstBeat (songIndex, PartRow::parseTime (firstBeatText.getText()));
             refreshTempoRow();
         };
         addAndMakeVisible (beatBackBtn);
@@ -1198,7 +1192,7 @@ public:
                               "Set it past a lead-in you do not want to hear, such as a count-in recorded in the file; or right-click the timeline there.");
         startText.onTextChange = [this]
         {
-            engine.setSongStart (songIndex, startText.getText().trim().isEmpty() ? 0.0 : SectionRow::parseTime (startText.getText()));
+            engine.setSongStart (songIndex, startText.getText().trim().isEmpty() ? 0.0 : PartRow::parseTime (startText.getText()));
             refreshTempoRow();
         };
         addAndMakeVisible (countInOutLabel);
@@ -1207,13 +1201,48 @@ public:
         countInOutBox.setTooltip ("Which output hears the count-in and the click (your in-ears)");
         countInOutBox.onChange = [this] { applyCountIn(); };
 
-        addAndMakeVisible (sectionsHeader);
-        sectionsHeader.setColour (Label::textColourId, perf::theme::heading);
-        sectionsHeader.setFont (FontOptions (13.0f, Font::bold));
+        for (auto* h : { &partsHeader, &trackHeader })
+        {
+            addAndMakeVisible (*h);
+            h->setColour (Label::textColourId, perf::theme::heading);
+            h->setFont (FontOptions (13.0f, Font::bold));
+        }
+        addAndMakeVisible (partsIntro);
+        partsIntro.setColour (Label::textColourId, textDim);
+        partsIntro.setFont (FontOptions (12.0f));
+        partsIntro.setJustificationType (Justification::topLeft);
+        partsIntro.setMinimumHorizontalScale (1.0f);
+        addAndMakeVisible (partsView);
+        partsView.setViewedComponent (&partsList, false);
+        partsView.setScrollBarsShown (true, false);
+        addAndMakeVisible (noParts);
+        noParts.setColour (Label::textColourId, textDim);
+        noParts.setJustificationType (Justification::centredLeft);
+        addAndMakeVisible (addPartBtn);
+        addPartBtn.setColour (TextButton::buttonColourId, accentDim);
+        addPartBtn.onClick = [this]
+        {
+            if (byHand) engine.addScene (songIndex, {});
+            else timeline->markHere();
+            tell();
+            later();
+        };
+        addAndMakeVisible (pcPicks);
+        pcPicks.setTooltip ("On: while a song with parts is in play, a keyboard's patch buttons go to its parts -- 1 the first, 2 the second -- "
+                            "whatever song is up, and the same buttons work in every song (Gig Performer's setlist mode). "
+                            "Off: a program change picks the keyboard's own sound, as a synth does. The same switch is under Options.");
+        pcPicks.setToggleState (engine.getSetup().programChangesPickScenes, dontSendNotification);
+        pcPicks.onClick = [this] { engine.setProgramChangesPickScenes (pcPicks.getToggleState()); tell(); };
+        addAndMakeVisible (noTrack);
+        noTrack.setColour (Label::textColourId, textDim);
+        noTrack.setFont (FontOptions (12.0f));
+        noTrack.setJustificationType (Justification::topLeft);
+        noTrack.setText ("None: this song is played by hand. Add audio or MIDI files, or turn on the click, and its parts get a timeline "
+                         "and play in time with the track.", dontSendNotification);
 
         timeline = std::make_unique<TrackTimeline> (engine, songIndex);
         addAndMakeVisible (*timeline);
-        timeline->onMarkersChanged = [this] { rebuild(); };
+        timeline->onMarkersChanged = [this] { tell(); rebuild(); };
         timeline->onEditActions = [this] (int marker) { editActions (marker); };
         timeline->onHint = [this] (const String& t) { timelineHint.setText (t.isNotEmpty() ? t : kTimelineHint, dontSendNotification); };
         addAndMakeVisible (timelineHint);
@@ -1225,10 +1254,6 @@ public:
         addAndMakeVisible (playBtn);
         playBtn.setTooltip ("Play the backing track from the green cue (click the timeline to move it). Space does the same.");
         playBtn.onClick = [this] { timeline->togglePlay(); };
-        addAndMakeVisible (addSectionBtn);
-        addSectionBtn.setTooltip ("A new section where the track is playing now, or at the green cue while it is stopped. "
-                                  "Or double-click the timeline where the section should start.");
-        addSectionBtn.onClick = [this] { timeline->markHere(); };
         addAndMakeVisible (zoomOutBtn);
         addAndMakeVisible (zoomInBtn);
         addAndMakeVisible (fitBtn);
@@ -1246,14 +1271,13 @@ public:
         hint.setText ("Audio files play on an output; put a click or cue file on your in-ear output. "
                       "A MIDI file plays parts: click a part's sound to choose what plays it. "
                       "Play (songs panel, tablet or footswitch) starts everything together, after the count-in; "
-                      "the click is a metronome through the song for the in-ears.\n"
-                      "Sections: double-click the timeline where one starts, or press Mark section here while the track plays. "
-                      "Each runs to the next. A vamp section repeats until released (Next, the tablet, or the section footswitch); "
-                      "asking for a section takes you there when the current one ends.", dontSendNotification);
+                      "the click is a metronome through the song for the in-ears.", dontSendNotification);
 
         rebuild();
         startTimerHz (5);
     }
+
+    int getSongIndex() const { return songIndex; }
 
     ~TracksComponent() override
     {
@@ -1275,26 +1299,51 @@ public:
             rows.push_back (std::move (row));
         }
 
-        /* No files and no click: a song played by hand. It has no timeline,
-           and its parts are scenes, which have a window of their own
-           (Scenes... on the songs panel): this one says so and keeps to the
-           track. */
-        scenes = sg.isPlayedByHand();
-        sectionsHeader.setText (scenes ? "NO BACKING TRACK" : "SECTIONS", dontSendNotification);
-        for (auto* c : std::initializer_list<Component*> { timeline.get(), &playBtn, &addSectionBtn, &zoomOutBtn, &zoomInBtn, &fitBtn }) c->setVisible (! scenes);
-        timelineHint.setText (scenes ? String ("This song is played by hand: no files, no click. Its parts -- verse, chorus, solo -- are "
-                                               "under Parts... on the songs panel. Add audio or MIDI files, or turn on the click, and it gets a timeline "
-                                               "here instead, with sections the track plays through.")
-                                     : String (kTimelineHint), dontSendNotification);
-        if (timeline != nullptr && ! scenes) timeline->refresh();
-        sectionRows.clear();
-        if (! scenes)
-            for (int i = 0; i < (int) sg.markers.size(); ++i)
+        /* One list of parts for every song. Played by hand (no files, no
+           click), the parts come in order from Next part and the songs
+           panel's buttons; with a backing track, each starts at a time on
+           the timeline and the track enters it as it plays. */
+        const bool wasByHand = byHand;
+        byHand = sg.isPlayedByHand();
+        if (wasByHand && ! byHand && timeline != nullptr && isShowing())
+        {
+            // It has just got a track: make room for the timeline and the tempo rows, and show the whole song.
+            if (auto* w = findParentComponentOfClass<DocumentWindow>(); w != nullptr && w->getHeight() < 800)
             {
-                auto row = std::make_unique<SectionRow> (*this, i, sg.markers[(size_t) i]);
-                addAndMakeVisible (row.get());
-                sectionRows.push_back (std::move (row));
+                const auto screen = w->getParentMonitorArea().reduced (0, 20);
+                w->setBounds (w->getBounds().withHeight (jmin (840, screen.getHeight() - 40)).constrainedWithin (screen));
             }
+            MessageManager::callAsync ([self = SafePointer<TracksComponent> (this)] { if (self != nullptr && self->timeline != nullptr) self->timeline->zoomToFit(); });
+        }
+        for (auto* c : std::initializer_list<Component*> { timeline.get(), &playBtn, &zoomOutBtn, &zoomInBtn, &fitBtn, &timelineHint,
+                                                           &tempoLabel, &tempoText, &findTempoBtn, &halfBtn, &doubleBtn, &fileBpmLabel, &fileBpmText,
+                                                           &firstBeatLabel, &firstBeatText, &beatBackBtn, &beatFwdBtn, &countInOutLabel, &countInOutBox,
+                                                           &startLabel, &startText, &transposeTrackBtn, &hint })
+            c->setVisible (! byHand);
+        noTrack.setVisible (byHand);
+        if (timeline != nullptr && ! byHand) timeline->refresh();
+        partsIntro.setText (byHand
+            ? String ("A part is a stretch of the song -- intro, verse, chorus, solo -- and what every keyboard plays in it: its sound, each instrument "
+                      "on or off and at its level, plus anything under Actions. Set the keyboards up for the first part and press + Add part; "
+                      "set them for the next and add another. Next part (songs panel, footswitch, tablet) steps through them; Go jumps to one.")
+            : String ("The backing track enters each part where it starts on the timeline. Double-click the timeline to start one there, or press "
+                      "+ Add part while the track plays. Next part goes on to the next when the current one ends; a vamp part repeats until then. "
+                      "Capture makes a part what every keyboard plays now."),
+            dontSendNotification);
+        noParts.setText (byHand ? "No parts yet: the whole song is one. Set every keyboard for the first part, then press + Add part."
+                                : "No parts yet: the whole song is one. Double-click the timeline where the next part starts.",
+                         dontSendNotification);
+        addPartBtn.setTooltip (byHand ? "A new part at the end: what every keyboard plays right now -- its sound, each instrument on or off and at its level"
+                                      : "A new part where the track is playing now, or at the green cue while it is stopped");
+        partRows.clear();
+        current = currentPart();
+        for (int i = 0; i < (int) sg.markers.size(); ++i)
+        {
+            auto row = std::make_unique<PartRow> (*this, i, sg.markers[(size_t) i], byHand, i == current);
+            partsList.addAndMakeVisible (row.get());
+            partRows.push_back (std::move (row));
+        }
+        noParts.setVisible (partRows.empty());
 
         refreshTempoRow();
         fillOutputs (countInOutBox, sg.countInOutput);
@@ -1309,32 +1358,62 @@ public:
     void resized() override
     {
         auto r = getLocalBounds().reduced (10);
-        for (auto& row : rows) row->setBounds (r.removeFromTop (row->preferredHeight()));
-        r.removeFromTop (6);
-        addBtn.setBounds (r.removeFromTop (26).removeFromLeft (180));
-        r.removeFromTop (12);
-        sectionsHeader.setBounds (r.removeFromTop (20));
-        if (timeline != nullptr && ! scenes)
+        const int stemsHeight = [this] { int h = 0; for (auto& row : rows) h += row->preferredHeight(); return h; }();
+        // Below the parts: the track's files, then its tempo and click rows (one row when played by hand).
+        const int trackBelow = 12 + 20 + stemsHeight + 6 + 26 + (byHand ? 6 + 24 + 6 + 34 : 12 + 24 + 6 + 24 + 6 + 24 + 10 + 60);
+        const int partsHeight = partRows.empty() ? 30 : (int) partRows.size() * 32;
+
+        partsHeader.setBounds (r.removeFromTop (20));
+        partsIntro.setBounds (r.removeFromTop (34));
+        r.removeFromTop (4);
+        if (! byHand && timeline != nullptr)
         {
             // The timeline takes whatever height the rest leaves: a bigger window shows more of the music.
-            const int below = 4 + 26 + 6 + 28 * (int) sectionRows.size() + 12 + 24 + 6 + 24 + 6 + 24 + 10 + 60;
-            timeline->setBounds (r.removeFromTop (jmax (timeline->preferredHeight(), r.getHeight() - below)));
-        }
-        r.removeFromTop (4);
-        if (scenes)
-            timelineHint.setBounds (r.removeFromTop (44));
-        else
-        {
+            const int rest = 26 + 6 + jmin (partsHeight, 6 * 32) + 6 + 26 + trackBelow;
+            timeline->setBounds (r.removeFromTop (jmax (timeline->preferredHeight(), r.getHeight() - rest)));
+            r.removeFromTop (4);
             auto b = r.removeFromTop (26);
-            playBtn.setBounds (b.removeFromLeft (70));          b.removeFromLeft (6);
-            addSectionBtn.setBounds (b.removeFromLeft (150));   b.removeFromLeft (14);
+            playBtn.setBounds (b.removeFromLeft (70));          b.removeFromLeft (14);
             zoomOutBtn.setBounds (b.removeFromLeft (30));       b.removeFromLeft (4);
             zoomInBtn.setBounds (b.removeFromLeft (30));        b.removeFromLeft (4);
             fitBtn.setBounds (b.removeFromLeft (40));           b.removeFromLeft (10);
             timelineHint.setBounds (b);
+            r.removeFromTop (6);
         }
+        const int listH = byHand ? jmax (30, r.getHeight() - 6 - 26 - trackBelow) : jmin (partsHeight, 6 * 32);
+        auto listArea = r.removeFromTop (listH);
+        noParts.setBounds (listArea.withHeight (30));
+        partsView.setBounds (listArea);
+        const int w = partsView.getMaximumVisibleWidth();
+        partsList.setSize (jmax (1, w), jmax (1, (int) partRows.size() * 32));
+        int y = 0;
+        for (auto& row : partRows) { row->setBounds (0, y, w, 30); y += 32; }
         r.removeFromTop (6);
-        for (auto& row : sectionRows) row->setBounds (r.removeFromTop (28));
+        auto addRow = r.removeFromTop (26);
+        addPartBtn.setBounds (addRow.removeFromLeft (130));
+        addRow.removeFromLeft (16);
+        pcPicks.setBounds (addRow.removeFromLeft (jmin (addRow.getWidth(), 380)));
+
+        r.removeFromTop (12);
+        trackHeader.setBounds (r.removeFromTop (20));
+        for (auto& row : rows) row->setBounds (r.removeFromTop (row->preferredHeight()));
+        r.removeFromTop (6);
+        addBtn.setBounds (r.removeFromTop (26).removeFromLeft (180));
+        if (byHand)
+        {
+            r.removeFromTop (6);
+            auto c = r.removeFromTop (24);
+            countInLabel.setBounds (c.removeFromLeft (70));
+            countInBox.setBounds (c.removeFromLeft (130));
+            c.removeFromLeft (16);
+            clickLabel.setBounds (c.removeFromLeft (40));
+            clickBox.setBounds (c.removeFromLeft (190));
+            c.removeFromLeft (8);
+            barBox.setBounds (c.removeFromLeft (150));
+            r.removeFromTop (6);
+            noTrack.setBounds (r.removeFromTop (34));
+            return;
+        }
         r.removeFromTop (12);
         auto c = r.removeFromTop (24);
         tempoLabel.setBounds (c.removeFromLeft (50));
@@ -1734,69 +1813,78 @@ private:
         std::vector<std::unique_ptr<Part>> parts;
     };
 
-    struct SectionRow : public Component
+    /** One part of the song: its number and name; with a backing track,
+        where it starts and whether it vamps; Capture, Actions, Go, remove. */
+    struct PartRow : public Component
     {
-        SectionRow (TracksComponent& o, int i, const MarkerDef& m, bool scene = false) : owner (o), index (i), isScene (scene)
+        PartRow (TracksComponent& o, int i, const MarkerDef& m, bool hand, bool isNow) : owner (o), index (i), byHand (hand), isCurrent (isNow)
         {
+            addAndMakeVisible (num);
+            num.setText (String (i + 1) + ".", dontSendNotification);
+            num.setColour (Label::textColourId, isNow ? Colours::white : textDim);
             addAndMakeVisible (name);
             name.setText (m.name, dontSendNotification);
             name.setEditable (true);
+            name.setTooltip ("Click to rename");
+            name.setFont (FontOptions (14.0f, isNow ? Font::bold : Font::plain));
             name.onTextChange = [this] { owner.updateMarker (index, [this] (MarkerDef& d) { d.name = name.getText().trim(); }); };
 
-            addAndMakeVisible (time);
-            time.setText (formatTime (m.seconds), dontSendNotification);
-            time.setEditable (true);
-            time.setJustificationType (Justification::centredRight);
-            time.setTooltip ("Where the section starts: seconds, or minutes:seconds");
-            time.onTextChange = [this]
+            if (! byHand)
             {
-                const double secs = parseTime (time.getText());
-                owner.updateMarker (index, [secs] (MarkerDef& d) { d.seconds = secs; });
-                time.setText (formatTime (secs), dontSendNotification);
-            };
-
-            addAndMakeVisible (vamp);
-            vamp.setToggleState (m.vamp, dontSendNotification);
-            vamp.setTooltip ("Repeat this section until released");
-            vamp.onClick = [this] { const bool v = vamp.getToggleState(); owner.updateMarker (index, [v] (MarkerDef& d) { d.vamp = v; }); };
-
-            addAndMakeVisible (go);
-            go.setTooltip (isScene ? "Go to this part now" : "Go here: at the end of the current section if the backing track is playing, otherwise where Play starts");
-            go.onClick = [this] { owner.goToMarker (index); };
-
-            addAndMakeVisible (actions);
-            actions.setButtonText (m.actions.empty() ? "Actions..." : String ((int) m.actions.size()) + (m.actions.size() == 1 ? " action..." : " actions..."));
-            actions.setTooltip (isScene ? "What happens on going to this part: a keyboard's sound, a backing-track part muted, an effect bypassed, a cue to the lights"
-                                        : "What happens when the track enters this section: a keyboard's sound, a backing-track part muted, an effect bypassed, a cue to the lights");
-            actions.onClick = [this] { owner.editActions (index); };
-
-            addAndMakeVisible (remove);
-            remove.setTooltip (isScene ? "Remove this part" : "Remove this section marker (the music is untouched)");
-            remove.onClick = [this] { owner.removeMarker (index); };
-
-            if (isScene)
+                addAndMakeVisible (time);
+                time.setText (formatTime (m.seconds), dontSendNotification);
+                time.setEditable (true);
+                time.setJustificationType (Justification::centredRight);
+                time.setTooltip ("Where the part starts in the track: seconds, or minutes:seconds. Or drag its flag on the timeline.");
+                time.onTextChange = [this]
+                {
+                    const double secs = parseTime (time.getText());
+                    owner.updateMarker (index, [secs] (MarkerDef& d) { d.seconds = secs; });
+                    time.setText (formatTime (secs), dontSendNotification);
+                };
+                addAndMakeVisible (vamp);
+                vamp.setToggleState (m.vamp, dontSendNotification);
+                vamp.setTooltip ("Repeat this part until Next part (or the footswitch, or the tablet) lets it go on");
+                vamp.onClick = [this] { const bool v = vamp.getToggleState(); owner.updateMarker (index, [v] (MarkerDef& d) { d.vamp = v; }); };
+            }
+            else
             {
-                time.setVisible (false);
-                vamp.setVisible (false);
-                addAndMakeVisible (capture);
-                capture.setTooltip ("This part's sounds become what is loaded on every keyboard now, each instrument on or off and at its level as it plays now; its other actions stay");
-                capture.onClick = [this] { owner.captureScene (index); };
                 addAndMakeVisible (up);
                 up.setTooltip ("Move this part up");
+                up.setEnabled (index > 0);
                 up.onClick = [this] { owner.moveScene (index, index - 1); };
             }
+            addAndMakeVisible (capture);
+            capture.setTooltip ("This part becomes what every keyboard plays right now: its sound, each instrument on or off and at its level. Its other actions stay.");
+            capture.onClick = [this] { owner.captureScene (index); };
+            addAndMakeVisible (actions);
+            actions.setButtonText (m.actions.empty() ? "Actions..." : String ((int) m.actions.size()) + (m.actions.size() == 1 ? " action..." : " actions..."));
+            actions.setTooltip ("What happens on going to this part: each keyboard's sound and instruments, a backing-track part muted, an effect bypassed, a cue to the lights");
+            actions.onClick = [this] { owner.editActions (index); };
+            addAndMakeVisible (go);
+            go.setTooltip (byHand ? "Go to this part now" : "Go here when the current part ends (while the track plays), or start Play here");
+            go.onClick = [this] { owner.goToMarker (index); };
+            addAndMakeVisible (remove);
+            remove.setTooltip (byHand ? "Remove this part" : "Remove this part (the music is untouched)");
+            remove.onClick = [this] { owner.removeMarker (index); };
         }
         static String formatTime (double s)       { return clockText (s, 1); }
         static double parseTime (const String& t) { return parseClock (t); }
+        void paint (Graphics& g) override
+        {
+            g.setColour (isCurrent ? amberDim : bgRow);
+            g.fillRoundedRectangle (getLocalBounds().toFloat(), 4.0f);
+        }
         void resized() override
         {
-            auto r = getLocalBounds().reduced (0, 2);
+            auto r = getLocalBounds().reduced (6, 2);
+            num.setBounds (r.removeFromLeft (28));
             remove.setBounds (r.removeFromRight (28));   r.removeFromRight (6);
             go.setBounds (r.removeFromRight (44));       r.removeFromRight (6);
             actions.setBounds (r.removeFromRight (96));  r.removeFromRight (6);
-            if (isScene)
+            capture.setBounds (r.removeFromRight (76));  r.removeFromRight (6);
+            if (byHand)
             {
-                capture.setBounds (r.removeFromRight (76));  r.removeFromRight (6);
                 up.setBounds (r.removeFromRight (28));       r.removeFromRight (6);
             }
             else
@@ -1808,16 +1896,35 @@ private:
         }
         TracksComponent& owner;
         int index;
-        bool isScene = false;
-        Label name, time;
+        bool byHand, isCurrent;
+        Label num, name, time;
         ToggleButton vamp { "Vamp" };
         TextButton go { "Go" }, actions, remove { "X" }, capture { "Capture" }, up { "^" };
     };
 
+    void tell() { panel.refresh(); }
+    void later() { MessageManager::callAsync ([self = SafePointer<TracksComponent> (this)] { if (self != nullptr) self->rebuild(); }); }
+
+    /** The part in play, when this song is: by hand the scene, with a track the section it is in. */
+    int currentPart() const
+    {
+        const auto& songs = engine.getSongs();
+        if (songIndex < 0 || songIndex >= (int) songs.size() || engine.currentSongIndex() != songIndex) return -1;
+        const auto& sg = songs[(size_t) songIndex];
+        if (sg.isPlayedByHand()) return engine.getScene();
+        if (engine.getTrackSong() != songIndex) return -1;
+        const int sec = engine.getTrackSection();
+        if (sec < 0) return -1;
+        const double at = engine.getTrackSectionStart (sec);
+        for (int i = 0; i < (int) sg.markers.size(); ++i)
+            if (std::abs (sg.markers[(size_t) i].seconds - at) < 0.001) return i;
+        return -1;
+    }
+
     void editActions (int markerIndex)
     {
         SafePointer<TracksComponent> self (this);
-        showSectionActions (engine, songIndex, markerIndex, [self] { if (self != nullptr) self->rebuild(); });
+        showSectionActions (engine, songIndex, markerIndex, [self] { if (self != nullptr) { self->tell(); self->rebuild(); } });
     }
 
     std::vector<MarkerDef> markers() const
@@ -1832,6 +1939,8 @@ private:
         if (index < 0 || index >= (int) m.size()) return;
         change (m[(size_t) index]);
         engine.setSongMarkers (songIndex, m);
+        tell();
+        if (timeline != nullptr) timeline->refresh();
     }
 
     void removeMarker (int index)
@@ -1840,27 +1949,20 @@ private:
         if (index < 0 || index >= (int) m.size()) return;
         m.erase (m.begin() + index);
         engine.setSongMarkers (songIndex, m);
-        MessageManager::callAsync ([self = SafePointer<TracksComponent> (this)] { if (self != nullptr) self->rebuild(); });
+        tell();
+        later();
     }
 
-    void captureScene (int index)
-    {
-        engine.captureScene (songIndex, index);
-        MessageManager::callAsync ([self = SafePointer<TracksComponent> (this)] { if (self != nullptr) self->rebuild(); });
-    }
-
-    void moveScene (int from, int to)
-    {
-        engine.moveScene (songIndex, from, to);
-        MessageManager::callAsync ([self = SafePointer<TracksComponent> (this)] { if (self != nullptr) self->rebuild(); });
-    }
+    void captureScene (int index) { engine.captureScene (songIndex, index); tell(); later(); }
+    void moveScene (int from, int to) { engine.moveScene (songIndex, from, to); tell(); later(); }
 
     void goToMarker (int index)
     {
-        if (scenes)
+        if (byHand)
         {
-            if (engine.currentSongIndex() != songIndex) engine.selectSong (songIndex, index);   // straight to that scene
+            if (engine.currentSongIndex() != songIndex) engine.selectSong (songIndex, index);   // straight to that part
             else engine.selectScene (index);
+            later();
             return;
         }
         if (engine.getTrackSong() != songIndex) return;
@@ -2030,24 +2132,31 @@ private:
         // Rows follow the song if it was changed elsewhere -- a stem dropped on it in the songs panel.
         const auto& songs = engine.getSongs();
         if (songIndex >= 0 && songIndex < (int) songs.size()
-            && (songs[(size_t) songIndex].stems.size() != rows.size() || songs[(size_t) songIndex].markers.size() != sectionRows.size()))
+            && (songs[(size_t) songIndex].stems.size() != rows.size() || songs[(size_t) songIndex].markers.size() != partRows.size()
+                || songs[(size_t) songIndex].isPlayedByHand() != byHand || currentPart() != current))
             rebuild();
         else
             for (auto& row : rows) if (row->def.isMidi()) row->refreshParts();     // a plugin finished loading, a part was changed elsewhere
         playBtn.setButtonText (timeline != nullptr && timeline->isPlaying() ? "Stop" : "Play");
+        pcPicks.setToggleState (engine.getSetup().programChangesPickScenes, dontSendNotification);     // Options may have switched it
     }
 
     Engine& engine;
     SongsPanel& panel;
     const int songIndex;
     std::vector<std::unique_ptr<Row>> rows;
-    std::vector<std::unique_ptr<SectionRow>> sectionRows;
-    Label sectionsHeader { {}, "SECTIONS" };
-    bool scenes = false;
+    std::vector<std::unique_ptr<PartRow>> partRows;
+    Label partsHeader { {}, "PARTS" }, trackHeader { {}, "BACKING TRACK" }, partsIntro, noParts, noTrack;
+    Viewport partsView;
+    Component partsList;
+    TextButton addPartBtn { "+ Add part" };
+    ToggleButton pcPicks { "The keyboards' program changes pick the part" };
+    bool byHand = true;
+    int current = -1;
     std::unique_ptr<TrackTimeline> timeline;
     Label timelineHint;
-    static constexpr const char* kTimelineHint = "Click the timeline to set where Play starts. Double-click to start a section there; drag a flag to move it; right-click it for more.";
-    TextButton playBtn { "Play" }, addSectionBtn { "Mark section here" }, zoomOutBtn { "-" }, zoomInBtn { "+" }, fitBtn { "Fit" };
+    static constexpr const char* kTimelineHint = "Click the timeline to set where Play starts. Double-click to start a part there; drag a flag to move it; right-click it for more.";
+    TextButton playBtn { "Play" }, zoomOutBtn { "-" }, zoomInBtn { "+" }, fitBtn { "Fit" };
     TextButton addBtn { "+ Add audio or MIDI..." };
     Label countInLabel { {}, "Count-in" }, clickLabel { {}, "Click" }, countInOutLabel { {}, "Heard on" }, hint;
     ComboBox countInBox, clickBox, barBox, countInOutBox;
@@ -2062,7 +2171,7 @@ private:
 
 namespace
 {
-    /** The Backing track window: a document window with the usual title-bar
+    /** The song's window (its parts and its backing track): a document window with the usual title-bar
         buttons, so it can be maximised to work on a long song. Escape closes it. */
     class TracksWindow : public DocumentWindow
     {
@@ -2073,7 +2182,7 @@ namespace
             setContentOwned (content, true);
             setUsingNativeTitleBar (true);
             setResizable (true, true);
-            setResizeLimits (700, 500, 10000, 10000);
+            setResizeLimits (700, 420, 10000, 10000);
             centreWithSize (jmin (getWidth(), getParentMonitorArea().getWidth() - 80), jmin (getHeight(), getParentMonitorArea().getHeight() - 80));
             setVisible (true);
             toFront (true);
@@ -2091,18 +2200,18 @@ namespace
     };
 }
 
-void SongsPanel::showScenesDialog (int songIndex)
-{
-    perf::showScenesDialog (engine, songIndex, [self = SafePointer<SongsPanel> (this)] { if (self != nullptr) self->refresh(); });
-}
-
-void SongsPanel::showTracksDialog (int songIndex)
+void SongsPanel::showSongWindow (int songIndex)
 {
     const auto& songs = engine.getSongs();
     if (songIndex < 0 || songIndex >= (int) songs.size()) return;
+    // One window a song: asking again brings it forward.
+    for (int i = Desktop::getInstance().getNumComponents(); --i >= 0;)
+        if (auto* w = dynamic_cast<TracksWindow*> (Desktop::getInstance().getComponent (i)))
+            if (auto* c = dynamic_cast<TracksComponent*> (w->getContentComponent()); c != nullptr && c->getSongIndex() == songIndex && w->isVisible())
+                { w->toFront (true); return; }
     auto* content = new TracksComponent (engine, *this, songIndex);
-    content->setSize (900, 760);
-    new TracksWindow ("Backing track: " + songs[(size_t) songIndex].name, content);     // deletes itself when closed
+    content->setSize (900, songs[(size_t) songIndex].isPlayedByHand() ? 560 : 800);
+    new TracksWindow ("Song: " + (songs[(size_t) songIndex].name.isNotEmpty() ? songs[(size_t) songIndex].name : String ("this song")), content);  // deletes itself when closed
 }
 
 } // namespace perf

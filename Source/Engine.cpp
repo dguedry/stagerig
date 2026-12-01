@@ -5545,7 +5545,7 @@ void Engine::handleAsyncUpdate()
                     advanceTrack();
                     const int q = getQueuedTrackSection();
                     const auto msg = isTrackVamping() ? String ("Vamp: released at the end of this pass")
-                                   : q >= 0 ? "Next: " + getTrackSectionName (q) : String ("No section after this one");
+                                   : q >= 0 ? "Next: " + getTrackSectionName (q) : String ("No part after this one");
                     listeners.call ([msg] (Listener& l) { l.statusMessage (msg); });
                 }
                 else if (getSceneCount() > 0)

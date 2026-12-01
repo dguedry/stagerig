@@ -30,13 +30,13 @@ works inside, see the [README](../README.md).
   - [Making a song](#making-a-song)
   - [Making a set list](#making-a-set-list)
   - [Playing a set list](#playing-a-set-list)
-  - [Parts: the sections of a song](#parts-the-sections-of-a-song)
+  - [Parts: the stretches of a song](#parts-the-stretches-of-a-song)
 - [Charts on the stand](#charts-on-the-stand)
 - [Backing tracks](#backing-tracks)
   - [Audio files](#audio-files)
   - [MIDI files](#midi-files)
   - [The Backing track input's sound](#the-backing-track-inputs-sound)
-  - [Sections and vamps](#sections-and-vamps)
+  - [Parts on the timeline, and vamps](#parts-on-the-timeline-and-vamps)
   - [Playing it](#playing-it)
 - [Reading the stage display](#reading-the-stage-display)
 - [The tablet](#the-tablet)
@@ -1144,9 +1144,10 @@ keyboard you are not using in that number.
   order: they follow the song, not its position.
 - **Chart...** is the song's sheet music: open one, **New chord chart...**,
   **Attach a file...** and **Remove** (see *Charts on the stand*).
-  **Parts...** is the parts of the song -- verse, chorus, solo -- and what
-  every keyboard plays in each (see *Parts*). **Backing track...** opens the
-  song's audio and MIDI files (see *Backing tracks*).
+  **Parts and backing track...** opens the song's own window: its parts --
+  verse, chorus, solo -- and what every keyboard plays in each (see
+  *Parts*), and below them its backing track, if it has one: the audio and
+  MIDI files, with the parts on a timeline (see *Backing tracks*).
 
 ### Making a set list
 
@@ -1183,14 +1184,14 @@ because a pedal gives no feedback of its own. Stepping stops at the end rather
 than wrapping round to the first number. The same window learns pedals for
 **Next part, or end a vamp**, **Start / stop the backing track**
 and **Tap tempo**. The next-part pedal is the one a player lives on: it steps
-the backing track's sections, releases a vamp, and for a song played by hand
-steps its parts. One pedal is learned at a time, and closing the window
+the song's parts -- with a backing track, at the end of the part in play --
+and releases a vamp. One pedal is learned at a time, and closing the window
 stops any learn still waiting.
 
 On the tablet, the Set list tab is the same thing from the stand -- see *The
 tablet*.
 
-### Parts: the sections of a song
+### Parts: the stretches of a song
 
 A song is rarely one sound from start to finish: the verse wants the piano
 alone, the chorus the pad under it, the solo a lead on top. In StageRig a
@@ -1200,7 +1201,7 @@ or end a vamp**), the numbered buttons under the panel's
 transport, the keyboard's own buttons or the tablet. Each change lands the
 moment you ask for it, and the keys you hold keep sounding.
 
-**Parts...** under the songs list opens them. Building a song is done from
+**Parts and backing track...** under the songs list opens them, at the top of the song's window. Building a song is done from
 the keys: set every keyboard up for the first part, press **+ Add part**;
 set them for the next part, add another. A part holds, for every keyboard,
 its sound and each of that sound's instruments on or off and at its
@@ -1212,7 +1213,7 @@ in many songs: one B3 sound with an amp simulator on it, the amp bypassed
 in the songs that want it clean, on in the ones that want it driven, with
 the part deciding. In the window each part has **Go** (go there now),
 **Capture** (make it what is playing now, keeping its other actions),
-**Actions...** (a part of the backing track muted, a cue to a lighting desk
+**Actions...** (a backing-track part muted, a cue to a lighting desk
 or a hardware synth, or any instrument or effect by hand) and **^** to move
 it up; click a name to rename it. Entering the song enters its first part,
 and the part in play is lit.
@@ -1225,7 +1226,7 @@ tablet show what plays now. Turning an instrument or an effect on or off, or
 a level, by hand always changes the sound as saved, in a part or not; a
 part keeps what it was captured with until you press its **Capture** again.
 
-**The keyboards' program changes pick the part**, in the Parts window and
+**The keyboards' program changes pick the part**, under the parts in the song's window and
 under **Options**, is for a keyboard with patch buttons: on, while a song
 with parts is in play, program 1 from any keyboard goes to the first part,
 2 to the second, and so on, whatever song is up -- the same buttons mean
@@ -1235,11 +1236,11 @@ with no parts, a program change picks the keyboard's own sound, as it
 always does with the switch off: the keyboard's 128 sounds are its bank,
 and the songs and their parts a layer on top that recalls them.
 
-A song with a backing track is on the track's clock, so its parts are the
-track's **sections**, marked on the timeline under **Backing track...** (see
-*Sections and vamps*): Parts... lists the same sections, to name them and
-say what happens in each, and Go waits for the current one to end so the
-band stays in time.
+A song with a backing track is on the track's clock: the same window shows
+a timeline of the files above the parts, each part starts at a time on it
+(see *Parts on the timeline, and vamps*), and Go and Next part wait for the
+part in play to end so the band stays in time. Capture and Actions work
+the same as for a song played by hand.
 
 ## Charts on the stand
 
@@ -1314,13 +1315,14 @@ mix, or drums, bass and pads on their own, plus a click and spoken cues for
 your in-ears -- and MIDI files, whose parts play on instruments of your
 choosing.
 
-**Backing track...** under the songs list opens the song's track. **+ Add audio or
+**Parts and backing track...** under the songs list opens the song's window;
+the track is under **BACKING TRACK**, below the parts. **+ Add audio or
 MIDI...** adds WAV, AIFF, FLAC, Ogg or MP3 files, or MIDI files (or drop them
 on the song in the songs panel). Like charts, they are copied into the folder
 beside the setup, so the setup and its tracks travel together. Adding a file
 also selects the song, so **Play** plays it straight away.
 
-![Backing track for one song: three audio stems on the main output, a MIDI file whose keys, bass and drums play on General MIDI and whose strings play Upper's Strings sound, and the sections on a timeline of waveforms and notes, with the intro marked as a vamp](images/backing-track.png)
+![Backing track for one song: three audio stems on the main output, a MIDI file whose keys, bass and drums play on General MIDI and whose strings play Upper's Strings sound, and the parts on a timeline of waveforms and notes, with the intro marked as a vamp](images/backing-track.png)
 
 ### Audio files
 
@@ -1379,10 +1381,10 @@ demo.mid                                              [Edit notes...] [X]
    is kept beside it as *.orig.mid*; to go back to it, replace the file with
    that copy by hand.
 
-![The piano roll: the file's four parts listed at the top with what each plays on, the bass line's notes under the section markers, and their velocities below](images/piano-roll.png)
+![The piano roll: the file's four parts listed at the top with what each plays on, the bass line's notes under the song's part markers, and their velocities below](images/piano-roll.png)
 
-Notes follow sections, vamps and jumps like the audio does, every note is let
-go when the track stops or jumps, and starting from a section in the middle
+Notes follow the song's parts, vamps and jumps like the audio does, every note is let
+go when the track stops or jumps, and starting from a part in the middle
 sets the General MIDI player to what the file had chosen by then. Your own
 instruments keep their patches whatever the file says.
 
@@ -1460,33 +1462,33 @@ A song's files are read in when the song is selected, so they can jump and
 loop without a gap; the line beside **Play** says *loading* until they are
 ready, and a Play pressed before then starts the moment they are.
 
-### Sections and vamps
+### Parts on the timeline, and vamps
 
-Under **SECTIONS** the track is drawn along time: each audio file as a
+Once a song has a backing track, its window draws the track along time, above the parts: each audio file as a
 waveform, each MIDI file as its notes, with a ruler in minutes and seconds
 and, when the song's tempo is known (a MIDI file brings its own; an audio
-file uses the song's tempo), bar numbers too. The sections sit above it as
+file uses the song's tempo), bar numbers too. The parts sit above it as
 named blocks, each running to the next; whatever comes before the first is a
-section of its own, *Start*.
+part of its own, *Start*.
 
 - **Click** the timeline to put the green cue there; **Play** (or Space)
   plays the track from the cue, so you can listen for the spot. **Stop** is
   the same button.
-- **Double-click** where a section starts to make one, and name it. Or press
-  **Mark section here** while the track plays, at the moment the chorus
+- **Double-click** where a part starts to make one, and name it. Or press
+  **+ Add part** while the track plays, at the moment the chorus
   lands; stopped, it marks the cue.
-- **Drag** a section's flag to move it. It snaps to the nearest bar line
+- **Drag** a part's flag to move it. It snaps to the nearest bar line
   when it is close; hold Alt to drag freely. The arrow keys nudge a selected
-  section a tenth of a second (Shift: a second).
-- **Double-click** a section to rename it. **Right-click** it for **Vamp**,
-  **Go** and **Remove**; Delete removes the selected one. The list under the
-  timeline shows the same sections with their times, to type one exactly.
+  part a tenth of a second (Shift: a second).
+- **Double-click** a part to rename it. **Right-click** it for **Vamp**,
+  **Go** and **Remove**; Delete removes the selected one. The list of parts under the
+  timeline shows the same parts with their times, to type one exactly.
 - **Ctrl+wheel** zooms around the mouse, the wheel scrolls, **-** / **+** /
   **Fit** do the same from the buttons.
 
-#### What a section does when the track enters it
+#### What a part does when the song enters it
 
-Each section can carry a cue sheet: right-click it on the timeline (or press
+Each part can carry a cue sheet: right-click it on the timeline (or press
 its **Actions...** button in the list) and **+ Add...** offers, in the setup's
 own words:
 
@@ -1498,17 +1500,17 @@ own words:
 - **Send MIDI to a device** -- a program change, controller or note to a
   lighting desk or a hardware synth: part 5 when the bridge starts.
 
-They fire the moment the track enters the section: at Play, at a jump, or by
+They fire the moment the song enters the part: at Play, at a jump, or by
 playing into it. A vamp going round does not fire them again. **Try** on
-each one does it now, to hear or see it; the section shows how many it has.
-Removing a section removes its sheet.
+each one does it now, to hear or see it; the part shows how many it has.
+Removing a part removes its sheet.
 
-A **Vamp** section repeats until it is released: the intro goes round while
+A **Vamp** part repeats until it is released: the intro goes round while
 the singer talks to the audience, then goes on into the verse at the end of
-the pass you are in. **Go** goes to a section when the current one ends, so
-the band stays in time; while the track plays, clicking a section on the
+the pass you are in. **Go** goes to a part when the current one ends, so
+the band stays in time; while the track plays, clicking a part on the
 timeline does the same. While the track is stopped, Go sets where Play starts.
-Removing a section never touches the music.
+Removing a part never touches the music.
 
 ### Playing it
 
@@ -1517,7 +1519,7 @@ played, so a track exported with an empty bar in front starts the moment you
 press Play. A lead-in that is not silent -- a quiet count-in recorded into
 the file, a breath -- is yours to cut: right-click the timeline where the
 song should begin and choose **Start the song here**, or type the time under
-**Starts at** (blank goes back to the first sound). Sections before that
+**Starts at** (blank goes back to the first sound). Parts before that
 point are still there to go to, and the cue shows where Play will start.
 
 Selecting a song makes its track ready but never starts it: starting is always
@@ -1531,10 +1533,10 @@ short fade:
   the pedal. It works on any keyboard and channel, like the song pedals.
 
 **Next** beside Play does the job of one pedal: during a vamp it lets the
-vamp go on (it reads **End vamp** then); otherwise it queues the next section.
-The tablet shows the sections as buttons under its Play bar -- tap one to go
-there when the current section ends -- with **End vamp ▸** during a vamp, and
-a footswitch can do the same: **Controls ▸ Next part, or end a vamp**. The panel shows the section you are in and
+vamp go on (it reads **End vamp** then); otherwise it queues the next part.
+The tablet shows the parts as buttons under its Play bar -- tap one to go
+there when the current part ends -- with **End vamp ▸** during a vamp, and
+a footswitch can do the same: **Controls ▸ Next part, or end a vamp**. The panel shows the part you are in and
 the one queued (*Verse 1:12 / 3:40 > Chorus*). For a song played by hand the
 same button reads **Next part**, as does the tablet's big button, and the
 tablet's row is its parts, which change the moment they are tapped (see
@@ -1675,15 +1677,15 @@ track is doing -- **STOPPED**, **COUNT-IN**, **PLAYING**, or **REPEATING**
 during a vamp -- in that state's colour, beside the song's name and where it
 is (*Verse · 1:12 / 3:40*). The big button says what a tap will do: **▶ Play**
 or **■ Stop**. Under it a bar fills as the song plays, with a mark where each
-section starts. The song's sections are buttons below, in song order, and the
+part starts. The song's parts are buttons below, in song order, and the
 line under them says what a tap does right now:
 
-- **Stopped**: the outlined section is where Play starts. Tap another to
+- **Stopped**: the outlined part is where Play starts. Tap another to
   start there instead.
 - **Playing**: the green section is the one playing. Tap another to go
   there when this one ends; it is outlined in amber, marked *next*, and the
-  bar shows where it starts. Sections already played are dimmed.
-- **Repeating**: a vamp section (↻) turns amber while it repeats, and **End
+  bar shows where it starts. Parts already played are dimmed.
+- **Repeating**: a vamp part (↻) turns amber while it repeats, and **End
   vamp ▸** lets it through. That button keeps its place for a song with a
   vamp, so nothing moves under your finger mid-song.
 
@@ -1693,7 +1695,7 @@ line under them says what a tap does right now:
 -- each with **Mute** (for the part you will play yourself tonight) and, when a
 plugin in the song's own sound plays it, **GUI** to open that plugin's
 window on the tablet like any other. What plays each part is chosen on the
-laptop, in the song's Backing track window; the tablet reads it.
+laptop, in the song's window (Parts and backing track...); the tablet reads it.
 
 ### The Sounds tab
 
@@ -2761,11 +2763,11 @@ StageRig restarting a sound system that has stopped running; on by default).
 | Type in the parameter picker | Filters thousands of parameters; arrows and Page keys move, Return picks, Escape cancels. |
 | `A S D F G H J K` / `W E T Y U` | White and black keys on the on-screen keyboard. |
 | `Z` / `X` | Shift the on-screen keyboard down or up an octave. |
-| Double-click a part's level in the Backing track window | Back to 0 dB: the part as the file has it. |
+| Double-click a backing-track part's level in the song's window | Back to 0 dB: the part as the file has it. |
 | The piano roll (**Edit notes...**) | Double-click adds a note (on a note: deletes it); drag its right edge to resize; Delete removes the selection; arrows move it a step (Shift: an octave); Ctrl+wheel zooms; Space plays; `Ctrl+Z` / `Ctrl+Shift+Z` undo and redo. |
 | The chart window | Arrow keys or Page Up / Page Down turn a PDF's pages; Ctrl+wheel zooms; `Ctrl+S` saves a typed chart. |
-| The timeline in the Backing track window | Click sets the cue (Play starts there); double-click starts a section; drag a flag moves it (snaps to bars; Alt: free); double-click a section renames it; right-click: vamp, go, remove; Delete removes the selected one; arrows nudge it; Ctrl+wheel zooms; Space plays. |
-| Click a section's name or time in the list under the timeline | Edits it exactly. |
+| The timeline in the song's window | Click sets the cue (Play starts there); double-click starts a part; drag a flag moves it (snaps to bars; Alt: free); double-click a part renames it; right-click: vamp, go, remove; Delete removes the selected one; arrows nudge it; Ctrl+wheel zooms; Space plays. |
+| Click a part's name or time in the list under the timeline | Edits it exactly. |
 | Escape | Closes a dialog. |
 
 ## Appendix: If you know Ableton Live
@@ -2783,7 +2785,7 @@ the sound it is on, the way a stage piano's patches are.
 | An audio track with effects | an **audio input** whose sounds are effects | the vocal's reverb steps with a footswitch like any sound |
 | *Audio To* | the input's **output**, a pair of interface channels with master effects and a volume | |
 | A **scene** per song, or a Set per song | a **song**: a sound per input, a tempo, notes, charts, a backing track | one place that says what every keyboard is on for this number |
-| Locators in the arrangement; a looped clip | **sections** on the backing track; a **vamp** | jumps land at the end of the current section, in time |
+| Locators in the arrangement; a looped clip | the song's **parts** on the backing track; a **vamp** | jumps land at the end of the current part, in time |
 | The arrangement's audio and MIDI clips | the song's **audio files** and **MIDI files**, each MIDI part playing on an instrument you pick | the MIDI files' instruments live in a sound on the *Backing track* input, which the song selects |
 | MIDI Map mode | **MIDI mappings**, with Learn, in the sound | per sound, so a pedal does different things in different sounds |
 | A **set list** in Live needs a plugin or a template | a **set list**: the songs in order, stepped from a pedal or the tablet | built in |

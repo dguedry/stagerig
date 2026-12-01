@@ -22,7 +22,7 @@ namespace
             intro.setColour (Label::textColourId, textDim);
             intro.setFont (FontOptions (12.5f));
             intro.setJustificationType (Justification::topLeft);
-            intro.setText ("When the track enters this section -- at Play, at a jump, or by playing into it -- these happen, "
+            intro.setText ("On going to this part -- with Next part, Go, a jump, or the backing track playing into it -- these happen, "
                            "in this order. A vamp going round does not fire them again. Try does one now.", dontSendNotification);
             addAndMakeVisible (addBtn);
             addBtn.onClick = [this] { showAddMenu(); };
@@ -77,7 +77,7 @@ namespace
                 tryBtn.setTooltip ("Do this now, to hear or see it");
                 tryBtn.onClick = [this] { owner.engine.performAction (owner.songIndex, def); };
                 addAndMakeVisible (remove);
-                remove.setTooltip ("Take this off the section");
+                remove.setTooltip ("Take this off the part");
                 remove.onClick = [this] { owner.removeAction (index); };
             }
             void paint (Graphics& g) override { g.setColour (bgRow); g.fillRoundedRectangle (getLocalBounds().toFloat(), 4.0f); }
@@ -313,7 +313,7 @@ void showSectionActions (Engine& engine, int songIndex, int markerIndex, std::fu
 
     auto* content = new ActionsComponent (engine, songIndex, markerIndex, std::move (changed));
     content->setSize (640, jmax (260, content->preferredHeight()));
-    perf::theme::launchDialog (content, "When the track enters " + (markers[(size_t) markerIndex].name.isNotEmpty() ? markers[(size_t) markerIndex].name : "this section"), 0, 0);
+    perf::theme::launchDialog (content, "On going to " + (markers[(size_t) markerIndex].name.isNotEmpty() ? markers[(size_t) markerIndex].name : "this part"), 0, 0);
 }
 
 } // namespace perf

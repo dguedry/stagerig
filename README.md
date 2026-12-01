@@ -151,7 +151,7 @@ other plugin, and it plays sampled instruments itself.
   keyboard and by name (*Upper: Big Strings*, kept playing whatever Upper
   itself is on), or a MIDI device. A piano roll edits the notes. With a
   count-in and a click for the in-ears, started and stopped from a footswitch, the laptop or the tablet,
-  where parts can be muted from the stand. Mark its sections on a timeline of
+  where parts can be muted from the stand. Mark its parts on a timeline of
   the files' waveforms and notes, jump between them in time, and vamp an
   intro until a pedal lets it go on. Tempo-synced
   effects lock to the track.
@@ -372,14 +372,14 @@ talks to it.
 
 ![Your keyboards: a Komplete Kontrol S88 MK1 over its USB connection with names on its screen, its keys lit and its knobs working by themselves; a Saffire's MIDI port as plain MIDI](docs/images/your-keyboards.png)
 
-**Backing track...** under the songs list holds the song's audio and MIDI
-files. Each audio file has its output and level; each part of a MIDI file
+**Parts and backing track...** under the songs list opens the song's window:
+its parts, and below them its backing track's audio and MIDI files. Each audio file has its output and level; each part of a MIDI file
 says what plays it -- here the keys, bass and drums on the General MIDI
-player and the strings on one of your own sounds. Below, the sections on a
+player and the strings on one of your own sounds. Above, the song's parts on a
 timeline of the files: the intro vamps until a pedal lets it go on, and the
 chorus puts Upper on its strings by itself.
 
-![Backing track for one song: three audio stems on the main output, a MIDI file whose keys, bass and drums play on General MIDI and whose strings play Upper's Strings sound, and the sections on a timeline of waveforms and notes, with the intro marked as a vamp](docs/images/backing-track.png)
+![Backing track for one song: three audio stems on the main output, a MIDI file whose keys, bass and drums play on General MIDI and whose strings play Upper's Strings sound, and the parts on a timeline of waveforms and notes, with the intro marked as a vamp](docs/images/backing-track.png)
 
 **Edit notes...** opens the MIDI file in a piano roll, part by part.
 

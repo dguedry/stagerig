@@ -495,7 +495,7 @@ private:
             addLane (ch);
             resized();
             selectChannel (ch);
-            status.setText ("Double-click in the grid to add notes to channel " + String (ch) + ". Then pick what plays this part in the song's Backing track window.", dontSendNotification);
+            status.setText ("Double-click in the grid to add notes to channel " + String (ch) + ". Then pick what plays this part in the song's window (Parts and backing track...).", dontSendNotification);
         });
     }
 

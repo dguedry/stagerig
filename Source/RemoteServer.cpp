@@ -789,9 +789,9 @@ function showTransport(t) {
 
   /* What tapping a section will do, in words, for the state it is in. */
   ui.caption.textContent = t.scenes ? "Tap a part and the keyboards change at once."
-    : !t.running ? (sec ? "Play starts from " + sec.name + ". Tap another section to start there instead." : "")
+    : !t.running ? (sec ? "Play starts from " + sec.name + ". Tap another part to start there instead." : "")
     : t.vamping ? (sec ? sec.name + " repeats until you tap End vamp." : "")
-    : "Tap a section to go there when this one ends.";
+    : "Tap a part to go there when this one ends.";
   ui.caption.style.display = list.length < (t.scenes ? 1 : 2) || !ui.caption.textContent ? "none" : "";
 
   /* Section buttons, in song order and never moved: redrawn only when
@@ -853,7 +853,7 @@ function showParts() {
       const who = document.createElement("div"); who.className = "who";
       who.innerHTML = "<b></b><span></span>";
       who.querySelector("b").textContent = p.name;
-      who.querySelector("span").textContent = "Plays on: " + (p.plays && p.plays !== "Nothing" ? p.plays : "nothing yet (choose it in the song's Backing track window on the computer)");
+      who.querySelector("span").textContent = "Plays on: " + (p.plays && p.plays !== "Nothing" ? p.plays : "nothing yet (choose it in the song's window (Parts and backing track...) on the computer)");
       row.appendChild(who);
       if (p.slot >= 0) {
         const g = document.createElement("button"); g.textContent = "GUI";

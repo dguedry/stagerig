@@ -125,8 +125,9 @@ double TrackTimeline::lengthSeconds() const
 {
     double len = 0.0;
     for (auto& l : lanes) len = jmax (len, l.length);
-    if (engine.getTrackSong() == songIndex) len = jmax (len, engine.getTrackLength());
-    for (auto& m : markers()) len = jmax (len, m.seconds + 5.0);
+    // A click alone runs on and on: then the song is as long as its parts, and a little more.
+    if (engine.getTrackSong() == songIndex && ! lanes.empty()) len = jmax (len, engine.getTrackLength());
+    for (auto& m : markers()) len = jmax (len, m.seconds + (lanes.empty() ? 30.0 : 5.0));
     return jmax (10.0, len);
 }
 
@@ -279,7 +280,7 @@ void TrackTimeline::paint (Graphics& g)
         g.fillRect (area.getX(), lanesTop, area.getWidth(), lanesBottom - lanesTop);
         g.setColour (textDim);
         g.setFont (FontOptions (12.0f));
-        g.drawText ("No files yet: press  + Add audio or MIDI...  below. Sections can still be set here by time.",
+        g.drawText ("No files yet: press  + Add audio or MIDI...  below. Parts can still be set here by time.",
                     area.getX(), lanesTop, area.getWidth(), lanesBottom - lanesTop, Justification::centred);
     }
     int y = lanesTop;
@@ -415,7 +416,7 @@ void TrackTimeline::paint (Graphics& g)
         g.setColour (bgRow);
         g.fillRoundedRectangle (br, 3.0f);
         g.setColour (textDim.withAlpha (0.7f));
-        g.drawText (ms.empty() ? "Whole song  (double-click where a section should start)" : "Start",
+        g.drawText (ms.empty() ? "Whole song  (double-click where a part should start)" : "Start",
                     br.reduced (6.0f, 0.0f).toNearestInt(), Justification::centredLeft, true);
     }
     for (size_t k = 0; k < order.size(); ++k)
@@ -540,11 +541,11 @@ void TrackTimeline::markHere()
 {
     const double at = isPlaying() ? engine.getTrackPosition() : cue;
     auto m = markers();
-    m.push_back ({ "Section " + String ((int) m.size() + 1), at, false });
+    m.push_back ({ "Part " + String ((int) m.size() + 1), at, false });
     std::sort (m.begin(), m.end(), [] (const MarkerDef& a, const MarkerDef& b) { return a.seconds < b.seconds; });
     for (int i = 0; i < (int) m.size(); ++i) if (std::abs (m[(size_t) i].seconds - at) < 1e-9) selected = i;
     setMarkers (m, true);
-    hint ("New section at " + formatTime (at) + ". Double-click it to name it; drag its flag to move it.");
+    hint ("New part at " + formatTime (at) + ". Double-click it to name it; drag its flag to move it.");
 }
 
 void TrackTimeline::removeMarker (int index)
@@ -565,7 +566,7 @@ void TrackTimeline::goToMarker (int index)
         if (std::abs (engine.getTrackSectionStart (s) - m[(size_t) index].seconds) < 0.001)
         {
             engine.queueTrackSection (s);
-            hint ("Going to " + m[(size_t) index].name + " when this section ends");
+            hint ("Going to " + m[(size_t) index].name + " when this part ends");
             return;
         }
 }
@@ -574,7 +575,7 @@ void TrackTimeline::renameMarker (int index)
 {
     const auto m = markers();
     if (index < 0 || index >= (int) m.size()) return;
-    auto* w = new AlertWindow ("Name this section", "Intro, Verse, Chorus, Solo: what the band calls it.", MessageBoxIconType::NoIcon);
+    auto* w = new AlertWindow ("Name this part", "Intro, Verse, Chorus, Solo: what the band calls it.", MessageBoxIconType::NoIcon);
     w->addTextEditor ("name", m[(size_t) index].name, "Name");
     w->getTextEditor ("name")->setSelectAllWhenFocused (true);
     w->addButton ("Save", 1, KeyPress (KeyPress::returnKey));
@@ -587,7 +588,7 @@ void TrackTimeline::renameMarker (int index)
         auto mm = self->markers();
         if (index >= (int) mm.size()) return;
         const auto name = w->getTextEditorContents ("name").trim();
-        mm[(size_t) index].name = name.isNotEmpty() ? name : "Section " + String (index + 1);
+        mm[(size_t) index].name = name.isNotEmpty() ? name : "Part " + String (index + 1);
         self->setMarkers (mm, true);
     }));
 }
@@ -601,13 +602,13 @@ void TrackTimeline::showMarkerMenu (int index, Point<int> at)
     PopupMenu menu;
     menu.addItem (1, "Rename...");
     menu.addItem (2, "Vamp: repeat until released", true, m[(size_t) index].vamp);
-    menu.addItem (3, isPlaying() ? "Go here when this section ends" : "Start Play here", true);
+    menu.addItem (3, isPlaying() ? "Go here when this part ends" : "Start Play here", true);
     menu.addItem (6, m[(size_t) index].actions.empty() ? "Actions when the track enters it..."
                                                          : String ((int) m[(size_t) index].actions.size()) + (m[(size_t) index].actions.size() == 1 ? " action" : " actions") + " when the track enters it...");
-    menu.addItem (5, "Start the song here  (Play from the top begins at this section)", true,
+    menu.addItem (5, "Start the song here  (Play from the top begins at this part)", true,
                   song() != nullptr && std::abs (song()->startSeconds - m[(size_t) index].seconds) < 1e-6);
     menu.addSeparator();
-    menu.addItem (4, "Remove section (the music is untouched)");
+    menu.addItem (4, "Remove this part (the music is untouched)");
     SafePointer<TrackTimeline> self (this);
     menu.showMenuAsync (PopupMenu::Options().withTargetScreenArea (Rectangle<int> (localPointToGlobal (at), localPointToGlobal (at)).expanded (1)),
                         [self, index] (int choice)
@@ -649,7 +650,7 @@ void TrackTimeline::showTimelineMenu (double at, Point<int> where)
     menu.addItem (1, "Start the song here  (Play from the top begins at " + formatTime (at) + ")");
     menu.addItem (2, "Start at the first sound  (the usual: silence at the head of the files is skipped)", s->startSeconds > 0.0, s->startSeconds <= 0.0);
     menu.addSeparator();
-    menu.addItem (3, "Start a section here...");
+    menu.addItem (3, "Start a part here...");
     SafePointer<TrackTimeline> self (this);
     menu.showMenuAsync (PopupMenu::Options().withTargetScreenArea (Rectangle<int> (localPointToGlobal (where), localPointToGlobal (where)).expanded (1)),
                         [self, at] (int choice)
@@ -660,7 +661,7 @@ void TrackTimeline::showTimelineMenu (double at, Point<int> where)
         else if (choice == 3)
         {
             auto m = self->markers();
-            m.push_back ({ "Section " + String ((int) m.size() + 1), at, false });
+            m.push_back ({ "Part " + String ((int) m.size() + 1), at, false });
             std::sort (m.begin(), m.end(), [] (const MarkerDef& a, const MarkerDef& b) { return a.seconds < b.seconds; });
             for (int i = 0; i < (int) m.size(); ++i) if (std::abs (m[(size_t) i].seconds - at) < 1e-9) self->selected = i;
             self->setMarkers (m, true);
@@ -760,7 +761,7 @@ void TrackTimeline::mouseDoubleClick (const MouseEvent& e)
 
     const double at = snapped (secondsAt ((float) p.x), e.mods.isAltDown());
     auto m = markers();
-    m.push_back ({ "Section " + String ((int) m.size() + 1), at, false });
+    m.push_back ({ "Part " + String ((int) m.size() + 1), at, false });
     std::sort (m.begin(), m.end(), [] (const MarkerDef& a, const MarkerDef& b) { return a.seconds < b.seconds; });
     for (int i = 0; i < (int) m.size(); ++i) if (std::abs (m[(size_t) i].seconds - at) < 1e-9) selected = i;
     setMarkers (m, true);
@@ -782,7 +783,7 @@ void TrackTimeline::mouseMove (const MouseEvent& e)
         hint (ms[(size_t) b].name + (ms[(size_t) b].vamp ? " (vamp)" : "")
               + ".  Click to play from its start; double-click to rename; right-click for vamp, go and remove.");
     else
-        hint (formatTime (hoverSeconds) + ".  Click to play from here (Space or Play); double-click to start a section here; right-click to start the song here."
+        hint (formatTime (hoverSeconds) + ".  Click to play from here (Space or Play); double-click to start a part here; right-click to start the song here."
               + (barsKnown() ? String ("  Snaps to bars; hold Alt for free.") : String()));
     repaint();
 }
