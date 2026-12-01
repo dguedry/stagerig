@@ -577,6 +577,13 @@ struct SongDef
     /** The song's transpose also moves the files' pitch (and the MIDI files'
         notes, drums aside), so one setting takes the whole band down a step. */
     bool transposeTrack = false;
+    /** With a backing track, when asking for another part -- Next part, Go,
+        a part on the tablet, a program change -- takes effect: at the end of
+        the part in play (the band finishes the phrase), at the next bar, or
+        at the next beat. On the song's own beat grid (its tempo, first beat
+        and beats per bar). A song played by hand changes part at once. */
+    enum class JumpAt { endOfPart = 0, nextBar = 1, nextBeat = 2 };
+    JumpAt jumpAt = JumpAt::endOfPart;
     /** The song's key: its root (0 = C .. 11 = B, or -1 for none) and its
         scale (an index into MidiFx::scaleModes). The Scale and Run effects
         that follow the song's key play in it, moved with the transpose as

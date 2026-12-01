@@ -97,8 +97,13 @@ public:
     void setStart (double seconds);
     /** Lets a vamp play on at the end of the current repetition. */
     void releaseVamp()                            { vampHold.store (false); }
-    /** The one-pedal control: releases a vamp, or else queues the next section. */
+    /** The one-pedal control. Jumps landing at the end of the part: releases
+        a vamp, or else queues the next section. Landing on the next bar or
+        beat: queues the next section, vamp or not, so it lands there. */
     void advance();
+    /** When a queued section takes over (SongDef::JumpAt). */
+    void setJumpAt (SongDef::JumpAt j)            { jumpAt.store ((int) j); }
+    SongDef::JumpAt getJumpAt() const             { return (SongDef::JumpAt) jumpAt.load(); }
 
     void setStemMix (int stemIndex, int output, float gainDb);
 
@@ -182,6 +187,9 @@ private:
     juce::int64 home() const                      { const auto s = startSamples.load(); return s > 0 ? s : leadIn.load(); }
     std::atomic<int> currentSection { 0 }, queuedSection { -1 };
     std::atomic<bool> vampHold { false }, vamping { false };
+    std::atomic<int> jumpAt { 0 };                // SongDef::JumpAt
+    /** The next bar or beat line after `pos` on the song's grid (device samples). */
+    juce::int64 nextGridLine (juce::int64 pos, bool bar) const;
 
     // count-in, audio thread once started
     std::atomic<int> countInOutput { 0 };

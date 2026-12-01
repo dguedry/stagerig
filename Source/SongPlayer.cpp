@@ -32,6 +32,7 @@ SongPlayer::SongPlayer (AudioFormatManager& f, const File& folder, const SongDef
     }
     numStemDefs = (int) stems.size();
     setClick (song.click, song.beatsPerBar, song.firstBeat);
+    jumpAt.store ((int) song.jumpAt);
     startSeconds = jmax (0.0, song.startSeconds);
     startSamples.store ((int64) (startSeconds * sampleRate * timeScale));
     cuedPosition.store (startSamples.load());
@@ -361,6 +362,16 @@ int SongPlayer::sectionAt (int64 pos) const
     return s;
 }
 
+int64 SongPlayer::nextGridLine (int64 pos, bool bar) const
+{
+    const int64 fb = (int64) (firstBeat.load (std::memory_order_relaxed) * sampleRate * timeScale);
+    const int64 unit = jmax ((int64) 1, beatSamples * (bar ? (int64) jmax (1, clickBeatsPerBar.load (std::memory_order_relaxed)) : 1));
+    const int64 rel = pos - fb;
+    int64 k = rel / unit;
+    if (rel < 0 && k * unit != rel) --k;                // floor, before the first beat
+    return fb + (k + 1) * unit;                         // strictly after pos
+}
+
 int64 SongPlayer::sectionEnd (int s) const
 {
     return s + 1 < numSections ? jmin (sectionStart[s + 1], lengthSamples) : lengthSamples;
@@ -432,7 +443,7 @@ void SongPlayer::cue (double seconds)
 
 void SongPlayer::advance()
 {
-    if (vamping.load() && vampHold.load()) { releaseVamp(); return; }
+    if (vamping.load() && vampHold.load() && getJumpAt() == SongDef::JumpAt::endOfPart) { releaseVamp(); return; }
     const int q = queuedSection.load();
     const int next = (q >= 0 ? q : currentSection.load()) + 1;
     if (next < numSections) queueSection (next);
@@ -575,12 +586,19 @@ SongPlayer::Happened SongPlayer::render (float* (*outputs)[2], int numOutputs, M
     while (done < len && numRuns < 16)
     {
         const int sec = sectionAt (pos);
-        const int64 end = sectionEnd (sec);
+        int64 end = sectionEnd (sec);
+        /* A part asked for lands at the end of this one, or sooner on the
+           song's next bar or beat line when the song says so. Reaching that
+           line with nothing queued just plays on. */
+        bool atLine = false;
+        if (const auto j = getJumpAt(); j != SongDef::JumpAt::endOfPart && queuedSection.load() >= 0)
+            if (const int64 line = nextGridLine (pos, j == SongDef::JumpAt::nextBar); line < end) { end = line; atLine = true; }
         const int count = (int) jmin ((int64) (len - done), jmax ((int64) 0, end - pos));
         if (count > 0) { runs[numRuns++] = { offset + done, pos, count }; done += count; pos += count; }
         if (pos < end) break;
 
-        // At the end of section `sec`: a queued section, a vamp going round, the next section, or the end.
+        // At the end of section `sec` (or a bar or beat line): a queued section, a vamp going round, the next section, or the end.
+        if (atLine && queuedSection.load() < 0) continue;      // the queue was cancelled meanwhile: play on
         if (const int q = queuedSection.exchange (-1); q >= 0)
         {
             pos = sectionStart[q];

@@ -152,7 +152,7 @@ other plugin, and it plays sampled instruments itself.
   itself is on), or a MIDI device. A piano roll edits the notes. With a
   count-in and a click for the in-ears, started and stopped from a footswitch, the laptop or the tablet,
   where parts can be muted from the stand. Mark its parts on a timeline of
-  the files' waveforms and notes, jump between them in time, and vamp an
+  the files' waveforms and notes, jump between them in time (at the end of the part, or on the next bar or beat), and vamp an
   intro until a pedal lets it go on. Tempo-synced
   effects lock to the track.
 - **Charts on the stand.** Attach a lead sheet, a scan or a chord chart to a
@@ -208,12 +208,13 @@ first, everything that can be known before the first song.
 | Term | Meaning |
 |------|---------|
 | **Input** | A keyboard (a MIDI device plus an optional channel filter), an audio input (device channels, with a MIDI device for program changes and pedals), or the **Backing track** -- the songs' MIDI files, which play instruments as a keyboard would. Each input has its own current sound. Two inputs may share one device (e.g. channel 1 = Upper, channel 2 = Lower). |
-| **Sound** | One of 128 per input, selected by MIDI Program Change, a click, a song, a footswitch or the tablet. Holds instruments and MIDI mappings. |
+| **Sound** | One of 128 per input, selected by MIDI Program Change (on that keyboard only), a click, a song, a part, a footswitch or the tablet. Holds instruments and MIDI mappings. |
 | **Instrument** | One instrument inside a sound -- a plugin, a MIDI device (hardware synth, lights) on a port, the built-in General MIDI player, or another keyboard's sound -- with enable, gain, pan, transpose, key range, velocity range, velocity curve and the channels it takes notes from, plus its MIDI chain and effects. Key and velocity ranges make splits and touch-switched layers; the curve matches a controller's feel to a library. |
 | **Effects** | Ordered effects with bypass. Each instrument has its own (MIDI chain → instrument → effects → gain), the MIDI chain holding MIDI effects and sends to MIDI devices; the sound's **SOUND EFFECTS** work on the sum of all instruments. Effects receive the same MIDI as their instrument. |
 | **Mapping** | A CC / pitch-bend / aftertouch message → one parameter on any instrument or effect, scaled between min and max. Optionally also passed through to the plugin. |
 | **Output** | A pair of the interface's channels with a master effects chain and a volume. Every input lands on one; the default setup has one, "Main", on channels 1-2. |
-| **Song** | What to load for one number: a sound per input, a tempo, stage notes, charts, and its backing track -- audio and MIDI files with sections and vamps. A MIDI file's **parts** (its channels) each play on an instrument of the song's sound on the Backing track input. |
+| **Song** | What to load for one number: a sound per input, a tempo, stage notes, charts, and its backing track -- audio and MIDI files. A MIDI file's **parts** (its channels) each play on an instrument of the song's sound on the Backing track input. |
+| **Part** | A stretch of a song -- intro, verse, chorus -- and what every keyboard plays in it, with any cues. Stepped by Next part, a footswitch, the tablet, or (with *the keyboards' program changes pick the part* on) the keyboards' program changes. With a backing track, each part starts at a time on it; a part asked for lands at the end of the part in play, or on the next bar or beat, as the song sets. A part can vamp. |
 | **Set list** | Songs in order, stepped from a footswitch or the tablet. (Called a set list everywhere, because in Ableton Live a *Set* is the file.) |
 | **Setup** | The whole document (inputs, outputs, sounds, songs, set lists, plugin states). Saved as `*.stagerig.json`, with the songs' charts and track files in a `.charts/` folder beside it. |
 

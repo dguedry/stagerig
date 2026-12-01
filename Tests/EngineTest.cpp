@@ -5304,6 +5304,77 @@ int main()
         engine.stopTrack();
         levels (4); pump (50);
 
+        /* When a part asked for lands. At 240 bpm in 2/4 a beat is 0.25 s and a
+           bar 0.5 s, the first beat at 0:00. Asked for C early in A: at the end
+           of the part it waits for A's end (1 s); on the next bar it lands at
+           0.5 s; on the next beat at 0.25 s, mid-bar. */
+        engine.setSongTempoAndFiles (secSong, 240.0, 0.0, 0.0);
+        engine.setSongClick (secSong, false, 2);
+        for (const auto mode : { SongDef::JumpAt::endOfPart, SongDef::JumpAt::nextBar, SongDef::JumpAt::nextBeat })
+        {
+            engine.setSongJumpAt (secSong, mode);
+            engine.selectSong (secSong);
+            CHECK (waitReady());
+            engine.queueTrackSection (0);                                // from the top
+            engine.startTrack();
+            peakFor (0.1);
+            engine.queueTrackSection (2);
+            peakFor (0.2);                                               // ~0.3 s: past the beat, before the bar
+            const int atBeat = engine.getTrackSection();
+            peakFor (0.3);                                               // ~0.6 s: past the bar, before A's end
+            const int atBar = engine.getTrackSection();
+            peakFor (0.5);                                               // ~1.1 s: past A's end
+            const int atEnd = engine.getTrackSection();
+            std::printf ("     jump at %s: section %d at 0.3 s, %d at 0.6 s, %d at 1.1 s\n",
+                         mode == SongDef::JumpAt::endOfPart ? "the end" : mode == SongDef::JumpAt::nextBar ? "the bar" : "the beat", atBeat, atBar, atEnd);
+            if (mode == SongDef::JumpAt::endOfPart) CHECK (atBeat == 0 && atBar == 0 && atEnd == 2);
+            if (mode == SongDef::JumpAt::nextBar)   CHECK (atBeat == 0 && atBar == 2);
+            if (mode == SongDef::JumpAt::nextBeat)  CHECK (atBeat == 2);
+            engine.stopTrack();
+            levels (4); pump (50);
+        }
+        // Next part on a vamp with jumps on the bar: it leaves the vamp on the bar, not at the end of its pass.
+        engine.setSongJumpAt (secSong, SongDef::JumpAt::nextBar);
+        engine.queueTrackSection (1);
+        engine.startTrack();
+        peakFor (0.1);
+        CHECK (engine.getTrackSection() == 1 && engine.isTrackVamping());
+        engine.advanceTrack();
+        peakFor (0.5);                                                   // past B's first bar line (1.5 s), well before its end (2 s)
+        std::printf ("     vamp left on the bar: section %d\n", engine.getTrackSection());
+        CHECK (engine.getTrackSection() == 2);
+        engine.stopTrack();
+        levels (4); pump (50);
+
+        /* A program change, with the keyboards' program changes picking the part:
+           the number counts the song's parts, not the stretch before the first.
+           Here A starts at 0.5 s, so the track has a Start before it; program 3
+           (2 on the wire) is C, the third part. */
+        {
+            auto ms = engine.getSongs()[(size_t) secSong].markers;
+            ms[0].seconds = 0.5;
+            engine.setSongMarkers (secSong, ms);
+            engine.setSongJumpAt (secSong, SongDef::JumpAt::nextBeat);
+            engine.setProgramChangesPickScenes (true);
+            engine.selectSong (secSong);
+            CHECK (waitReady());
+            CHECK (engine.getTrackSectionCount() == 4 && engine.getTrackSectionMarker (0) == -1);
+            engine.queueTrackSection (0);
+            engine.startTrack();
+            peakFor (0.05);
+            engine.injectMidi (0, MidiMessage::programChange (1, 2));
+            pump (20);
+            peakFor (0.3);
+            std::printf ("     program 3 from the keyboard: part %d\n", engine.getTrackSectionMarker (engine.getTrackSection()) + 1);
+            CHECK (engine.getTrackSectionMarker (engine.getTrackSection()) == 2);
+            engine.stopTrack();
+            levels (4); pump (50);
+            engine.setProgramChangesPickScenes (false);
+            ms[0].seconds = 0.0;
+            engine.setSongMarkers (secSong, ms);
+        }
+        engine.setSongJumpAt (secSong, SongDef::JumpAt::endOfPart);
+
         /* A MIDI file plays into the backing-track input. The first file
            makes that input, and gives the song a program there named after
            it, with the General MIDI player: the file plays as it is. */

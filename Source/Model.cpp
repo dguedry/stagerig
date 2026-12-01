@@ -782,6 +782,7 @@ var SongDef::toVar() const
     if (startSeconds > 0.0) o->setProperty ("start", startSeconds);
     if (trackBpm > 0.0)     o->setProperty ("trackBpm", trackBpm);
     if (transposeTrack)     o->setProperty ("transposeTrack", true);
+    if (jumpAt != JumpAt::endOfPart) o->setProperty ("jumpAt", jumpAt == JumpAt::nextBar ? "bar" : "beat");
     if (keyRoot >= 0)       { o->setProperty ("key", keyRoot); o->setProperty ("keyMode", keyMode); }
     if (! markers.empty())
     {
@@ -823,6 +824,10 @@ SongDef SongDef::fromVar (const var& v)
         s.startSeconds  = jmax (0.0, (double) o->getProperty ("start"));
         s.trackBpm      = jmax (0.0, (double) o->getProperty ("trackBpm"));
         s.transposeTrack = (bool) o->getProperty ("transposeTrack");
+        {
+            const auto j = o->getProperty ("jumpAt").toString();
+            s.jumpAt = j == "bar" ? SongDef::JumpAt::nextBar : j == "beat" ? SongDef::JumpAt::nextBeat : SongDef::JumpAt::endOfPart;
+        }
         s.keyRoot       = o->hasProperty ("key") ? jlimit (-1, 11, (int) o->getProperty ("key")) : -1;
         s.keyMode       = jmax (0, (int) o->getProperty ("keyMode"));
     }

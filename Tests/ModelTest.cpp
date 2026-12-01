@@ -93,7 +93,7 @@ int main()
         sg.stems.push_back (midiStem);
         sg.programs = { 5, -1, -1, 0 };
         sg.countInBeats = 4; sg.countInOutput = 1;
-        sg.click = true; sg.beatsPerBar = 3; sg.firstBeat = 0.25; sg.startSeconds = 1.79; sg.trackBpm = 117.4; sg.transposeTrack = true;
+        sg.click = true; sg.beatsPerBar = 3; sg.firstBeat = 0.25; sg.startSeconds = 1.79; sg.trackBpm = 117.4; sg.transposeTrack = true; sg.jumpAt = SongDef::JumpAt::nextBar;
         sg.keyRoot = 2; sg.keyMode = 1;                                           // D natural minor
         sg.markers = { { "Intro", 0.0, true }, { "Verse", 8.5, false } };
         {
@@ -283,6 +283,7 @@ int main()
     CHECK (loaded.songs[0].click && loaded.songs[0].beatsPerBar == 3 && std::abs (loaded.songs[0].firstBeat - 0.25) < 1e-9);
     CHECK (std::abs (loaded.songs[0].startSeconds - 1.79) < 1e-9);
     CHECK (std::abs (loaded.songs[0].trackBpm - 117.4) < 1e-9 && loaded.songs[0].transposeTrack);
+    CHECK (loaded.songs[0].jumpAt == SongDef::JumpAt::nextBar);
     CHECK (loaded.songs[0].hasKey() && loaded.songs[0].keyRoot == 2 && loaded.songs[0].keyMode == 1);
     CHECK (! SongDef::fromVar (SongDef().toVar()).hasKey() && SongDef::fromVar (SongDef().toVar()).keyRoot == -1);
     {

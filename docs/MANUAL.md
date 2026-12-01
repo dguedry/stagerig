@@ -31,12 +31,14 @@ works inside, see the [README](../README.md).
   - [Making a set list](#making-a-set-list)
   - [Playing a set list](#playing-a-set-list)
   - [Parts: the stretches of a song](#parts-the-stretches-of-a-song)
+  - [What a program change changes](#what-a-program-change-changes)
 - [Charts on the stand](#charts-on-the-stand)
 - [Backing tracks](#backing-tracks)
   - [Audio files](#audio-files)
   - [MIDI files](#midi-files)
   - [The Backing track input's sound](#the-backing-track-inputs-sound)
   - [Parts on the timeline, and vamps](#parts-on-the-timeline-and-vamps)
+  - [When a part change lands](#when-a-part-change-lands)
   - [Playing it](#playing-it)
 - [Reading the stage display](#reading-the-stage-display)
 - [The tablet](#the-tablet)
@@ -1184,8 +1186,8 @@ because a pedal gives no feedback of its own. Stepping stops at the end rather
 than wrapping round to the first number. The same window learns pedals for
 **Next part, or end a vamp**, **Start / stop the backing track**
 and **Tap tempo**. The next-part pedal is the one a player lives on: it steps
-the song's parts -- with a backing track, at the end of the part in play --
-and releases a vamp. One pedal is learned at a time, and closing the window
+the song's parts -- with a backing track, landing as the song sets (end of
+the part, next bar or next beat) -- and releases a vamp. One pedal is learned at a time, and closing the window
 stops any learn still waiting.
 
 On the tablet, the Set list tab is the same thing from the stand -- see *The
@@ -1198,8 +1200,11 @@ alone, the chorus the pad under it, the solo a lead on top. In StageRig a
 song has **parts**, and the song in play steps through them in order, from
 **Next part** on the songs panel, a footswitch (**Controls ▸ Next part,
 or end a vamp**), the numbered buttons under the panel's
-transport, the keyboard's own buttons or the tablet. Each change lands the
-moment you ask for it, and the keys you hold keep sounding.
+transport, the keyboard's own buttons or the tablet. In a song played by
+hand each change lands the moment you ask for it; in a song with a backing
+track it lands where the song says -- at the end of the part, the next bar or
+the next beat (see *When a part change lands*). Either way the keys you hold
+keep sounding.
 
 **Parts and backing track...** under the songs list opens them, at the top of the song's window. Building a song is done from
 the keys: set every keyboard up for the first part, press **+ Add part**;
@@ -1226,21 +1231,73 @@ tablet show what plays now. Turning an instrument or an effect on or off, or
 a level, by hand always changes the sound as saved, in a part or not; a
 part keeps what it was captured with until you press its **Capture** again.
 
-**The keyboards' program changes pick the part**, under the parts in the song's window and
-under **Options**, is for a keyboard with patch buttons: on, while a song
-with parts is in play, program 1 from any keyboard goes to the first part,
-2 to the second, and so on, whatever song is up -- the same buttons mean
-intro, verse, chorus in every song, as in Gig Performer's setlist mode. A
-number past the last part does nothing. With no song in play, or a song
-with no parts, a program change picks the keyboard's own sound, as it
-always does with the switch off: the keyboard's 128 sounds are its bank,
-and the songs and their parts a layer on top that recalls them.
+**The keyboards' program changes pick the part**, under the parts in the
+song's window and under **Options**, lets a keyboard's patch buttons step
+through parts instead of sounds; the next section says exactly what a program
+change does with it on and off.
 
 A song with a backing track is on the track's clock: the same window shows
 a timeline of the files above the parts, each part starts at a time on it
-(see *Parts on the timeline, and vamps*), and Go and Next part wait for the
-part in play to end so the band stays in time. Capture and Actions work
-the same as for a song played by hand.
+(see *Parts on the timeline, and vamps*), and a part asked for lands at the
+end of the part in play, on the next bar or on the next beat, as the song's
+**A part asked for starts** setting says (see *When a part change lands*).
+Capture and Actions work the same as for a song played by hand.
+
+### What a program change changes
+
+A MIDI Program Change is the number a keyboard sends when you press one of
+its patch or program buttons (or step through them with its +/- buttons). In
+StageRig it does one of two things, and only one switch decides which:
+**The keyboards' program changes pick the part** (in the song's window, under
+the parts, and under **Options** -- the same switch, set once for the whole
+setup).
+
+**Switch off (the default): a program change picks a sound, on that keyboard
+only.** Program 12 from the top keyboard puts the top keyboard on its sound
+012, exactly as choosing 012 in the SOUNDS list would. The other keyboards
+keep playing what they play, the song and its part stay where they are, and
+a backing track plays on. This is how a hardware synth behaves, and it is
+the right choice when you think in sounds: each keyboard has 128, and you
+call them up by number.
+
+**Switch on: in a song with parts, a program change picks a part.** Program
+1 goes to the song's first part, 2 to the second, and so on -- on every
+keyboard at once, since a part says what every keyboard plays. It does not
+matter which keyboard sent it. The same patch buttons then mean intro, verse,
+chorus in whatever song is up, which is how Gig Performer's setlist mode
+works. Two cases fall back to picking a sound, as with the switch off:
+
+- no song is in play, or the song in play has no parts;
+- the number is past the song's last part: nothing happens at all, so a
+  stray button press cannot knock you off the song.
+
+In a song with a backing track, a program change asks for that part like
+**Go** does, and it lands as the song's **A part asked for starts** says
+(see *When a part change lands*). It counts the song's parts as the
+window numbers them: if the first part starts a little way into the track,
+the stretch before it is not a part, and program 1 is still the first part.
+
+**What a program change never does:** it never changes the song. Songs move
+with **Next song** and **Previous song** (a pedal each, under **Controls**),
+the set list, the songs panel or the tablet. Nor does it change a sound as
+saved: a part plays its sounds with its own instruments and effects on or
+off, and picking the sound any other way plays it as saved.
+
+**Which program changes count**, per keyboard, on its input (see *Inputs*):
+**Respond to Program Change** unticked ignores them all from that keyboard;
+**Arrive on** says which channel they come in on. A keyboard that sends a
+program change when it is switched on, or when you pick one of its own
+sounds, does the same thing as pressing a button -- untick **Respond to
+Program Change** if that gets in the way. Program changes inside a backing
+track's MIDI files are separate: they choose what each MIDI part plays (see
+*MIDI files*), not your keyboards' sounds or the song's parts.
+
+| You want | Set |
+| --- | --- |
+| The keyboard's buttons to call up sounds, one keyboard at a time | the switch off |
+| The keyboard's buttons to be intro, verse, chorus in every song | the switch on, and parts in each song |
+| A keyboard whose program changes StageRig should ignore | **Respond to Program Change** off on its input |
+| To move to the next song from the keyboard | a **Next song** pedal or button under **Controls**, not a program change |
 
 ## Charts on the stand
 
@@ -1507,11 +1564,53 @@ that one to its device, to check it answers. The part shows how many it has.
 Removing a part removes its sheet.
 
 A **Vamp** part repeats until it is released: the intro goes round while
-the singer talks to the audience, then goes on into the verse at the end of
-the pass you are in. **Go** goes to a part when the current one ends, so
-the band stays in time; while the track plays, clicking a part on the
-timeline does the same. While the track is stopped, Go sets where Play starts.
-Removing a part never touches the music.
+the singer talks to the audience, then goes on into the verse -- at the end
+of the pass you are in, or on the next bar or beat if the song is set so.
+**Go** goes to a part, landing as the song says (see *When a part change
+lands*); while the track plays, clicking a part on the timeline does the
+same. While the track is stopped, Go sets where Play starts. Removing a part
+never touches the music.
+
+### When a part change lands
+
+A song played by hand changes part the instant you ask: there is no music
+playing that it has to stay in time with.
+
+A song with a backing track keeps the track in time, so a change you ask for
+-- **Next part**, **Go**, a part tapped on the tablet or clicked on the
+timeline, a program change with the keyboards' program changes picking the
+part -- waits for a musical moment. Which one is the song's **A part asked
+for starts** setting, beside **+ Add part** in the song's window:
+
+- **at the end of the part** (the default) -- the band finishes the part it
+  is in, then the track goes to the part you asked for. Nothing is ever cut
+  off mid-phrase. A vamp plays out the pass it is in. Since the track goes on
+  into the next part by itself when a part ends, Next part here is mostly for
+  leaving a vamp, and Go is for going somewhere else: back to the chorus,
+  skipping a verse.
+- **on the next bar** -- the jump happens at the next bar line, wherever the
+  part is. The verse cuts to the chorus on the next downbeat; a vamp is left
+  on the next bar instead of at the end of its pass. Next part becomes "move
+  on now".
+- **on the next beat** -- the same, on the next beat. Quickest, and the most
+  likely to land mid-bar: best for parts that start on any beat, or a song
+  without a steady bar.
+
+The bars and beats are the song's own: its tempo, its **First beat** (where
+beat 1 of a bar first falls in the files) and its beats per bar, all set in
+the same window under **BACKING TRACK** -- the click uses the same grid, so if
+the click is right, the jumps are. Set those first; with no tempo set, the
+rig's tempo is used.
+
+While a change is waiting, the songs panel shows where it is going
+(*Verse 1:12 / 3:40 > Chorus*), the tablet outlines that part in amber marked
+*next*, and asking for another part replaces it.
+A part's actions (its sounds, a muted backing-track part, a lighting cue)
+fire when the track actually enters it, not when you ask. When the track
+reaches the end of a part with nothing asked for, it simply plays on into
+the next part, whatever this setting says.
+
+While the track is stopped, asking for a part sets where Play starts.
 
 ### Playing it
 
@@ -1533,15 +1632,16 @@ short fade:
 - a footswitch: **Controls ▸ Start / stop the backing track ▸ Learn**, then press
   the pedal. It works on any keyboard and channel, like the song pedals.
 
-**Next** beside Play does the job of one pedal: during a vamp it lets the
-vamp go on (it reads **End vamp** then); otherwise it queues the next part.
-The tablet shows the parts as buttons under its Play bar -- tap one to go
-there when the current part ends -- with **End vamp ▸** during a vamp, and
-a footswitch can do the same: **Controls ▸ Next part, or end a vamp**. The panel shows the part you are in and
-the one queued (*Verse 1:12 / 3:40 > Chorus*). For a song played by hand the
-same button reads **Next part**, as does the tablet's big button, and the
-tablet's row is its parts, which change the moment they are tapped (see
-*Parts*).
+**Next part** beside Play does the job of one pedal: during a vamp it lets
+the vamp go on (it reads **End vamp** then); otherwise it asks for the next
+part, which lands as the song says -- at the end of the part, or on the next
+bar or beat (see *When a part change lands*). The tablet shows the parts as
+buttons under its Play bar -- tap one to go there -- with **End vamp ▸**
+during a vamp, and a footswitch can do the same: **Controls ▸ Next part, or
+end a vamp**. The panel shows the part you are in and the one asked for
+(*Verse 1:12 / 3:40 > Chorus*). For a song played by hand the tablet's big
+button reads **Next part** too, and its row is the song's parts, which change
+the moment they are tapped (see *Parts*).
 
 Moving to another song stops the track that is playing. Without a backing
 track playing, plugins are told the music is always running, from bar one at
@@ -1683,8 +1783,9 @@ line under them says what a tap does right now:
 
 - **Stopped**: the outlined part is where Play starts. Tap another to
   start there instead.
-- **Playing**: the green section is the one playing. Tap another to go
-  there when this one ends; it is outlined in amber, marked *next*, and the
+- **Playing**: the green part is the one playing. Tap another to go
+  there -- when this one ends, or on the next bar or beat, as the song is
+  set (the line under the parts says which); it is outlined in amber, marked *next*, and the
   bar shows where it starts. Parts already played are dimmed.
 - **Repeating**: a vamp part (↻) turns amber while it repeats, and **End
   vamp ▸** lets it through. That button keeps its place for a song with a
@@ -2621,6 +2722,9 @@ switching the plugin off; scan again once the install has finished.
 | No sound at all, even from **Test** in **Audio...** | The computer's volume for that output is down, or the sound system has stalled: a stuck input on the same device holds the output too. | Raise **Computer volume** in **Audio...**. If that is not it, press **Reopen audio**; if still silent, choose another input (or none) for StageRig. A reboot clears a stuck device. |
 | A keyboard with its own USB audio keeps disconnecting every few seconds | Its digital (IEC958) output was chosen, which some keyboards cannot play. | Choose its analog output instead (for example *SL Analog Stereo*), in **Audio...** and in the system's sound settings. |
 | Program changes from the keyboard do nothing | They arrive on a channel the input is not watching, or **Respond to Program Change** is off. | Set **Arrive on** to *Any channel*; tick **Respond to Program Change**. |
+| A program change changes every keyboard, or the part, instead of one sound | **The keyboards' program changes pick the part** is on, and the song in play has parts. | Turn it off (song window or **Options**) to have program changes pick sounds; see *What a program change changes*. |
+| **Next part** seems to do nothing while the backing track plays | The song's parts land **at the end of the part**: the change waits for the part in play to end (the panel shows *> Chorus*), and with nothing asked for the track goes on into the next part anyway. | Set **A part asked for starts** to *on the next bar* (song window) to move on straight away; see *When a part change lands*. |
+| A jump lands off the beat | The song's tempo or **First beat** does not match the files. | Fix them under **BACKING TRACK** (Find the tempo, the beat buttons) until the click sits on the music. |
 | A note hangs | A plugin missed a note-off. | Press **PANIC**. |
 | *Made by a newer StageRig* when opening a setup | The file was saved by a newer version. What this version does not know -- a newer effect, a newer setting -- was not loaded. | Update StageRig. Meanwhile **Save** asks before writing over the file, quitting keeps your changes in the autosave instead, and **Save As...** keeps a separate copy. |
 | The parameter list seems endless | A plugin that lists its MIDI controllers per channel. | Type in the search box; see *MIDI mappings*. |
@@ -2786,7 +2890,7 @@ the sound it is on, the way a stage piano's patches are.
 | An audio track with effects | an **audio input** whose sounds are effects | the vocal's reverb steps with a footswitch like any sound |
 | *Audio To* | the input's **output**, a pair of interface channels with master effects and a volume | |
 | A **scene** per song, or a Set per song | a **song**: a sound per input, a tempo, notes, charts, a backing track | one place that says what every keyboard is on for this number |
-| Locators in the arrangement; a looped clip | the song's **parts** on the backing track; a **vamp** | jumps land at the end of the current part, in time |
+| Locators in the arrangement; a looped clip | the song's **parts** on the backing track; a **vamp** | jumps land at the end of the current part, or on the next bar or beat (like launch quantization), in time |
 | The arrangement's audio and MIDI clips | the song's **audio files** and **MIDI files**, each MIDI part playing on an instrument you pick | the MIDI files' instruments live in a sound on the *Backing track* input, which the song selects |
 | MIDI Map mode | **MIDI mappings**, with Learn, in the sound | per sound, so a pedal does different things in different sounds |
 | A **set list** in Live needs a plugin or a template | a **set list**: the songs in order, stepped from a pedal or the tablet | built in |

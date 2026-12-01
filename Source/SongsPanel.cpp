@@ -96,8 +96,8 @@ SongsPanel::SongsPanel (Engine& e) : engine (e)
                         "A pedal can do the same (Controls, Everywhere).");
     playBtn.onClick = [this] { engine.toggleTrack(); refreshTransport(); };
     addAndMakeVisible (nextBtn);
-    nextBtn.setTooltip ("Releases a vamp at the end of its pass, or goes to the next part: with a backing track, when the current part ends; "
-                        "played by hand, at once. A pedal can do the same (Controls, Everywhere).");
+    nextBtn.setTooltip ("Releases a vamp at the end of its pass, or goes to the next part: played by hand, at once; with a backing track, "
+                        "at the end of the part, the next bar or the next beat, as the song's window sets. A pedal can do the same (Controls, Everywhere).");
     nextBtn.onClick = [this] { engine.advanceTrack(); refreshTransport(); };
     addAndMakeVisible (trackLabel);
     trackLabel.setFont (FontOptions (12.0f));
@@ -392,7 +392,7 @@ void SongsPanel::refreshTransport()
     playBtn.setButtonText (engine.isTrackRunning() ? "Stop" : "Play");
     const bool vamping = engine.isTrackVamping();
     nextBtn.setEnabled ((has && engine.getTrackSectionCount() > 1) || (scenes && engine.getScene() + 1 < engine.getSceneCount()));
-    nextBtn.setButtonText (vamping ? "End vamp" : scenes ? "Next part" : "Next");
+    nextBtn.setButtonText (vamping ? "End vamp" : "Next part");
     nextBtn.setColour (TextButton::buttonColourId, vamping ? perf::theme::gold.darker (0.45f) : getLookAndFeel().findColour (TextButton::buttonColourId));
     playBtn.setColour (TextButton::buttonColourId, engine.isTrackRunning() ? amberDim : getLookAndFeel().findColour (TextButton::buttonColourId));
 
@@ -1233,6 +1233,23 @@ public:
                             "Off: a program change picks the keyboard's own sound, as a synth does. The same switch is under Options.");
         pcPicks.setToggleState (engine.getSetup().programChangesPickScenes, dontSendNotification);
         pcPicks.onClick = [this] { engine.setProgramChangesPickScenes (pcPicks.getToggleState()); tell(); };
+        addAndMakeVisible (jumpLabel);
+        jumpLabel.setColour (Label::textColourId, textDim);
+        jumpLabel.setJustificationType (Justification::centredRight);
+        addAndMakeVisible (jumpBox);
+        jumpBox.addItem ("at the end of the part", 1);
+        jumpBox.addItem ("on the next bar", 2);
+        jumpBox.addItem ("on the next beat", 3);
+        jumpBox.setTooltip ("While the backing track plays, when Next part, Go, a part tapped on the tablet or a program change takes effect. "
+                            "At the end of the part: the band finishes the part it is in, and a vamp plays out its pass (Next part lets it go). "
+                            "On the next bar or beat: straight away, on the song's own beat (its tempo and First beat below), vamp or not. "
+                            "The track always moves on into the next part by itself at the end of each part.");
+        jumpBox.onChange = [this]
+        {
+            const int id = jumpBox.getSelectedId();
+            engine.setSongJumpAt (songIndex, id == 2 ? SongDef::JumpAt::nextBar : id == 3 ? SongDef::JumpAt::nextBeat : SongDef::JumpAt::endOfPart);
+            tell();
+        };
         addAndMakeVisible (noTrack);
         noTrack.setColour (Label::textColourId, textDim);
         noTrack.setFont (FontOptions (12.0f));
@@ -1321,14 +1338,17 @@ public:
                                                            &startLabel, &startText, &transposeTrackBtn, &hint })
             c->setVisible (! byHand);
         noTrack.setVisible (byHand);
+        jumpLabel.setVisible (! byHand);
+        jumpBox.setVisible (! byHand);
+        jumpBox.setSelectedId (sg.jumpAt == SongDef::JumpAt::nextBar ? 2 : sg.jumpAt == SongDef::JumpAt::nextBeat ? 3 : 1, dontSendNotification);
         if (timeline != nullptr && ! byHand) timeline->refresh();
         partsIntro.setText (byHand
             ? String ("A part is a stretch of the song -- intro, verse, chorus, solo -- and what every keyboard plays in it: its sound, each instrument "
                       "on or off and at its level, plus anything under Actions. Set the keyboards up for the first part and press + Add part; "
                       "set them for the next and add another. Next part (songs panel, footswitch, tablet) steps through them; Go jumps to one.")
-            : String ("The backing track enters each part where it starts on the timeline. Double-click the timeline to start one there, or press "
-                      "+ Add part while the track plays. Next part goes on to the next when the current one ends; a vamp part repeats until then. "
-                      "Capture makes a part what every keyboard plays now."),
+            : String ("The track plays from part to part by itself, each starting where its flag is on the timeline: double-click the timeline to start "
+                      "one, or press + Add part while it plays. Next part and Go jump, landing as \"A part asked for starts\" says below. "
+                      "A vamp part repeats until Next part. Capture makes a part what every keyboard plays now."),
             dontSendNotification);
         noParts.setText (byHand ? "No parts yet: the whole song is one. Set every keyboard for the first part, then press + Add part."
                                 : "No parts yet: the whole song is one. Double-click the timeline where the next part starts.",
@@ -1364,7 +1384,7 @@ public:
         const int partsHeight = partRows.empty() ? 30 : (int) partRows.size() * 32;
 
         partsHeader.setBounds (r.removeFromTop (20));
-        partsIntro.setBounds (r.removeFromTop (34));
+        partsIntro.setBounds (r.removeFromTop (46));
         r.removeFromTop (4);
         if (! byHand && timeline != nullptr)
         {
@@ -1392,7 +1412,12 @@ public:
         auto addRow = r.removeFromTop (26);
         addPartBtn.setBounds (addRow.removeFromLeft (130));
         addRow.removeFromLeft (16);
-        pcPicks.setBounds (addRow.removeFromLeft (jmin (addRow.getWidth(), 380)));
+        pcPicks.setBounds (addRow.removeFromLeft (jmin (addRow.getWidth(), 340)));
+        if (! byHand)
+        {
+            jumpBox.setBounds (addRow.removeFromRight (jmin (addRow.getWidth() / 2, 190)));
+            jumpLabel.setBounds (addRow);
+        }
 
         r.removeFromTop (12);
         trackHeader.setBounds (r.removeFromTop (20));
@@ -2151,6 +2176,8 @@ private:
     Component partsList;
     TextButton addPartBtn { "+ Add part" };
     ToggleButton pcPicks { "The keyboards' program changes pick the part" };
+    Label jumpLabel { {}, "A part asked for starts" };
+    ComboBox jumpBox;
     bool byHand = true;
     int current = -1;
     std::unique_ptr<TrackTimeline> timeline;

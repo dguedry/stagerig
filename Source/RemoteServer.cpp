@@ -790,7 +790,9 @@ function showTransport(t) {
   /* What tapping a section will do, in words, for the state it is in. */
   ui.caption.textContent = t.scenes ? "Tap a part and the keyboards change at once."
     : !t.running ? (sec ? "Play starts from " + sec.name + ". Tap another part to start there instead." : "")
-    : t.vamping ? (sec ? sec.name + " repeats until you tap End vamp." : "")
+    : t.vamping && t.jumpAt === "end" ? (sec ? sec.name + " repeats until you tap End vamp." : "")
+    : t.jumpAt === "bar" ? "Tap a part to go there on the next bar."
+    : t.jumpAt === "beat" ? "Tap a part to go there on the next beat."
     : "Tap a part to go there when this one ends.";
   ui.caption.style.display = list.length < (t.scenes ? 1 : 2) || !ui.caption.textContent ? "none" : "";
 
@@ -2773,6 +2775,10 @@ String RemoteServer::transportJson() const
     o->setProperty ("section", engine.getTrackSection());
     o->setProperty ("queued", engine.getQueuedTrackSection());
     o->setProperty ("vamping", engine.isTrackVamping());
+    {
+        const auto j = song >= 0 && song < (int) songs.size() ? songs[(size_t) song].jumpAt : SongDef::JumpAt::endOfPart;
+        o->setProperty ("jumpAt", j == SongDef::JumpAt::nextBar ? "bar" : j == SongDef::JumpAt::nextBeat ? "beat" : "end");
+    }
     o->setProperty ("click", song >= 0 && song < (int) songs.size() && songs[(size_t) song].click);
     o->setProperty ("metronome", song >= 0 && song < (int) songs.size() && songs[(size_t) song].stems.empty());
     Array<var> sections;

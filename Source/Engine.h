@@ -414,6 +414,8 @@ public:
     void setSongMarkers (int songIndex, const std::vector<MarkerDef>&);
     /** The click through the song, and its accent; takes effect at once if the song is the one armed. */
     void setSongClick (int songIndex, bool on, int beatsPerBar);
+    /** When a part asked for takes over while the song's backing track plays. */
+    void setSongJumpAt (int songIndex, SongDef::JumpAt);
     /** Where beat 1 of bar 1 falls in the song's files (seconds): the click and the count-in line up with it. */
     void setSongFirstBeat (int songIndex, double seconds);
     /** Where Play from the top begins in the song's files (seconds); 0 = the first sound. */

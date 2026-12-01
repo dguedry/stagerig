@@ -3229,6 +3229,14 @@ void Engine::setSongClick (int songIndex, bool on, int beatsPerBar)
     listeners.call ([] (Listener& l) { l.transportChanged(); l.setupChanged(); });
 }
 
+void Engine::setSongJumpAt (int songIndex, SongDef::JumpAt j)
+{
+    if (songIndex < 0 || songIndex >= (int) setup.songs.size()) return;
+    setup.songs[(size_t) songIndex].jumpAt = j;
+    if (songIndex == trackSong && player != nullptr) player->setJumpAt (j);
+    listeners.call ([] (Listener& l) { l.transportChanged(); l.setupChanged(); });
+}
+
 void Engine::setSongFirstBeat (int songIndex, double seconds)
 {
     if (songIndex < 0 || songIndex >= (int) setup.songs.size()) return;
@@ -5474,7 +5482,9 @@ void Engine::handleAsyncUpdate()
                     }
                     if (hasTrack() && getTrackSong() == currentSongIndex() && getTrackSectionCount() > 1)
                     {
-                        if (e.a < getTrackSectionCount()) queueTrackSection (e.a);
+                        // The number counts the song's parts, not the stretch before the first one.
+                        for (int sec = 0; sec < getTrackSectionCount(); ++sec)
+                            if (getTrackSectionMarker (sec) == e.a) { queueTrackSection (sec); break; }
                         break;
                     }
                 }
