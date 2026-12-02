@@ -21,8 +21,7 @@ tablet and the organ on stage moves.
   <b>New here?</b> <a href="https://youtu.be/ejIO9kvQUXE">Watch the 7-minute getting-started video</a>: sounds, a keyboard, a first song with parts, and a set list.
 </p>
 
-StageRig exists because the live hosts keyboard players rely on -- MainStage,
-Gig Performer, Cantabile, Camelot -- have no Linux version. It hosts **VST3**,
+StageRig exists because keyboard players had no live host on Linux. It hosts **VST3**,
 **CLAP**, **LV2** and **LADSPA** plugins natively, Windows VST3s and CLAPs
 bridged with [yabridge](https://github.com/robbert-vdh/yabridge) work like any
 other plugin, and it plays sampled instruments itself.
@@ -178,12 +177,9 @@ Licensed under the [GPL-3.0](LICENSE).
 
 ## Built so that no one failure stops the sound
 
-The live hosts keyboard players buy -- Gig Performer, Cantabile, MainStage --
-run every plugin inside their own process, so a plugin that crashes crashes
-the show; [Gig Performer's support page](https://gigperformer.freshdesk.com/support/solutions/articles/47001237740-a-plugin-crashed-gig-performer-how-to-find-out-which-one)
-and [Cantabile's author](https://community.cantabilesoftware.com/t/cantabile-4-alpha-available/7280/186)
-say as much. StageRig was built the other way round, and then tested by
-pulling the plugs:
+StageRig runs every plugin in its own process, so a plugin that crashes
+takes only itself down, never the show. It was built that way from the
+start, and then tested by pulling the plugs:
 
 - **A plugin crashes:** it runs in its own process, so it takes only itself
   down, and is started again at once with its saved state on the sound it
