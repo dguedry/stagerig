@@ -467,7 +467,7 @@ network at the same time. See the [manual](https://github.com/dguedry/stagerig/b
 
 ## Windows plugins via yabridge and vstenv
 
-Windows VST3s and CLAPs bridged with yabridge appear as normal plugins of that
+Windows VST3s and CLAPs bridged with [yabridge](https://github.com/robbert-vdh/yabridge) appear as normal plugins of that
 format, and StageRig does not care how the Wine side was set up. yabridge
 bridges both, so a Windows CLAP is scanned from `~/.clap/yabridge` and hosted
 like any other -- its own window and all.

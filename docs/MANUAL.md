@@ -181,7 +181,7 @@ sounds** beside the settings.
 
 **Options ▸ Sounds and plugins ▸ Windows plugins...** is the way to plugins
 made for Windows -- Kontakt, Pianoteq, Arturia, most commercial instruments.
-They run through VST Environment (vstenv), a separate free app that installs
+They run through [VST Environment](https://github.com/dguedry/vstenv) (vstenv), a separate free app that installs
 each from its maker's own installer and bridges it in. The button installs
 VST Environment the first time (around a gigabyte; StageRig keeps working) and
 opens it after that. Whatever it installs appears in StageRig by itself a
