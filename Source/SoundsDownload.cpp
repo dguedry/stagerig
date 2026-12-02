@@ -214,22 +214,36 @@ namespace
                 }
                 if (ok)
                 {
+                    /* The installer writes into a file, read every tenth of a second. Not
+                       the pipe: readProcessOutput waits for a full buffer, so curl's progress
+                       came in 4 KB lumps, and the lines after it ("Checking...", "Unpacking...")
+                       sat in the pipe until the next download filled it -- a window that looked
+                       stuck on "downloading..." while it unpacked. */
+                    TemporaryFile out ("install.log");
+                    StringArray cmd { "/bin/sh", "-c", "exec \"$0\" \"$@\" > '" + out.getFile().getFullPathName().replace ("'", "'\\''") + "' 2>&1" };
+                    cmd.addArray (installCommand (script.getFile(), ids));
                     ChildProcess p;
-                    ok = p.start (installCommand (script.getFile(), ids), ChildProcess::wantStdOut | ChildProcess::wantStdErr);
+                    ok = p.start (cmd, ChildProcess::wantStdOut | ChildProcess::wantStdErr);
                     if (! ok) say ("Could not start sh\n");
-                    char buf[4096];
-                    String carry;
+                    int64 readPos = 0;
+                    auto drain = [&]
+                    {
+                        FileInputStream in (out.getFile());
+                        if (! in.openedOk() || in.getTotalLength() <= readPos || ! in.setPosition (readPos)) return;
+                        MemoryBlock mb;
+                        in.readIntoMemoryBlock (mb);
+                        readPos += (int64) mb.getSize();
+                        say (String::fromUTF8 ((const char*) mb.getData(), (int) mb.getSize()));     // feed redraws curl's \r progress bar in place
+                    };
                     while (ok && p.isRunning())
                     {
                         if (stop->load()) { p.kill(); ok = false; break; }
-                        const int n = p.readProcessOutput (buf, sizeof (buf));
-                        if (n <= 0) { Thread::sleep (100); continue; }
-                        say (String::fromUTF8 (buf, n));     // feed redraws curl's \r progress bar in place
+                        drain();
+                        Thread::sleep (100);
                     }
                     if (ok)
                     {
-                        const int n = p.readProcessOutput (buf, sizeof (buf));
-                        if (n > 0) say (String::fromUTF8 (buf, n));
+                        drain();
                         ok = p.getExitCode() == 0;
                     }
                 }
