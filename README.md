@@ -16,6 +16,11 @@ tablet and the organ on stage moves.
   <img src="docs/images/stagerig.png" alt="StageRig: songs and a wedding set list with tempos, two keyboards (the upper one with a pad controller added), a program list grouped by kind, and a Piano &amp; Pad sound: Kontakt 8 (a Windows plugin) playing a grand piano, with a Windows synth pad layered from C3 up, 9 dB down" width="900">
 </p>
 
+<p align="center">
+  <a href="https://youtu.be/O5jp5oD1Dt8"><img src="docs/images/getting-started-video.jpg" alt="Getting started with StageRig: a 7-minute video on YouTube" width="640"></a><br>
+  <b>New here?</b> <a href="https://youtu.be/O5jp5oD1Dt8">Watch the 7-minute getting-started video</a>: sounds, a keyboard, a first song with parts, and a set list.
+</p>
+
 StageRig exists because the live hosts keyboard players rely on -- MainStage,
 Gig Performer, Cantabile, Camelot -- have no Linux version. It hosts **VST3**,
 **CLAP**, **LV2** and **LADSPA** plugins natively, Windows VST3s and CLAPs
