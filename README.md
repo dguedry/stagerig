@@ -17,8 +17,8 @@ tablet and the organ on stage moves.
 </p>
 
 <p align="center">
-  <a href="https://youtu.be/O5jp5oD1Dt8"><img src="docs/images/getting-started-video.jpg" alt="Getting started with StageRig: a 7-minute video on YouTube" width="640"></a><br>
-  <b>New here?</b> <a href="https://youtu.be/O5jp5oD1Dt8">Watch the 7-minute getting-started video</a>: sounds, a keyboard, a first song with parts, and a set list.
+  <a href="https://youtu.be/ejIO9kvQUXE"><img src="docs/images/getting-started-video.jpg" alt="Getting started with StageRig: a 7-minute video on YouTube" width="640"></a><br>
+  <b>New here?</b> <a href="https://youtu.be/ejIO9kvQUXE">Watch the 7-minute getting-started video</a>: sounds, a keyboard, a first song with parts, and a set list.
 </p>
 
 StageRig exists because the live hosts keyboard players rely on -- MainStage,
