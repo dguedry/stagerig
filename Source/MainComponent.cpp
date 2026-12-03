@@ -2293,15 +2293,49 @@ private:
         const auto sounds = SoundFiles::installed (settingsFolder, engine.getPluginHost());
         PopupMenu ready;
         {
-            std::map<String, PopupMenu> byKind;
-            for (int i = 0; i < sounds.size(); ++i)
+            /* A kind with many sounds stays a menu you can find things in: sounds
+               whose names share a first word ("OB-X ...", "Odin ...") get a menu of
+               their own once there are several, and any run longer than a screen
+               is cut into alphabetical pieces. */
+            std::map<String, std::vector<int>> byKind;
+            for (int i = 0; i < sounds.size(); ++i) byKind[sounds.getReference (i).kind].push_back (i);
+            auto item = [&] (PopupMenu& m, int i)
             {
                 const auto& snd = sounds.getReference (i);
-                byKind[snd.kind].addItem (330000 + i, snd.needs.isEmpty() ? snd.name : snd.name + "  -- needs " + snd.needs.joinIntoString (", "),
-                                          snd.needs.isEmpty());
-            }
+                m.addItem (330000 + i, snd.needs.isEmpty() ? snd.name : snd.name + "  -- needs " + snd.needs.joinIntoString (", "),
+                           snd.needs.isEmpty());
+            };
+            auto addRun = [&] (PopupMenu& into, const std::vector<int>& run, const String& prefix)
+            {
+                constexpr size_t perMenu = 36;
+                if (run.size() <= perMenu + 8) { for (int i : run) item (into, i); return; }
+                for (size_t a = 0; a < run.size(); a += perMenu)
+                {
+                    const size_t b = std::min (run.size(), a + perMenu) - 1;
+                    auto key = [&] (int i) { return sounds.getReference (i).name.substring (prefix.length()).trimStart().substring (0, 3); };
+                    PopupMenu piece;
+                    for (size_t k = a; k <= b; ++k) item (piece, run[k]);
+                    into.addSubMenu (key (run[a]) + " - " + key (run[b]), piece);
+                }
+            };
             for (const auto& k : SfzSynth::categories())
-                if (byKind.count (k) != 0) ready.addSubMenu (k, byKind[k]);
+            {
+                auto it = byKind.find (k);
+                if (it == byKind.end()) continue;
+                std::map<String, std::vector<int>> byWord;
+                for (int i : it->second) byWord[sounds.getReference (i).name.upToFirstOccurrenceOf (" ", false, false)].push_back (i);
+                PopupMenu kindMenu;
+                std::vector<int> loose;
+                if (it->second.size() > 30)
+                    for (auto& [word, run] : byWord)
+                        if (run.size() >= 8) { PopupMenu sub; addRun (sub, run, word); kindMenu.addSubMenu (word + "  (" + String ((int) run.size()) + ")", sub); }
+                        else loose.insert (loose.end(), run.begin(), run.end());
+                else loose = it->second;
+                std::sort (loose.begin(), loose.end());      // installed() sorted them by name
+                if (! loose.empty() && kindMenu.getNumItems() > 0) kindMenu.addSeparator();
+                addRun (kindMenu, loose, {});
+                ready.addSubMenu (k + "  (" + String ((int) it->second.size()) + ")", kindMenu);
+            }
             if (sounds.isEmpty()) ready.addItem (-1, "None yet: install the stagerig-sounds package  (see Free sampled instruments in the manual)", false);
             ready.addSeparator();
             ready.addItem (339997, "Community library  (sounds other players shared)...");

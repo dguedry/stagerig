@@ -5847,6 +5847,34 @@ int main()
                 CHECK (at >= 0 && found[at].name == "Felt Room" && found[at].kind == "Pianos & Keys" && found[at].needs.isEmpty()
                        && found[at].library == "Moved Pack");
 
+                /* Hundreds of ready sounds (the free-plugins pack brings ~780): the
+                   Add menu scans on every open, so a scan after the first reads
+                   only what changed. A real pack sound when there is one (115 KB,
+                   mostly plugin state), else this test's. */
+                {
+                    const auto many = File::getSpecialLocation (File::tempDirectory).getChildFile ("stagerig-many-sounds");
+                    many.deleteRecursively();
+                    many.createDirectory();
+                    auto source = File::getSpecialLocation (File::userHomeDirectory)
+                                      .getChildFile (".local/share/stagerig/StageRig Plugins/Sounds/Clavinet.stagerig-sound");
+                    if (! source.existsAsFile()) source = movedFile;
+                    for (int n = 0; n < 782; ++n) source.copyFileTo (many.getChildFile ("Sound " + String (n) + SoundFiles::extension));
+                    CHECK (SfzSynth::addLibrary (settingsDir, many));
+                    auto t0 = Time::getMillisecondCounterHiRes();
+                    const auto first = SoundFiles::installed (settingsDir, engine.getPluginHost());
+                    auto t1 = Time::getMillisecondCounterHiRes();
+                    const auto again = SoundFiles::installed (settingsDir, engine.getPluginHost());
+                    auto t2 = Time::getMillisecondCounterHiRes();
+                    int inMany = 0;
+                    for (const auto& f : again) if (f.file.isAChildOf (many)) ++inMany;
+                    std::printf ("     782 ready sounds of %lld bytes: first scan %.0f ms, again %.0f ms\n",
+                                 (long long) source.getSize(), t1 - t0, t2 - t1);
+                    CHECK (inMany == 782 && first.size() == again.size());
+                    CHECK (t2 - t1 < 300.0);
+                    SfzSynth::removeLibrary (settingsDir, many);
+                    many.deleteRecursively();
+                }
+
                 ProgramDef opened;
                 StringArray left;
                 CHECK (SoundFiles::read (movedFile, settingsDir, engine.getPluginHost(), opened, left, soundErr));

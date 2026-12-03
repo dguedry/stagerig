@@ -7,6 +7,8 @@
 #include "SoundsPacks.h"
 
 #include <map>
+#include <mutex>
+#include <set>
 
 namespace perf
 {
@@ -289,7 +291,6 @@ bool SoundFiles::read (const File& file, const File& settingsFolder, PluginHost&
 Array<SoundFiles::Info> SoundFiles::installed (const File& settingsFolder, PluginHost& host)
 {
     Array<Info> found;
-    Array<File> seen;
     std::map<String, bool> exists;        // each plugin asked about once
     auto here = [&] (const PluginDescription& d)
     {
@@ -303,31 +304,53 @@ Array<SoundFiles::Info> SoundFiles::installed (const File& settingsFolder, Plugi
     roots.push_back ({ mySoundsFolder (settingsFolder), true });
     // The free-plugins pack's own ready sounds, made with the plugins in it, travel with them.
     for (const auto& r : SoundsPacks::pluginRoots()) roots.push_back ({ r, true });
+    /* What each file says is kept between calls, read again only when the file
+       changes: the Add menu asks every time it opens, and the free-plugins pack
+       alone brings hundreds of sounds, each mostly a plugin's state. Whether
+       its plugins are here is asked every time, so one installed since shows. */
+    struct Parsed { Time modified; int64 size = 0; bool ok = false; Info info; std::vector<PluginDescription> plugins; };
+    static std::map<String, Parsed> cache;
+    static std::mutex cacheLock;
+    const std::lock_guard<std::mutex> hold (cacheLock);
+    std::set<String> seenPaths;
+
     std::function<void (const File&, int, const String&)> look = [&] (const File& d, int depth, const String& library)
     {
         for (const auto& f : d.findChildFiles (File::findFiles, false, String ("*") + extension))
         {
-            if (seen.contains (f)) continue;
-            seen.add (f);
-            const auto v = JSON::parse (f.loadFileAsString());
-            if (! v.isObject() || (int) v.getProperty ("stagerigSound", 0) != 1) continue;
-            Info i;
-            i.file = f;
-            i.name = v.getProperty ("name", f.getFileNameWithoutExtension()).toString();
-            i.about = v.getProperty ("about", var()).toString();
-            i.kind = v.getProperty ("kind", var()).toString();
-            if (! SfzSynth::categories().contains (i.kind)) i.kind = SfzSynth::categoryOf (i.name);
-            i.library = library.isNotEmpty() ? library : d.getFileName();
-            const auto here_ = f.getParentDirectory();
-            if (auto* slots = v.getProperty ("program", var()).getProperty ("slots", var()).getArray())
-                for (const auto& sv : *slots)
+            if (! seenPaths.insert (f.getFullPathName()).second) continue;
+            auto& c = cache[f.getFullPathName()];
+            if (c.modified != f.getLastModificationTime() || c.size != f.getSize())
+            {
+                c = {};
+                c.modified = f.getLastModificationTime();
+                c.size = f.getSize();
+                const auto v = JSON::parse (f.loadFileAsString());
+                if (v.isObject() && (int) v.getProperty ("stagerigSound", 0) == 1)
                 {
-                    auto s = SlotDef::fromVar (sv);
-                    if (s.kind != SlotDef::Kind::plugin) continue;
-                    if (isSampler (s.plugin) && ! File::isAbsolutePath (s.plugin.fileOrIdentifier))
-                        s.plugin.fileOrIdentifier = here_.getChildFile (s.plugin.fileOrIdentifier).getFullPathName();
-                    if (! here (s.plugin)) i.needs.addIfNotAlreadyThere (s.plugin.name);
+                    c.ok = true;
+                    c.info.file = f;
+                    c.info.name = v.getProperty ("name", f.getFileNameWithoutExtension()).toString();
+                    c.info.about = v.getProperty ("about", var()).toString();
+                    c.info.kind = v.getProperty ("kind", var()).toString();
+                    if (! SfzSynth::categories().contains (c.info.kind)) c.info.kind = SfzSynth::categoryOf (c.info.name);
+                    const auto here_ = f.getParentDirectory();
+                    if (auto* slots = v.getProperty ("program", var()).getProperty ("slots", var()).getArray())
+                        for (const auto& sv : *slots)
+                        {
+                            auto sd = SlotDef::fromVar (sv);
+                            if (sd.kind != SlotDef::Kind::plugin) continue;
+                            if (isSampler (sd.plugin) && ! File::isAbsolutePath (sd.plugin.fileOrIdentifier))
+                                sd.plugin.fileOrIdentifier = here_.getChildFile (sd.plugin.fileOrIdentifier).getFullPathName();
+                            c.plugins.push_back (sd.plugin);
+                        }
                 }
+            }
+            if (! c.ok) continue;
+            Info i = c.info;
+            i.library = library.isNotEmpty() ? library : d.getFileName();
+            for (const auto& pd : c.plugins)
+                if (! here (pd)) i.needs.addIfNotAlreadyThere (pd.name);
             found.add (i);
         }
         if (depth > 0)
