@@ -2305,6 +2305,15 @@ int main()
         pump (50);
         std::printf ("     CC 81 pressed twice -> instrument enabled %d\n", (int) engine.getSetup().inputs[0].programs[0].slots[0].enabled);
         CHECK (engine.getSetup().inputs[0].programs[0].slots[0].enabled);
+        // Teaching the same switch to something else: the press that is learned does not also flip this layer.
+        engine.setLearnArmed (true);
+        engine.injectMidi (0, MidiMessage::controllerEvent (1, 81, 127));
+        render (engine, 2);
+        engine.injectMidi (0, MidiMessage::controllerEvent (1, 81, 0));
+        render (engine, 2);
+        pump (50);
+        CHECK (! engine.isLearnArmed());
+        CHECK (engine.getSetup().inputs[0].programs[0].slots[0].enabled);
         engine.removeMapping (0, 0, (int) engine.getSetup().inputs[0].programs[0].mappings.size() - 1);
 
         MappingDef lev = onOff; lev.number = 82; lev.paramId = "#level";

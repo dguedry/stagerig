@@ -6180,11 +6180,14 @@ void Engine::routeMidi (InputRuntime& in, int i, const MidiMessage& m, int64 exa
         }
     }
 
+    /* The message that is learned does nothing else: a footswitch taught to a
+       second layer would otherwise also flip the first one it already
+       switches, and the two would be out of step from then on. */
     if (learnArmed.load())
     {
-        if (m.isController())            { learnArmed = false; postEvent ({ Event::learn, i, (int) MappingDef::Source::CC, m.getControllerNumber(), 0, 0 }); }
-        else if (m.isPitchWheel())       { learnArmed = false; postEvent ({ Event::learn, i, (int) MappingDef::Source::PitchBend, 0, 0, 0 }); }
-        else if (m.isChannelPressure())  { learnArmed = false; postEvent ({ Event::learn, i, (int) MappingDef::Source::ChannelPressure, 0, 0, 0 }); }
+        if (m.isController())            { learnArmed = false; postEvent ({ Event::learn, i, (int) MappingDef::Source::CC, m.getControllerNumber(), 0, 0 }); return; }
+        else if (m.isPitchWheel())       { learnArmed = false; postEvent ({ Event::learn, i, (int) MappingDef::Source::PitchBend, 0, 0, 0 }); return; }
+        else if (m.isChannelPressure())  { learnArmed = false; postEvent ({ Event::learn, i, (int) MappingDef::Source::ChannelPressure, 0, 0, 0 }); return; }
     }
 
     in.collector.addMessageToQueue (m);
