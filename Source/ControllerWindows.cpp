@@ -1202,7 +1202,8 @@ private:
             else         what.add (k.language);
             if (k.screen) what.add ("names on its screen");
             if (k.lights) what.add ("its keys lit");
-            what.add (k.knobsByThemselves ? "its knobs work by themselves"
+            what.add (k.knobsByThemselves && k.language == "plain MIDI" ? "its knobs taught in the Controls panel"
+                      : k.knobsByThemselves ? "its knobs work by themselves"
                       : k.knobsSilent    ? "its knobs send no MIDI, so they cannot be taught"
                                          : "teach its knobs in the Controls panel");
             if (k.plain && k.more.isNotEmpty()) what.add ("untick Plain MIDI for " + k.more);
@@ -1426,7 +1427,8 @@ private:
                 if (std::find (k.inputs.begin(), k.inputs.end(), i) != k.inputs.end())
                 {
                     if (k.knobsSilent && k.plain) silent = k.name;
-                    else if (! k.plain && k.knobsByThemselves) byItself = k.name;
+                    // A plain MIDI keyboard with knobs taught here is not one whose knobs work by themselves.
+                    else if (! k.plain && k.knobsByThemselves && k.language != "plain MIDI") byItself = k.name;
                 }
             bool anyTaught = false;
             for (int cc : inputs[(size_t) i].controls.knobCC) if (cc > 0) anyTaught = true;

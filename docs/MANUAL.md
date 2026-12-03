@@ -249,6 +249,9 @@ the panes for the time being and spreads them out again as it grows.
 
 ## Inputs: keyboards, and audio
 
+*On video:* [More Inputs, Footswitches, Knobs and MIDI Out](https://youtu.be/ZqcZiUOXNwM) adds pads, pedals and a
+footswitch to an input.
+
 An input is a keyboard, usually. **+ Add** under the list offers **Keyboard
 (MIDI)**, **Audio input (microphone, guitar, hardware synth)** and **Backing
 track (the songs' MIDI files)**.
@@ -755,6 +758,9 @@ keyboard, click its row: the keys move to its channel.
 
 ### MIDI devices
 
+*On video:* [More Inputs, Footswitches, Knobs and MIDI Out](https://youtu.be/ZqcZiUOXNwM) plays a hardware synth,
+sends notes out and recalls its patches.
+
 A MIDI device is where a keyboard's notes come from; it can also be where an
 instrument's notes go. An instrument can play a hardware synth, a sound
 module, a lighting controller or another computer instead of a plugin: **+ Add
@@ -841,6 +847,9 @@ and **X**. Effects receive the same MIDI as their instrument, so tempo-synced
 and MIDI-controlled effects work.
 
 ## MIDI mappings: knobs and pedals
+
+*On video:* [More Inputs, Footswitches, Knobs and MIDI Out](https://youtu.be/ZqcZiUOXNwM) teaches a footswitch, an
+expression pedal and knobs.
 
 A mapping sends a controller message to one plugin parameter. A CC is a MIDI
 controller number: what a pedal or knob sends, so "controller 74" means CC 74.
@@ -2083,6 +2092,9 @@ Link is Ableton's, open source, and is built in -- see *Licence* in the
 README.
 
 ### MIDI clock to hardware
+
+*On video:* [More Inputs, Footswitches, Knobs and MIDI Out](https://youtu.be/ZqcZiUOXNwM) shows a drum machine
+following the tempo.
 
 **Options ▸ Audio and sync ▸ MIDI clock to hardware** lists the MIDI devices on the computer; tick
 one and StageRig sends it MIDI clock -- 24 ticks a beat at the rig's tempo --
