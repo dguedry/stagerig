@@ -18,6 +18,11 @@
       keyboard, a footswitch, or a tablet on a music stand with no app to
       install.
     </p>
+    <p>
+      It is built for the stage: every plugin runs on its own, so one that
+      fails does not stop the show, and it is free and open source, with no
+      licence, dongle or account.
+    </p>
     <ul>
       <li>MIDI inputs and audio inputs side by side, each with 128 programs selected by MIDI Program Change</li>
       <li>VST3, CLAP, LV2 and LADSPA instruments and effects, with splits, layers, velocity curves and insert effects</li>

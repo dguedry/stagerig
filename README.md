@@ -12,6 +12,14 @@ operated** from that tablet, laptop or phone -- its own interface, mirrored,
 with every knob, drawbar and menu live under your finger. Pull a drawbar on the
 tablet and the organ on stage moves.
 
+**Why Linux?** A computer on a stage should do one job. With
+[StageRig OS](https://github.com/dguedry/stagerig-os) nothing else wants the
+machine during a show: no updates, no pop-ups, no sleep. You get a kernel that
+answers on time, and latency down to 1.3 ms, even with Windows plugins brought
+over by [VST Environment](https://github.com/dguedry/vstenv). Every plugin
+runs on its own, so one that fails doesn't stop the show. And it's free and
+open source, with no licence, no dongle and no account.
+
 <p align="center">
   <img src="docs/images/stagerig.png" alt="StageRig: songs and a wedding set list with tempos, two keyboards (the upper one with a pad controller added), a program list grouped by kind, and a Piano &amp; Pad sound: Kontakt 8 (a Windows plugin) playing a grand piano, with a Windows synth pad layered from C3 up, 9 dB down" width="900">
 </p>
