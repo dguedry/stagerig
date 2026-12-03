@@ -761,6 +761,9 @@ keyboard, click its row: the keys move to its channel.
 
 ### One plugin, many sounds: shared instruments
 
+*On video:* [One Kontakt, Many Sounds](https://youtu.be/avoNLoR18ag) shares a Kontakt,
+puts a second piano in it on channel 2, and plays it from a new sound.
+
 A plugin such as Kontakt holds many instruments at once, one on each MIDI
 channel. Rather than a copy of it in every sound, load it once and let each
 sound play the channel it wants: one Kontakt with the piano on channel 1 and
@@ -1171,7 +1174,7 @@ that lands on it.
 
 ## Songs and set lists
 
-*On video:* [Songs Deep Dive](https://youtu.be/_7hSR03C2M0) shows this
+*On video:* [Songs Deep Dive](https://youtu.be/Dzg-mLhxl9g) shows this
 chapter and the ones after it -- parts, charts, backing tracks and set lists
 -- being played.
 
@@ -1476,7 +1479,7 @@ for a key or a count-in; a chart is for what does not fit on one line.
 
 ## Backing tracks
 
-*On video:* [Backing Tracks and Vamps](https://youtu.be/_arxwgpEyEo) shows
+*On video:* [Backing Tracks and Vamps](https://youtu.be/HX7nikxUgh8) shows
 this chapter being played: a MIDI file's parts, an audio track's tempo,
 count-in and click, parts on the timeline, vamps and footswitches.
 
