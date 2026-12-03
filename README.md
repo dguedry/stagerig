@@ -27,7 +27,7 @@ open source, with no licence, no dongle and no account.
 <p align="center">
   <a href="https://youtu.be/ejIO9kvQUXE"><img src="docs/images/getting-started-video.jpg" alt="Getting started with StageRig: a 7-minute video on YouTube" width="640"></a><br>
   <b>New here?</b> <a href="https://youtu.be/ejIO9kvQUXE">Watch the 7-minute getting-started video</a>: sounds, a keyboard, a first song with parts, and a set list.<br>
-  <b>Then:</b> <a href="https://youtu.be/6-uyg2qJn4Q">Songs Deep Dive</a>: parts, charts, backing tracks, vamps and set lists.<br>
+  <b>Then:</b> <a href="https://youtu.be/_7hSR03C2M0">Songs Deep Dive</a>: parts, charts, backing tracks, vamps and set lists.<br>
   <b>More:</b> <a href="https://youtu.be/_arxwgpEyEo">Backing Tracks and Vamps</a> · <a href="https://youtu.be/Hr49B8ll1YY">Program Changes: a Sound, the Part, or the Song</a>
 </p>
 

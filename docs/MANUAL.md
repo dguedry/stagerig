@@ -376,12 +376,12 @@ If the computer runs short -- less than about 1.5 GB left -- StageRig stops
 loading more and says so; what is loaded stays, and the rest loads when you
 choose it.
 
-**Options ▸ Keyboards ▸ Free up memory**
+**Options ▸ Inputs ▸ Free up memory**
 (off by default) is for a computer that cannot hold the whole set. A sound
 then loads when you choose it, which takes as long as its plugins need
 (Kontakt is several seconds), and is unloaded once you change to another.
 
-**Options ▸ Keyboards ▸ Let held notes ring through a program change** (on by default)
+**Options ▸ Inputs ▸ Let held notes ring through a program change** (on by default)
 means a program change leaves whatever you are holding to the previous
 sound: keys still down and the sustain pedal keep sounding there, following
 the wheels and pedals, until you let go. New notes go to the new sound from
@@ -632,7 +632,7 @@ chosen per sound).
 - **Plugin instrument** -- your instrument plugins, grouped by manufacturer.
 - **MIDI device (hardware synth, module, lights)** -- the MIDI ports of the
   interfaces plugged in. With none connected it says so; plug one in and use
-  **Options ▸ Keyboards ▸ Rescan MIDI devices**.
+  **Options ▸ Inputs ▸ Rescan MIDI devices**.
 - **General MIDI player (built in)** -- the standard 128 sounds and drum kits.
   **Presets...** on the instrument picks the one it plays -- a piano, strings, a
   kit on channel 10 -- or leaves it *as the notes say*, which lets sound
@@ -767,7 +767,7 @@ to it:
 
 - **MIDI port** -- which port, if it changes (a different USB socket, say).
   The instrument's row turns red while the port is missing and comes back by
-  itself after **Options ▸ Keyboards ▸ Rescan MIDI devices**.
+  itself after **Options ▸ Inputs ▸ Rescan MIDI devices**.
 - **Patch recall...** -- bank select (MSB, LSB) and a program number, sent to
   the instrument when the sound is selected, on the channel the instrument
   plays on. So a sound called *Montage Pad* also switches the Montage to its
@@ -967,7 +967,7 @@ layout of your own: open its Knobs window, click a knob, press **Pick it in
 the plugin's window** and move the control in the plugin's own window, and
 give it a short name; once is enough, for every sound with that plugin.
 
-**Your keyboards.** **Options ▸ Keyboards ▸ Your keyboards...** lists every keyboard
+**Your keyboards.** **Options ▸ Inputs ▸ Your keyboards...** lists every keyboard
 your inputs play from, with how StageRig talks to it and what that gives:
 names on its screen, its keys lit, its knobs working by themselves. StageRig
 talks to a keyboard in the most standard way it answers to -- MIDI-CI, the
@@ -996,7 +996,7 @@ is never a MIDI mapping: **Learn MIDI** in the mappings says so if you turn
 one.
 
 **Everywhere, and each keyboard.** The Controls panel's second tab (also
-**Options ▸ Keyboards ▸ Pedals and buttons...** and **Pedals...** in the songs panel, which
+**Options ▸ Inputs ▸ Pedals and buttons...** and **Pedals...** in the songs panel, which
 go to it) is every pedal and button job in one list, each with **Learn**
 and **Forget**: the set list's **Next song** and
 **Previous song**; the song's **Next part, or end a vamp** and **Start / stop the
@@ -1018,7 +1018,7 @@ box of a knob you turn on the keyboard lights up. The layout belongs to the
 plugin, so every sound with that plugin uses it. It takes a keyboard
 StageRig can talk to: a Komplete Kontrol (S MK1, MK2, MK3, A or M), a
 Launchkey MK4, any MIDI 2.0 keyboard, or one whose eight knobs you taught
-in Options ▸ Keyboards ▸ Your keyboards...; those with a screen show the names and values.
+in Options ▸ Inputs ▸ Your keyboards...; those with a screen show the names and values.
 
 - **Layout** says what the knobs follow. **Automatic** is the maker's
   pages, for a plugin that has them, or else StageRig's picks (the front
@@ -1111,7 +1111,7 @@ that lands on it.
 
 ## Songs and set lists
 
-*On video:* [Songs Deep Dive](https://youtu.be/6-uyg2qJn4Q) shows this
+*On video:* [Songs Deep Dive](https://youtu.be/_7hSR03C2M0) shows this
 chapter and the ones after it -- parts, charts, backing tracks and set lists
 -- being played.
 
@@ -2348,7 +2348,7 @@ fixed, amber for what to look at, and green for what is fine:
 Fix the red ones, press **Check again**, and play. Then the rest of the
 checklist:
 
-- Leave **Options ▸ Keyboards ▸ Free up memory** off and give StageRig time to load
+- Leave **Options ▸ Inputs ▸ Free up memory** off and give StageRig time to load
   everything before the first song. The status bar stops showing loading
   activity when it is done.
 - Check that the status bar shows the buffer size you expect and no *late*
@@ -2788,7 +2788,7 @@ switching the plugin off; scan again once the install has finished.
 | *Audio: X has gone. Switch it back on: StageRig reconnects by itself.* | The audio device you chose disappeared. | Check its power and cable. *X is back: sound restored* follows within about two seconds of its return. |
 | *Audio: X stopped playing. StageRig is reopening it.* | The sound stopped with the device still connected. | Usually nothing: *back* follows. If it repeats, see *No sound at all* below. |
 | *Audio: the input X keeps stopping the sound, so StageRig plays on without it.* | That input device is stuck and was holding up the output. | Check it, then press **Reopen audio** in **Audio...**. A reboot clears a stuck device. |
-| The keyboard is silent after plugging it in | The input is set to another device, often one shown as *(disconnected)*, or to the wrong channel. | Check the input's **MIDI device** and **Channel**. A keyboard can have several ports: play on the one for its keys (on a Studiologic SL, *SL CTRL*). **Options ▸ Keyboards ▸ Rescan MIDI devices** is only a fallback. |
+| The keyboard is silent after plugging it in | The input is set to another device, often one shown as *(disconnected)*, or to the wrong channel. | Check the input's **MIDI device** and **Channel**. A keyboard can have several ports: play on the one for its keys (on a Studiologic SL, *SL CTRL*). **Options ▸ Inputs ▸ Rescan MIDI devices** is only a fallback. |
 | A pad box, knob box or footswitch does nothing, and Learn MIDI does not hear it | StageRig listens only to the devices your inputs are on: a second device is not heard until it belongs to one. | Select the keyboard's input and press **Add a controller...** under its MIDI device, then tick the device. Its knobs can then be learned like the keyboard's own. |
 | No sound at all, even from **Test** in **Audio...** | Linux's volume for that interface is down, or the sound system has stalled: a stuck input on the same device holds the output too. | Raise **Linux volume** in **Audio...**. If that is not it, press **Reopen audio**; if still silent, choose another input (or none) for StageRig. A reboot clears a stuck device. |
 | A keyboard with its own USB audio keeps disconnecting every few seconds | Its digital (IEC958) output was chosen, which some keyboards cannot play. | Choose its analog output instead (for example *SL Analog Stereo*), in **Audio...** and in the system's sound settings. |
@@ -2831,7 +2831,7 @@ switching the plugin off; scan again once the install has finished.
    as *(disconnected)* is not there: check its cable and power.
 3. A keyboard with several ports must use the one for its keys (on a
    Studiologic SL, *SL CTRL*).
-4. **Options ▸ Keyboards ▸ Rescan MIDI devices**, as a fallback.
+4. **Options ▸ Inputs ▸ Rescan MIDI devices**, as a fallback.
 
 **A note hangs.** Press **PANIC**. A keyboard that disconnects lets go of
 everything by itself; a hang that remains is a plugin that missed a note-off.
