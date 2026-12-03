@@ -959,6 +959,8 @@ private:
     // The rig's pedals (Pedal): the setup's controllers, copied for the MIDI and audio threads, and the one waiting to learn.
     std::array<std::atomic<int>, numPedals> pedalCC {};
     std::atomic<int> pedalLearning { -1 };
+    /** When each pedal last acted (ms): one press reaches every keyboard on its device, and counts once. */
+    std::array<std::atomic<double>, numPedals> pedalPressedAt {};
     int& pedalField (Pedal);                                    // the setup's field for a pedal
     void pedalPressed (int inputIndex, InputRuntime&, Pedal);    // MIDI thread: what a press does
 

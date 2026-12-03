@@ -94,6 +94,8 @@ public:
             // "empty program" is a note, not a name: small, so it is never squeezed to fit like one.
             g.setFont (juce::FontOptions ((float) juce::jmin (empty ? big / 3 : big * 2 / 3, cell.getHeight() - 4), juce::Font::bold));
             g.setColour (empty ? perf::theme::textDim.darker (0.35f) : (loading ? perf::theme::gold : perf::theme::text));
+            // A gap before the next keyboard's number, as wide as the type is big: "Grand Piano" never runs into "000".
+            cell.removeFromRight (juce::jmax (12, big / 4));
             g.drawFittedText (name, cell, juce::Justification::centredLeft, big > 60 ? 3 : 2, 0.8f);
         }
     }

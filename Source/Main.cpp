@@ -3,6 +3,7 @@
 #include "Engine.h"
 #include "TempoDetect.h"
 #include "MainComponent.h"
+#include "SongsPanel.h"
 #include "HelpWindow.h"
 #include "LowLatency.h"
 #include "Theme.h"
@@ -283,10 +284,18 @@ public:
             addToDesktop (getDesktopWindowStyleFlags());
             if (auto* peer = getPeer()) peer->setIcon (icon);
             setVisible (true);
+            addMouseListener (&songWindowsForward, true);
+        }
+
+        void activeWindowStatusChanged() override
+        {
+            DocumentWindow::activeWindowStatusChanged();
+            if (isActiveWindow()) songWindowsForward.later();
         }
 
         ~MainWindow() override
         {
+            removeMouseListener (&songWindowsForward);
             appSettings.setValue ("windowState", getWindowStateAsString());
             appSettings.saveIfNeeded();
             if (content != nullptr) content->saveOnQuit();
@@ -298,6 +307,15 @@ public:
         }
 
     private:
+        /* A song's window floats over this one while it is open: the window
+           manager raises the main window on every click in it, so each click
+           puts the song windows back on top afterwards (later, once the raise
+           is done), keyboard focus staying where the click put it. */
+        struct SongWindowsForward : juce::MouseListener
+        {
+            void later() { juce::MessageManager::callAsync ([] { perf::SongsPanel::bringSongWindowsForward(); }); }
+            void mouseDown (const juce::MouseEvent&) override { later(); }
+        } songWindowsForward;
         juce::PropertiesFile& appSettings;
         perf::MainComponent* content = nullptr;
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainWindow)

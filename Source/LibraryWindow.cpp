@@ -441,6 +441,7 @@ private:
         const auto entry = *e;
         auto* w = new AlertWindow ("Report " + entry.name, "What is wrong with it? The library's keepers read these and take down what should not be here.", MessageBoxIconType::NoIcon);
         w->addTextEditor ("reason", {});
+        perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
         w->addButton ("Send", 1, KeyPress (KeyPress::returnKey));
         w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
         w->enterModalState (true, ModalCallbackFunction::create ([self = SafePointer<LibraryComponent> (this), w, entry] (int r)
@@ -512,6 +513,7 @@ private:
                                                                     "you are known by your first name and an initial, nothing else.", MessageBoxIconType::NoIcon);
         w->addTextEditor ("email", address, "Your email address");
         w->addTextEditor ("name", name, "Your name  (the first time only; a first name and an initial is all the library shows)");
+        perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
         w->addButton ("Send the code", 1, KeyPress (KeyPress::returnKey));
         w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
         w->enterModalState (true, ModalCallbackFunction::create ([self = SafePointer<LibraryComponent> (this), w] (int r)
@@ -540,6 +542,7 @@ private:
         auto* w = new AlertWindow ("The code from the mail", (problem.isNotEmpty() ? problem + "\n\n" : String())
                                    + "Six digits, sent to " + email + ", good for " + String (minutes) + " minutes. Not there? Look in the spam folder.", MessageBoxIconType::NoIcon);
         w->addTextEditor ("code", {}, "The code");
+        perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
         w->addButton ("Sign in", 1, KeyPress (KeyPress::returnKey));
         w->addButton ("Send it again", 2);
         w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
@@ -649,6 +652,7 @@ private:
         tick->setName ({});              // or the window writes the same words above it, as the component's label
         tick->setSize (520, 24);
         w->addCustomComponent (tick);
+        perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
         w->addButton (existing ? "Update" : "Share", 1, KeyPress (KeyPress::returnKey));
         w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
         w->enterModalState (true, ModalCallbackFunction::create ([self = SafePointer<LibraryComponent> (this), w, tick, entry, file, deleteAfter] (int result) mutable

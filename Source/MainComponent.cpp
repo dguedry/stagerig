@@ -1286,6 +1286,7 @@ private:
             w->getTextEditor ("c" + String (r))->setTextToShowWhenEmpty ("the key alone", textDim);
             w->getTextEditor ("c" + String (r))->getProperties().set ("shown", notes);
         }
+        perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
         w->addButton ("Save", 1, KeyPress (KeyPress::returnKey));
         w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
         /* The engine and the window, not this row: a program change while the
@@ -3499,7 +3500,7 @@ String MainComponent::whereText() const
         {
             const int part = engine.getScene();
             parts.add (part >= 0 && part < n ? "Part " + String (part + 1) + "/" + String (n) + ": " + s.songs[(size_t) song].markers[(size_t) part].name
-                                             : String (n) + " parts");
+                                             : String (n) + (n == 1 ? " part" : " parts"));
         }
     }
     else parts.add ("No song in play");
@@ -3536,8 +3537,21 @@ void MainComponent::openDemo (bool welcome)
         writeSetupFile (currentFile, 5000);
     // A fresh copy to play with; the last one, if any, kept beside it.
     const auto copy = folder.getChildFile ("StageRig Demo.stagerig.json");
-    if (copy.existsAsFile()) { Setup::backupOf (copy).deleteFile(); copy.moveFileTo (Setup::backupOf (copy)); }
-    if (! demo.copyFileTo (copy) || ! loadSetupFile (copy)) { showStatus ("Could not open the demo"); return; }
+    if (copy.existsAsFile())
+    {
+        const auto backup = Setup::backupOf (copy);
+        backup.deleteFile(); copy.moveFileTo (backup);
+        // Its charts go with it, so the kept copy still opens with them.
+        const auto oldCharts = chartsFolderFor (copy), backupCharts = chartsFolderFor (backup);
+        backupCharts.deleteRecursively();
+        if (oldCharts.isDirectory()) oldCharts.moveFileTo (backupCharts);
+    }
+    chartsFolderFor (copy).deleteRecursively();
+    if (! demo.copyFileTo (copy)) { showStatus ("Could not open the demo"); return; }
+    // The demo's charts and backing tracks, beside its setup as Save As would put them.
+    if (const auto demoCharts = chartsFolderFor (demo); demoCharts.isDirectory())
+        demoCharts.copyDirectoryTo (chartsFolderFor (copy));
+    if (! loadSetupFile (copy)) { showStatus ("Could not open the demo"); return; }
 
     // Its keyboard input plays whatever keyboard is plugged in.
     StringArray taken;
@@ -4887,6 +4901,7 @@ void MainComponent::chooseHotspotAdapter (std::function<void (bool)> done)
 
     w->addTextEditor ("network", cfg.networkName, "Network name");
     w->addTextEditor ("password", cfg.password, "Password");
+    perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
     w->addButton ("Use this adapter", 1, KeyPress (KeyPress::returnKey));
     w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
 
@@ -5093,6 +5108,7 @@ void MainComponent::showTempoMenu()
                                        "sound, and only the press counts.",
                                        MessageBoxIconType::NoIcon);
             w->addTextEditor ("cc", String (jmax (1, engine.getTapTempoCC())), "Controller number (CC)");
+            perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
             w->addButton ("Use it", 1, KeyPress (KeyPress::returnKey));
             w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
             w->enterModalState (true, ModalCallbackFunction::create ([this, w] (int r)
@@ -5552,6 +5568,7 @@ void MainComponent::saveProgramAsSound (int inputIndex, int program)
     auto* w = new AlertWindow ("Save as a sound", "Its name, as the Ready sound menu will list it. It is kept in My sounds, beside the settings, "
                                                   "and can be opened into any sound.", MessageBoxIconType::NoIcon);
     w->addTextEditor ("name", current.isNotEmpty() ? current : String ("My sound"));
+    perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
     w->addButton ("Save", 1, KeyPress (KeyPress::returnKey));
     w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
     w->enterModalState (true, ModalCallbackFunction::create ([this, w, inputIndex, program] (int r)

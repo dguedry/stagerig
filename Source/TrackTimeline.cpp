@@ -578,6 +578,7 @@ void TrackTimeline::renameMarker (int index)
     auto* w = new AlertWindow ("Name this part", "Intro, Verse, Chorus, Solo: what the band calls it.", MessageBoxIconType::NoIcon);
     w->addTextEditor ("name", m[(size_t) index].name, "Name");
     w->getTextEditor ("name")->setSelectAllWhenFocused (true);
+    perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
     w->addButton ("Save", 1, KeyPress (KeyPress::returnKey));
     w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
     SafePointer<TrackTimeline> self (this);

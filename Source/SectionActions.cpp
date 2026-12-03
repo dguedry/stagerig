@@ -275,6 +275,7 @@ namespace
             w->addTextEditor ("channel", "1", "Channel (1-16)");
             w->addTextEditor ("data1", "1", "Program (1-128), or controller / note number (0-127)");
             w->addTextEditor ("data2", "127", "Value or velocity (0-127)");
+            perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
             w->addButton ("Add", 1, KeyPress (KeyPress::returnKey));
             w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
             SafePointer<ActionsComponent> self (this);

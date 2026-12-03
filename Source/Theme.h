@@ -189,6 +189,29 @@ inline juce::String windowTitle (const juce::String& title)
     return std::getenv ("STAGERIG_SETTINGS_DIR") != nullptr ? title + " (separate copy)" : title;
 }
 
+/** A dialog that asks for words puts the typing in its first box, so a name
+    can be typed the moment it opens -- JUCE leaves the focus on the window.
+    Once it is up, and again after the window manager has handed it focus;
+    never over a box the player has already clicked into. */
+inline void focusTypingBox (juce::AlertWindow& w)
+{
+    juce::Component::SafePointer<juce::AlertWindow> safe (&w);
+    auto focus = [safe]
+    {
+        if (safe == nullptr || ! safe->isShowing()) return;
+        juce::TextEditor* first = nullptr;
+        for (auto* c : safe->getChildren())
+            if (auto* t = dynamic_cast<juce::TextEditor*> (c); t != nullptr && t->isVisible())
+            {
+                if (t->hasKeyboardFocus (false)) return;
+                if (first == nullptr) first = t;
+            }
+        if (first != nullptr) { first->grabKeyboardFocus(); first->selectAll(); }
+    };
+    juce::MessageManager::callAsync (focus);
+    juce::Timer::callAfterDelay (250, focus);
+}
+
 inline juce::DialogWindow* launchDialog (juce::Component* content, const juce::String& title, int w, int h, bool resizable = true)
 {
     if (w > 0 && h > 0) content->setSize (w, h);

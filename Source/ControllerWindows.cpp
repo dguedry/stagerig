@@ -946,6 +946,7 @@ private:
     {
         auto* w = new AlertWindow ("Rename the layout", "What it is for: the plugin, or the instrument inside it (\"Alicia's Keys\").", MessageBoxIconType::NoIcon);
         w->addTextEditor ("name", edit.name);
+        perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
         w->addButton ("Rename", 1, KeyPress (KeyPress::returnKey));
         w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
         w->enterModalState (true, ModalCallbackFunction::create ([sp = SafePointer<ControlMapEditor> (this), w] (int r)

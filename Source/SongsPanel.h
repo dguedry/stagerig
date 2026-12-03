@@ -125,6 +125,11 @@ private:
     void refreshTransport();
     void showSongWindow (int songIndex);
 public:
+    /** Puts every open song window (its parts and backing track) back above the
+        main window, without taking the keyboard: the window says to set the
+        keyboards up in the main window and press + Add part, and a click there
+        must not bury it. Called on every click in the main window. */
+    static void bringSongWindowsForward();
     /** Copies an audio file beside the setup and adds it to the song as a stem. */
     void addTrackFile (const juce::File&, int songIndex);
 private:

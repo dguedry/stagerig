@@ -1,4 +1,5 @@
 #include "PatchDialog.h"
+#include "Theme.h"
 
 using namespace juce;
 
@@ -17,6 +18,7 @@ void showPatchRecallDialog (const String& portName, int msb, int lsb, int patch,
     w->addTextEditor ("msb", txt (msb, 0), "Bank, coarse (MSB, CC 0): 0-127");
     w->addTextEditor ("lsb", txt (lsb, 0), "Bank, fine (LSB, CC 32): 0-127");
     w->addTextEditor ("prog", txt (patch, 1), "Sound number on the synth (program change): 1-128");
+    perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
     w->addButton ("OK", 1, KeyPress (KeyPress::returnKey));
     w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
     w->enterModalState (true, ModalCallbackFunction::create ([w, done] (int r)

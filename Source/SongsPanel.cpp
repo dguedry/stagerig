@@ -298,7 +298,22 @@ bool SongsPanel::songMatches (const SongDef& sg, const String& query) const
         const int prog = sg.programFor (i);
         if (prog < 0 || prog >= (int) inputs[(size_t) i].programs.size()) continue;
         if (String (prog).paddedLeft ('0', 3).contains (query)) return true;
-        if (inputs[(size_t) i].programs[(size_t) prog].name.containsIgnoreCase (query)) return true;
+        const auto& p = inputs[(size_t) i].programs[(size_t) prog];
+        if (p.name.containsIgnoreCase (query)) return true;
+        // The plugins inside the sound: a song on "Grand Piano" is found by "kontakt".
+        const auto pluginMatches = [&query] (const juce::PluginDescription& d)
+        {
+            return d.name.containsIgnoreCase (query) || d.manufacturerName.containsIgnoreCase (query);
+        };
+        for (const auto& s : p.slots)
+        {
+            if (s.kind == SlotDef::Kind::plugin && pluginMatches (s.plugin)) return true;
+            if (s.soundName.containsIgnoreCase (query)) return true;
+            for (const auto& e : s.effects)
+                if (e.kind == EffectDef::Kind::plugin && pluginMatches (e.plugin)) return true;
+        }
+        for (const auto& e : p.effects)
+            if (e.kind == EffectDef::Kind::plugin && pluginMatches (e.plugin)) return true;
     }
     return false;
 }
@@ -590,6 +605,7 @@ void SongsPanel::addSong()
     w->getTextEditor ("name")->setTextToShowWhenEmpty ("song name", textDim);
     w->addTextEditor ("notes", {});
     w->getTextEditor ("notes")->setTextToShowWhenEmpty ("stage notes: key, count-in, a reminder", textDim);
+    perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
     w->addButton ("Create", 1, KeyPress (KeyPress::returnKey));
     w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
     w->enterModalState (true, ModalCallbackFunction::create ([this, w] (int r)
@@ -691,6 +707,7 @@ void SongsPanel::editSelectedSong()
     w->addComboBox ("scale", scales, "Scale");
     w->getComboBoxComponent ("key")->setSelectedItemIndex (jlimit (0, 12, sg.keyRoot + 1), dontSendNotification);
     w->getComboBoxComponent ("scale")->setSelectedItemIndex (jlimit (0, MidiFx::numScaleModes() - 1, sg.keyMode), dontSendNotification);
+    perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
     w->addButton ("Save", 1, KeyPress (KeyPress::returnKey));
     w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
     w->enterModalState (true, ModalCallbackFunction::create ([this, w, idx = selectedSong] (int r)
@@ -763,6 +780,7 @@ void SongsPanel::newSet()
 {
     auto* w = new AlertWindow ("New set list", "Name for this set list:", MessageBoxIconType::NoIcon);
     w->addTextEditor ("name", "Set list " + String ((int) engine.getSets().size() + 1));
+    perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
     w->addButton ("Create", 1, KeyPress (KeyPress::returnKey));
     w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
     w->enterModalState (true, ModalCallbackFunction::create ([this, w] (int r)
@@ -817,6 +835,7 @@ void SongsPanel::showSetMenu()
         {
             auto* w = new AlertWindow ("Rename set list", "New name:", MessageBoxIconType::NoIcon);
             w->addTextEditor ("name", engine.getSets()[(size_t) set].name);
+            perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
             w->addButton ("OK", 1, KeyPress (KeyPress::returnKey));
             w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
             w->enterModalState (true, ModalCallbackFunction::create ([this, w, set] (int r)
@@ -921,10 +940,18 @@ void SongsPanel::newChordChart (int songIndex)
     const auto& sg = songs[(size_t) songIndex];
     const File dest = folder.getNonexistentChildFile (File::createLegalFileName (sg.name.isNotEmpty() ? sg.name : "Chart"), ".cho", false);
     // Its key, so the chart can follow the song's: a chart that names no key is shown as written.
-    const String key = sg.hasKey() ? noteNameFor (sg.keyRoot, MidiFx::keyPrefersFlats (sg.keyRoot, sg.keyMode)) + (MidiFx::keyIsMinor (sg.keyMode) ? "m" : "") : String ("C");
+    const int root = sg.hasKey() ? sg.keyRoot : 0;
+    const bool minor = sg.hasKey() && MidiFx::keyIsMinor (sg.keyMode);
+    const bool flats = sg.hasKey() && MidiFx::keyPrefersFlats (sg.keyRoot, sg.keyMode);
+    const String key = noteNameFor (root, flats) + (minor ? "m" : "");
+    // The example chords are in that key too -- I V vi IV, or i VI III VII in a minor key --
+    // so the chart is right as it stands and the player types on in the same key.
+    const auto chord = [&] (int semitones, bool isMinor) { return noteNameFor ((root + semitones) % 12, flats) + (isMinor ? "m" : ""); };
+    const String c1 = chord (0, minor), c2 = minor ? chord (8, false) : chord (7, false),
+                 c3 = minor ? chord (3, false) : chord (9, true), c4 = minor ? chord (10, false) : chord (5, false);
     const String text = "{title: " + sg.name + "}\n{key: " + key + "}\n{subtitle: tempo, who starts}\n\n"
-                        "{comment: Intro}\n[C]    [G]    [Am]    [F]\n\n"
-                        "{comment: Verse}\n[C]Chords go in square [G]brackets,\n[Am]before the syllable they [F]fall on.\n"
+                        "{comment: Intro}\n[" + c1 + "]    [" + c2 + "]    [" + c3 + "]    [" + c4 + "]\n\n"
+                        "{comment: Verse}\n[" + c1 + "]Chords go in square [" + c2 + "]brackets,\n[" + c3 + "]before the syllable they [" + c4 + "]fall on.\n"
                         "A line without brackets is just words.\n";
     if (! dest.replaceWithText (text)) return;
     engine.addSongChart (songIndex, { dest.getFileName(), {} });
@@ -2225,6 +2252,14 @@ namespace
             return DocumentWindow::keyPressed (k);
         }
     };
+}
+
+void SongsPanel::bringSongWindowsForward()
+{
+    for (int i = Desktop::getInstance().getNumComponents(); --i >= 0;)
+        if (auto* w = dynamic_cast<TracksWindow*> (Desktop::getInstance().getComponent (i)))
+            if (w->isVisible() && ! w->isMinimised())
+                w->toFront (false);
 }
 
 void SongsPanel::showSongWindow (int songIndex)

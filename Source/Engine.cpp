@@ -3390,6 +3390,8 @@ void Engine::setSongMarkers (int songIndex, const std::vector<MarkerDef>& marker
             for (int i = 0; i < (int) markers.size() && found < 0; ++i)
                 if (markers[(size_t) i].name == old[(size_t) currentScene].name && std::abs (markers[(size_t) i].seconds - old[(size_t) currentScene].seconds) < 1e-6)
                     found = i;
+        // The same number of parts is the same parts, one of them renamed or edited: it stays the one in play.
+        if (found < 0 && markers.size() == old.size()) found = currentScene;
         currentScene = found;
     }
     setup.songs[(size_t) songIndex].markers = markers;
@@ -5936,7 +5938,17 @@ void Engine::routeMidi (InputRuntime& in, int i, const MidiMessage& m, int64 exa
                 if (learnArmed.load() || surfaceLearnInput.load() == i)
                     postEvent ({ Event::learn, i, (int) MappingDef::Source::CC, cc, 0, 1 + p });
                 else
-                    pedalPressed (i, in, (Pedal) p);
+                {
+                    /* Upper and Lower on one keyboard's two channels both hear its
+                       footswitch: the press is one press, not a step per keyboard.
+                       Nobody presses a switch twice inside 60 ms; a bouncing one does. */
+                    const double now = Time::getMillisecondCounterHiRes();
+                    if (now - pedalPressedAt[(size_t) p].load (std::memory_order_relaxed) >= 60.0)
+                    {
+                        pedalPressedAt[(size_t) p].store (now, std::memory_order_relaxed);
+                        pedalPressed (i, in, (Pedal) p);
+                    }
+                }
                 return;
             }
     }
