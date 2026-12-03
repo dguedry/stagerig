@@ -1111,6 +1111,10 @@ that lands on it.
 
 ## Songs and set lists
 
+*On video:* [Songs Deep Dive](https://youtu.be/6-uyg2qJn4Q) shows this
+chapter and the ones after it -- parts, charts, backing tracks and set lists
+-- being played.
+
 A **song** is the moment the band starts playing: one
 sound on each keyboard, at the right tempo. A **set list** is the order the
 songs come in. Without this layer, starting a number means picking Upper 002,
