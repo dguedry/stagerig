@@ -1629,6 +1629,172 @@ private:
 };
 
 //==============================================================================
+/** The send effects: a reverb or delay the whole setup shares. Each sound
+    sends to it at its own level (under its effects); the plugins load once,
+    so changing sounds loads nothing and the tail rings on. */
+class SendsComponent : public Component,
+                       private ListBoxModel,
+                       private Engine::Listener
+{
+public:
+    SendsComponent (Engine& e, MainComponent& o, int select) : engine (e), owner (o), chain (e, o, -1)
+    {
+        engine.addListener (this);
+        addAndMakeVisible (list);
+        list.setModel (this);
+        list.setRowHeight (40);
+        list.setColour (ListBox::backgroundColourId, bgPanel);
+
+        addAndMakeVisible (addBtn);
+        addAndMakeVisible (removeBtn);
+        addBtn.setTooltip ("Add a send effect: a reverb or a delay that every sound can send to");
+        removeBtn.setTooltip ("Remove this send effect; every sound forgets its level for it");
+        addBtn.onClick = [this]
+        {
+            const int n = (int) engine.getSetup().sends.size();
+            const int k = engine.addSend (n == 0 ? "Reverb" : n == 1 ? "Delay" : "Send " + String (n + 1));
+            if (k < 0) { owner.showStatus ("That is as many send effects as there can be (" + String (Setup::maxSends) + ")."); return; }
+            owner.markDirty();
+            list.updateContent();
+            list.selectRow (k);
+        };
+        removeBtn.onClick = [this]
+        {
+            const int sel = list.getSelectedRow();
+            if (sel < 0 || sel >= (int) engine.getSetup().sends.size()) return;
+            confirm ("Remove send effect", "Remove \"" + engine.getSetup().sends[(size_t) sel].name + "\"?\n\nEvery sound forgets how much it sent there. There is no undo.", "Remove",
+                     [this, sel] { engine.removeSend (sel); owner.markDirty(); list.updateContent(); list.selectRow (jmax (0, sel - 1)); refresh(); });
+        };
+
+        addAndMakeVisible (nameEditor);
+        nameEditor.onTextChange = [this] { if (int s = list.getSelectedRow(); s >= 0) { engine.setSendName (s, nameEditor.getText()); owner.markDirty(); list.repaintRow (s); } };
+
+        addAndMakeVisible (outputBox);
+        outputBox.setTooltip ("Which output what comes back from this effect plays on, ahead of that output's master effects");
+        outputBox.onChange = [this] { if (int s = list.getSelectedRow(); s >= 0 && outputBox.getSelectedId() > 0) { engine.setSendOutput (s, outputBox.getSelectedId() - 1); owner.markDirty(); } };
+
+        addAndMakeVisible (level);
+        level.setRange (-60.0, 12.0, 0.5);
+        level.setSliderStyle (Slider::LinearBar);
+        level.setTextValueSuffix (" dB");
+        level.setDoubleClickReturnValue (true, 0.0);
+        level.setTooltip ("How loud what comes back from this effect is, for every sound. Double-click for 0 dB.");
+        level.onValueChange = [this] { if (int s = list.getSelectedRow(); s >= 0) { engine.setSendReturnDb (s, (float) level.getValue()); owner.markDirty(); } };
+
+        for (auto* l : { &nameLabel, &outputLabel, &levelLabel, &about })
+        {
+            addAndMakeVisible (l);
+            l->setColour (Label::textColourId, textDim);
+            l->setFont (FontOptions (12.0f));
+        }
+        about.setJustificationType (Justification::topLeft);
+        about.setText ("Each sound sends to it at its own level: under the sound's effects, SENDS. The plugin loads once, "
+                       "so changing sounds loads nothing and the reverb's tail rings on.", dontSendNotification);
+        addAndMakeVisible (chainLabel);
+        chainLabel.setFont (FontOptions (13.0f, Font::bold));
+        chainLabel.setColour (Label::textColourId, perf::theme::heading);
+
+        addAndMakeVisible (chain);
+        chain.address = [this] { return std::make_pair (Engine::sendAddress (list.getSelectedRow()), 0); };
+
+        if (engine.getSetup().sends.empty() && select >= 0) addBtn.triggerClick();
+        list.updateContent();
+        list.selectRow (jlimit (0, jmax (0, (int) engine.getSetup().sends.size() - 1), select));
+        refresh();
+    }
+    ~SendsComponent() override { engine.removeListener (this); }
+
+    void refresh()
+    {
+        list.updateContent();
+        list.repaint();
+        const auto& all = engine.getSetup().sends;
+        const int s = list.getSelectedRow();
+        const bool valid = s >= 0 && s < (int) all.size();
+        for (auto* c : std::initializer_list<Component*> { &nameEditor, &outputBox, &level, &chain, &removeBtn })
+            c->setEnabled (valid);
+        addBtn.setEnabled ((int) all.size() < Setup::maxSends);
+        chain.setVisible (valid);
+        if (! valid)
+        {
+            nameEditor.setText ({}, dontSendNotification);
+            outputBox.clear (dontSendNotification);
+            chainLabel.setText ("No send effects yet: + Add makes one.", dontSendNotification);
+            return;
+        }
+        const auto& def = all[(size_t) s];
+        if (nameEditor.getText() != def.name) nameEditor.setText (def.name, dontSendNotification);
+        level.setValue (def.returnDb, dontSendNotification);
+        outputBox.clear (dontSendNotification);
+        for (int o = 0; o < (int) engine.getSetup().outputs.size(); ++o)
+            outputBox.addItem (engine.getSetup().outputs[(size_t) o].name, o + 1);
+        outputBox.setSelectedId (def.output + 1, dontSendNotification);
+        chainLabel.setText ("EFFECTS ON THE SEND  (put the reverb or delay here, set to all wet)", dontSendNotification);
+        chain.rebuild (def.chain.effects, Engine::sendAddress (s), 0);
+        resized();
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (10);
+        auto left = r.removeFromLeft (200);
+        auto buttons = left.removeFromBottom (26);
+        addBtn.setBounds (buttons.removeFromLeft (buttons.getWidth() / 2).reduced (2, 0));
+        removeBtn.setBounds (buttons.reduced (2, 0));
+        left.removeFromBottom (6);
+        list.setBounds (left);
+        r.removeFromLeft (12);
+
+        about.setBounds (r.removeFromTop (34)); r.removeFromTop (4);
+        nameLabel.setBounds (r.removeFromTop (16));
+        nameEditor.setBounds (r.removeFromTop (24)); r.removeFromTop (8);
+        outputLabel.setBounds (r.removeFromTop (16));
+        outputBox.setBounds (r.removeFromTop (24)); r.removeFromTop (8);
+        levelLabel.setBounds (r.removeFromTop (16));
+        level.setBounds (r.removeFromTop (24)); r.removeFromTop (12);
+        chainLabel.setBounds (r.removeFromTop (20));
+        chain.setBounds (r.removeFromTop (jmax (30, chain.preferredHeight())));
+    }
+
+    // ListBoxModel
+    int getNumRows() override { return (int) engine.getSetup().sends.size(); }
+    void paintListBoxItem (int row, Graphics& g, int w, int, bool selected) override
+    {
+        const auto& all = engine.getSetup().sends;
+        if (row < 0 || row >= (int) all.size()) return;
+        const auto& d = all[(size_t) row];
+        g.fillAll (selected ? perf::theme::selected : bgRow);
+        g.setColour (Colours::white);
+        g.setFont (FontOptions (14.0f, Font::bold));
+        g.drawText (d.name, 8, 3, w - 16, 18, Justification::centredLeft, true);
+        g.setFont (FontOptions (12.0f));
+        g.setColour (textDim);
+        int users = 0;
+        for (auto& in : engine.getSetup().inputs)
+            for (auto& pd : in.programs) if (pd.sendLevel (row).isUsed()) ++users;
+        g.drawText (String (d.chain.effects.size()) + (d.chain.effects.size() == 1 ? " effect, " : " effects, ")
+                    + String (users) + (users == 1 ? " sound sends here" : " sounds send here"), 8, 21, w - 12, 16, Justification::centredLeft, true);
+    }
+    void selectedRowsChanged (int) override { refresh(); }
+
+private:
+    // Deferred, as the Outputs window does: a chain row's button may be the one asking.
+    void sendsChanged() override { MessageManager::callAsync ([self = SafePointer<SendsComponent> (this)] { if (self != nullptr) self->refresh(); }); }
+    void setupChanged() override { refresh(); }
+    void outputsChanged() override { refresh(); }
+
+    Engine& engine;
+    MainComponent& owner;
+    ListBox list;
+    TextButton addBtn { "+ Add" }, removeBtn { "- Remove" };
+    Label nameLabel { {}, "Name" }, outputLabel { {}, "Plays on" }, levelLabel { {}, "Return level" }, about, chainLabel;
+    TextEditor nameEditor;
+    ComboBox outputBox;
+    Slider level;
+    EffectChainComponent chain;
+};
+
+//==============================================================================
 class SlotsPanel : public Component
 {
 public:
@@ -2173,6 +2339,82 @@ public:
         EffectChainComponent chain;
     };
 
+    /** How much of the sound goes to each of the setup's send effects. */
+    struct SendsRow : public Component
+    {
+        SendsRow (SlotsPanel& p) : panel (p)
+        {
+            addAndMakeVisible (header);
+            header.setFont (FontOptions (13.0f, Font::bold));
+            header.setColour (Label::textColourId, perf::theme::heading);
+            addAndMakeVisible (setupBtn);
+            setupBtn.onClick = [this] { panel.owner.showSends (panel.engine.getSetup().sends.empty() ? 0 : -1); };
+        }
+
+        void update (const ProgramDef& def, int in, int prog)
+        {
+            lines.clear();
+            const auto& all = panel.engine.getSetup().sends;
+            setupBtn.setButtonText (all.empty() ? "+ Add a send effect..." : "Send effects...");
+            setupBtn.setTooltip (all.empty() ? "A reverb or a delay the whole setup shares: each sound sends to it at its own level, and changing sounds loads nothing"
+                                             : "The send effects themselves: their plugins, names, outputs and return levels");
+            for (int k = 0; k < (int) all.size(); ++k)
+            {
+                auto line = std::make_unique<Line>();
+                const auto sl = def.sendLevel (k);
+                line->name.setText (all[(size_t) k].name, dontSendNotification);
+                line->on.setToggleState (sl.on, dontSendNotification);
+                line->on.setTooltip ("On (off = this sound sends nothing there, and keeps its level for when it is on again)");
+                line->level.setRange (SendLevel::offDb, 12.0, 0.5);
+                line->level.setSliderStyle (Slider::LinearBar);
+                line->level.textFromValueFunction = [] (double v) { return v <= SendLevel::offDb ? String ("none") : String (v, 1) + " dB"; };
+                line->level.setValue (sl.gainDb, dontSendNotification);
+                line->level.setDoubleClickReturnValue (true, -12.0);
+                line->level.setTooltip ("How much of this sound goes to " + all[(size_t) k].name + ". All the way down: none. Double-click for -12 dB.");
+                auto send = [this, in, prog, k, l = line.get()]
+                {
+                    SendLevel v; v.gainDb = (float) l->level.getValue(); v.on = l->on.getToggleState();
+                    panel.engine.setProgramSend (in, prog, k, v);
+                    panel.owner.markDirty();
+                };
+                line->level.onValueChange = send;
+                line->on.onClick = send;
+                for (auto* c : std::initializer_list<Component*> { &line->on, &line->name, &line->level }) addAndMakeVisible (c);
+                line->name.setFont (FontOptions (13.0f));
+                lines.push_back (std::move (line));
+            }
+            resized();
+        }
+
+        int preferredHeight() const { return 26 + (int) lines.size() * 26 + 6; }
+        void paint (Graphics& g) override
+        {
+            g.setColour (bgRow.darker (0.15f));
+            g.fillRoundedRectangle (getLocalBounds().toFloat().reduced (0, 1), 4.0f);
+        }
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (6, 4);
+            auto top = r.removeFromTop (22);
+            setupBtn.setBounds (top.removeFromRight (jmin (180, top.getWidth() / 2)));
+            header.setBounds (top);
+            r.removeFromLeft (24);
+            for (auto& l : lines)
+            {
+                auto row = r.removeFromTop (26).reduced (0, 2);
+                l->on.setBounds (row.removeFromLeft (24));
+                l->name.setBounds (row.removeFromLeft (140));
+                l->level.setBounds (row.removeFromLeft (jmin (300, row.getWidth())));
+            }
+        }
+
+        struct Line { ToggleButton on; Label name; Slider level; };
+        SlotsPanel& panel;
+        Label header { {}, "SENDS  (to the effects every sound shares)" };
+        TextButton setupBtn;
+        std::vector<std::unique_ptr<Line>> lines;
+    };
+
     SlotsPanel (Engine& e, MainComponent& o) : engine (e), owner (o)
     {
         styleHeader (header);
@@ -2218,6 +2460,7 @@ public:
         const int prog = owner.getEditedProgram();
         rows.clear();
         programChain.reset();
+        sendsRow.reset();
         audioInput = in >= 0 && in < (int) inputs.size() && inputs[(size_t) in].isAudio();
         if (in >= 0 && in < (int) inputs.size())
         {
@@ -2239,6 +2482,12 @@ public:
                 programChain->header.setText ("EFFECTS  (on the incoming signal)", dontSendNotification);
             programChain->chain.rebuild (def.effects, in, prog);
             container.addAndMakeVisible (programChain.get());
+            if (! inputs[(size_t) in].isTrack())
+            {
+                sendsRow = std::make_unique<SendsRow> (*this);
+                sendsRow->update (def, in, prog);
+                container.addAndMakeVisible (sendsRow.get());
+            }
             trim.setValue (def.inputGainDb, dontSendNotification);
             meter.setInput (in);
         }
@@ -2294,12 +2543,14 @@ private:
         int total = 0;
         for (auto& r : rows) total += r->preferredHeight() + 4;
         if (programChain != nullptr) total += programChain->preferredHeight() + 4;
+        if (sendsRow != nullptr) total += sendsRow->preferredHeight() + 4;
 
         const int w = viewport.getWidth() - (total > viewport.getHeight() ? viewport.getScrollBarThickness() : 0);
         container.setSize (jmax (1, w), jmax (1, total));
         int y = 0;
         for (auto& r : rows) { r->setBounds (0, y, w, r->preferredHeight()); y += r->preferredHeight() + 4; }
-        if (programChain != nullptr) programChain->setBounds (0, y, w, programChain->preferredHeight());
+        if (programChain != nullptr) { programChain->setBounds (0, y, w, programChain->preferredHeight()); y += programChain->preferredHeight() + 4; }
+        if (sendsRow != nullptr) sendsRow->setBounds (0, y, w, sendsRow->preferredHeight());
     }
 
     void showAddMenu()
@@ -2601,6 +2852,7 @@ private:
     Component container;
     std::vector<std::unique_ptr<SlotRow>> rows;
     std::unique_ptr<ProgramChainRow> programChain;
+    std::unique_ptr<SendsRow> sendsRow;
     Label emptyLabel { {}, "No instruments in this sound. Click \"Add instrument...\"" };
     bool audioInput = false;
     LevelMeter meter { engine };
@@ -2865,6 +3117,10 @@ public:
             }
             for (int e = 0; e < (int) def->effects.size(); ++e)
                 targets.push_back ({ -1, e, (isRack() ? "Input effect " : "Sound effect ") + String (e + 1) + ": " + def->effects[(size_t) e].displayName() });
+            // The sound's sends: a pedal switches one, a knob is its level.
+            if (! isRack() && addrInput() >= 0)
+                for (int k = 0; k < (int) engine.getSetup().sends.size(); ++k)
+                    targets.push_back ({ MappingDef::sendTarget (k), -1, "Send to " + engine.getSetup().sends[(size_t) k].name });
         }
         for (int i = 0; i < (int) targets.size(); ++i)
             targetBox.addItem (targets[(size_t) i].label, i + 1);
@@ -3041,6 +3297,8 @@ private:
     {
         for (auto& t : targets)
             if (t.slot == slot && t.effect == effect) return t.label;
+        if (const int k = MappingDef::sendOf (slot); k >= 0)
+            return k < (int) engine.getSetup().sends.size() ? "Send to " + engine.getSetup().sends[(size_t) k].name : "Send " + String (k + 1);
         if (slot < 0) return (isRack() ? "Input effect " : "Sound effect ") + String (effect + 1);
         return String (slot + 1) + (effect >= 0 ? " > effect " + String (effect + 1) : String());
     }
@@ -3085,7 +3343,8 @@ private:
         }
         if (plugin == nullptr)
         {
-            paramBox.setTextWhenNothingSelected (sharedTarget ? "(a shared instrument: set it in its own window)"
+            paramBox.setTextWhenNothingSelected (MappingDef::sendOf (t != nullptr ? t->slot : 0) >= 0 ? "(a send: on and off, or its level)"
+                                                 : sharedTarget ? "(a shared instrument: set it in its own window)"
                                                  : t != nullptr ? "(plugin not loaded)" : "(no plugin)");
             if (reselect > 0) paramBox.setSelectedId (reselect, dontSendNotification);
             updateButtons();
@@ -5171,6 +5430,19 @@ void MainComponent::showOutputs()
     perf::theme::launchDialog (content, "Outputs & master effects", 0, 0);
 }
 
+void MainComponent::showSends (int select)
+{
+    auto* content = new SendsComponent (engine, *this, select);
+    content->setSize (760, 460);
+    perf::theme::launchDialog (content, "Send effects", 0, 0);
+}
+
+void MainComponent::sendsChanged()
+{
+    markDirty();
+    MessageManager::callAsync ([self = SafePointer<MainComponent> (this)] { if (self != nullptr) { self->slotsPanel->refresh(); if (self->mappingsPanel != nullptr) self->mappingsPanel->refresh(); } });
+}
+
 void MainComponent::showInputEffects (int input)
 {
     const auto& inputs = engine.getSetup().inputs;
@@ -6109,6 +6381,7 @@ void MainComponent::runOption (int r)
         case 3: engine.refreshMidiDevices(); showStatus ("MIDI devices rescanned"); break;
         case 4: printProgramMap(); break;
         case 5: showOutputs(); break;
+        case 19: showSends (-1); break;
         case 7: chooseGmSoundfont(); break;
         case 11: showShowCheck(); break;
         case 12: showControllers(); break;

@@ -238,6 +238,7 @@ namespace
         p.header ("Outputs");
         p.action ("Audio interface...", "Which interface StageRig plays through, its buffer size (lower: less delay, more work) and sample rate. Also Audio... in the toolbar.", 6001, true, true);
         p.action ("Outputs and master effects...", "Where the sound goes: each pair of your interface's outputs, its volume and its master effects.", 5);
+        p.action ("Send effects...", "A reverb or a delay the whole setup shares: each sound sends to it at its own level, and changing sounds loads nothing.", 19);
 
         p.header ("MIDI clock to hardware");
         const auto devices = engine.midiOutputDevices();

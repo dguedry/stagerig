@@ -165,6 +165,7 @@ struct Engine::MappingRuntime
     BuiltIn builtIn = none;
     SlotRuntime* slotNode = nullptr;
     EffectRuntime* effectNode = nullptr;
+    int sendIndex = -1;            // the sound's send to Setup::sends[sendIndex] instead
     bool wasHigh = false;          // audio thread: for the toggle's edge
 };
 
@@ -222,6 +223,7 @@ struct ExactValues
 struct Engine::ProgramRuntime
 {
     int program = 0;
+    std::atomic<int> address { 0 };        // the input it belongs to (or its address): kept up as inputs are removed
     const ExactValues* exact = nullptr;    // its input's, for its mappings; none for an output's chain
     std::vector<std::unique_ptr<SlotRuntime>> slots;
     std::vector<std::unique_ptr<EffectRuntime>> effects;   // program-level chain
@@ -231,6 +233,10 @@ struct Engine::ProgramRuntime
     int releaseSamplesLeft = 0;
     bool needsNotesOff = false;
     std::atomic<float> inputGain { 1.0f };    // audio inputs: the trim before the chain
+    /* How much goes to each send effect: the level, and whether it is on
+       (a pedal switches it and keeps the level). */
+    std::array<std::atomic<float>, Setup::maxSends> sendGain {};
+    std::array<std::atomic<bool>, Setup::maxSends> sendOn {};
 
     /* Lent to another input: a slot there names this program, so it plays
        beside the input's current one. `lent` is marked each block from the
@@ -356,6 +362,15 @@ struct Engine::OutputRuntime
     ProgramRuntime chain;                        // only its effects are used
     std::atomic<float> gain { 1.0f };
     std::atomic<int> left { 0 }, right { 1 }, volumeCC { 0 };
+    AudioBuffer<float> mix;
+};
+
+/** A send effect: what the sounds send it, through its chain, onto an output. */
+struct Engine::SendRuntime
+{
+    ProgramRuntime chain;                        // only its effects are used
+    std::atomic<float> gain { 1.0f };            // the return level
+    std::atomic<int> output { 0 };
     AudioBuffer<float> mix;
 };
 
@@ -1469,6 +1484,8 @@ void Engine::notifyContent (int inputIndex, int program)
         listeners.call ([] (Listener& l) { l.outputsChanged(); });
     else if (isInputRackAddress (inputIndex))
         listeners.call ([=] (Listener& l) { l.inputEffectsChanged (inputFromRackAddress (inputIndex)); });
+    else if (isSendAddress (inputIndex))
+        listeners.call ([] (Listener& l) { l.sendsChanged(); });
     else
         listeners.call ([=] (Listener& l) { l.programContentChanged (inputIndex, program); });
 }
@@ -1564,6 +1581,17 @@ Setup Engine::captureSetup (int budgetMs, bool onlyChanged)
         }
         captureProgramState (inputRackAddress (i), *runtimes[(size_t) i]->rack, timeout, onlyChanged);
     }
+    for (int k = 0; k < (int) sends.size(); ++k)
+    {
+        int timeout = -1;
+        if (budgetMs >= 0)
+        {
+            const auto now = Time::getMillisecondCounter();
+            if (now >= deadline) break;
+            timeout = (int) jmin ((uint32) 30000, deadline - now);
+        }
+        captureProgramState (sendAddress (k), sends[(size_t) k]->chain, timeout, onlyChanged);
+    }
     for (auto& sh : sharedRuntimes)
     {
         int timeout = -1;
@@ -1625,6 +1653,9 @@ void Engine::setTempoBpm (double bpm)
         if (in->rack != nullptr)
             for (auto& e : in->rack->effects)
                 if (e->plugin != nullptr) e->plugin->setTempo (clamped, 4, 4);
+    for (auto& sd : sends)
+        for (auto& e : sd->chain.effects)
+            if (e->plugin != nullptr) e->plugin->setTempo (clamped, 4, 4);      // a delay in time with the song
     for (auto& sh : sharedRuntimes)
         for (auto& sl : sh->slots)
         {
@@ -1693,6 +1724,12 @@ String Engine::openPluginWindow (int inputIndex, int program, int slot, int effe
         const int i = inputFromRackAddress (inputIndex);
         if (validInput (i))
             title = setup.inputs[(size_t) i].name + " / input effect " + String (effect + 1) + " / " + plugin->getName();
+    }
+    else if (isSendAddress (inputIndex))
+    {
+        const int k = sendFromAddress (inputIndex);
+        if (k >= 0 && k < (int) setup.sends.size())
+            title = "Send " + setup.sends[(size_t) k].name + " / effect " + String (effect + 1) + " / " + plugin->getName();
     }
     else if (validInput (inputIndex) && program >= 0 && program < InputDef::numPrograms)
     {
@@ -1816,6 +1853,7 @@ void Engine::buildRack (int i)
 void Engine::rebuildRuntimes()
 {
     buildOutputs();
+    buildSends();
     buildShared();
     tempoAtomic.store (setup.tempoBpm);
     resolveClockPorts();
@@ -1841,6 +1879,7 @@ void Engine::teardownRuntimes (bool captureFirst, int budgetMs)
     std::vector<std::unique_ptr<InputRuntime>> old;
     std::vector<std::unique_ptr<OutputRuntime>> oldOutputs;
     std::vector<std::unique_ptr<ProgramRuntime>> oldShared;
+    std::vector<std::unique_ptr<SendRuntime>> oldSends;
     {
         const ScopedLock sl (lock);
         old = std::move (runtimes);
@@ -1849,6 +1888,8 @@ void Engine::teardownRuntimes (bool captureFirst, int budgetMs)
         outputs.clear();
         oldShared = std::move (sharedRuntimes);
         sharedRuntimes.clear();
+        oldSends = std::move (sends);
+        sends.clear();
     }
 
     const auto deadline = Time::getMillisecondCounter() + (uint32) jmax (0, budgetMs);
@@ -1866,6 +1907,9 @@ void Engine::teardownRuntimes (bool captureFirst, int budgetMs)
         if (captureFirst && in.rack != nullptr && i < (int) setup.inputs.size())
             captureProgramState (inputRackAddress (i), *in.rack, remaining());
     }
+    if (captureFirst)
+        for (int k = 0; k < (int) oldSends.size() && k < (int) setup.sends.size(); ++k)
+            captureProgramState (sendAddress (k), oldSends[(size_t) k]->chain, remaining());
     if (captureFirst)
         for (int o = 0; o < (int) oldOutputs.size() && o < (int) setup.outputs.size(); ++o)
             captureProgramState (outputAddress (o), oldOutputs[(size_t) o]->chain, remaining());
@@ -1892,6 +1936,8 @@ void Engine::teardownRuntimes (bool captureFirst, int budgetMs)
     for (auto& in : old)
         if (in->rack != nullptr)
             for (auto& e : in->rack->effects) if (e->plugin != nullptr) e->plugin->requestQuit();
+    for (auto& sd : oldSends)
+        for (auto& e : sd->chain.effects) if (e->plugin != nullptr) e->plugin->requestQuit();
     for (auto& sh : oldShared)
         for (auto& s : sh->slots)
         {
@@ -1907,6 +1953,8 @@ void Engine::teardownRuntimes (bool captureFirst, int budgetMs)
     for (auto& in : old)
         if (in->rack != nullptr)
             destroyProgramPlugins (*in->rack, patience);
+    for (auto& sd : oldSends)
+        destroyProgramPlugins (sd->chain, patience);
     for (auto& sh : oldShared)
         destroyProgramPlugins (*sh, patience);
     // Every reaper gets its patience and then a SIGKILL; a little more covers the kill itself.
@@ -1976,6 +2024,11 @@ ProgramDef* Engine::defFor (int inputIndex, int program)
         const int i = inputFromRackAddress (inputIndex);
         return validInput (i) && program == 0 ? &setup.inputs[(size_t) i].rack : nullptr;
     }
+    if (isSendAddress (inputIndex))
+    {
+        const int k = sendFromAddress (inputIndex);
+        return k >= 0 && k < (int) setup.sends.size() && program == 0 ? &setup.sends[(size_t) k].chain : nullptr;
+    }
     return validInput (inputIndex) && validProgram (program) ? &setup.inputs[(size_t) inputIndex].programs[(size_t) program] : nullptr;
 }
 
@@ -2003,6 +2056,133 @@ void Engine::buildOutputs()
     }
     const ScopedLock sl (lock);
     outputs = std::move (built);
+}
+
+//==============================================================================
+// Send effects
+//==============================================================================
+void Engine::buildSends()
+{
+    std::vector<std::unique_ptr<SendRuntime>> built;
+    for (int k = 0; k < (int) setup.sends.size() && k < Setup::maxSends; ++k)
+    {
+        const auto& def = setup.sends[(size_t) k];
+        auto rt = std::make_unique<SendRuntime>();
+        rt->chain.program = 0;
+        rt->chain.address.store (sendAddress (k));
+        rt->chain.mix.setSize (2, blockSize);
+        rt->chain.programMidi.ensureSize (64);
+        rt->mix.setSize (2, blockSize);
+        rt->gain.store (Decibels::decibelsToGain (def.returnDb, -60.0f));
+        rt->output.store (def.output);
+        for (int e = 0; e < (int) def.chain.effects.size(); ++e)
+            rt->chain.effects.push_back (buildEffect (sendAddress (k), 0, -1, e, def.chain.effects[(size_t) e]));
+        built.push_back (std::move (rt));
+    }
+    const ScopedLock sl (lock);
+    sends = std::move (built);
+}
+
+int Engine::addSend (const String& name)
+{
+    if ((int) setup.sends.size() >= Setup::maxSends) return -1;
+    SendDef def;
+    def.name = name;
+    setup.sends.push_back (def);
+    const int k = (int) setup.sends.size() - 1;
+
+    auto rt = std::make_unique<SendRuntime>();
+    rt->chain.program = 0;
+    rt->chain.address.store (sendAddress (k));
+    rt->chain.mix.setSize (2, blockSize);
+    rt->chain.programMidi.ensureSize (64);
+    rt->mix.setSize (2, blockSize);
+    {
+        const ScopedLock sl (lock);
+        sends.push_back (std::move (rt));
+    }
+    listeners.call ([] (Listener& l) { l.sendsChanged(); });
+    return k;
+}
+
+void Engine::removeSend (int send)
+{
+    if (send < 0 || send >= (int) setup.sends.size()) return;
+
+    // Every sound forgets its level for it, and the pedals that worked it; later ones move down.
+    auto forget = [send] (ProgramDef& pd)
+    {
+        if (send < (int) pd.sends.size()) pd.sends.erase (pd.sends.begin() + send);
+        for (auto it = pd.mappings.begin(); it != pd.mappings.end();)
+        {
+            const int k = MappingDef::sendOf (it->slot);
+            if (k == send) { it = pd.mappings.erase (it); continue; }
+            if (k > send) it->slot = MappingDef::sendTarget (k - 1);
+            ++it;
+        }
+    };
+    for (auto& in : setup.inputs)
+        for (auto& pd : in.programs) forget (pd);
+    for (auto& pd : setup.shared) forget (pd);
+
+    std::unique_ptr<SendRuntime> gone;
+    {
+        const ScopedLock sl (lock);
+        if (send < (int) sends.size())
+        {
+            gone = std::move (sends[(size_t) send]);
+            sends.erase (sends.begin() + send);
+        }
+        for (int k = send; k < (int) sends.size(); ++k)
+        {
+            sends[(size_t) k]->chain.address.store (sendAddress (k));
+            for (auto& e : sends[(size_t) k]->chain.effects) e->inputIndex.store (sendAddress (k));
+        }
+        for (int i = 0; i < (int) runtimes.size() && i < (int) setup.inputs.size(); ++i)
+            for (auto& [p, rt] : runtimes[(size_t) i]->loaded)
+            {
+                applySendLevels (*rt, setup.inputs[(size_t) i].programs[(size_t) p]);
+                resolveMappings (*rt, setup.inputs[(size_t) i].programs[(size_t) p]);
+            }
+        for (int k = 0; k < (int) sharedRuntimes.size() && k < (int) setup.shared.size(); ++k)
+        {
+            applySendLevels (*sharedRuntimes[(size_t) k], setup.shared[(size_t) k]);
+            resolveMappings (*sharedRuntimes[(size_t) k], setup.shared[(size_t) k]);
+        }
+    }
+    if (gone != nullptr) destroyProgramPlugins (gone->chain);
+    setup.sends.erase (setup.sends.begin() + send);
+    listeners.call ([] (Listener& l) { l.sendsChanged(); l.setupChanged(); });
+}
+
+void Engine::setSendName (int send, const String& name)
+{
+    if (send < 0 || send >= (int) setup.sends.size()) return;
+    setup.sends[(size_t) send].name = name;
+}
+
+void Engine::setSendOutput (int send, int output)
+{
+    if (send < 0 || send >= (int) setup.sends.size() || output < 0 || output >= (int) setup.outputs.size()) return;
+    setup.sends[(size_t) send].output = output;
+    if (send < (int) sends.size()) sends[(size_t) send]->output.store (output);
+}
+
+void Engine::setSendReturnDb (int send, float dB)
+{
+    if (send < 0 || send >= (int) setup.sends.size()) return;
+    setup.sends[(size_t) send].returnDb = jlimit (-60.0f, 12.0f, dB);
+    if (send < (int) sends.size()) sends[(size_t) send]->gain.store (Decibels::decibelsToGain (setup.sends[(size_t) send].returnDb, -60.0f));
+}
+
+void Engine::setProgramSend (int inputIndex, int program, int send, SendLevel level)
+{
+    auto* def = defFor (inputIndex, program);
+    if (def == nullptr || send < 0 || send >= Setup::maxSends) return;
+    level.gainDb = jlimit (SendLevel::offDb, 12.0f, level.gainDb);
+    if ((int) def->sends.size() <= send) def->sends.resize ((size_t) send + 1);
+    def->sends[(size_t) send] = level;
+    if (auto* rt = getLoaded (inputIndex, program)) applySendLevels (*rt, *def);
 }
 
 int Engine::addOutput (const String& name, int left, int right)
@@ -2050,6 +2230,14 @@ void Engine::removeOutput (int output)
         for (int o = output; o < (int) outputs.size(); ++o)
             for (auto& e : outputs[(size_t) o]->chain.effects)
                 e->inputIndex.store (outputAddress (o));
+        // So do the send effects.
+        for (int k = 0; k < (int) sends.size() && k < (int) setup.sends.size(); ++k)
+        {
+            auto& def = setup.sends[(size_t) k];
+            if (def.output == output) def.output = 0;
+            else if (def.output > output) --def.output;
+            sends[(size_t) k]->output.store (def.output);
+        }
     }
     destroyProgramPlugins (gone->chain);
     setup.outputs.erase (setup.outputs.begin() + output);
@@ -2189,6 +2377,7 @@ void Engine::removeInput (int inputIndex)
         for (int i = inputIndex; i < (int) runtimes.size(); ++i)
             for (auto& [p, rt] : runtimes[(size_t) i]->loaded)
             {
+                rt->address.store (i);
                 for (auto& s : rt->slots)
                 {
                     s->inputIndex.store (i);
@@ -2198,7 +2387,10 @@ void Engine::removeInput (int inputIndex)
             }
         for (int i = inputIndex; i < (int) runtimes.size(); ++i)
             if (auto& rack = runtimes[(size_t) i]->rack)
+            {
+                rack->address.store (inputRackAddress (i));
                 for (auto& e : rack->effects) e->inputIndex.store (inputRackAddress (i));
+            }
     }
 
     for (auto& [p, rt] : in->loaded)
@@ -2819,6 +3011,11 @@ Engine::ProgramRuntime* Engine::getLoaded (int inputIndex, int program) const
     {
         const int i = inputFromRackAddress (inputIndex);
         return i >= 0 && i < (int) runtimes.size() && program == 0 ? runtimes[(size_t) i]->rack.get() : nullptr;
+    }
+    if (isSendAddress (inputIndex))
+    {
+        const int k = sendFromAddress (inputIndex);
+        return k >= 0 && k < (int) sends.size() && program == 0 ? &sends[(size_t) k]->chain : nullptr;
     }
     if (! validInput (inputIndex)) return nullptr;
     auto& m = runtimes[(size_t) inputIndex]->loaded;
@@ -3952,6 +4149,8 @@ void Engine::resetPluginPositions()
     for (auto& in : runtimes)
         if (in->rack != nullptr)
             for (auto& e : in->rack->effects) if (e->plugin != nullptr) e->plugin->resetMusicalPosition();
+    for (auto& sd : sends)
+        for (auto& e : sd->chain.effects) if (e->plugin != nullptr) e->plugin->resetMusicalPosition();
     for (auto& sh : sharedRuntimes)
         for (auto& sl : sh->slots)
         {
@@ -4303,6 +4502,7 @@ std::unique_ptr<Engine::ProgramRuntime> Engine::buildProgram (int inputIndex, in
 {
     auto rt = std::make_unique<ProgramRuntime>();
     rt->program = program;
+    rt->address.store (inputIndex);
     rt->exact = validInput (inputIndex) ? &runtimes[(size_t) inputIndex]->exact : nullptr;
     rt->mix.setSize (2, blockSize);
     rt->programMidi.ensureSize (2048);
@@ -4316,8 +4516,19 @@ std::unique_ptr<Engine::ProgramRuntime> Engine::buildProgram (int inputIndex, in
     for (int e = 0; e < (int) def.effects.size(); ++e)
         rt->effects.push_back (buildEffect (inputIndex, program, -1, e, def.effects[(size_t) e]));
 
+    applySendLevels (*rt, def);
     resolveMappings (*rt, def);
     return rt;
+}
+
+void Engine::applySendLevels (ProgramRuntime& rt, const ProgramDef& def)
+{
+    for (int k = 0; k < Setup::maxSends; ++k)
+    {
+        const auto sl = def.sendLevel (k);
+        rt.sendGain[(size_t) k].store (sl.isUsed() ? Decibels::decibelsToGain (sl.gainDb, SendLevel::offDb) : 0.0f);
+        rt.sendOn[(size_t) k].store (sl.on);
+    }
 }
 
 std::unique_ptr<Engine::SlotRuntime> Engine::buildSlot (int inputIndex, int program, int slotIndex, const SlotDef& def)
@@ -5433,7 +5644,7 @@ void Engine::moveEffect (int inputIndex, int program, int slot, int from, int to
 
 void Engine::setEffectBypassed (int inputIndex, int program, int slot, int effect, bool b)
 {
-    if (! isOutputAddress (inputIndex) && ! isInputRackAddress (inputIndex) && editIsForThePart (inputIndex, program)) { setEffectLive (inputIndex, program, slot, effect, ! b); return; }
+    if (inputIndex >= 0 && editIsForThePart (inputIndex, program)) { setEffectLive (inputIndex, program, slot, effect, ! b); return; }
     auto* defPtr = defFor (inputIndex, program);
     if (defPtr == nullptr) return;
     auto& def = *defPtr;
@@ -5872,7 +6083,15 @@ void Engine::resolveMappings (ProgramRuntime& rt, const ProgramDef& def)
                 node = (*chain)[(size_t) m.effect].get();
         }
 
-        if (m.paramId.startsWith ("#"))
+        if (m.paramId.startsWith ("#") && MappingDef::sendOf (m.slot) >= 0)
+        {
+            // The sound's send: on, off or its level, as an instrument's.
+            mr.builtIn = m.paramId == "#on" ? MappingRuntime::onOff : m.paramId == "#toggle" ? MappingRuntime::toggle
+                       : m.paramId == "#level" ? MappingRuntime::level : MappingRuntime::none;
+            mr.sendIndex = MappingDef::sendOf (m.slot) < Setup::maxSends ? MappingDef::sendOf (m.slot) : -1;
+            if (mr.sendIndex < 0) mr.builtIn = MappingRuntime::none;
+        }
+        else if (m.paramId.startsWith ("#"))
         {
             mr.builtIn = m.paramId == "#on" ? MappingRuntime::onOff : m.paramId == "#toggle" ? MappingRuntime::toggle
                        : m.paramId == "#level" ? MappingRuntime::level : MappingRuntime::none;
@@ -6136,7 +6355,15 @@ void Engine::handleAsyncUpdate()
                 auto* defPtr = defFor (e.input, e.a);
                 if (defPtr == nullptr) break;
                 auto& def = *defPtr;
-                if (e.c < 0)
+                if (const int k = MappingDef::sendOf (e.b); k >= 0 && e.c < 0)
+                {
+                    // A send: switched, or its level, packed as an instrument's is.
+                    if (k >= Setup::maxSends) break;
+                    if ((int) def.sends.size() <= k) def.sends.resize ((size_t) k + 1);
+                    if (e.d >= 900) def.sends[(size_t) k].gainDb = jmax (SendLevel::offDb, (float) (e.d - 1000));
+                    else            def.sends[(size_t) k].on = e.d != 0;
+                }
+                else if (e.c < 0)
                 {
                     if (e.b < 0 || e.b >= (int) def.slots.size()) break;
                     auto& sd = def.slots[(size_t) e.b];
@@ -6657,6 +6884,12 @@ void Engine::audioDeviceAboutToStart (AudioIODevice* device)
             in->rackSound.setSize (2, blockSize, false, false, true);
             for (auto& e : in->rack->effects) prep (*e);
         }
+    for (auto& sd : sends)
+    {
+        sd->mix.setSize (2, blockSize, false, false, true);
+        sd->chain.mix.setSize (2, blockSize, false, false, true);
+        for (auto& e : sd->chain.effects) prep (*e);
+    }
     for (auto& sh : sharedRuntimes)
     {
         sh->mix.setSize (2, blockSize, false, false, true);
@@ -6781,6 +7014,8 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
            sum used to be, one chain and one multiply later. */
         for (auto& o : outputs)
             o->mix.clear (0, n);
+        for (auto& sd : sends)
+            sd->mix.clear (0, n);
         /* The backing track first: its audio onto the outputs, ahead of their
            master effects, and its MIDI into the inputs this same block. */
         if (player != nullptr)
@@ -6865,6 +7100,19 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
         }
 
         static const MidiBuffer noMidi;
+        /* The send effects, once every sound has sent them this block: each
+           through its chain onto its output, ahead of the master effects. */
+        for (auto& sd : sends)
+        {
+            if (outputs.empty()) break;
+            AudioBuffer<float> view (sd->mix.getArrayOfWritePointers(), 2, n);
+            runChain (sd->chain.effects, noMidi, view, n);
+            int o = sd->output.load (std::memory_order_relaxed);
+            if (o < 0 || o >= (int) outputs.size()) o = 0;
+            const float g = sd->gain.load (std::memory_order_relaxed);
+            outputs[(size_t) o]->mix.addFrom (0, 0, view, 0, 0, n, g);
+            outputs[(size_t) o]->mix.addFrom (1, 0, view, 1, 0, n, g);
+        }
         for (auto& o : outputs)
         {
             AudioBuffer<float> view (o->mix.getArrayOfWritePointers(), 2, n);
@@ -7236,6 +7484,30 @@ bool Engine::applyMappings (ProgramRuntime& prog, const MidiMessage& m)
         {
             /* The instrument or effect itself. Changed here, at once, and
                told to the message thread so the setup and the panel agree. */
+            if (map.sendIndex >= 0)
+            {
+                // The sound's send to a send effect: switched, or its level.
+                const auto k = (size_t) map.sendIndex;
+                const float norm = normalisedValueOf (m, map.def.source, prog.exact);
+                const float value = jlimit (0.0f, 1.0f, map.def.minValue + (map.def.maxValue - map.def.minValue) * norm);
+                const bool high = value >= 0.5f;
+                int d = -1;
+                if (map.builtIn == MappingRuntime::onOff) { prog.sendOn[k].store (high); d = high ? 1 : 0; }
+                else if (map.builtIn == MappingRuntime::toggle)
+                {
+                    if (high && ! map.wasHigh) { const bool on = ! prog.sendOn[k].load(); prog.sendOn[k].store (on); d = on ? 1 : 0; }
+                    map.wasHigh = high;
+                }
+                else if (map.builtIn == MappingRuntime::level)
+                {
+                    const int levelDb = roundToInt (-60.0f + 72.0f * value);
+                    prog.sendGain[k].store (levelDb <= (int) SendLevel::offDb ? 0.0f : Decibels::decibelsToGain ((float) levelDb, SendLevel::offDb));
+                    d = 1000 + levelDb;
+                }
+                if (d >= 0) postEvent ({ Event::mappedSwitch, prog.address.load (std::memory_order_relaxed), prog.program, map.def.slot, -1, d });
+                if (! map.def.passThrough) consumed = true;
+                continue;
+            }
             if (map.slotNode == nullptr && map.effectNode == nullptr) continue;
             const float norm = normalisedValueOf (m, map.def.source, prog.exact);
             const float value = jlimit (0.0f, 1.0f, map.def.minValue + (map.def.maxValue - map.def.minValue) * norm);
@@ -7462,6 +7734,18 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
 
     runChain (prog.effects, prog.programMidi, mix, numSamples);
 
+    // What the sound sends to the send effects: all of it, after its own effects.
+    for (int k = 0; k < (int) sends.size() && k < Setup::maxSends; ++k)
+    {
+        if (! prog.sendOn[(size_t) k].load (std::memory_order_relaxed)) continue;
+        const float g = prog.sendGain[(size_t) k].load (std::memory_order_relaxed);
+        if (g <= 0.0f) continue;
+        auto& bus = sends[(size_t) k]->mix;
+        if (bus.getNumSamples() < numSamples) continue;
+        bus.addFrom (0, 0, mix, 0, 0, numSamples, g);
+        bus.addFrom (1, 0, mix, 1, 0, numSamples, g);
+    }
+
     for (int c = 0; c < jmin (numOut, 2); ++c)
         if (out[c] != nullptr)
             FloatVectorOperations::add (out[c], mix.getReadPointer (c), numSamples);
@@ -7530,6 +7814,7 @@ void Engine::watchForStalls()
     for (auto& o : outputs) walk (o->chain);
     for (auto& sh : sharedRuntimes) walk (*sh);
     for (auto& in : runtimes) if (in->rack != nullptr) walk (*in->rack);
+    for (auto& sd : sends) walk (sd->chain);
 }
 
 int Engine::getRecentLateBlocks() const
@@ -7707,6 +7992,8 @@ std::vector<Engine::CheckItem> Engine::showCheck() const
     for (int i = 0; i < (int) setup.inputs.size(); ++i)
         if (! setup.inputs[(size_t) i].rack.effects.empty())
             inspect (inputRackAddress (i), 0, getLoaded (inputRackAddress (i), 0), setup.inputs[(size_t) i].rack, setup.inputs[(size_t) i].name + "'s input effects");
+    for (int k = 0; k < (int) setup.sends.size(); ++k)
+        inspect (sendAddress (k), 0, getLoaded (sendAddress (k), 0), setup.sends[(size_t) k].chain, "the send " + setup.sends[(size_t) k].name);
 
     for (auto& m : missingFiles) add (CheckItem::problem, "Plugin not installed: " + m + ".");
     if (pluginsOk > 0) add (CheckItem::good, String (pluginsOk) + (pluginsOk == 1 ? " plugin" : " plugins") + " running");

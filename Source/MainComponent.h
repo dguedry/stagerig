@@ -67,6 +67,8 @@ public:
     void openPluginEditor (int inputIndex, int program, int slot, int effect = -1);
     /** An input's own effects, and the pedals and knobs that work them. */
     void showInputEffects (int input);
+    /** The send effects window; `select` picks one, or 0 with none makes the first. -1: as it is. */
+    void showSends (int select);
     /** The mappings panel whose Learn was pressed last: a learned controller goes there. */
     void setLearner (MappingsPanel* p);
 
@@ -130,6 +132,7 @@ private:
     void setupChanged() override;
     void outputsChanged() override;
     void inputEffectsChanged (int input) override;
+    void sendsChanged() override;
     void programChanged (int inputIndex, int program) override;
     void programContentChanged (int inputIndex, int program) override;
     void slotLiveChanged (int inputIndex, int program, int slot) override;

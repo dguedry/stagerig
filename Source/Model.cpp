@@ -440,6 +440,20 @@ var ProgramDef::toVar() const
     Array<var> mapArr;
     for (auto& m : mappings) mapArr.add (m.toVar());
     o->setProperty ("mappings", mapArr);
+    bool anySend = false;
+    for (auto& sl : sends) anySend = anySend || sl.isUsed() || ! sl.on;
+    if (anySend)
+    {
+        Array<var> sendArr;
+        for (auto& sl : sends)
+        {
+            DynamicObject::Ptr so (new DynamicObject());
+            so->setProperty ("gainDb", sl.gainDb);
+            if (! sl.on) so->setProperty ("on", false);
+            sendArr.add (var (so.get()));
+        }
+        o->setProperty ("sends", sendArr);
+    }
     return var (o);
 }
 
@@ -454,6 +468,14 @@ ProgramDef ProgramDef::fromVar (const var& v)
     p.inputGainDb = (float) prop<double> (v, "inputGainDb", 0.0);
     if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("mappings").getArray() : nullptr)
         for (auto& m : *arr) p.mappings.push_back (MappingDef::fromVar (m));
+    if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("sends").getArray() : nullptr)
+        for (auto& sv : *arr)
+        {
+            SendLevel sl;
+            sl.gainDb = jlimit (SendLevel::offDb, 12.0f, (float) prop<double> (sv, "gainDb", SendLevel::offDb));
+            sl.on = prop<bool> (sv, "on", true);
+            p.sends.push_back (sl);
+        }
     return p;
 }
 
@@ -478,6 +500,27 @@ OutputDef OutputDef::fromVar (const var& v)
     d.right    = jlimit (-1, 63, prop<int> (v, "right", 1));
     d.gainDb   = (float) prop<double> (v, "gainDb", 0.0);
     d.volumeCC = jlimit (0, 127, prop<int> (v, "volumeCC", 0));
+    d.chain.effects = effectsFromVar (v);
+    return d;
+}
+
+//==============================================================================
+var SendDef::toVar() const
+{
+    auto* o = new DynamicObject();
+    o->setProperty ("name", name);
+    if (output != 0) o->setProperty ("output", output);
+    if (returnDb != 0.0f) o->setProperty ("returnDb", returnDb);
+    o->setProperty ("effects", effectsToVar (chain.effects));
+    return var (o);
+}
+
+SendDef SendDef::fromVar (const var& v)
+{
+    SendDef d;
+    d.name     = propStr (v, "name", "Reverb");
+    d.output   = jmax (0, prop<int> (v, "output", 0));
+    d.returnDb = jlimit (-60.0f, 12.0f, (float) prop<double> (v, "returnDb", 0.0));
     d.chain.effects = effectsFromVar (v);
     return d;
 }
@@ -899,6 +942,7 @@ int Setup::neededFormatVersion() const
 {
     for (auto& in : inputs)
         if (! in.rack.effects.empty() || ! in.rack.mappings.empty()) return 4;     // input effects
+    if (! sends.empty()) return 4;                                                 // send effects
     return shared.empty() ? 2 : 3;                                                 // shared instruments
 }
 
@@ -938,6 +982,13 @@ var Setup::toVar() const
     }
 
     // Only when there is more to say than "Main on 1-2": older setups stay byte-identical.
+    if (! sends.empty())
+    {
+        Array<var> sendArr;
+        for (auto& sd : sends) sendArr.add (sd.toVar());
+        o->setProperty ("sends", sendArr);
+    }
+
     if (! (outputs.size() == 1 && outputs[0].isDefault()))
     {
         Array<var> outArr;
@@ -1010,9 +1061,14 @@ Setup Setup::fromVar (const var& v)
         for (auto& pd : in.programs)
             for (auto& sd : pd.slots)
                 if (sd.isShared() && (sd.sharedIndex < 0 || sd.sharedIndex >= (int) s.shared.size())) sd.sharedIndex = -1;
+    if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("sends").getArray() : nullptr)
+        for (auto& sv : *arr)
+            if ((int) s.sends.size() < maxSends) s.sends.push_back (SendDef::fromVar (sv));
     // An input on an output that is not there lands on the first one rather than nowhere.
     for (auto& in : s.inputs)
         if (in.output >= (int) s.outputs.size()) in.output = 0;
+    for (auto& sd : s.sends)
+        if (sd.output >= (int) s.outputs.size()) sd.output = 0;
 
     s.nextSongCC = prop<int> (v, "nextSongCC", 0);
     s.prevSongCC = prop<int> (v, "prevSongCC", 0);

@@ -61,6 +61,8 @@ public:
         virtual void midiDevicesReconnected() {}
         /** An output was added, removed or changed, or a master chain's plugin loaded or died. */
         virtual void outputsChanged() {}
+        /** The send effects changed: added, removed, renamed, their effects. */
+        virtual void sendsChanged() {}
         /** An input's own effects (InputDef::rack) changed: added, removed, moved, bypassed, loaded. */
         virtual void inputEffectsChanged (int /*input*/) {}
         virtual void outputVolumeLearned (int output, int cc) { juce::ignoreUnused (output, cc); }
@@ -260,8 +262,25 @@ public:
         whatever sound the input is on. */
     static constexpr int inputRackBase = -2000000;
     static int  inputRackAddress (int input)     { return inputRackBase - input; }
-    static bool isInputRackAddress (int input)   { return input <= inputRackBase; }
+    static bool isInputRackAddress (int input)   { return input <= inputRackBase && input > sendAddressBase; }
     static int  inputFromRackAddress (int input) { return inputRackBase - input; }
+    /** A send effect's chain (Setup::sends), the same way again. */
+    static constexpr int sendAddressBase = -3000000;
+    static int  sendAddress (int send)           { return sendAddressBase - send; }
+    static bool isSendAddress (int input)        { return input <= sendAddressBase; }
+    static int  sendFromAddress (int input)      { return sendAddressBase - input; }
+
+    /** Send effects: a reverb or delay the setup shares, fed by each sound's
+        send level. Returns the new send's index, or -1 when there are
+        Setup::maxSends already. */
+    int  addSend (const juce::String& name);
+    /** Its plugins go, and every sound forgets its level for it. */
+    void removeSend (int send);
+    void setSendName (int send, const juce::String&);
+    void setSendOutput (int send, int output);
+    void setSendReturnDb (int send, float dB);
+    /** How much of this sound goes to send `send`, and whether that is on. */
+    void setProgramSend (int inputIndex, int program, int send, SendLevel);
 
     int  addOutput (const juce::String& name, int left, int right);
     /** The last output cannot be removed; inputs on a removed one land on the first. */
@@ -830,6 +849,11 @@ private:
     void buildShared();
     /** Input i's rack (InputDef::rack): its effects started and its mappings resolved. */
     void buildRack (int i);
+    struct SendRuntime;
+    std::vector<std::unique_ptr<SendRuntime>> sends;          // same lock as runtimes
+    void buildSends();
+    /** A program's send levels, from its definition, onto its runtime. */
+    void applySendLevels (ProgramRuntime&, const ProgramDef&);
     /** A shared row's address becomes its shared instrument's (sharedAddress,
         k, 0), for what the row's buttons and colours are about: its window,
         Reload, loaded or not. Anything else is left as it is. */

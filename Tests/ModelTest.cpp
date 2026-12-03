@@ -273,6 +273,29 @@ int main()
             CHECK (back.inputs.size() == 1 && back.inputs[0].rack.effects.size() == 1 && back.inputs[0].rack.effects[0].bypassed
                    && back.inputs[0].rack.mappings.size() == 1);
         }
+        {
+            // Send effects: the buses, and each sound's levels, come back.
+            Setup withSends;
+            withSends.outputs.resize (2);
+            withSends.sends.resize (2);
+            withSends.sends[1].name = "Delay";
+            withSends.sends[1].output = 1;
+            withSends.sends[1].returnDb = -3.0f;
+            withSends.sends[1].chain.effects.resize (1);
+            withSends.inputs.resize (1);
+            auto& pd = withSends.inputs[0].programs[5];
+            pd.slots.resize (1);
+            pd.sends.resize (2);
+            pd.sends[1].gainDb = -12.0f;
+            pd.sends[1].on = false;
+            CHECK ((int) withSends.toVar().getProperty ("version", 0) == 4);
+            const auto back = Setup::fromVar (withSends.toVar());
+            CHECK (back.sends.size() == 2 && back.sends[1].name == "Delay" && back.sends[1].output == 1
+                   && back.sends[1].returnDb == -3.0f && back.sends[1].chain.effects.size() == 1);
+            const auto& bp = back.inputs[0].programs[5];
+            CHECK (bp.sendLevel (1).gainDb == -12.0f && ! bp.sendLevel (1).on && ! bp.sendLevel (0).isUsed() && ! bp.sendLevel (7).isUsed());
+            CHECK (MappingDef::sendOf (MappingDef::sendTarget (3)) == 3 && MappingDef::sendOf (-1) == -1 && MappingDef::sendOf (2) == -1);
+        }
         CHECK (Setup::fromVar (juce::JSON::parse (R"({"format":"stagerig-setup"})")).loadedFormatVersion == 1);
         CHECK (Setup::fromVar (juce::JSON::parse (R"({"format":"stagerig-setup","version":9})")).loadedFormatVersion == 9);
         const auto plain = Setup::fromVar (juce::JSON::parse (R"({"format":"stagerig-setup","inputs":[{"name":"Upper","channel":1,

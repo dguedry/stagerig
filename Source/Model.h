@@ -229,7 +229,7 @@ struct MappingDef
 
     Source source = Source::CC;
     int number = 1;                   // CC number (ignored for other sources)
-    int slot = 0;                     // index into ProgramDef::slots, or -1 for the program chain
+    int slot = 0;                     // index into ProgramDef::slots, or -1 for the program chain, or sendTarget (k)
     int effect = -1;                  // -1 = the instrument itself, else index into the effect chain
     juce::String paramId;             // HostedAudioProcessorParameter ID (or index as string)
     juce::String paramName;           // for display only
@@ -238,8 +238,23 @@ struct MappingDef
 
     juce::String sourceDescription() const;
 
+    /** A mapping on the sound's send to Setup::sends[k] -- on, off or its
+        level -- has this as its slot (and effect -1). */
+    static constexpr int sendBase = -100;
+    static int sendTarget (int k)         { return sendBase - k; }
+    static int sendOf (int slot)          { return slot <= sendBase ? sendBase - slot : -1; }
+
     juce::var toVar() const;
     static MappingDef fromVar (const juce::var&);
+};
+
+/** How much of a sound goes to one of the setup's send effects. */
+struct SendLevel
+{
+    static constexpr float offDb = -60.0f;
+    float gainDb = offDb;             // offDb and below: none
+    bool on = true;                   // a pedal can switch it off and on, keeping the level
+    bool isUsed() const { return gainDb > offDb; }
 };
 
 //==============================================================================
@@ -258,6 +273,10 @@ struct ProgramDef
     std::vector<EffectDef> effects;   // program-level chain, applied to the summed slots
     float inputGainDb = 0.0f;         // audio inputs: trim on the signal before the chain
     std::vector<MappingDef> mappings;
+    /** How much goes to each of the setup's send effects (Setup::sends), by
+        index; missing ones send nothing. */
+    std::vector<SendLevel> sends;
+    SendLevel sendLevel (int k) const { return k >= 0 && k < (int) sends.size() ? sends[(size_t) k] : SendLevel(); }
 
     bool isEmpty() const { return slots.empty() && effects.empty(); }
 
@@ -292,6 +311,7 @@ struct ProgramDef
     channel, or a click on the in-ear feed. Only the chain's effects are used
     of the ProgramDef inside -- it is a ProgramDef so the same chain code,
     addressed through Engine::outputAddress(), serves both. */
+struct SendDef;
 struct OutputDef
 {
     juce::String name { "Main" };
@@ -304,6 +324,23 @@ struct OutputDef
 
     juce::var toVar() const;
     static OutputDef fromVar (const juce::var&);
+};
+
+//==============================================================================
+/** A send effect: one reverb or delay the whole setup shares. Each sound
+    says how much of itself goes there (ProgramDef::sends); the plugins load
+    once, so changing sounds loads nothing and the tail rings on. What comes
+    out lands on an output, ahead of its master effects. Only the chain's
+    effects are used, as an output's. */
+struct SendDef
+{
+    juce::String name { "Reverb" };
+    int output = 0;
+    float returnDb = 0.0f;            // the level of what comes back
+    ProgramDef chain;
+
+    juce::var toVar() const;
+    static SendDef fromVar (const juce::var&);
 };
 
 //==============================================================================
@@ -649,7 +686,7 @@ struct Setup
         things this one drops. */
     static constexpr int formatVersion = 4;
     /** The oldest format that holds what this setup uses: 2 for the basics,
-        3 with shared instruments, 4 with input effects. */
+        3 with shared instruments, 4 with input effects or send effects. */
     int neededFormatVersion() const;
     int loadedFormatVersion = formatVersion;   // what the file said, when loaded
 
@@ -665,6 +702,9 @@ struct Setup
         so the engine runs it as it runs any sound's instrument; `name` is
         what the sounds' rows call it. They play on the first output. */
     std::vector<ProgramDef> shared;
+    /** The send effects (SendDef), at most maxSends. */
+    static constexpr int maxSends = 8;
+    std::vector<SendDef> sends;
     /** How many instrument rows, in all the sounds, play shared instrument `k`. */
     int sharedUses (int k) const;
     /** A sound to keep outside this setup (a file, the library): each

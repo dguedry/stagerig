@@ -4441,6 +4441,62 @@ int main()
             CHECK (levels (8)[0] > 0.01f);
         }
 
+        /* A send effect: the setup's one, fed by each sound's own level, its
+           plugin loaded once and kept across sound changes; a pedal switches
+           the sound's send. */
+        if (haveMasterFx)
+        {
+            const int k = engine.addSend ("Reverb");
+            CHECK (k == 0 && engine.getSetup().sends.size() == 1);
+            CHECK (Engine::isSendAddress (Engine::sendAddress (k)) && ! Engine::isInputRackAddress (Engine::sendAddress (k))
+                   && ! Engine::isOutputAddress (Engine::sendAddress (k)));
+            CHECK (engine.addEffect (Engine::sendAddress (k), 0, -1, masterFx, err)); settle();
+            auto* sendFx = engine.getPlugin (Engine::sendAddress (k), 0, -1, 0);
+            CHECK (sendFx != nullptr && engine.isPluginAlive (Engine::sendAddress (k), 0, -1, 0));
+            const float dry = levels (8)[0];
+            SendLevel half; half.gainDb = 0.0f;
+            engine.setProgramSend (0, 70, k, half);
+            const float wet = levels (8)[0];
+            std::printf ("     send at 0 dB to Reverb: %.4f (dry %.4f)\n", wet, dry);
+            CHECK (wet > dry * 1.5f);
+
+            MappingDef m;
+            m.source = MappingDef::Source::CC; m.number = 23; m.slot = MappingDef::sendTarget (k); m.effect = -1; m.paramId = "#on";
+            engine.addMapping (0, 70, m);
+            engine.injectMidi (0, MidiMessage::controllerEvent (1, 23, 0));
+            render (engine, 4); pump (30);
+            const float off = levels (8)[0];
+            std::printf ("     send switched off by CC 23: %.4f\n", off);
+            CHECK (std::abs (off - dry) < dry * 0.2f);
+            CHECK (! engine.getSetup().inputs[0].programs[70].sendLevel (k).on);
+            engine.injectMidi (0, MidiMessage::controllerEvent (1, 23, 127));
+            render (engine, 4); pump (30);
+            CHECK (engine.getSetup().inputs[0].programs[70].sendLevel (k).on && levels (8)[0] > dry * 1.5f);
+
+            // Its level from a knob, in the fader's travel.
+            m.number = 24; m.paramId = "#level";
+            engine.addMapping (0, 70, m);
+            engine.injectMidi (0, MidiMessage::controllerEvent (1, 24, 0));
+            render (engine, 4); pump (30);
+            CHECK (! engine.getSetup().inputs[0].programs[70].sendLevel (k).isUsed());
+            CHECK (std::abs (levels (8)[0] - dry) < dry * 0.2f);
+
+            // Another sound: the send's plugin is the same one, nothing loads.
+            engine.selectProgram (0, 71); settle();
+            CHECK (engine.getPlugin (Engine::sendAddress (k), 0, -1, 0) == sendFx);
+            CHECK (engine.captureSetup().sends.size() == 1 && engine.captureSetup().neededFormatVersion() == 4);
+            engine.selectProgram (0, 70); settle();
+
+            // Removed: every sound forgets it, and the pedals that worked it.
+            engine.removeSend (k); settle();
+            CHECK (engine.getSetup().sends.empty());
+            CHECK (engine.getSetup().inputs[0].programs[70].sends.empty());
+            bool anyLeft = false;
+            for (auto& mm : engine.getSetup().inputs[0].programs[70].mappings) anyLeft = anyLeft || MappingDef::sendOf (mm.slot) >= 0;
+            CHECK (! anyLeft);
+            CHECK (levels (8)[0] > 0.01f);
+        }
+
         engine.injectMidi (0, MidiMessage::noteOff (1, 60));
         render (engine, 30);
     }
