@@ -125,7 +125,7 @@ private:
     void refreshTransport();
     void showSongWindow (int songIndex);
 public:
-    /** Puts every open song window (its parts and backing track) back above the
+    /** Puts every open song window (its parts and backing track, and its charts) back above the
         main window, without taking the keyboard: the window says to set the
         keyboards up in the main window and press + Add part, and a click there
         must not bury it. Called on every click in the main window. */

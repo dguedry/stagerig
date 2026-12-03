@@ -168,15 +168,20 @@ void SongsPanel::resized()
     playBtn.setBounds (transport.removeFromLeft (46).reduced (1, 0));
     nextBtn.setBounds (transport.removeFromLeft (72).reduced (1, 0));       // room for "Next part" on one line
     transport.removeFromLeft (4);
-    trackLabel.setBounds (transport);
+    /* The row under Play is always there, so the songs and the set list stay put when a
+       song with parts comes up: its numbered part buttons, or, without any, the line that
+       says where the song is, given the panel's whole width. */
+    r.removeFromTop (3);
+    auto strip = r.removeFromTop (22);
     if (! sceneButtons.empty())
     {
         // Numbered, so ten fit in the panel's width; the name is the tooltip and the label above.
-        r.removeFromTop (3);
-        auto strip = r.removeFromTop (22);
+        trackLabel.setBounds (transport);
         const int w = jmax (22, strip.getWidth() / (int) sceneButtons.size());
         for (auto& b : sceneButtons) b->setBounds (strip.removeFromLeft (w).reduced (1, 0));
     }
+    else
+        trackLabel.setBounds (strip);
     r.removeFromTop (6);
 
     // The set list is what you play from, so it gets the larger half.
@@ -620,6 +625,7 @@ void SongsPanel::addSong()
         engine.captureSong (selectedSong);      // a new song remembers what is up now
         const auto notes = w->getTextEditorContents ("notes").trim();
         if (notes.isNotEmpty()) engine.setSongNotes (selectedSong, notes);
+        engine.selectSong (selectedSong);       // and is the song in play: it is what is playing already
         findBox.clear();                        // the new song is shown whatever was being looked for
         refresh();
     }), false);
@@ -650,7 +656,7 @@ void SongsPanel::removeSong()
 void SongsPanel::captureIntoSelectedSong()
 {
     if (selectedSong < 0 || selectedSong >= (int) engine.getSongs().size()) return;
-    engine.captureSong (selectedSong);
+    engine.captureSong (selectedSong, true);    // a keyboard the song leaves alone stays left alone
     refresh();
 }
 
@@ -689,7 +695,7 @@ void SongsPanel::editSelectedSong()
     auto* w = new AlertWindow ("Edit song",
                                whatItLoads
                                  + "\n\nTo change those, close this, set each keyboard to the sound you "
-                                   "want and press Capture.\n\nThe name, and stage notes: anything you want to "
+                                   "want and press Capture. Below, a keyboard can be left alone instead.\n\nThe name, and stage notes: anything you want to "
                                    "read on the stand.",
                                MessageBoxIconType::NoIcon);
     w->addTextEditor ("name", sg.name, "Name");
@@ -707,6 +713,25 @@ void SongsPanel::editSelectedSong()
     w->addComboBox ("scale", scales, "Scale");
     w->getComboBoxComponent ("key")->setSelectedItemIndex (jlimit (0, 12, sg.keyRoot + 1), dontSendNotification);
     w->getComboBoxComponent ("scale")->setSelectedItemIndex (jlimit (0, MidiFx::numScaleModes() - 1, sg.keyMode), dontSendNotification);
+    /* Each keyboard: the sound the song puts it on, or left alone -- a keyboard that keeps
+       whatever it is on when the song comes up (a pad you change by hand, a keyboard another
+       player looks after). */
+    {
+        const auto& inputs = engine.getSetup().inputs;
+        for (int i = 0; i < (int) inputs.size(); ++i)
+        {
+            const auto& in = inputs[(size_t) i];
+            if (in.isTrack()) continue;
+            const int prog = sg.programFor (i);
+            const int shown = prog >= 0 ? prog : in.currentProgram;
+            const auto& pd = in.programs[(size_t) jlimit (0, InputDef::numPrograms - 1, shown)];
+            w->addComboBox ("keyboard" + String (i),
+                            { String (shown).paddedLeft ('0', 3) + (pd.name.isNotEmpty() ? " " + pd.name : String()) + (prog >= 0 ? String() : "  (what it is on now)"),
+                              "Leave it alone: keep whatever it is on" },
+                            in.name);
+            w->getComboBoxComponent ("keyboard" + String (i))->setSelectedItemIndex (prog >= 0 ? 0 : 1, dontSendNotification);
+        }
+    }
     perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
     w->addButton ("Save", 1, KeyPress (KeyPress::returnKey));
     w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
@@ -722,6 +747,14 @@ void SongsPanel::editSelectedSong()
         engine.setSongTempo (idx, typed.isEmpty() ? 0.0 : typed.getDoubleValue());
         engine.setSongTranspose (idx, w->getTextEditorContents ("transpose").trim().getIntValue());
         engine.setSongKey (idx, w->getComboBoxComponent ("key")->getSelectedItemIndex() - 1, w->getComboBoxComponent ("scale")->getSelectedItemIndex());
+        const auto& inputs = engine.getSetup().inputs;
+        for (int i = 0; i < (int) inputs.size(); ++i)
+            if (auto* box = w->getComboBoxComponent ("keyboard" + String (i)))
+            {
+                const int was = engine.getSongs()[(size_t) idx].programFor (i);
+                if (box->getSelectedItemIndex() == 1) engine.setSongProgram (idx, i, -1);
+                else if (was < 0) engine.setSongProgram (idx, i, inputs[(size_t) i].currentProgram);
+            }
         refresh();
     }), false);
 }
@@ -1705,7 +1738,7 @@ private:
                 owner.engine.setGmChannel (track(), program(), sl, ch, gc);
             }
             else
-                owner.engine.setSlotGainDb (track(), program(), sl, dB);
+                owner.engine.setSlotGainDbInSound (track(), program(), sl, dB);
         }
 
         void setMuted (int ch, bool muted)   { owner.engine.setPartMuted (track(), program(), ch, muted); }
@@ -2238,6 +2271,7 @@ namespace
             setResizable (true, true);
             setResizeLimits (700, 420, 10000, 10000);
             centreWithSize (jmin (getWidth(), getParentMonitorArea().getWidth() - 80), jmin (getHeight(), getParentMonitorArea().getHeight() - 80));
+            getProperties().set ("keepInFront", true);      // see bringSongWindowsForward
             setVisible (true);
             toFront (true);
         }
@@ -2257,8 +2291,8 @@ namespace
 void SongsPanel::bringSongWindowsForward()
 {
     for (int i = Desktop::getInstance().getNumComponents(); --i >= 0;)
-        if (auto* w = dynamic_cast<TracksWindow*> (Desktop::getInstance().getComponent (i)))
-            if (w->isVisible() && ! w->isMinimised())
+        if (auto* w = dynamic_cast<DocumentWindow*> (Desktop::getInstance().getComponent (i)))
+            if (w->getProperties()["keepInFront"] && w->isVisible() && ! w->isMinimised())
                 w->toFront (false);
 }
 

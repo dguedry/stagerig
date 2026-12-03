@@ -989,7 +989,7 @@ private:
 
             auto& e = chain.engine;
             auto& o = chain.owner;
-            on.onClick        = [this, &e, &o] { const auto a = chain.address(); e.setEffectBypassed (a.first, a.second, chain.slot, index, ! on.getToggleState()); o.markDirty(); };
+            on.onClick        = [this, &e, &o] { const auto a = chain.address(); e.setEffectBypassed (a.first, a.second, chain.slot, index, ! on.getToggleState()); o.markSlotEdited (a.first, a.second); };
             guiBtn.onClick    = [this, &e, &o] { const auto a = chain.address();
                                                  if (def.isSend()) chain.showSendMenu (index, def, guiBtn);
                                                  else if (def.isBuiltIn()) chain.showBuiltInMenu (index, def, guiBtn);
@@ -1004,6 +1004,8 @@ private:
         {
             def = d;
             alive = loaded;
+            if (const auto a = chain.address(); chain.engine.editIsForThePart (a.first, a.second))
+                def.bypassed = chain.engine.effectBypassedNow (a.first, a.second, chain.slot, index);   // what the part has it on
             on.setToggleState (! def.bypassed, dontSendNotification);
             PluginDescription forIcon = def.plugin;
             if (def.isSend()) { forIcon = {}; forIcon.name = def.portName; forIcon.pluginFormatName = "MIDI"; }   // the port's initials
@@ -1718,8 +1720,8 @@ public:
 
             auto& e = panel.engine;
             auto& o = panel.owner;
-            enabled.onClick   = [this, &e, &o] { e.setSlotEnabled   (o.getSelectedInput(), o.getEditedProgram(), index, enabled.getToggleState()); o.markDirty(); };
-            gain.onValueChange      = [this, &e, &o] { e.setSlotGainDb    (o.getSelectedInput(), o.getEditedProgram(), index, (float) gain.getValue()); o.markDirty(); };
+            enabled.onClick   = [this, &e, &o] { e.setSlotEnabled   (o.getSelectedInput(), o.getEditedProgram(), index, enabled.getToggleState()); o.markSlotEdited (o.getSelectedInput(), o.getEditedProgram()); };
+            gain.onValueChange      = [this, &e, &o] { e.setSlotGainDb    (o.getSelectedInput(), o.getEditedProgram(), index, (float) gain.getValue()); o.markSlotEdited (o.getSelectedInput(), o.getEditedProgram()); };
             transpose.onValueChange = [this, &e, &o] { e.setSlotTranspose (o.getSelectedInput(), o.getEditedProgram(), index, (int) transpose.getValue()); o.markDirty(); };
             keyRange.onValueChange  = [this, &e, &o] { e.setSlotKeyRange (o.getSelectedInput(), o.getEditedProgram(), index, (int) keyRange.getMinValue(), (int) keyRange.getMaxValue());
                                                        updateKeyCaption(); o.markDirty(); };
@@ -1741,8 +1743,14 @@ public:
             };
         }
 
-        void update (const SlotDef& def, bool loaded, bool loading, const String& error, int inputIndex, int program)
+        void update (const SlotDef& saved, bool loaded, bool loading, const String& error, int inputIndex, int program)
         {
+            SlotDef def = saved;
+            if (panel.engine.editIsForThePart (inputIndex, program))   // what the part has it on
+            {
+                def.enabled = panel.engine.slotEnabledNow (inputIndex, program, index);
+                def.gainDb  = panel.engine.slotGainDbNow  (inputIndex, program, index);
+            }
             alive = loaded;
             guiBtn.setVisible (true);
             enabled.setToggleState (def.enabled, dontSendNotification);
@@ -4657,6 +4665,13 @@ void MainComponent::saveSetup (bool forceAskForFile)
         if (! f.hasFileExtension ("json")) f = f.withFileExtension ("stagerig.json");
         saveSetupTo (f);
     });
+}
+
+void MainComponent::markSlotEdited (int inputIndex, int program)
+{
+    markDirty();
+    if (! Engine::isOutputAddress (inputIndex) && engine.editIsForThePart (inputIndex, program))
+        showStatus ("For the part you are setting up: Capture (or + Add part) keeps it. The sound itself, in other songs, is unchanged.");
 }
 
 bool MainComponent::saveSetupTo (const File& f)

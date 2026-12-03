@@ -91,6 +91,9 @@ public:
     std::unique_ptr<PluginWatch> pluginWatch;
     /** Marks the setup as changed so the periodic autosave picks it up. */
     void markDirty()                        { dirty = true; }
+    /** After switching an instrument or effect, or setting a level: dirty, and in a song with
+        parts, a word that the change is for the part being set up, not the sound itself. */
+    void markSlotEdited (int inputIndex, int program);
     /** ARA-only plugins need an ARA host; they may show an empty editor and can hang. */
     static bool looksLikeAraPlugin (const juce::PluginDescription&);
     void selectInput (int);

@@ -488,7 +488,7 @@ struct StemDef
     program action. */
 struct ActionDef
 {
-    enum class Kind { program, part, effect, midi, instrument };
+    enum class Kind { program, part, effect, midi, instrument, tempo, preset };
     Kind kind = Kind::program;
     int input = 0;                   // program, effect: which input
     int program = 0;                 // program: which of the input's programs; effect: the program the effect lives in (-1 = whichever is current)
@@ -501,6 +501,8 @@ struct ActionDef
     int data1 = 0, data2 = 127;      // midi: the program, or the controller and its value, or the note and its velocity
     int slot = 0;                    // instrument: which of the program's instruments (`on` says whether it plays)
     float gainDb = 0.0f;             // instrument: its level
+    double bpm = 120.0;              // tempo: the new tempo
+    juce::String presetName;         // preset: the name of the plugin's program `data1`, for showing (slot says which instrument)
 
     juce::var toVar() const;
     static ActionDef fromVar (const juce::var&);

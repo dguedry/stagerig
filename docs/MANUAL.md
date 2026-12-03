@@ -1138,7 +1138,9 @@ It stores what each keyboard is playing now, plus the tempo and transpose.
 A song holds a **program number per input**, not a copy of the plugins. So
 editing sound 002 changes every song that uses it: one place to fix a sound.
 An input the song does not name is left alone, which is what you want for a
-keyboard you are not using in that number.
+keyboard you are not using in that number. **Edit...** sets that per
+keyboard: pick **Leave it alone: keep whatever it is on**, and Capture keeps
+it so.
 
 - **Edit...** opens the song: **Name**, **Stage notes**, **Tempo**,
   **Transpose**, **Key** and **Scale**, and **Save**.
@@ -1250,8 +1252,12 @@ sound as saved is never changed by playing it, and picking the sound any
 other way -- from the list, a pedal, the keyboard's own buttons -- plays it
 as saved. The instrument rows, the effect rows, the Stage panel and the
 tablet show what plays now. Turning an instrument or an effect on or off, or
-a level, by hand always changes the sound as saved, in a part or not; a
-part keeps what it was captured with until you press its **Capture** again.
+a level, while a song with parts is up is for that part too: the status line
+says so, the sound as saved (and every other song that uses it) is
+unchanged, and the part keeps it once you press **+ Add part** or its
+**Capture**. With no song with parts up, the same switch changes the sound
+itself. A part keeps what it was captured with until you press its
+**Capture** again.
 
 **The keyboards' program changes pick the part**, under the parts in the
 song's window and under **Options**, lets a keyboard's patch buttons step
@@ -1576,6 +1582,13 @@ own words:
 - **Mute** or **unmute a part of the MIDI files** -- the piano part plays
   itself in the verse and is yours in the chorus.
 - **Bypass an effect** or **turn an effect on** -- the delay only in the solo.
+- **Turn an instrument off** or **on**, or **set an instrument's level**
+  (typed in dB) -- the strings in for the chorus, a little under the piano.
+- **Switch an instrument to one of its presets** -- the plugin's own list.
+  It is for the part: the next part or song without one gives the plugin
+  back the sound's own setting, and saving keeps the sound's.
+- **Change the tempo** -- for delays and arpeggios; the parts without a
+  tempo of their own go back to the song's.
 - **Send MIDI to a device** -- a program change, controller or note to a
   lighting desk or a hardware synth: part 5 when the bridge starts.
 

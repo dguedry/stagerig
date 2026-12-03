@@ -602,7 +602,7 @@ File chartsFolderFor (const File& setupFile)
 var ActionDef::toVar() const
 {
     auto* o = new DynamicObject();
-    static const char* kinds[] = { "program", "part", "effect", "midi", "instrument" };
+    static const char* kinds[] = { "program", "part", "effect", "midi", "instrument", "tempo", "preset" };
     o->setProperty ("kind", kinds[(int) kind]);
     switch (kind)
     {
@@ -628,6 +628,16 @@ var ActionDef::toVar() const
             o->setProperty ("on", on);
             o->setProperty ("gainDb", gainDb);
             break;
+        case Kind::tempo:
+            o->setProperty ("bpm", bpm);
+            break;
+        case Kind::preset:
+            o->setProperty ("input", input);
+            if (program >= 0) o->setProperty ("program", program);
+            o->setProperty ("slot", slot);
+            o->setProperty ("preset", data1);
+            o->setProperty ("presetName", presetName);
+            break;
         case Kind::midi:
             o->setProperty ("portIdentifier", portIdentifier);
             o->setProperty ("portName", portName);
@@ -645,9 +655,9 @@ ActionDef ActionDef::fromVar (const var& v)
     ActionDef a;
     const auto kind = propStr (v, "kind");
     a.kind = kind == "part" ? Kind::part : kind == "effect" ? Kind::effect : kind == "midi" ? Kind::midi
-           : kind == "instrument" ? Kind::instrument : Kind::program;
+           : kind == "instrument" ? Kind::instrument : kind == "tempo" ? Kind::tempo : kind == "preset" ? Kind::preset : Kind::program;
     a.input   = jmax (0, prop<int> (v, "input", 0));
-    a.program = jlimit (-1, InputDef::numPrograms - 1, prop<int> (v, "program", a.kind == Kind::effect || a.kind == Kind::instrument ? -1 : 0));
+    a.program = jlimit (-1, InputDef::numPrograms - 1, prop<int> (v, "program", a.kind == Kind::effect || a.kind == Kind::instrument || a.kind == Kind::preset ? -1 : 0));
     a.slot    = jmax (0, prop<int> (v, "slot", 0));
     a.gainDb  = jlimit (-60.0f, 12.0f, (float) prop<double> (v, "gainDb", 0.0));
     a.channel = jlimit (1, 16, prop<int> (v, "channel", 1));
@@ -660,6 +670,9 @@ ActionDef ActionDef::fromVar (const var& v)
     a.midiType = t == "cc" ? MidiType::controller : t == "note" ? MidiType::noteOn : MidiType::programChange;
     a.data1 = jlimit (0, 127, prop<int> (v, "data1", 0));
     a.data2 = jlimit (0, 127, prop<int> (v, "data2", 127));
+    a.bpm = jlimit (20.0, 300.0, prop<double> (v, "bpm", 120.0));
+    if (a.kind == Kind::preset) a.data1 = jmax (0, prop<int> (v, "preset", 0));
+    a.presetName = propStr (v, "presetName");
     return a;
 }
 

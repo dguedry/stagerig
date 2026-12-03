@@ -2079,9 +2079,9 @@ void Engine::removeInput (int inputIndex)
         {
             auto& acts = m.actions;
             acts.erase (std::remove_if (acts.begin(), acts.end(), [inputIndex] (const ActionDef& a)
-                { return (a.kind == ActionDef::Kind::program || a.kind == ActionDef::Kind::effect || a.kind == ActionDef::Kind::instrument) && a.input == inputIndex; }), acts.end());
+                { return (a.kind == ActionDef::Kind::program || a.kind == ActionDef::Kind::effect || a.kind == ActionDef::Kind::instrument || a.kind == ActionDef::Kind::preset) && a.input == inputIndex; }), acts.end());
             for (auto& a : acts)
-                if ((a.kind == ActionDef::Kind::program || a.kind == ActionDef::Kind::effect || a.kind == ActionDef::Kind::instrument) && a.input > inputIndex) --a.input;
+                if ((a.kind == ActionDef::Kind::program || a.kind == ActionDef::Kind::effect || a.kind == ActionDef::Kind::instrument || a.kind == ActionDef::Kind::preset) && a.input > inputIndex) --a.input;
         }
     }
     // Slots that played this input's sounds, or a later input's, follow the renumbering.
@@ -2845,14 +2845,15 @@ void Engine::setSongProgram (int songIndex, int inputIndex, int program)
     listeners.call ([] (Listener& l) { l.setupChanged(); });
 }
 
-void Engine::captureSong (int songIndex)
+void Engine::captureSong (int songIndex, bool keepLeftAlone)
 {
     if (songIndex < 0 || songIndex >= (int) setup.songs.size()) return;
 
     auto& s = setup.songs[(size_t) songIndex];
+    const auto before = s.programs;
     s.programs.assign (setup.inputs.size(), -1);
     for (size_t i = 0; i < setup.inputs.size(); ++i)
-        s.programs[i] = setup.inputs[i].currentProgram;
+        s.programs[i] = keepLeftAlone && i < before.size() && before[i] < 0 ? -1 : setup.inputs[i].currentProgram;
     s.tempoBpm = setup.tempoBpm;
     s.transpose = liveTranspose.load();
     listeners.call ([] (Listener& l) { l.setupChanged(); });
@@ -2942,6 +2943,7 @@ void Engine::selectSong (int songIndex, int scene)
     if (songIndex < 0 || songIndex >= (int) setup.songs.size()) return;
     songInPlay = songIndex;
     currentScene = -1;
+    restorePartPresets ({});
 
     const auto& s = setup.songs[(size_t) songIndex];
     /* A song with scenes opens on one: the inputs that scene puts on a
@@ -3002,6 +3004,12 @@ void Engine::selectScene (int index)
     if (index < 0 || index >= (int) song.markers.size()) return;
     currentScene = index;
     const auto actions = song.markers[(size_t) index].actions;      // a copy: an action may edit the setup
+    restorePartPresets (actions);
+    // A part without a tempo of its own plays at the song's, when another part changes it.
+    const auto isTempo = [] (const ActionDef& a) { return a.kind == ActionDef::Kind::tempo; };
+    if (song.tempoBpm > 0.0 && std::none_of (actions.begin(), actions.end(), isTempo)
+        && std::any_of (song.markers.begin(), song.markers.end(), [&] (const MarkerDef& m) { return std::any_of (m.actions.begin(), m.actions.end(), isTempo); }))
+        setTempoBpm (song.tempoBpm);
     for (const auto& a : actions) performAction (songIndex, a);
     listeners.call ([] (Listener& l) { l.transportChanged(); });
 }
@@ -3160,7 +3168,7 @@ void Engine::setPartMuted (int inputIndex, int program, int channel, bool muted)
         setGmChannel (inputIndex, program, sl, channel, gc);
     }
     else
-        setSlotEnabled (inputIndex, program, sl, ! muted);
+        setSlotEnabledInSound (inputIndex, program, sl, ! muted);
 }
 
 bool Engine::isPartMuted (int inputIndex, int program, int channel) const
@@ -3255,6 +3263,38 @@ void Engine::setSongStart (int songIndex, double seconds)
     listeners.call ([] (Listener& l) { l.transportChanged(); l.setupChanged(); });
 }
 
+bool Engine::isPresetForPart (int inputIndex, int program, int slot) const
+{
+    const ScopedLock sl (presetsLock);
+    for (const auto& k : presetsForPart)
+        if (k[0] == inputIndex && k[1] == program && k[2] == slot) return true;
+    return false;
+}
+
+void Engine::restorePartPresets (const std::vector<ActionDef>& upcoming)
+{
+    std::vector<std::array<int, 3>> giveBack;
+    {
+        const ScopedLock sl (presetsLock);
+        for (auto it = presetsForPart.begin(); it != presetsForPart.end();)
+        {
+            const auto& k = *it;
+            const bool again = std::any_of (upcoming.begin(), upcoming.end(), [&] (const ActionDef& a)
+            {
+                return a.kind == ActionDef::Kind::preset && a.input == k[0] && a.slot == k[2]
+                    && (a.program >= 0 ? a.program : (validInput (a.input) ? setup.inputs[(size_t) a.input].currentProgram : -1)) == k[1];
+            });
+            if (again) { ++it; continue; }
+            giveBack.push_back (k);
+            it = presetsForPart.erase (it);
+        }
+    }
+    for (const auto& k : giveBack)
+        if (auto* def = defFor (k[0], k[1]); def != nullptr && k[2] < (int) def->slots.size())
+            if (auto* p = getPlugin (k[0], k[1], k[2]); p != nullptr && p->isAlive() && ! def->slots[(size_t) k[2]].state.isEmpty())
+                p->setState (def->slots[(size_t) k[2]].state);
+}
+
 void Engine::performAction (int songIndex, const ActionDef& a)
 {
     switch (a.kind)
@@ -3277,6 +3317,25 @@ void Engine::performAction (int songIndex, const ActionDef& a)
         case ActionDef::Kind::instrument:
             if (validInput (a.input))
                 setSlotLive (a.input, a.program >= 0 ? a.program : setup.inputs[(size_t) a.input].currentProgram, a.slot, a.on, a.gainDb);
+            break;
+        case ActionDef::Kind::tempo:
+            setTempoBpm (a.bpm);
+            listeners.call ([] (Listener& l) { l.transportChanged(); });
+            break;
+        case ActionDef::Kind::preset:
+            // For the part only: the sound keeps its own setting (see presetsForPart).
+            if (validInput (a.input))
+            {
+                const int prog = a.program >= 0 ? a.program : setup.inputs[(size_t) a.input].currentProgram;
+                if (auto* p = getPlugin (a.input, prog, a.slot); p != nullptr && p->isAlive())
+                {
+                    {
+                        const ScopedLock sl (presetsLock);
+                        if (! isPresetForPart (a.input, prog, a.slot)) presetsForPart.push_back ({ a.input, prog, a.slot });
+                    }
+                    p->setProgram (a.data1);
+                }
+            }
             break;
         case ActionDef::Kind::midi:
         {
@@ -3335,6 +3394,17 @@ String Engine::describeAction (const ActionDef& a) const
             const String what = a.slot < (int) prog.slots.size() ? prog.slots[(size_t) a.slot].displayName() : "instrument " + String (a.slot + 1);
             const String level = a.gainDb <= -59.9f ? String ("silent") : (a.gainDb >= 0.0f ? "+" : "") + String (a.gainDb, 1) + " dB";
             return a.on ? what + " on " + in.name + " plays at " + level : "Turn off " + what + " on " + in.name;
+        }
+        case ActionDef::Kind::tempo:
+            return "Tempo to " + String (a.bpm, a.bpm == std::floor (a.bpm) ? 0 : 1) + " BPM";
+        case ActionDef::Kind::preset:
+        {
+            if (! validInput (a.input)) return "a preset on a keyboard that is gone";
+            const auto& in = setup.inputs[(size_t) a.input];
+            const int p = jlimit (0, InputDef::numPrograms - 1, a.program >= 0 ? a.program : in.currentProgram);
+            const auto& prog = in.programs[(size_t) p];
+            const String what = a.slot < (int) prog.slots.size() ? prog.slots[(size_t) a.slot].plugin.name : "instrument " + String (a.slot + 1);
+            return what + " on " + in.name + " to its preset " + String (a.data1 + 1) + (a.presetName.isNotEmpty() ? " " + a.presetName : String());
         }
         case ActionDef::Kind::midi:
         {
@@ -4465,7 +4535,8 @@ bool Engine::captureProgramState (int inputIndex, ProgramRuntime& rt, int timeou
 
     for (size_t s = 0; s < rt.slots.size() && s < def.slots.size(); ++s)
     {
-        capture (*rt.slots[s], def.slots[s].state, &def.slots[s].stateFormat);
+        if (! isPresetForPart (inputIndex, rt.program, (int) s))      // a part's preset is not the sound's
+            capture (*rt.slots[s], def.slots[s].state, &def.slots[s].stateFormat);
         auto& fxRt = rt.slots[s]->effects;
         auto& fxDef = def.slots[s].effects;
         for (size_t e = 0; e < fxRt.size() && e < fxDef.size(); ++e)
@@ -4525,7 +4596,7 @@ void Engine::removeSlot (int inputIndex, int program, int slotIndex)
         for (auto& m : song.markers)
         {
             auto& acts = m.actions;
-            auto here = [=] (const ActionDef& a) { return a.kind == ActionDef::Kind::instrument && a.input == inputIndex && a.program == program; };
+            auto here = [=] (const ActionDef& a) { return (a.kind == ActionDef::Kind::instrument || a.kind == ActionDef::Kind::preset) && a.input == inputIndex && a.program == program; };
             acts.erase (std::remove_if (acts.begin(), acts.end(), [&] (const ActionDef& a) { return here (a) && a.slot == slotIndex; }), acts.end());
             for (auto& a : acts) if (here (a) && a.slot > slotIndex) --a.slot;
         }
@@ -4587,7 +4658,30 @@ void Engine::setSlotControlMap (int inputIndex, int program, int slotIndex, cons
     notifyContent (inputIndex, program);
 }
 
-PERF_SLOT_SETTER (setSlotEnabled,    enabled,    enabled.store (v))
+PERF_SLOT_SETTER (setSlotEnabledInSound, enabled,  enabled.store (v))
+
+bool Engine::editIsForThePart (int inputIndex, int program) const
+{
+    /* While a song with parts is in play, switching an instrument or effect on
+       the sound that is playing, or setting an instrument's level, is part of
+       setting up a part: it changes what plays now, for Capture or + Add part
+       to keep, and leaves the sound as saved -- so another song using the same
+       sound does not come up the way this song's outro left it. */
+    return validInput (inputIndex) && setup.inputs[(size_t) inputIndex].currentProgram == program
+        && songHasScenes (currentSongIndex());
+}
+
+void Engine::setSlotEnabled (int inputIndex, int program, int slotIndex, bool on)
+{
+    if (editIsForThePart (inputIndex, program)) setSlotLive (inputIndex, program, slotIndex, on, slotGainDbNow (inputIndex, program, slotIndex));
+    else setSlotEnabledInSound (inputIndex, program, slotIndex, on);
+}
+
+void Engine::setSlotGainDb (int inputIndex, int program, int slotIndex, float dB)
+{
+    if (editIsForThePart (inputIndex, program)) setSlotLive (inputIndex, program, slotIndex, slotEnabledNow (inputIndex, program, slotIndex), dB);
+    else setSlotGainDbInSound (inputIndex, program, slotIndex, dB);
+}
 
 void Engine::setSlotLive (int inputIndex, int program, int slotIndex, bool on, float gainDb)
 {
@@ -4643,7 +4737,7 @@ float Engine::slotGainDbNow (int inputIndex, int program, int slotIndex) const
     }
     return saved;
 }
-PERF_SLOT_SETTER (setSlotGainDb,     gainDb,     gain.store (Decibels::decibelsToGain (v, -60.0f)))
+PERF_SLOT_SETTER (setSlotGainDbInSound, gainDb,     gain.store (Decibels::decibelsToGain (v, -60.0f)))
 PERF_SLOT_SETTER (setSlotTranspose,  transpose,  transpose.store (v))
 PERF_SLOT_SETTER (setSlotOutChannel, outChannel, outChannel.store (v))
 PERF_SLOT_SETTER (setSlotListensTo, listensTo, listensTo.store (v & SlotDef::kAllChannels))
@@ -4936,6 +5030,7 @@ void Engine::moveEffect (int inputIndex, int program, int slot, int from, int to
 
 void Engine::setEffectBypassed (int inputIndex, int program, int slot, int effect, bool b)
 {
+    if (! isOutputAddress (inputIndex) && editIsForThePart (inputIndex, program)) { setEffectLive (inputIndex, program, slot, effect, ! b); return; }
     auto* defPtr = defFor (inputIndex, program);
     if (defPtr == nullptr) return;
     auto& def = *defPtr;
@@ -5609,6 +5704,7 @@ void Engine::handleAsyncUpdate()
                     if (mk >= 0 && mk < (int) song.markers.size())
                     {
                         const auto actions = song.markers[(size_t) mk].actions;      // a copy: an action may edit the setup
+                        restorePartPresets (actions);
                         for (const auto& a : actions) performAction (trackSong, a);
                     }
                 }

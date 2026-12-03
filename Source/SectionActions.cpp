@@ -249,16 +249,97 @@ namespace
                 menu.addSubMenu ("Turn an instrument on", onMenu, onMenu.getNumItems() > 0);
             }
 
+            // An instrument's level, typed in; and a plugin's own presets.
+            std::vector<ActionDef> levels;          // id = 20000 + index
+            {
+                PopupMenu levelMenu, presetMenu;
+                for (int i = 0; i < (int) setup.inputs.size(); ++i)
+                {
+                    const auto& in = setup.inputs[(size_t) i];
+                    if (in.isTrack()) continue;
+                    const auto& prog = in.programs[(size_t) in.currentProgram];
+                    PopupMenu lv, pr;
+                    for (int sl = 0; sl < (int) prog.slots.size(); ++sl)
+                    {
+                        ActionDef a; a.kind = ActionDef::Kind::instrument; a.input = i; a.program = in.currentProgram; a.slot = sl; a.on = true;
+                        a.gainDb = engine.slotGainDbNow (i, in.currentProgram, sl);
+                        levels.push_back (a);
+                        const String name = prog.slots[(size_t) sl].displayName();
+                        lv.addItem (20000 + (int) levels.size() - 1, name + "   (now " + String (a.gainDb, 1) + " dB)...");
+
+                        auto* plugin = engine.getPlugin (i, in.currentProgram, sl);
+                        if (plugin == nullptr || ! plugin->isAlive()) continue;
+                        const auto names = plugin->getProgramNames();
+                        PopupMenu presets;
+                        for (int n = 0; n < names.size(); ++n)
+                        {
+                            if (names[n].isEmpty()) continue;
+                            ActionDef p; p.kind = ActionDef::Kind::preset; p.input = i; p.program = in.currentProgram; p.slot = sl;
+                            p.data1 = n; p.presetName = names[n];
+                            add (presets, String (n + 1) + "  " + names[n], p);
+                        }
+                        if (presets.getNumItems() > 1) pr.addSubMenu (name, presets);   // one is the plugin's only sound: nothing to switch to
+                    }
+                    const String title = in.name + "  (its sound now: " + String (in.currentProgram).paddedLeft ('0', 3) + " " + prog.name + ")";
+                    if (lv.getNumItems() > 0) levelMenu.addSubMenu (title, lv);
+                    if (pr.getNumItems() > 0) presetMenu.addSubMenu (title, pr);
+                }
+                menu.addSubMenu ("Set an instrument's level", levelMenu, levelMenu.getNumItems() > 0);
+                menu.addSubMenu ("Switch an instrument to one of its presets", presetMenu, presetMenu.getNumItems() > 0);
+            }
+
+            menu.addItem (10001, "Change the tempo...");
             menu.addSeparator();
             menu.addItem (10000, "Send MIDI to a device (lights, a hardware synth)...");
 
             SafePointer<ActionsComponent> self (this);
-            menu.showMenuAsync (PopupMenu::Options().withTargetComponent (addBtn), [self, choices] (int r)
+            menu.showMenuAsync (PopupMenu::Options().withTargetComponent (addBtn), [self, choices, levels] (int r)
             {
                 if (self == nullptr || r <= 0) return;
                 if (r == 10000) { self->askMidiAction(); return; }
+                if (r == 10001) { self->askTempoAction(); return; }
+                if (r >= 20000 && r - 20000 < (int) levels.size()) { self->askLevelAction (levels[(size_t) r - 20000]); return; }
                 if (r <= (int) choices.size()) self->addAction (choices[(size_t) r - 1]);
             });
+        }
+
+        /** Asks for a number (a level, a tempo) and adds the action made with it. */
+        void askNumber (const String& title, const String& message, const String& label, double now, int decimals,
+                        std::function<void (ActionDef&, double)> fill, ActionDef a)
+        {
+            auto* w = new AlertWindow (title, message, MessageBoxIconType::NoIcon);
+            w->addTextEditor ("value", String (now, decimals), label);
+            perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
+            w->addButton ("Add", 1, KeyPress (KeyPress::returnKey));
+            w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+            SafePointer<ActionsComponent> self (this);
+            w->enterModalState (true, ModalCallbackFunction::create ([self, w, fill, a] (int r) mutable
+            {
+                std::unique_ptr<AlertWindow> owned (w);
+                const auto text = w->getTextEditorContents ("value").trim();
+                if (r == 0 || self == nullptr || text.isEmpty()) return;
+                fill (a, text.getDoubleValue());
+                self->addAction (a);
+            }));
+        }
+
+        void askLevelAction (const ActionDef& a)
+        {
+            askNumber ("Set an instrument's level",
+                       "The level it plays at in this part, in dB: 0 is as loud as it comes, -6 about half as loud, -60 silent. "
+                       "It is turned on, too.",
+                       "Level in dB (-60 to +12)", a.gainDb, 1,
+                       [] (ActionDef& d, double v) { d.gainDb = (float) jlimit (-60.0, 12.0, v); d.on = true; }, a);
+        }
+
+        void askTempoAction()
+        {
+            ActionDef a; a.kind = ActionDef::Kind::tempo;
+            askNumber ("Change the tempo",
+                       "The tempo from this part on, in beats per minute: for delays, arpeggios and anything else that follows the tempo. "
+                       "Parts without a tempo of their own go back to the song's.",
+                       "Tempo in BPM (20 to 300)", engine.getTempoBpm(), 0,
+                       [] (ActionDef& d, double v) { d.bpm = jlimit (20.0, 300.0, v); }, a);
         }
 
         void askMidiAction()

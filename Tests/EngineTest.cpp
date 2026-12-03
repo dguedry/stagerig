@@ -6443,13 +6443,13 @@ int main()
                         const auto& saved = engine.getSetup().inputs[0].programs[96].slots;
                         engine.selectSong (varied); settle();                     // the outro first
                         CHECK (engine.getScene() == outro && ! engine.slotEnabledNow (0, 96, 1) && std::abs (engine.slotGainDbNow (0, 96, 0)) < 0.01f);
-                        CHECK (saved[1].enabled && std::abs (saved[0].gainDb + 6.0f) < 0.01f);      // the program as saved is not the scene's
+                        CHECK (saved[1].enabled && std::abs (saved[0].gainDb) < 0.01f);      // edits for the parts stayed out of the sound
                         engine.selectScene (verseV); settle();
                         CHECK (engine.slotEnabledNow (0, 96, 1) && std::abs (engine.slotGainDbNow (0, 96, 0) + 6.0f) < 0.01f);
                         engine.selectScene (outro); settle();
                         CHECK (! engine.slotEnabledNow (0, 96, 1));
                         engine.selectProgram (0, 96); settle();                   // picked by itself: as saved
-                        CHECK (engine.slotEnabledNow (0, 96, 1) && std::abs (engine.slotGainDbNow (0, 96, 0) + 6.0f) < 0.01f);
+                        CHECK (engine.slotEnabledNow (0, 96, 1) && std::abs (engine.slotGainDbNow (0, 96, 0)) < 0.01f);
                         engine.selectScene (outro); settle();
                         const auto kept = engine.captureSetup (-1, false);
                         CHECK (kept.inputs[0].programs[96].slots[1].enabled);    // a scene's setting is never saved into the program
@@ -6500,6 +6500,33 @@ int main()
                             engine.injectMidi (0, MidiMessage::programChange (1, 95)); settle();
                             CHECK (engine.getSetup().inputs[0].currentProgram == 95);
                             engine.selectProgram (0, 96); settle();
+                            engine.selectScene (outro); settle();
+                        }
+
+                        /* Hand-made actions: a level typed in, a tempo for one part (the
+                           others go back to the song's), a plugin preset; all read back. */
+                        {
+                            engine.setSongTempo (varied, 100.0);
+                            auto markers = vs.markers;
+                            ActionDef lv; lv.kind = ActionDef::Kind::instrument; lv.input = 0; lv.program = 96; lv.slot = 1; lv.gainDb = -12.0f;
+                            ActionDef tp; tp.kind = ActionDef::Kind::tempo; tp.bpm = 132.0;
+                            markers[(size_t) verseV].actions.push_back (lv);
+                            markers[(size_t) verseV].actions.push_back (tp);
+                            engine.setSongMarkers (varied, markers);
+                            engine.selectScene (verseV); settle();
+                            CHECK (std::abs (engine.getTempoBpm() - 132.0) < 0.01 && std::abs (engine.slotGainDbNow (0, 96, 1) + 12.0f) < 0.01f);
+                            engine.selectScene (outro); settle();
+                            CHECK (std::abs (engine.getTempoBpm() - 100.0) < 0.01);
+                            CHECK (engine.describeAction (tp) == "Tempo to 132 BPM");
+                            ActionDef pr; pr.kind = ActionDef::Kind::preset; pr.input = 0; pr.program = 96; pr.slot = 0; pr.data1 = 4; pr.presetName = "Warm";
+                            const auto back = ActionDef::fromVar (pr.toVar()), tback = ActionDef::fromVar (tp.toVar());
+                            CHECK (back.kind == ActionDef::Kind::preset && back.data1 == 4 && back.slot == 0 && back.program == 96 && back.presetName == "Warm");
+                            CHECK (tback.kind == ActionDef::Kind::tempo && std::abs (tback.bpm - 132.0) < 0.01);
+                            CHECK (engine.describeAction (pr).contains ("preset 5 Warm"));
+                            // An edit while a part plays is the part's: the sound in other songs is unchanged.
+                            CHECK (engine.editIsForThePart (0, 96));
+                            engine.setSlotGainDb (0, 96, 1, -3.0f);
+                            CHECK (std::abs (engine.slotGainDbNow (0, 96, 1) + 3.0f) < 0.01f && std::abs (saved[1].gainDb) < 0.01f);
                             engine.selectScene (outro); settle();
                         }
 

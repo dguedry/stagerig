@@ -428,6 +428,7 @@ namespace
             setResizable (true, true);
             setResizeLimits (640, 420, 10000, 10000);
             centreWithSize (jmin (1100, getParentMonitorArea().getWidth() - 80), jmin (900, getParentMonitorArea().getHeight() - 80));
+            getProperties().set ("keepInFront", true);      // a click in the main window leaves it in front (SongsPanel::bringSongWindowsForward)
             setVisible (true);
         }
 

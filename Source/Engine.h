@@ -355,7 +355,7 @@ public:
     /** Fills a song from what is loaded right now: every input's current
         program, and the current tempo. Building a set is then "get the sound
         right, press Capture". */
-    void captureSong (int songIndex);
+    void captureSong (int songIndex, bool keepLeftAlone = false);   // keepLeftAlone: a keyboard the song leaves alone stays left alone
     void addSongChart (int songIndex, const ChartRef&);
     void removeSongChart (int songIndex, int chartIndex);
 
@@ -565,8 +565,14 @@ public:
     // Slots (instruments)
     bool addSlot (int inputIndex, int program, const juce::PluginDescription&, juce::String& error);
     void removeSlot (int inputIndex, int program, int slot);
+    /** An instrument on or off, and its level. While a song with parts is in play these change
+        the sound that is playing for now only (see editIsForThePart); otherwise the sound itself. */
     void setSlotEnabled   (int inputIndex, int program, int slot, bool);
+    bool editIsForThePart (int inputIndex, int program) const;
     void setSlotGainDb    (int inputIndex, int program, int slot, float);
+    /** The same, always on the sound itself. */
+    void setSlotEnabledInSound (int inputIndex, int program, int slot, bool);
+    void setSlotGainDbInSound  (int inputIndex, int program, int slot, float);
     /** A scene's instrument action: on or off and at a level for now, the
         program as saved left as it is (selectProgram puts it back). */
     void setSlotLive (int inputIndex, int program, int slot, bool on, float gainDb);
@@ -977,6 +983,15 @@ private:
     std::atomic<int> liveTranspose { 0 };
     /** The song last selected, whether from the set list or outside it: the one in play. -1 = none yet. */
     int songInPlay = -1;
+    /* Instruments a part has switched to another of the plugin's presets
+       (ActionDef::Kind::preset): {input, program, slot}. The sound keeps its
+       own saved setting (captureProgramState leaves them be), and gets it
+       back when a part or song without that change comes. */
+    std::vector<std::array<int, 3>> presetsForPart;
+    mutable juce::CriticalSection presetsLock;      // captureProgramState also runs off the message thread
+    bool isPresetForPart (int inputIndex, int program, int slot) const;
+    /** Gives back their own setting to the instruments that `upcoming` does not switch to a preset. */
+    void restorePartPresets (const std::vector<ActionDef>& upcoming);
     juce::String saidNoInputsOn;         // the device last said to have no inputs, to say it once
 
     /** Every MIDI input there is, held open and read from the moment StageRig
