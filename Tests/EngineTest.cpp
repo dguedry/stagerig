@@ -6194,6 +6194,104 @@ int main()
             engine.clearProgram (1, 7);
         }
 
+        // --- shared instruments: one plugin, played from many sounds, each on a channel ---------
+        {
+            for (int p : { 20, 21, 22 }) engine.clearProgram (0, p);
+            const int k = engine.addSharedInstrument (0, 20, synth);
+            CHECK (k == 0 && engine.getSetup().shared.size() == 1 && engine.getSetup().shared[0].name == synth.name);
+            CHECK (engine.addSharedSlot (0, 21, k, 2));
+            settle();
+            const auto& rows20 = engine.getSetup().inputs[0].programs[20].slots;
+            const auto& rows21 = engine.getSetup().inputs[0].programs[21].slots;
+            CHECK (rows20.size() == 1 && rows20[0].isShared() && rows20[0].outChannel == 1);
+            CHECK (rows21.size() == 1 && rows21[0].displayName() == synth.name + " (shared), channel 2");
+            CHECK (engine.getSetup().sharedUses (k) == 2);
+            CHECK (engine.isPluginAlive (0, 20, 0) && engine.isPluginAlive (0, 21, 0));   // a row is as alive as its shared instrument
+            CHECK (engine.isPluginAlive (Engine::sharedAddress, k, 0));
+            CHECK (engine.getPluginLoadError (0, 21, 0).isEmpty());
+
+            auto playOn = [&] (int program)
+            {
+                engine.selectProgram (0, program);
+                pump (30);
+                const bool nothingLoads = ! engine.hasPendingLoads();
+                engine.injectMidi (0, MidiMessage::noteOn (1, 60, (uint8) 100));
+                const float on = levels (8)[0];
+                engine.injectMidi (0, MidiMessage::noteOff (1, 60));
+                levels (120);
+                const float off = levels (8)[0];
+                std::printf ("     shared, sound %d: %.3f, after: %.5f%s\n", program, on, off, nothingLoads ? "" : " (something loaded)");
+                return std::array<float, 2> { nothingLoads ? on : -1.0f, off };
+            };
+            const auto a20 = playOn (20), a21 = playOn (21), b20 = playOn (20);
+            CHECK (a20[0] > 0.01f && a21[0] > 0.01f && b20[0] > 0.01f);      // both play it, and switching loads nothing
+            CHECK (a20[1] < 1e-3f && a21[1] < 1e-3f && b20[1] < 1e-3f);
+
+            // Switched off with a key down, the row lets go of its notes in the shared instrument.
+            engine.injectMidi (0, MidiMessage::noteOn (1, 62, (uint8) 100));
+            levels (8);
+            engine.setSlotEnabled (0, 20, 0, false);
+            levels (120);
+            const float offWhileHeld = levels (8)[0];
+            std::printf ("     shared row switched off with a key held: %.5f\n", offWhileHeld);
+            CHECK (offWhileHeld < 1e-3f);
+            engine.injectMidi (0, MidiMessage::noteOff (1, 62));
+            engine.setSlotEnabled (0, 20, 0, true);
+            levels (8);
+
+            // A shared row is never on "the same channel".
+            engine.setSlotOutChannel (0, 21, 0, 0);
+            CHECK (rows21[0].outChannel == 1);
+            engine.setSlotOutChannel (0, 21, 0, 2);
+
+            // Saved and read back.
+            {
+                TemporaryFile f (".stagerig.json");
+                CHECK (engine.captureSetup().saveToFile (f.getFile()).wasOk());
+                Setup back;
+                CHECK (Setup::loadFromFile (f.getFile(), back).wasOk());
+                CHECK (back.loadedFormatVersion == 3 && back.shared.size() == 1 && back.shared[0].slots.size() == 1
+                       && back.shared[0].slots[0].plugin.fileOrIdentifier == synth.fileOrIdentifier && ! back.shared[0].slots[0].state.isEmpty());
+                const auto& r = back.inputs[0].programs[21].slots;
+                CHECK (r.size() == 1 && r[0].isShared() && r[0].sharedIndex == 0 && r[0].outChannel == 2 && r[0].sharedName == synth.name);
+            }
+
+            // Kept outside the setup (a file, the library), it is its own plugin again, on its channel.
+            const auto own = engine.captureProgram (0, 21);
+            CHECK (own.slots.size() == 1 && own.slots[0].isPlugin() && own.slots[0].outChannel == 2
+                   && own.slots[0].plugin.fileOrIdentifier == synth.fileOrIdentifier && ! own.slots[0].state.isEmpty());
+
+            // A sound's own plugin shared as it is: running on, nothing reloaded, the row on channel 1.
+            CHECK (engine.addSlot (0, 22, synth, err));
+            settle();
+            engine.selectProgram (0, 22); settle();
+            const int k2 = engine.shareSlot (0, 22, 0);
+            CHECK (k2 == 1 && engine.getSetup().shared[1].name == synth.name + " (2)");
+            CHECK (! engine.hasPendingLoads());
+            const auto& rows22 = engine.getSetup().inputs[0].programs[22].slots;
+            CHECK (rows22.size() == 1 && rows22[0].isShared() && rows22[0].sharedIndex == 1 && rows22[0].outChannel == 1);
+            CHECK (engine.isPluginAlive (0, 22, 0));
+            const auto c22 = playOn (22);
+            CHECK (c22[0] > 0.01f && c22[1] < 1e-3f);
+
+            // Gone from every sound, the first can go; the second becomes the first, and still plays.
+            engine.removeSlot (0, 20, 0);
+            engine.removeSlot (0, 21, 0);
+            CHECK (engine.getSetup().sharedUses (0) == 0);
+            engine.removeSharedInstrument (0);
+            CHECK (engine.getSetup().shared.size() == 1 && rows22[0].sharedIndex == 0 && engine.getSetup().sharedUses (0) == 1);
+            engine.removeSharedInstrument (0);                           // still played: stays
+            CHECK (engine.getSetup().shared.size() == 1);
+            CHECK (engine.isPluginAlive (0, 22, 0));
+            const auto d22 = playOn (22);
+            CHECK (d22[0] > 0.01f && d22[1] < 1e-3f);
+            engine.removeSlot (0, 22, 0);
+            engine.removeSharedInstrument (0);
+            CHECK (engine.getSetup().shared.empty());
+            for (int p : { 20, 21, 22 }) engine.clearProgram (0, p);
+            engine.selectProgram (0, 0); settle();
+        }
+
         // Removing an input: every song's programs shift with the inputs that are left.
         {
             const int extra = engine.addInput ("Extra");

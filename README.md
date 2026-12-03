@@ -47,6 +47,11 @@ other plugin, and it plays sampled instruments itself.
   velocity range, velocity curve, transpose, gain and pan, and the MIDI
   channels each instrument takes notes from, so one sound can sort a
   multi-channel keyboard or a MIDI file into its parts.
+- **One Kontakt, many sounds.** A shared instrument is a plugin loaded once
+  for the whole setup, with an instrument on each channel: every sound plays
+  the channel it wants, so ten sounds with the same piano hold one copy of it
+  in memory, and changing between them loads nothing. Separate copies still
+  work as before.
 - **Program changes never cut a note.** Keys you are holding and the sustain
   pedal keep sounding on the sound you left while the new one plays, and
   then ring out over a release tail you set (4 seconds unless you change it),
@@ -220,7 +225,7 @@ first, everything that can be known before the first song.
 |------|---------|
 | **Input** | A keyboard (a MIDI device plus an optional channel filter), an audio input (device channels, with a MIDI device for program changes and pedals), or the **Backing track** -- the songs' MIDI files, which play instruments as a keyboard would. Each input has its own current sound. Two inputs may share one device (e.g. channel 1 = Upper, channel 2 = Lower). |
 | **Sound** | One of 128 per input, selected by MIDI Program Change (on that keyboard only), a click, a song, a part, a footswitch or the tablet. Holds instruments and MIDI mappings. |
-| **Instrument** | One instrument inside a sound -- a plugin, a MIDI device (hardware synth, lights) on a port, the built-in General MIDI player, or another keyboard's sound -- with enable, gain, pan, transpose, key range, velocity range, velocity curve and the channels it takes notes from, plus its MIDI chain and effects. Key and velocity ranges make splits and touch-switched layers; the curve matches a controller's feel to a library. |
+| **Instrument** | One instrument inside a sound -- a plugin, a shared instrument (one plugin for many sounds, on a channel), a MIDI device (hardware synth, lights) on a port, the built-in General MIDI player, or another keyboard's sound -- with enable, gain, pan, transpose, key range, velocity range, velocity curve and the channels it takes notes from, plus its MIDI chain and effects. Key and velocity ranges make splits and touch-switched layers; the curve matches a controller's feel to a library. |
 | **Effects** | Ordered effects with bypass. Each instrument has its own (MIDI chain → instrument → effects → gain), the MIDI chain holding MIDI effects and sends to MIDI devices; the sound's **SOUND EFFECTS** work on the sum of all instruments. Effects receive the same MIDI as their instrument. |
 | **Mapping** | A CC / pitch-bend / aftertouch message → one parameter on any instrument or effect, scaled between min and max. Optionally also passed through to the plugin. |
 | **Output** | A pair of the interface's channels with a master effects chain and a volume. Every input lands on one; the default setup has one, "Main", on channels 1-2. |

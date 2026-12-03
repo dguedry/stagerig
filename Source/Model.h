@@ -94,8 +94,10 @@ struct SlotDef
     /** What makes the sound: a hosted plugin; a MIDI device -- a hardware
         synth, a module, a lighting controller -- played through a MIDI output
         port; the built-in General MIDI player; or another input's sounds
-        (the notes go to that keyboard's current program). */
-    enum class Kind { plugin, external, gm, input };
+        (the notes go to that keyboard's current program); or a shared
+        instrument: one plugin loaded once for the whole setup (a Kontakt
+        with an instrument on each channel), played here on one channel. */
+    enum class Kind { plugin, external, gm, input, shared };
     Kind kind = Kind::plugin;
 
     juce::PluginDescription plugin;   // which plugin
@@ -152,6 +154,15 @@ struct SlotDef
     int targetProgram = -1;
     juce::String targetProgramName;                // for display, kept up to date on rename
 
+    // A shared instrument -----------------------------------------------------------
+    /** Which of Setup::shared plays the notes, on outChannel (1..16): the
+        plugin is loaded once however many sounds play it, so a change of
+        sound loads nothing. Its level, pan and effects are the shared
+        instrument's own; what is here is which keys, how they are played,
+        and the channel. */
+    int sharedIndex = -1;
+    juce::String sharedName;                       // for display, kept up to date
+
     // The General MIDI player ------------------------------------------------------
     /** Per channel, what the player's own mixer sets over what the file
         says: -1 = as the file has it. */
@@ -182,6 +193,7 @@ struct SlotDef
     bool isPlugin() const             { return kind == Kind::plugin; }
     bool isGm() const                 { return kind == Kind::gm; }
     bool isInput() const              { return kind == Kind::input; }
+    bool isShared() const             { return kind == Kind::shared; }
     /** What to call it: the plugin's name, the port's, the player's, the keyboard's. */
     juce::String displayName() const
     {
@@ -190,6 +202,7 @@ struct SlotDef
             case Kind::external: return midiOutName + " (MIDI)";
             case Kind::gm:       return "General MIDI player";
             case Kind::input:    return targetProgram >= 0 ? targetInputName + ": " + targetProgramName : targetInputName + "'s sounds";
+            case Kind::shared:   return sharedName + " (shared), channel " + juce::String (juce::jmax (1, outChannel));
             case Kind::plugin:   break;
         }
         return plugin.name;
@@ -625,14 +638,30 @@ struct SetDef
 struct Setup
 {
     /** The file format this StageRig writes. 2: built-in Big band, Humanize and
-        Phrase effects, scenes, front-panel knobs. A file with a higher number
-        was made by a newer StageRig and may hold things this one drops. */
-    static constexpr int formatVersion = 2;
+        Phrase effects, scenes, front-panel knobs. 3: shared instruments. A
+        file with a higher number was made by a newer StageRig and may hold
+        things this one drops. */
+    static constexpr int formatVersion = 3;
     int loadedFormatVersion = formatVersion;   // what the file said, when loaded
 
     std::vector<InputDef> inputs;
     /** Where the sound goes: at least one, "Main" on channels 1-2 by default. */
     std::vector<OutputDef> outputs = std::vector<OutputDef> (1);
+
+    /** Shared instruments: plugins loaded once for the whole setup and
+        played from any sound, each on a channel of its own -- one Kontakt
+        with a piano on 1 and strings on 2 serves every sound that uses
+        either, and switching between them loads nothing. Each is a
+        ProgramDef with one slot (the plugin, its level, pan and effects),
+        so the engine runs it as it runs any sound's instrument; `name` is
+        what the sounds' rows call it. They play on the first output. */
+    std::vector<ProgramDef> shared;
+    /** How many instrument rows, in all the sounds, play shared instrument `k`. */
+    int sharedUses (int k) const;
+    /** A sound to keep outside this setup (a file, the library): each
+        shared instrument it plays becomes its own copy of the plugin, on
+        the same channel. */
+    ProgramDef standalone (const ProgramDef&) const;
 
     /** Every song this setup knows, in no particular order: the sets decide
         the order they are played in. */

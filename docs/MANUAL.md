@@ -374,7 +374,8 @@ something in it.
 - **Clear** empties a sound, and asks first.
 
 Every sound with something in it is loaded at start and kept loaded, so
-program changes are instant. That costs memory: each plugin is a full copy.
+program changes are instant. That costs memory: each plugin is a full copy,
+unless it is a shared instrument (see *One plugin, many sounds*).
 If the computer runs short -- less than about 1.5 GB left -- StageRig stops
 loading more and says so; what is loaded stays, and the rest loads when you
 choose it.
@@ -509,9 +510,11 @@ the instrument's notes -> [ MIDI chain ] -> the sound -> [ effects ] -> gain, pa
 
 - **The sound** is a plugin instrument; a MIDI device -- a hardware synth or
   module, a lighting controller -- played through a MIDI port (see *MIDI
-  devices*); the built-in **General MIDI player**; or **another keyboard's
+  devices*); the built-in **General MIDI player**; **another keyboard's
   sound**, which hands the notes to one of that input's sounds by name,
-  or to whatever it is playing.
+  or to whatever it is playing; or a **shared instrument**, one plugin
+  loaded once and played from many sounds, each on its own channel (see
+  *One plugin, many sounds* below).
 - **The MIDI chain** works on the notes before the sound hears them: MIDI
   effects (an arpeggiator, a chord generator), and MIDI devices that should
   play along. See *An instrument's MIDI chain* below.
@@ -533,7 +536,7 @@ transpose, curve and channels decide which notes enter at all. Left to right:
 | **PAN** | Stereo position, `centre`, `L 40`, `R 25`. Double-click for centre. |
 | **TRANSPOSE** | Shifts this instrument's incoming notes in semitones; `+12 st` is an octave up. (A song's **Transpose** is a different thing: it shifts every keyboard for that number. See *Making a song*.) |
 | **FROM CHANNEL** | Which MIDI channels this instrument takes notes from: *All channels*, normally, or any set of them. With the input on *All channels*, one sound can give each channel its own instruments -- see *Routing by channel* below. |
-| **TO CHANNEL** | Which channel the instrument itself is on: *Same channel* as the notes came in on, normally. Set one for a hardware synth, or a multitimbral plugin such as Kontakt with a sound per channel. |
+| **TO CHANNEL** | Which channel the instrument itself is on: *Same channel* as the notes came in on, normally. Set one for a hardware synth, or a multitimbral plugin such as Kontakt with a sound per channel. A shared instrument is always on a channel of its own. |
 | **KEY RANGE** | Two handles: the lowest and highest key that reach this instrument. The caption spells the range out. |
 | **VELOCITY** | Two handles: the softest and loudest note-on that reach this instrument. |
 | **VELOCITY CURVE** | Reshapes how hard your playing appears to the plugin, from `100 % softer` through `linear` to `+100 % louder`. |
@@ -755,6 +758,54 @@ That is how a keyboard which sends its zones on different channels, or a
 multi-part MIDI file on a backing track, plays several sounds from one
 sound -- no extra inputs needed. To hear one of them from the on-screen
 keyboard, click its row: the keys move to its channel.
+
+### One plugin, many sounds: shared instruments
+
+A plugin such as Kontakt holds many instruments at once, one on each MIDI
+channel. Rather than a copy of it in every sound, load it once and let each
+sound play the channel it wants: one Kontakt with the piano on channel 1 and
+the strings on channel 2 serves the piano sound, the strings sound and the
+piano-and-strings sound, and changing between them loads nothing.
+
+1. In a sound, **+ Add instrument... ▸ Shared instrument ▸ New shared
+   instrument**, and pick the plugin. Or, for a plugin already in the sound,
+   **Shared instrument ▸ Share one of this sound's instruments**: it becomes
+   shared as it is, still playing, on the channel it sent to (channel 1 if it
+   kept the incoming one).
+2. Open its **Window** and put an instrument on each channel there. In
+   Kontakt, press **+ Instrument** and pick one to add it beside the first.
+   Kontakt starts every instrument on Omni, which hears every channel, so
+   give each its own: right-click it in the list on the left, **Set MIDI
+   Input ▸ Port A ▸ 1** for the first, **2** for the next, and so on.
+3. In each other sound that wants one of them, **+ Add instrument... ▸
+   Shared instrument ▸ Kontakt 8 ▸ Channel 2**. Each channel in that menu
+   says which sounds already play it, so the piano on 1 is easy to find again.
+
+The row reads `Kontakt 8  [shared, channel 2]`. Which notes reach it is the
+row's own business, as on any instrument: key range, velocity range,
+transpose, curve, from channel, its MIDI chain (an arpeggiator), and on or
+off from a footswitch. **TO CHANNEL** is the channel it plays. What it
+sounds like -- the instrument on each channel, its level, pan and effects --
+belongs to the shared plugin and is set in its window, the same in every
+sound; that is why a shared row's level and pan are greyed. Several sounds
+can play the same channel: a piano on channel 1 can be in ten sounds and is
+still loaded once. A note held through a change of sound rings on as usual.
+
+Shared instruments stay loaded whatever **Free up memory** says, and play on
+the first output. The keyboard's eight knobs work on a sound's own plugins,
+not on a shared one: turn its controls in its window.
+
+Separate copies still work as they always have: **Plugin instrument** adds a
+plugin that belongs to that sound alone, and you can have as many as the
+computer holds. A second shared copy of the same plugin is fine too
+(`Kontakt 8 (2)`), to keep an orchestral setup apart from the keys, say.
+
+Removing the last row that plays a shared instrument asks whether the shared
+instrument goes too; keep it, and it stays in the menu for later.
+**Shared instrument ▸ Remove one no sound plays** clears it then. A sound
+saved as a ready sound, or shared to the community library, takes its own
+copy of the plugin with it, on the same channel, so it plays the same
+anywhere.
 
 ### MIDI devices
 

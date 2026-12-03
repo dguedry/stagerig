@@ -62,7 +62,7 @@ struct Engine::PluginNode : public RemotePlugin::Listener
 
     Engine& engine;
     std::atomic<int> inputIndex;
-    int program;
+    std::atomic<int> program;          // a shared instrument's index moves when one before it is removed
     std::atomic<int> slotIndex, effectIndex;
     const uint64_t id;
     std::atomic<bool> loading { false };
@@ -103,10 +103,14 @@ struct Engine::SlotRuntime : public PluginNode
     /** Another input's sounds: the notes go there. */
     bool isInputSlot = false;
     std::atomic<int> targetInput { -1 }, targetProgram { -1 };
+    /** A shared instrument: the notes go to it, on this row's channel. */
+    bool isSharedSlot = false;
+    std::atomic<int> sharedIndex { -1 };
+    bool sharedWasOn = true;       // audio thread: to let go of its notes when the row is switched off
     /** Whether it takes notes: a running plugin, a running GM player, an
         external instrument, another input, or anything with a MIDI chain
         (whose sends and processors want them). */
-    bool playable() const { return external || isInputSlot || alive() || (isGm && gm != nullptr) || ! midiEffects.empty(); }
+    bool playable() const { return external || isInputSlot || isSharedSlot || alive() || (isGm && gm != nullptr) || ! midiEffects.empty(); }
 
     void applyDef (const SlotDef& d)
     {
@@ -125,6 +129,7 @@ struct Engine::SlotRuntime : public PluginNode
         returnRight.store (d.returnRight);
         targetInput.store (d.targetInput);
         targetProgram.store (d.targetProgram);
+        sharedIndex.store (d.isShared() ? d.sharedIndex : -1);
         for (int c = 0; c < 16; ++c)
         {
             gmProgram[c].store (d.gmChannels[(size_t) c].program);
@@ -1539,6 +1544,17 @@ Setup Engine::captureSetup (int budgetMs, bool onlyChanged)
         }
         captureProgramState (outputAddress (o), outputs[(size_t) o]->chain, timeout, onlyChanged);
     }
+    for (auto& sh : sharedRuntimes)
+    {
+        int timeout = -1;
+        if (budgetMs >= 0)
+        {
+            const auto now = Time::getMillisecondCounter();
+            if (now >= deadline) break;
+            timeout = (int) jmin ((uint32) 30000, deadline - now);
+        }
+        captureProgramState (sharedAddress, *sh, timeout, onlyChanged);
+    }
     return setup;
 }
 
@@ -1585,6 +1601,12 @@ void Engine::setTempoBpm (double bpm)
     for (auto& o : outputs)
         for (auto& e : o->chain.effects)
             if (e->plugin != nullptr) e->plugin->setTempo (clamped, 4, 4);
+    for (auto& sh : sharedRuntimes)
+        for (auto& sl : sh->slots)
+        {
+            if (sl->plugin != nullptr) sl->plugin->setTempo (clamped, 4, 4);
+            for (auto& e : sl->effects) if (e->plugin != nullptr) e->plugin->setTempo (clamped, 4, 4);
+        }
 
     listeners.call ([] (Listener& l) { l.setupChanged(); });
 }
@@ -1626,11 +1648,17 @@ void Engine::resetTapTempo() { tapTimes.clear(); }
 
 String Engine::openPluginWindow (int inputIndex, int program, int slot, int effect, String* titleOut)
 {
+    followShared (inputIndex, program, slot, effect);
     auto* plugin = getPlugin (inputIndex, program, slot, effect);
     if (plugin == nullptr || ! plugin->isAlive()) return "That plugin is not running. Use Reload to restart it.";
 
     String title = plugin->getName();
-    if (isOutputAddress (inputIndex))
+    if (isSharedAddress (inputIndex))
+    {
+        if (program >= 0 && program < (int) setup.shared.size())
+            title = "Shared: " + setup.shared[(size_t) program].name + (effect >= 0 ? " / effect " + String (effect + 1) + " / " + plugin->getName() : String());
+    }
+    else if (isOutputAddress (inputIndex))
     {
         const int o = outputFromAddress (inputIndex);
         if (o >= 0 && o < (int) setup.outputs.size())
@@ -1734,9 +1762,19 @@ void Engine::pedalPressed (int i, InputRuntime& in, Pedal p)
     }
 }
 
+void Engine::buildShared()
+{
+    std::vector<std::unique_ptr<ProgramRuntime>> built;
+    for (int k = 0; k < (int) setup.shared.size(); ++k)
+        built.push_back (buildProgram (sharedAddress, k));
+    const ScopedLock sl (lock);
+    sharedRuntimes = std::move (built);
+}
+
 void Engine::rebuildRuntimes()
 {
     buildOutputs();
+    buildShared();
     tempoAtomic.store (setup.tempoBpm);
     resolveClockPorts();
     for (int i = 0; i < (int) setup.inputs.size(); ++i)
@@ -1758,12 +1796,15 @@ void Engine::teardownRuntimes (bool captureFirst, int budgetMs)
     // Take everything away from the audio thread first.
     std::vector<std::unique_ptr<InputRuntime>> old;
     std::vector<std::unique_ptr<OutputRuntime>> oldOutputs;
+    std::vector<std::unique_ptr<ProgramRuntime>> oldShared;
     {
         const ScopedLock sl (lock);
         old = std::move (runtimes);
         runtimes.clear();
         oldOutputs = std::move (outputs);
         outputs.clear();
+        oldShared = std::move (sharedRuntimes);
+        sharedRuntimes.clear();
     }
 
     const auto deadline = Time::getMillisecondCounter() + (uint32) jmax (0, budgetMs);
@@ -1782,6 +1823,9 @@ void Engine::teardownRuntimes (bool captureFirst, int budgetMs)
     if (captureFirst)
         for (int o = 0; o < (int) oldOutputs.size() && o < (int) setup.outputs.size(); ++o)
             captureProgramState (outputAddress (o), oldOutputs[(size_t) o]->chain, remaining());
+    if (captureFirst)
+        for (auto& sh : oldShared)
+            captureProgramState (sharedAddress, *sh, remaining());
 
     /* Two phases. Every host is told to quit first, so they all wind down at
        the same time; then each is reaped with what patience is left. One
@@ -1799,12 +1843,20 @@ void Engine::teardownRuntimes (bool captureFirst, int budgetMs)
         }
     for (auto& o : oldOutputs)
         for (auto& e : o->chain.effects) if (e->plugin != nullptr) e->plugin->requestQuit();
+    for (auto& sh : oldShared)
+        for (auto& s : sh->slots)
+        {
+            for (auto* ch : { &s->midiEffects, &s->effects }) for (auto& e : *ch) if (e->plugin != nullptr) e->plugin->requestQuit();
+            if (s->plugin != nullptr) s->plugin->requestQuit();
+        }
     const int patience = budgetMs < 0 ? 3000 : jmin (3000, remaining());
     for (auto& in : old)
         for (auto& [prog, rt] : in->loaded)
             destroyProgramPlugins (*rt, patience);
     for (auto& o : oldOutputs)
         destroyProgramPlugins (o->chain, patience);
+    for (auto& sh : oldShared)
+        destroyProgramPlugins (*sh, patience);
     // Every reaper gets its patience and then a SIGKILL; a little more covers the kill itself.
     RemotePlugin::waitForReapers (patience + 2000);
 }
@@ -1860,6 +1912,8 @@ void Engine::setInputControls (int inputIndex, const SurfaceControls& c)
 
 ProgramDef* Engine::defFor (int inputIndex, int program)
 {
+    if (isSharedAddress (inputIndex))
+        return program >= 0 && program < (int) setup.shared.size() ? &setup.shared[(size_t) program] : nullptr;
     if (isOutputAddress (inputIndex))
     {
         const int o = outputFromAddress (inputIndex);
@@ -2691,6 +2745,8 @@ void Engine::setInputMidi1Only (int inputIndex, bool b)
 //==============================================================================
 Engine::ProgramRuntime* Engine::getLoaded (int inputIndex, int program) const
 {
+    if (isSharedAddress (inputIndex))
+        return program >= 0 && program < (int) sharedRuntimes.size() ? sharedRuntimes[(size_t) program].get() : nullptr;
     if (isOutputAddress (inputIndex))
     {
         const int o = outputFromAddress (inputIndex);
@@ -3825,6 +3881,12 @@ void Engine::resetPluginPositions()
         }
     for (auto& o : outputs)
         for (auto& e : o->chain.effects) if (e->plugin != nullptr) e->plugin->resetMusicalPosition();
+    for (auto& sh : sharedRuntimes)
+        for (auto& sl : sh->slots)
+        {
+            if (sl->plugin != nullptr) sl->plugin->resetMusicalPosition();
+            for (auto& e : sl->effects) if (e->plugin != nullptr) e->plugin->resetMusicalPosition();
+        }
 }
 
 int Engine::addSet (const String& name)
@@ -4107,7 +4169,13 @@ ProgramDef Engine::captureProgram (int inputIndex, int program)
     if (! validInput (inputIndex) || ! validProgram (program)) return {};
     if (auto* rt = getLoaded (inputIndex, program))
         captureProgramState (inputIndex, *rt);
-    return setup.inputs[(size_t) inputIndex].programs[(size_t) program];
+    const auto& def = setup.inputs[(size_t) inputIndex].programs[(size_t) program];
+    // A shared instrument it plays goes with it as its own copy, as it sounds now.
+    for (const auto& sd : def.slots)
+        if (sd.isShared())
+            if (auto* rt = getLoaded (sharedAddress, sd.sharedIndex))
+                captureProgramState (sharedAddress, *rt);
+    return setup.standalone (def);
 }
 
 void Engine::replaceProgram (int inputIndex, int program, const ProgramDef& def)
@@ -4164,13 +4232,13 @@ std::unique_ptr<Engine::ProgramRuntime> Engine::buildProgram (int inputIndex, in
 {
     auto rt = std::make_unique<ProgramRuntime>();
     rt->program = program;
-    rt->exact = &runtimes[(size_t) inputIndex]->exact;
+    rt->exact = validInput (inputIndex) ? &runtimes[(size_t) inputIndex]->exact : nullptr;
     rt->mix.setSize (2, blockSize);
     rt->programMidi.ensureSize (2048);
-    rt->sentMidi.ensureSize (2048);
-    rt->received.ensureSize (2048);
+    rt->sentMidi.ensureSize (isSharedAddress (inputIndex) ? 16384 : 2048);   // a shared instrument hears every sound that plays it
+    rt->received.ensureSize (isSharedAddress (inputIndex) ? 16384 : 2048);
 
-    const auto& def = setup.inputs[(size_t) inputIndex].programs[(size_t) program];
+    const auto& def = *defFor (inputIndex, program);
     rt->inputGain.store (Decibels::decibelsToGain (def.inputGainDb, -60.0f));
     for (int s = 0; s < (int) def.slots.size(); ++s)
         rt->slots.push_back (buildSlot (inputIndex, program, s, def.slots[(size_t) s]));
@@ -4203,6 +4271,8 @@ std::unique_ptr<Engine::SlotRuntime> Engine::buildSlot (int inputIndex, int prog
     }
     else if (def.isInput())
         slot->isInputSlot = true;      // nothing to start: the notes go to another input
+    else if (def.isShared())
+        slot->isSharedSlot = true;     // nothing to start: the notes go to the shared instrument
     else
         queueLoad (*slot, def.plugin, def.state, def.stateFormat);
     for (int e = 0; e < (int) def.midiEffects.size(); ++e)
@@ -4605,6 +4675,9 @@ void Engine::removeSlot (int inputIndex, int program, int slotIndex)
     auto& def = setup.inputs[(size_t) inputIndex].programs[(size_t) program];
     if (slotIndex < 0 || slotIndex >= (int) def.slots.size()) return;
 
+    if (const auto& gone = def.slots[(size_t) slotIndex]; gone.isShared())
+        releaseSharedChannel (gone.sharedIndex, gone.outChannel);
+
     // Fix up mappings that point at this or later slots.
     for (auto it = def.mappings.begin(); it != def.mappings.end();)
     {
@@ -4762,7 +4835,20 @@ float Engine::slotGainDbNow (int inputIndex, int program, int slotIndex) const
 }
 PERF_SLOT_SETTER (setSlotGainDbInSound, gainDb,     gain.store (Decibels::decibelsToGain (v, -60.0f)))
 PERF_SLOT_SETTER (setSlotTranspose,  transpose,  transpose.store (v))
-PERF_SLOT_SETTER (setSlotOutChannel, outChannel, outChannel.store (v))
+void Engine::setSlotOutChannel (int inputIndex, int program, int slotIndex, int channel)
+{
+    if (! validInput (inputIndex) || ! validProgram (program)) return;
+    auto& def = setup.inputs[(size_t) inputIndex].programs[(size_t) program];
+    if (slotIndex < 0 || slotIndex >= (int) def.slots.size()) return;
+    auto& sd = def.slots[(size_t) slotIndex];
+    // A shared instrument is played on a channel of its own: never "the same channel".
+    const int was = sd.outChannel;
+    sd.outChannel = sd.isShared() ? jlimit (1, 16, channel) : jlimit (0, 16, channel);
+    if (sd.isShared() && sd.outChannel != was) releaseSharedChannel (sd.sharedIndex, was);
+    if (auto* rt = getLoaded (inputIndex, program))
+        if (slotIndex < (int) rt->slots.size())
+            rt->slots[(size_t) slotIndex]->outChannel.store (sd.outChannel);
+}
 PERF_SLOT_SETTER (setSlotListensTo, listensTo, listensTo.store (v & SlotDef::kAllChannels))
 
 void Engine::setSlotHears (int inputIndex, int program, int slotIndex, int channel, bool hears)
@@ -4873,6 +4959,229 @@ void Engine::ensureLentLoaded()
     for (const auto& [i, p] : lentPrograms())
         if (getLoaded (i, p) == nullptr)
             ensureProgramLoaded (i, p);
+}
+
+//==============================================================================
+// Shared instruments
+//==============================================================================
+String Engine::uniqueSharedName (const String& base, int except) const
+{
+    auto taken = [&] (const String& n)
+    {
+        for (int k = 0; k < (int) setup.shared.size(); ++k)
+            if (k != except && setup.shared[(size_t) k].name == n) return true;
+        return false;
+    };
+    if (! taken (base)) return base;
+    for (int i = 2;; ++i)
+        if (const auto n = base + " (" + String (i) + ")"; ! taken (n)) return n;
+}
+
+int Engine::addSharedInstrument (int inputIndex, int program, const PluginDescription& desc)
+{
+    if (! validInput (inputIndex) || ! validProgram (program)) return -1;
+    ProgramDef def;
+    def.name = uniqueSharedName (desc.name);
+    SlotDef sd;
+    sd.plugin = desc;
+    def.slots.push_back (sd);
+    setup.shared.push_back (def);
+    const int k = (int) setup.shared.size() - 1;
+    auto rt = buildProgram (sharedAddress, k);
+    {
+        const ScopedLock sl (lock);
+        sharedRuntimes.push_back (std::move (rt));
+    }
+    addSharedSlot (inputIndex, program, k, 1);
+    return k;
+}
+
+bool Engine::addSharedSlot (int inputIndex, int program, int shared, int channel)
+{
+    if (! validInput (inputIndex) || ! validProgram (program) || shared < 0 || shared >= (int) setup.shared.size()) return false;
+    auto& def = setup.inputs[(size_t) inputIndex].programs[(size_t) program];
+    SlotDef sd;
+    sd.kind = SlotDef::Kind::shared;
+    sd.sharedIndex = shared;
+    sd.sharedName = setup.shared[(size_t) shared].name;
+    sd.outChannel = jlimit (1, 16, channel);
+    def.slots.push_back (sd);
+    const int slotIndex = (int) def.slots.size() - 1;
+    if (auto* rt = getLoaded (inputIndex, program))
+    {
+        auto slot = buildSlot (inputIndex, program, slotIndex, sd);
+        const ScopedLock sl (lock);
+        rt->slots.push_back (std::move (slot));
+    }
+    notifyContent (inputIndex, program);
+    return true;
+}
+
+int Engine::shareSlot (int inputIndex, int program, int slotIndex)
+{
+    if (! validInput (inputIndex) || ! validProgram (program)) return -1;
+    auto& def = setup.inputs[(size_t) inputIndex].programs[(size_t) program];
+    if (slotIndex < 0 || slotIndex >= (int) def.slots.size() || ! def.slots[(size_t) slotIndex].isPlugin()) return -1;
+    if (auto* node = getNode (inputIndex, program, slotIndex, -1); node != nullptr && node->loading.load()) return -1;
+
+    // What it plays now goes with it, so the shared one sounds as this row did.
+    if (auto* rt = getLoaded (inputIndex, program))
+        captureProgramState (inputIndex, *rt, 10000);
+    auto& sd = def.slots[(size_t) slotIndex];
+
+    ProgramDef own;
+    own.name = uniqueSharedName (sd.plugin.name);
+    SlotDef moved = sd;
+    moved.enabled = true;
+    moved.transpose = 0;
+    moved.lowKey = 0; moved.highKey = 127;
+    moved.lowVelocity = 1; moved.highVelocity = 127;
+    moved.velocityCurve = 0.0f;
+    moved.outChannel = 0;
+    moved.listensTo = SlotDef::kAllChannels;
+    moved.midiEffects.clear();          // the notes' chain stays with the row: it shapes what this sound sends
+    own.slots.push_back (moved);
+    setup.shared.push_back (own);
+    const int k = (int) setup.shared.size() - 1;
+
+    /* The row keeps its keys, velocities, transpose and MIDI chain, and
+       sends on the channel it did (1 when it kept the incoming one); the
+       plugin, its level, pan and effects are the shared instrument's now. */
+    sd.kind = SlotDef::Kind::shared;
+    sd.sharedIndex = k;
+    sd.sharedName = own.name;
+    sd.outChannel = sd.outChannel > 0 ? sd.outChannel : 1;
+    sd.plugin = {};
+    sd.state.reset();
+    sd.stateFormat.clear();
+    sd.soundName.clear();
+    sd.soundFile.clear();
+    sd.gainDb = 0.0f;
+    sd.pan = 0.0f;
+    sd.effects.clear();
+    sd.panelParams.clear();
+    sd.controlMap.clear();
+
+    /* The running plugin moves across as it is -- nothing reloads, no note
+       drops -- and the row gets a runtime that sends to it. */
+    auto shared = std::make_unique<ProgramRuntime>();
+    shared->program = k;
+    shared->mix.setSize (2, blockSize);
+    shared->programMidi.ensureSize (2048);
+    shared->sentMidi.ensureSize (16384);
+    shared->received.ensureSize (16384);
+    std::unique_ptr<SlotRuntime> was;
+    if (auto* rt = getLoaded (inputIndex, program); rt != nullptr && slotIndex < (int) rt->slots.size())
+    {
+        // The row's MIDI chain carries on as it is, running, in the row's new runtime.
+        auto rowDef = sd;
+        rowDef.midiEffects.clear();
+        auto row = buildSlot (inputIndex, program, slotIndex, rowDef);
+        const ScopedLock sl (lock);
+        was = std::move (rt->slots[(size_t) slotIndex]);
+        row->midiEffects = std::move (was->midiEffects);
+        was->midiEffects.clear();
+        rt->slots[(size_t) slotIndex] = std::move (row);
+        resolveMappings (*rt, def);
+    }
+    if (was != nullptr)
+    {
+        was->inputIndex.store (sharedAddress);
+        was->program.store (k);
+        was->slotIndex.store (0);
+        was->outChannel.store (0);
+        was->listensTo.store (SlotDef::kAllChannels);
+        was->transpose.store (0);
+        was->lowKey.store (0); was->highKey.store (127);
+        was->lowVelocity.store (1); was->highVelocity.store (127);
+        was->velocityCurve.store (0.0f);
+        was->enabled.store (true);
+        for (auto& e : was->effects) { e->inputIndex.store (sharedAddress); e->program.store (k); e->slotIndex.store (0); }
+        shared->slots.push_back (std::move (was));
+    }
+    else
+        shared->slots.push_back (buildSlot (sharedAddress, k, 0, moved));
+    {
+        const ScopedLock sl (lock);
+        sharedRuntimes.push_back (std::move (shared));
+    }
+    notifyContent (inputIndex, program);
+    return k;
+}
+
+void Engine::removeSharedInstrument (int k)
+{
+    if (k < 0 || k >= (int) setup.shared.size() || setup.sharedUses (k) > 0) return;
+    std::unique_ptr<ProgramRuntime> gone;
+    {
+        const ScopedLock sl (lock);
+        if (k < (int) sharedRuntimes.size())
+        {
+            gone = std::move (sharedRuntimes[(size_t) k]);
+            sharedRuntimes.erase (sharedRuntimes.begin() + k);
+        }
+        for (int j = k; j < (int) sharedRuntimes.size(); ++j)
+        {
+            auto& rt = *sharedRuntimes[(size_t) j];
+            rt.program = j;
+            for (auto& s : rt.slots)
+            {
+                s->program.store (j);
+                for (auto* ch : { &s->midiEffects, &s->effects }) for (auto& e : *ch) e->program.store (j);
+            }
+        }
+        for (int i = 0; i < (int) setup.inputs.size(); ++i)
+            for (int p = 0; p < InputDef::numPrograms; ++p)
+            {
+                auto& pd = setup.inputs[(size_t) i].programs[(size_t) p];
+                for (int s = 0; s < (int) pd.slots.size(); ++s)
+                {
+                    auto& sd = pd.slots[(size_t) s];
+                    if (! sd.isShared() || sd.sharedIndex <= k) continue;
+                    --sd.sharedIndex;
+                    if (auto* rt = getLoaded (i, p); rt != nullptr && s < (int) rt->slots.size())
+                        rt->slots[(size_t) s]->sharedIndex.store (sd.sharedIndex);
+                }
+            }
+    }
+    setup.shared.erase (setup.shared.begin() + k);
+    if (gone != nullptr) destroyProgramPlugins (*gone);
+    listeners.call ([] (Listener& l) { l.setupChanged(); });
+}
+
+void Engine::setSharedInstrumentName (int k, const String& name)
+{
+    if (k < 0 || k >= (int) setup.shared.size() || name.trim().isEmpty()) return;
+    setup.shared[(size_t) k].name = uniqueSharedName (name.trim(), k);
+    for (int i = 0; i < (int) setup.inputs.size(); ++i)
+        for (int p = 0; p < InputDef::numPrograms; ++p)
+            for (auto& sd : setup.inputs[(size_t) i].programs[(size_t) p].slots)
+                if (sd.isShared() && sd.sharedIndex == k) sd.sharedName = setup.shared[(size_t) k].name;
+    listeners.call ([] (Listener& l) { l.setupChanged(); });
+}
+
+void Engine::releaseSharedChannel (int k, int channel)
+{
+    /* A row that played it is going, or moving to another channel: what it
+       held there is let go now, as nothing else will. */
+    if (channel < 1 || channel > 16) return;
+    const ScopedLock sl (lock);
+    if (k < 0 || k >= (int) sharedRuntimes.size()) return;
+    auto& to = sharedRuntimes[(size_t) k]->sentMidi;
+    to.addEvent (MidiMessage::controllerEvent (channel, 64, 0), 0);
+    to.addEvent (MidiMessage::allNotesOff (channel), 0);
+}
+
+void Engine::followShared (int& inputIndex, int& program, int& slot, int effect) const
+{
+    if (effect >= 0 || ! validInput (inputIndex) || ! validProgram (program)) return;
+    const auto& pd = setup.inputs[(size_t) inputIndex].programs[(size_t) program];
+    if (slot < 0 || slot >= (int) pd.slots.size() || ! pd.slots[(size_t) slot].isShared()) return;
+    const int k = pd.slots[(size_t) slot].sharedIndex;
+    if (k < 0 || k >= (int) setup.shared.size()) return;
+    inputIndex = sharedAddress;
+    program = k;
+    slot = 0;
 }
 PERF_SLOT_SETTER (setSlotVelocityCurve, velocityCurve, velocityCurve.store (jlimit (-1.0f, 1.0f, v)))
 PERF_SLOT_SETTER (setSlotPan,        pan,        pan.store (jlimit (-1.0f, 1.0f, v)))
@@ -5149,10 +5458,12 @@ void Engine::keepPluginState (int inputIndex, int program, int slot, int effect,
 
 bool Engine::isPluginAlive (int inputIndex, int program, int slot, int effect) const
 {
+    followShared (inputIndex, program, slot, effect);
     auto* node = getNode (inputIndex, program, slot, effect);
     if (node != nullptr && effect < 0)
     {
         auto* s = static_cast<SlotRuntime*> (node);
+        if (s->isSharedSlot) return false;          // its shared instrument is gone
         if (s->external)    return midiOuts.isOpen (s->outPort.load());
         if (s->isGm)        return s->gm != nullptr;
         if (s->isInputSlot) return validInput (s->targetInput.load());
@@ -5373,17 +5684,20 @@ void Engine::sendPatches (ProgramRuntime& rt, const ProgramDef& def)
 
 bool Engine::isPluginLoading (int inputIndex, int program, int slot, int effect) const
 {
+    followShared (inputIndex, program, slot, effect);
     auto* node = getNode (inputIndex, program, slot, effect);
     return node != nullptr && node->loading.load();
 }
 
 String Engine::getPluginLoadError (int inputIndex, int program, int slot, int effect) const
 {
+    followShared (inputIndex, program, slot, effect);
     auto* node = getNode (inputIndex, program, slot, effect);
     if (node == nullptr || node->loading.load()) return {};
     if (effect < 0)
     {
         auto* s = static_cast<SlotRuntime*> (node);
+        if (s->isSharedSlot) return "That shared instrument is gone: remove this and add another";
         if (s->external)
             return midiOuts.isOpen (s->outPort.load()) ? String() : "MIDI port not connected: " + midiOuts.getName (s->outPort.load());
         if (s->isInputSlot)
@@ -5412,13 +5726,14 @@ String Engine::replaceSlotPlugin (int inputIndex, int program, int slot, const P
 
 void Engine::reloadPlugin (int inputIndex, int program, int slot, int effect)
 {
+    followShared (inputIndex, program, slot, effect);
     auto* node = getNode (inputIndex, program, slot, effect);
     if (node != nullptr && effect < 0 && static_cast<SlotRuntime*> (node)->isGm)
     {
         if (! node->loading.load()) queueGmLoad (*static_cast<SlotRuntime*> (node));
         return;
     }
-    if (node != nullptr && ((effect < 0 && (static_cast<SlotRuntime*> (node)->external || static_cast<SlotRuntime*> (node)->isInputSlot))
+    if (node != nullptr && ((effect < 0 && (static_cast<SlotRuntime*> (node)->external || static_cast<SlotRuntime*> (node)->isInputSlot || static_cast<SlotRuntime*> (node)->isSharedSlot))
                             || (effect >= 0 && static_cast<EffectRuntime*> (node)->send)))
     {
         // An external instrument: "reload" is looking for its port again.
@@ -6236,13 +6551,13 @@ void Engine::audioDeviceAboutToStart (AudioIODevice* device)
     preparedBlock = blockSize;
 
     const ScopedLock sl (lock);
+    auto prep = [this] (PluginNode& node) { if (node.alive()) node.plugin->prepare (sampleRate, blockSize); };
     for (auto& in : runtimes)
     {
         in->collector.reset (sampleRate);
         for (auto& [p, rt] : in->loaded)
         {
             rt->mix.setSize (2, blockSize, false, false, true);
-            auto prep = [this] (PluginNode& node) { if (node.alive()) node.plugin->prepare (sampleRate, blockSize); };
             for (auto& s : rt->slots)
             {
                 s->stereo.setSize (2, blockSize, false, false, true);
@@ -6259,6 +6574,16 @@ void Engine::audioDeviceAboutToStart (AudioIODevice* device)
         o->chain.mix.setSize (2, blockSize, false, false, true);
         for (auto& e : o->chain.effects)
             if (e->alive()) e->plugin->prepare (sampleRate, blockSize);
+    }
+    for (auto& sh : sharedRuntimes)
+    {
+        sh->mix.setSize (2, blockSize, false, false, true);
+        for (auto& sl : sh->slots)
+        {
+            sl->stereo.setSize (2, blockSize, false, false, true);
+            prep (*sl);
+            for (auto* ch : { &sl->midiEffects, &sl->effects }) for (auto& e : *ch) prep (*e);
+        }
     }
     if (player != nullptr) player->prepare (sampleRate, blockSize);
 }
@@ -6440,6 +6765,21 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
             if (idx < 0 || idx >= (int) outputs.size()) idx = 0;
             float* busOut[2] = { outputs[(size_t) idx]->mix.getWritePointer (0), outputs[(size_t) idx]->mix.getWritePointer (1) };
             processInput (*rt, inChunk, numIn, busOut, 2, n, panicNow);
+        }
+
+        /* The shared instruments, once each, after every input has sent them
+           its notes for this block: on the first output, like the backing
+           track's own sound would be. */
+        if (! outputs.empty())
+        {
+            static const MidiBuffer none;
+            float* busOut[2] = { outputs[0]->mix.getWritePointer (0), outputs[0]->mix.getWritePointer (1) };
+            for (auto& sh : sharedRuntimes)
+            {
+                sh->received.clear();
+                sh->received.swapWith (sh->sentMidi);
+                processProgram (*sh, none, &sh->received, nullptr, nullptr, busOut, 2, n, panicNow, false);
+            }
         }
 
         static const MidiBuffer noMidi;
@@ -6920,6 +7260,35 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
             }
             continue;
         }
+        else if (slot->isSharedSlot)
+        {
+            /* Its notes go to the shared instrument, heard there this block
+               (the shared instruments play after every input). Only its own
+               channel: notes-off made for all sixteen must not stop what the
+               other sounds play on theirs. Switched off, it lets go of what
+               it was holding there -- the shared instrument's sound is not
+               this row's to silence. */
+            const int k = slot->sharedIndex.load (std::memory_order_relaxed);
+            if (k >= 0 && k < (int) sharedRuntimes.size())
+            {
+                auto& target = sharedRuntimes[(size_t) k]->sentMidi;
+                const int ch = jlimit (1, 16, slot->outChannel.load (std::memory_order_relaxed));
+                const bool on = slot->enabled.load (std::memory_order_relaxed);
+                if (! on && slot->sharedWasOn)
+                {
+                    target.addEvent (MidiMessage::controllerEvent (ch, 64, 0), 0);
+                    target.addEvent (MidiMessage::allNotesOff (ch), 0);
+                }
+                slot->sharedWasOn = on;
+                for (const auto meta : slot->midi)
+                {
+                    const auto m = meta.getMessage();
+                    if (m.getChannel() > 0 && m.getChannel() != ch) continue;
+                    target.addEvent (m, meta.samplePosition);
+                }
+            }
+            continue;
+        }
         else if (slot->external)
         {
             /* Its notes leave for the port, each at the moment its sample
@@ -7024,6 +7393,7 @@ void Engine::watchForStalls()
     for (auto& in : runtimes)
         for (auto& [p, rt] : in->loaded) walk (*rt);
     for (auto& o : outputs) walk (o->chain);
+    for (auto& sh : sharedRuntimes) walk (*sh);
 }
 
 int Engine::getRecentLateBlocks() const
@@ -7196,6 +7566,8 @@ std::vector<Engine::CheckItem> Engine::showCheck() const
         }
     for (int o = 0; o < (int) setup.outputs.size(); ++o)
         inspect (outputAddress (o), 0, getLoaded (outputAddress (o), 0), setup.outputs[(size_t) o].chain, setup.outputs[(size_t) o].name + "'s master effects");
+    for (int k = 0; k < (int) setup.shared.size(); ++k)
+        inspect (sharedAddress, k, getLoaded (sharedAddress, k), setup.shared[(size_t) k], setup.shared[(size_t) k].name + " (shared)");
 
     for (auto& m : missingFiles) add (CheckItem::problem, "Plugin not installed: " + m + ".");
     if (pluginsOk > 0) add (CheckItem::good, String (pluginsOk) + (pluginsOk == 1 ? " plugin" : " plugins") + " running");

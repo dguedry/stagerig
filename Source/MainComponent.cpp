@@ -1738,6 +1738,25 @@ public:
             removeBtn.onClick = [this, &e, &o]
             {
                 const int in = o.getSelectedInput(), p = o.getEditedProgram(), s = index;
+                if (slotDef.isShared())
+                {
+                    /* The row goes; the shared instrument stays for the other
+                       sounds. When this was the last sound to play it, it is
+                       asked whether it goes too: what was set up in its window
+                       (the instruments on its channels) would go with it. */
+                    const int k = slotDef.sharedIndex;
+                    const auto name = slotDef.sharedName;
+                    confirm ("Remove instrument", "Remove " + name + " (shared) from this sound?\n\nThe other sounds that play it keep it.", "Remove",
+                             [&e, &o, in, p, s, k, name]
+                             {
+                                 e.removeSlot (in, p, s);
+                                 if (k < 0 || e.getSetup().sharedUses (k) > 0) return;
+                                 confirm ("Remove shared instrument", "No sound plays " + name + " now.\n\nRemove it too? Everything set up in its window goes with it. "
+                                                                     "Keep it, and it stays under + Add instrument... > Shared instrument for next time.", "Remove it",
+                                          [&e, &o, k] { e.removeSharedInstrument (k); o.markDirty(); });
+                             });
+                    return;
+                }
                 confirm ("Remove instrument", "Remove " + slotDef.displayName() + " from this sound?\n\nIts settings and effects go with it. There is no undo.", "Remove",
                          [&e, in, p, s] { e.removeSlot (in, p, s); });
             };
@@ -1757,7 +1776,11 @@ public:
             external = def.isExternal();
             gm = def.isGm();
             inputSlot = def.isInput();
-            PluginDescription forIcon = def.plugin;
+            shared = def.isShared();
+            const auto& sharedDefs = panel.engine.getSetup().shared;
+            const SlotDef* sharedSlot = shared && def.sharedIndex >= 0 && def.sharedIndex < (int) sharedDefs.size() && ! sharedDefs[(size_t) def.sharedIndex].slots.empty()
+                                          ? &sharedDefs[(size_t) def.sharedIndex].slots[0] : nullptr;
+            PluginDescription forIcon = sharedSlot != nullptr ? sharedSlot->plugin : def.plugin;
             if (external)  { forIcon = {}; forIcon.name = def.midiOutName; forIcon.pluginFormatName = "MIDI"; }   // a badge with the port's initials
             if (gm)        { forIcon = {}; forIcon.name = "General MIDI"; forIcon.pluginFormatName = "GM"; }
             if (inputSlot) { forIcon = {}; forIcon.name = def.targetInputName; forIcon.pluginFormatName = "Keys"; }
@@ -1780,6 +1803,17 @@ public:
                 name.setColour (Label::textColourId, error.isNotEmpty() ? Colours::orangered : (loading ? textDim : Colours::white));
                 name.setTooltip (error.isNotEmpty() ? error : "The built-in General MIDI player: the standard 128 sounds and drum kits. Sound... picks the one this plays; "
                                                              "\"As the notes say\" lets the program changes in the notes choose, which is how a MIDI file's parts work (each part's sound is then set in the song's window (Parts and backing track...)).");
+            }
+            else if (shared)
+            {
+                const int uses = def.sharedIndex >= 0 ? panel.engine.getSetup().sharedUses (def.sharedIndex) : 0;
+                name.setText (def.sharedName + "  [shared, channel " + String (jmax (1, def.outChannel)) + "]" + (loading ? "   loading..." : String()), dontSendNotification);
+                name.setColour (Label::textColourId, error.isNotEmpty() ? Colours::orangered : (loading ? textDim : Colours::white));
+                name.setTooltip (error.isNotEmpty() ? error
+                                 : "One " + (sharedSlot != nullptr ? sharedSlot->plugin.name : String ("plugin")) + " for the whole setup: this sound plays it on channel "
+                                   + String (jmax (1, def.outChannel)) + ", and " + (uses > 1 ? String (uses - 1) + " other instrument row" + (uses > 2 ? "s play" : " plays") + " it too"
+                                                                                               : String ("no other sound plays it yet"))
+                                   + ". It is loaded once, so changing sounds loads nothing. Window opens it: what is on each channel is set there.");
             }
             else if (inputSlot)
             {
@@ -1827,6 +1861,20 @@ public:
             }
             else if (inputSlot)
                 guiBtn.setVisible (false);
+            else if (shared)
+            {
+                guiBtn.setButtonText (loading ? "Loading" : loaded ? "Window" : "Reload");
+                guiBtn.setTooltip (loaded ? "Open the shared instrument's window: the same one every sound that plays it opens" : "It stopped: load it again");
+                guiBtn.setEnabled (! loading && sharedSlot != nullptr);
+                guiBtn.setColour (TextButton::buttonColourId, loaded || loading ? getLookAndFeel().findColour (TextButton::buttonColourId) : Colours::darkred);
+            }
+            /* A shared instrument's level, pan and effects are its own, the
+               same in every sound: set in its window, per channel. */
+            for (auto* c : std::initializer_list<Component*> { &gain, &pan, &gainCap, &panCap }) c->setEnabled (! shared);
+            gain.setTooltip (shared ? "A shared instrument's level is set in its own window, for each channel" : "Level of this instrument, after its effects. Drag, or double-click for 0 dB.");
+            pan.setTooltip (shared ? "A shared instrument's pan is set in its own window, for each channel" : "Where this instrument sits left to right. Double-click for centre.");
+            outCh.setItemEnabled (1, ! shared);         // a shared instrument is always played on a channel of its own
+            chain.setVisible (! shared);
             knobsBtn.setVisible (def.isPlugin());
             soundsBtn.setVisible (def.isPlugin() && loaded);
             if (def.isPlugin())
@@ -1849,7 +1897,7 @@ public:
         void mouseDown (const MouseEvent&) override { panel.owner.playInstrumentFromKeyboard (index); }
 
         int midiChainHeight() const { const int h = midiChain.preferredHeight(); return h > 0 ? h + 2 : 0; }
-        int preferredHeight() const { return slotHeaderHeight + midiChainHeight() + chain.preferredHeight() + 4; }
+        int preferredHeight() const { return slotHeaderHeight + midiChainHeight() + (chain.isVisible() ? chain.preferredHeight() : 0) + 4; }
 
         void updateVelCaption()
         {
@@ -2074,7 +2122,7 @@ public:
 
         SlotsPanel& panel;
         int index;
-        bool alive = false, external = false, gm = false, inputSlot = false;
+        bool alive = false, external = false, gm = false, inputSlot = false, shared = false;
         SlotDef slotDef;
         ImageComponent icon;
         ToggleButton enabled;
@@ -2346,10 +2394,70 @@ private:
             ready.addItem (339998, "Save this sound as a ready sound...", hasSomething);
         }
 
+        /* Shared instruments: one plugin for the whole setup -- a Kontakt
+           with an instrument on each channel -- played from any sound on a
+           channel. Each channel says which sounds already play it, so
+           "the piano on 1" is found again without remembering. */
+        PopupMenu sharedMenu;
+        {
+            const auto& st = engine.getSetup();
+            const int in = owner.getSelectedInput(), prog = owner.getEditedProgram();
+            for (int k = 0; k < (int) st.shared.size(); ++k)
+            {
+                std::array<StringArray, 16> users;
+                for (int i = 0; i < (int) st.inputs.size(); ++i)
+                    for (int p = 0; p < InputDef::numPrograms; ++p)
+                    {
+                        const auto& pd = st.inputs[(size_t) i].programs[(size_t) p];
+                        for (const auto& sd : pd.slots)
+                            if (sd.isShared() && sd.sharedIndex == k && sd.outChannel >= 1 && sd.outChannel <= 16)
+                                users[(size_t) sd.outChannel - 1].addIfNotAlreadyThere (pd.name.isNotEmpty() ? pd.name : st.inputs[(size_t) i].name + " " + String (p).paddedLeft ('0', 3));
+                    }
+                PopupMenu chans;
+                for (int c = 1; c <= 16; ++c)
+                {
+                    auto& u = users[(size_t) c - 1];
+                    String label = "Channel " + String (c);
+                    if (u.isEmpty()) label << "  (nothing plays it yet)";
+                    else
+                    {
+                        StringArray shown;
+                        for (int j = 0; j < jmin (3, u.size()); ++j) shown.add (u[j]);
+                        label << "  -- as in " << shown.joinIntoString (", ") << (u.size() > 3 ? " and " + String (u.size() - 3) + " more" : String());
+                    }
+                    chans.addItem (400000 + k * 16 + (c - 1), label);
+                }
+                const auto& own = st.shared[(size_t) k];
+                sharedMenu.addSubMenu (own.name + (own.slots.empty() ? String() : "  [" + own.slots[0].plugin.pluginFormatName + "]"), chans,
+                                       true, own.slots.empty() ? Image() : engine.getPluginHost().getIcons().get (own.slots[0].plugin, 32));
+            }
+            if (! st.shared.empty()) sharedMenu.addSeparator();
+            PopupMenu fresh;
+            addPluginsToMenu (fresh, types, engine.getPluginHost().getIcons(), 500001);
+            if (types.isEmpty()) fresh.addItem (-1, "No plugins known yet: scan under Plugins...", false);
+            sharedMenu.addSubMenu ("New shared instrument", fresh);
+            // An instrument already in this sound, shared as it is: nothing reloads.
+            PopupMenu share;
+            if (in >= 0 && in < (int) st.inputs.size())
+            {
+                const auto& pd = st.inputs[(size_t) in].programs[(size_t) prog];
+                for (int sl = 0; sl < (int) pd.slots.size(); ++sl)
+                    if (pd.slots[(size_t) sl].isPlugin())
+                        share.addItem (600000 + sl, pd.slots[(size_t) sl].plugin.name + (pd.slots[(size_t) sl].soundName.isNotEmpty() ? ": " + pd.slots[(size_t) sl].soundName : String()));
+            }
+            if (share.getNumItems() == 0) share.addItem (-1, "No plugin in this sound to share", false);
+            sharedMenu.addSubMenu ("Share one of this sound's instruments", share);
+            PopupMenu unused;
+            for (int k = 0; k < (int) st.shared.size(); ++k)
+                if (st.sharedUses (k) == 0) unused.addItem (700000 + k, st.shared[(size_t) k].name);
+            if (unused.getNumItems() > 0) sharedMenu.addSubMenu ("Remove one no sound plays", unused);
+        }
+
         PopupMenu menu;
         menu.addSubMenu ("Ready sound", ready);
         menu.addSeparator();
         menu.addSubMenu ("Plugin instrument", plugins);
+        menu.addSubMenu ("Shared instrument  (one plugin, many sounds)", sharedMenu);
         menu.addSubMenu ("MIDI device (hardware synth, module, lights)", external);
         menu.addItem (300000, GmSynth::isAvailable() ? String ("General MIDI player (built in)")
                                                      : "General MIDI player (built in)  -- " + GmSynth::unavailableReason (engine.getGmSoundfont()), GmSynth::isAvailable());
@@ -2370,6 +2478,48 @@ private:
         menu.showMenuAsync (PopupMenu::Options().withTargetComponent (&addBtn), [this, types, ports, sampled, sounds] (int result)
         {
             const int in = owner.getSelectedInput(), prog = owner.getEditedProgram();
+            const int numShared = (int) engine.getSetup().shared.size();
+            if (result >= 400000 && result < 400000 + 16 * numShared)
+            {
+                const int k = (result - 400000) / 16, ch = (result - 400000) % 16 + 1;
+                if (engine.addSharedSlot (in, prog, k, ch))
+                    owner.showStatus ("This sound plays " + engine.getSetup().shared[(size_t) k].name + " on channel " + String (ch)
+                                      + ". Nothing new loads: it is the same one the other sounds play. Its Window sets what is on each channel.");
+                owner.markDirty();
+                return;
+            }
+            if (result >= 500001 && result < 500001 + types.size())
+            {
+                const auto& d = types[result - 500001];
+                if (const int k = engine.addSharedInstrument (in, prog, d); k >= 0)
+                    owner.showStatus ("Added " + engine.getSetup().shared[(size_t) k].name + " as a shared instrument, played here on channel 1. "
+                                      "Put an instrument on each channel in its window, then add it to other sounds from Shared instrument, on their channels.");
+                owner.markDirty();
+                return;
+            }
+            if (result >= 600000 && result < 610000)
+            {
+                const int sl = result - 600000;
+                if (const int k = engine.shareSlot (in, prog, sl); k >= 0)
+                {
+                    const auto& st = engine.getSetup();
+                    const auto& row = st.inputs[(size_t) in].programs[(size_t) prog].slots[(size_t) sl];
+                    owner.showStatus (st.shared[(size_t) k].name + " is shared now, as it was: this sound plays it on channel " + String (row.outChannel)
+                                      + ". Add it to other sounds from Shared instrument, instead of loading another copy.");
+                }
+                else
+                    owner.showStatus ("That instrument is still loading: try again in a moment.");
+                owner.markDirty();
+                return;
+            }
+            if (result >= 700000 && result < 700000 + numShared)
+            {
+                const int k = result - 700000;
+                const auto name = engine.getSetup().shared[(size_t) k].name;
+                confirm ("Remove shared instrument", "Remove " + name + "? No sound plays it. Everything set up in its window goes with it.", "Remove",
+                         [this, k] { engine.removeSharedInstrument (k); owner.markDirty(); });
+                return;
+            }
             if (result == 339999) { owner.chooseSoundFile (in, prog); return; }
             if (result == 339998) { owner.saveProgramAsSound (in, prog); return; }
             if (result == 339997) { owner.showLibrary (in, prog); return; }
@@ -2877,6 +3027,9 @@ private:
         auto* plugin = t != nullptr ? engine.getPlugin (owner.getSelectedInput(), owner.getEditedProgram(), t->slot, t->effect) : nullptr;
         paramIndices.clear();
         int id = 1, reselect = 0;
+        const auto* shownProg = currentProgram();
+        const bool sharedTarget = t != nullptr && t->effect < 0 && shownProg != nullptr && t->slot >= 0
+                               && t->slot < (int) shownProg->slots.size() && shownProg->slots[(size_t) t->slot].isShared();
         if (t != nullptr)
         {
             /* The thing itself comes first: a pedal that switches a layer or
@@ -2893,11 +3046,13 @@ private:
             };
             builtIn ("#on",     instrument ? "On / off  (pedal down = on)" : "On / off  (pedal down = on, up = bypassed)");
             builtIn ("#toggle", "On / off, toggled by each press");
-            if (instrument) builtIn ("#level", "Level  (the fader: -60 dB to +12)");
+            // A shared instrument's level is its own, set in its window: no fader here to move.
+            if (instrument && ! sharedTarget) builtIn ("#level", "Level  (the fader: -60 dB to +12)");
         }
         if (plugin == nullptr)
         {
-            paramBox.setTextWhenNothingSelected (t != nullptr ? "(plugin not loaded)" : "(no plugin)");
+            paramBox.setTextWhenNothingSelected (sharedTarget ? "(a shared instrument: set it in its own window)"
+                                                 : t != nullptr ? "(plugin not loaded)" : "(no plugin)");
             if (reselect > 0) paramBox.setSelectedId (reselect, dontSendNotification);
             updateButtons();
             return;
@@ -4427,6 +4582,12 @@ void MainComponent::programChanged (int inputIndex, int)
 void MainComponent::programContentChanged (int inputIndex, int program)
 {
     markDirty();
+    if (Engine::isSharedAddress (inputIndex))
+    {
+        // A shared instrument loaded, stopped or came back: the rows that play it say so.
+        MessageManager::callAsync ([self = SafePointer<MainComponent> (this)] { if (self != nullptr) self->slotsPanel->refresh(); });
+        return;
+    }
     if (inputIndex != selectedInput) return;
     /* Deferred: this arrives from inside the engine call that a row's button
        made (remove this effect, move it), and the refresh rebuilds the rows

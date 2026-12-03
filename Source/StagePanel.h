@@ -517,18 +517,22 @@ private:
                 p.slotLabel.setText (slotName (sd).toUpperCase(), juce::dontSendNotification);
             }
             const int in = p.input, sl = slot;
-            auto level = std::make_unique<Knob>();
-            level->name.setText ("Level", juce::dontSendNotification);
-            level->format = dbText;
-            level->slider.setDoubleClickReturnValue (true, 60.0 / 72.0);
-            level->onMove = [this, in, program, sl] (double v) { engine.setSlotGainDb (in, program, sl, (float) (-60.0 + v * 72.0)); if (onEdited) onEdited(); };
-            p.knobs.push_back (std::move (level));
-            auto pan = std::make_unique<Knob>();
-            pan->name.setText ("Pan", juce::dontSendNotification);
-            pan->format = panText;
-            pan->slider.setDoubleClickReturnValue (true, 0.5);
-            pan->onMove = [this, in, program, sl] (double v) { engine.setSlotPan (in, program, sl, (float) (v * 2.0 - 1.0)); if (onEdited) onEdited(); };
-            p.knobs.push_back (std::move (pan));
+            // A shared instrument's level and pan are its own, set in its window: these would move nothing.
+            if (! sd.isShared())
+            {
+                auto level = std::make_unique<Knob>();
+                level->name.setText ("Level", juce::dontSendNotification);
+                level->format = dbText;
+                level->slider.setDoubleClickReturnValue (true, 60.0 / 72.0);
+                level->onMove = [this, in, program, sl] (double v) { engine.setSlotGainDb (in, program, sl, (float) (-60.0 + v * 72.0)); if (onEdited) onEdited(); };
+                p.knobs.push_back (std::move (level));
+                auto pan = std::make_unique<Knob>();
+                pan->name.setText ("Pan", juce::dontSendNotification);
+                pan->format = panText;
+                pan->slider.setDoubleClickReturnValue (true, 0.5);
+                pan->onMove = [this, in, program, sl] (double v) { engine.setSlotPan (in, program, sl, (float) (v * 2.0 - 1.0)); if (onEdited) onEdited(); };
+                p.knobs.push_back (std::move (pan));
+            }
             if (hasPage)
                 for (int k = 0; k < SurfaceView::numKnobs; ++k)
                 {
@@ -549,7 +553,7 @@ private:
             p.resized();
         }
         // The values, from the model and the hub's view: never a round trip here.
-        if (p.knobs.size() >= 2)
+        if (p.knobs.size() >= 2 && ! sd.isShared())
         {
             p.knobs[0]->set ((engine.slotGainDbNow (p.input, program, slot) + 60.0) / 72.0);     // as it is now: a scene may have it for itself
             p.knobs[1]->set ((sd.pan + 1.0) / 2.0);
@@ -574,6 +578,7 @@ private:
             case SlotDef::Kind::gm:       return "General MIDI";
             case SlotDef::Kind::external: return "MIDI device";
             case SlotDef::Kind::input:    return sd.targetInputName;
+            case SlotDef::Kind::shared:   return sd.sharedName + " (shared)";
         }
         return {};
     }
@@ -587,7 +592,9 @@ private:
         for (size_t i = 0; i < inputs.size(); ++i)
         {
             const int p = inputs[i].currentProgram;
-            now << inputs[i].name << "|" << p << "|" << inputs[i].programs[(size_t) p].name << "|" << (isLoading ((int) i, p) ? "L" : "-");
+            // Empty or not too: a shared instrument added to an empty sound loads nothing, so "L" never flickers.
+            now << inputs[i].name << "|" << p << "|" << inputs[i].programs[(size_t) p].name << "|" << (isLoading ((int) i, p) ? "L" : "-")
+                << (inputs[i].programs[(size_t) p].isEmpty() ? "E" : "-");
             if (inputs[i].isAudio())
             {
                 const auto l = engine.getInputLevel ((int) i);

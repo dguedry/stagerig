@@ -262,6 +262,12 @@ var SlotDef::toVar() const
             o->setProperty ("targetProgramName", targetProgramName);
         }
     }
+    else if (isShared())
+    {
+        o->setProperty ("kind", "shared");
+        o->setProperty ("shared", sharedIndex);
+        o->setProperty ("sharedName", sharedName);
+    }
     else if (isExternal())
     {
         o->setProperty ("kind", "external");
@@ -337,6 +343,13 @@ SlotDef SlotDef::fromVar (const var& v)
         s.targetInputName = propStr (v, "targetInputName");
         s.targetProgram = prop<int> (v, "targetProgram", -1);
         s.targetProgramName = propStr (v, "targetProgramName");
+    }
+    else if (kind == "shared")
+    {
+        s.kind = Kind::shared;
+        s.sharedIndex = prop<int> (v, "shared", -1);
+        s.sharedName = propStr (v, "sharedName");
+        s.outChannel = juce::jlimit (1, 16, s.outChannel);
     }
     else if (kind == "external")
     {
@@ -876,7 +889,7 @@ var Setup::toVar() const
 {
     auto* o = new DynamicObject();
     o->setProperty ("format", "stagerig-setup");
-    o->setProperty ("version", formatVersion);
+    o->setProperty ("version", shared.empty() ? 2 : formatVersion);     // a setup without shared instruments still opens in an older StageRig without a warning
     o->setProperty ("unloadAfterChange", ! preloadAllPrograms);
     o->setProperty ("preloadAllPrograms", preloadAllPrograms);     // for StageRig 0.1.106 and older
     o->setProperty ("releaseTailSeconds", releaseTailSeconds);
@@ -900,6 +913,12 @@ var Setup::toVar() const
     Array<var> arr;
     for (auto& i : inputs) arr.add (i.toVar());
     o->setProperty ("inputs", arr);
+    if (! shared.empty())
+    {
+        Array<var> sharedArr;
+        for (auto& sh : shared) sharedArr.add (sh.toVar());
+        o->setProperty ("shared", sharedArr);
+    }
 
     // Only when there is more to say than "Main on 1-2": older setups stay byte-identical.
     if (! (outputs.size() == 1 && outputs[0].isDefault()))
@@ -961,6 +980,19 @@ Setup Setup::fromVar (const var& v)
             s.outputs.clear();
             for (auto& ov : *arr) s.outputs.push_back (OutputDef::fromVar (ov));
         }
+    if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("shared").getArray() : nullptr)
+        for (auto& sv : *arr)
+        {
+            auto def = ProgramDef::fromVar (sv);
+            if (def.slots.size() > 1) def.slots.resize (1);
+            s.shared.push_back (std::move (def));
+        }
+    /* A row that names a shared instrument that is not there (a setup
+       hand-edited) stays, red, with its name: never a crash. */
+    for (auto& in : s.inputs)
+        for (auto& pd : in.programs)
+            for (auto& sd : pd.slots)
+                if (sd.isShared() && (sd.sharedIndex < 0 || sd.sharedIndex >= (int) s.shared.size())) sd.sharedIndex = -1;
     // An input on an output that is not there lands on the first one rather than nowhere.
     for (auto& in : s.inputs)
         if (in.output >= (int) s.outputs.size()) in.output = 0;
@@ -990,6 +1022,41 @@ Setup Setup::fromVar (const var& v)
                         st.songs.end());
     s.migrateMidiFiles();
     return s;
+}
+
+int Setup::sharedUses (int k) const
+{
+    int n = 0;
+    for (const auto& in : inputs)
+        for (const auto& pd : in.programs)
+            for (const auto& sd : pd.slots)
+                if (sd.isShared() && sd.sharedIndex == k) ++n;
+    return n;
+}
+
+ProgramDef Setup::standalone (const ProgramDef& def) const
+{
+    ProgramDef out = def;
+    for (auto& sd : out.slots)
+    {
+        if (! sd.isShared()) continue;
+        const int k = sd.sharedIndex;
+        if (k < 0 || k >= (int) shared.size() || shared[(size_t) k].slots.empty()) continue;
+        const auto& own = shared[(size_t) k].slots[0];
+        sd.kind = SlotDef::Kind::plugin;
+        sd.plugin = own.plugin;
+        sd.state = own.state;
+        sd.stateFormat = own.stateFormat;
+        sd.soundName = own.soundName;
+        sd.soundFile = own.soundFile;
+        sd.gainDb = own.gainDb;
+        sd.pan = own.pan;
+        sd.effects = own.effects;
+        sd.sharedIndex = -1;
+        sd.sharedName.clear();
+        if (sd.outChannel <= 0) sd.outChannel = 1;
+    }
+    return out;
 }
 
 int Setup::trackInput() const

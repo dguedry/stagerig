@@ -2683,6 +2683,7 @@ String RemoteServer::panelJson (int input) const
     const auto& sd = prog.slots[(size_t) slot];
     const auto view = hub->viewFor (input);
     auto slotName = [] (const SlotDef& s) { return s.kind == SlotDef::Kind::plugin ? s.plugin.name : s.kind == SlotDef::Kind::gm ? String ("General MIDI")
+                                                 : s.kind == SlotDef::Kind::shared ? s.sharedName + " (shared)"
                                                  : s.kind == SlotDef::Kind::external ? String ("MIDI device") : s.targetInputName; };
     o->setProperty ("slot", slot);
     o->setProperty ("instrument", slotName (sd));
@@ -2712,10 +2713,13 @@ String RemoteServer::panelJson (int input) const
         if (isSwitch) k->setProperty ("switch", true);
         knobs.add (var (k.get()));
     };
-    const float levelDb = engine.slotGainDbNow (input, program, slot);        // as it is now: a scene may have it for itself
-    knob ("level", "Level", (levelDb + 60.0) / 72.0, levelDb <= -59.9f ? String ("off") : (levelDb >= 0.0f ? "+" : "") + String (levelDb, 1) + " dB");
-    const int pan = roundToInt (sd.pan * 50.0f);
-    knob ("pan", "Pan", (sd.pan + 1.0) / 2.0, pan == 0 ? String ("C") : pan < 0 ? "L " + String (-pan) : "R " + String (pan));
+    if (! sd.isShared())    // a shared instrument's level and pan are its own, set in its window
+    {
+        const float levelDb = engine.slotGainDbNow (input, program, slot);        // as it is now: a scene may have it for itself
+        knob ("level", "Level", (levelDb + 60.0) / 72.0, levelDb <= -59.9f ? String ("off") : (levelDb >= 0.0f ? "+" : "") + String (levelDb, 1) + " dB");
+        const int pan = roundToInt (sd.pan * 50.0f);
+        knob ("pan", "Pan", (sd.pan + 1.0) / 2.0, pan == 0 ? String ("C") : pan < 0 ? "L " + String (-pan) : "R " + String (pan));
+    }
     if (hasPage)
         for (int k = 0; k < SurfaceView::numKnobs; ++k)
             knob ("k:" + String (k), view.knobNames[(size_t) k], view.knobLevels[(size_t) k], view.knobValues[(size_t) k], view.knobSwitches[(size_t) k]);

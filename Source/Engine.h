@@ -243,7 +243,12 @@ public:
         this in place of the input index and 0 as the program. Negative, so it
         can never be mistaken for an input. */
     static int  outputAddress (int output)       { return -1 - output; }
-    static bool isOutputAddress (int input)      { return input < 0; }
+    static bool isOutputAddress (int input)      { return input < 0 && input != sharedAddress; }
+    /** The shared instruments (Setup::shared) are addressed the same way:
+        this in place of the input, the shared instrument's index as the
+        program, and slot 0. */
+    static constexpr int sharedAddress = -1000000;
+    static bool isSharedAddress (int input)      { return input == sharedAddress; }
     static int  outputFromAddress (int input)    { return -1 - input; }
 
     int  addOutput (const juce::String& name, int left, int right);
@@ -613,6 +618,21 @@ public:
         `targetProgram`, or whatever that input is playing (-1). */
     bool addInputSlot (int inputIndex, int program, int targetInput, int targetProgram = -1);
 
+    // Shared instruments: one plugin for the whole setup, played from any sound --
+    /** A new shared instrument, the plugin loading at once, and a row in the
+        program that plays it on channel 1. Returns its index, or -1. */
+    int  addSharedInstrument (int inputIndex, int program, const juce::PluginDescription&);
+    /** A row that plays shared instrument `shared` on `channel` (1-16). */
+    bool addSharedSlot (int inputIndex, int program, int shared, int channel);
+    /** The plugin of a plugin row becomes a shared instrument, as it is (its
+        state, level, pan and effects); the row plays it on the channel it
+        sent to, or 1. Returns its index, or -1. */
+    int  shareSlot (int inputIndex, int program, int slot);
+    /** A shared instrument no row plays any more goes, its plugin unloaded. */
+    void removeSharedInstrument (int shared);
+    /** Its name in the rows: the plugin's, made unique ("Kontakt 8 (2)"). */
+    void setSharedInstrumentName (int shared, const juce::String&);
+
     // External instruments: a slot played through a MIDI output port ------------
     bool addExternalSlot (int inputIndex, int program, const juce::MidiDeviceInfo&);
     void setSlotMidiOut (int inputIndex, int program, int slot, const juce::MidiDeviceInfo&);
@@ -791,6 +811,17 @@ private:
     struct ProgramRuntime;
     struct InputRuntime;
     struct OutputRuntime;
+
+    /** The shared instruments' runtimes, one program of one slot each, in
+        Setup::shared's order; same lock as runtimes. */
+    std::vector<std::unique_ptr<ProgramRuntime>> sharedRuntimes;
+    void buildShared();
+    /** A shared row's address becomes its shared instrument's (sharedAddress,
+        k, 0), for what the row's buttons and colours are about: its window,
+        Reload, loaded or not. Anything else is left as it is. */
+    void followShared (int& inputIndex, int& program, int& slot, int effect) const;
+    juce::String uniqueSharedName (const juce::String& base, int except = -1) const;
+    void releaseSharedChannel (int shared, int channel);
 
     struct Event
     {
