@@ -1064,6 +1064,29 @@ void Engine::watchAudioDevice()
     // Someone is choosing in Audio...: the choice is theirs to make.
     if (audioWindowBusy()) { audioRetries = 0; audioRetryAt = 0; return; }
 
+    /* The sound server changed its rate under the open device: PipeWire moves
+       its graph to 44.1 kHz when nothing pins it (StageRig's takeover off) and
+       something asks for that. The device keeps running, but the plugins were
+       made ready for the old rate, so everything played out of tune and the
+       MIDI clock ran slow. */
+    if (auto* d = deviceManager.getCurrentAudioDevice())
+    {
+        const double running = d->getCurrentSampleRate(), prepared = sampleRate;
+        rateMismatchLooks = running > 0.0 && prepared > 0.0 && std::abs (running - prepared) > 1.0 ? rateMismatchLooks + 1 : 0;
+        if (rateMismatchLooks >= 2)          // twice, three seconds apart: not a device still starting
+        {
+            rateMismatchLooks = 0;
+            /* Not opened again: a JACK device reports the rate it asked for while
+               it starts, and the one it runs at only once running. The plugins
+               are made ready again at the running rate, as the device stands. */
+            deviceManager.removeAudioCallback (this);
+            deviceManager.addAudioCallback (this);
+            sayAudio ("Audio: the sound system changed to " + String (running / 1000.0, 1)
+                      + " kHz, so StageRig made its plugins ready for that rate.");
+            return;
+        }
+    }
+
     std::unique_ptr<XmlElement> saved (settings.getXmlValue ("audioDeviceState"));
     if (saved == nullptr) return;
     const auto type    = saved->getStringAttribute ("deviceType");

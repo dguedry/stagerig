@@ -955,6 +955,7 @@ private:
     double preparedRate = 0.0;
     int preparedBlock = 0;
     juce::uint32 lastAudioWatch = 0;
+    int rateMismatchLooks = 0;      // watches in a row that found the device at another rate than the plugins
     juce::String audioGone;            // the audio device waited for, said once
     juce::String audioWhyNot;          // why it last did not open, said once
 
