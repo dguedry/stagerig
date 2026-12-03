@@ -253,8 +253,14 @@ int main()
             CHECK (oldTable.songs[0].programFor (2) == 0);
         }
         // A file with no routing at all plays on the GM player, and a slot's old single channel is a set of one.
-        // The format version: written as this StageRig's, read back as the file says; old files are 1.
-        CHECK ((int) Setup().toVar().getProperty ("version", 0) == Setup::formatVersion && Setup::formatVersion >= 2);
+        // The format version: 2 unless the setup has shared instruments, which older StageRigs cannot play, then
+        // this StageRig's; read back as the file says; old files are 1.
+        CHECK ((int) Setup().toVar().getProperty ("version", 0) == 2 && Setup::formatVersion >= 3);
+        {
+            Setup withShared;
+            withShared.shared.resize (1);
+            CHECK ((int) withShared.toVar().getProperty ("version", 0) == Setup::formatVersion);
+        }
         CHECK (Setup::fromVar (juce::JSON::parse (R"({"format":"stagerig-setup"})")).loadedFormatVersion == 1);
         CHECK (Setup::fromVar (juce::JSON::parse (R"({"format":"stagerig-setup","version":9})")).loadedFormatVersion == 9);
         const auto plain = Setup::fromVar (juce::JSON::parse (R"({"format":"stagerig-setup","inputs":[{"name":"Upper","channel":1,
