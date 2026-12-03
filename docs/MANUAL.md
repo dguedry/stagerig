@@ -2538,13 +2538,13 @@ maker recorded, and the sampler reads it from disk as you play, so it is
 ready in under a second and takes little memory. A soundfont is read whole
 into memory.
 
-**The quickest start: StageRig Sounds.** 44 free instruments in six packs,
+**The quickest start: StageRig Sounds.** 59 free instruments in six packs,
 chosen and tested for playing live: pianos (a grand, an upright, a
 honky-tonk), electric pianos (Rhodes, Wurlitzer, CP-80, Pianet, FM), bass,
 guitar, alto sax, two drum kits on the General MIDI keys, an orchestra
 (strings, brass, woodwinds, harp, timpani), and organs, harpsichord, mallets,
 harmonica and accordion. Each pack also has finished sounds made from its
-instruments -- 43 in all, under **+ Add instrument ▸ Ready sound**: see
+instruments, and the Plugins pack (28 free plugins) has more made with its synths -- 117 in all, under **+ Add instrument ▸ Ready sound**: see
 [Ready sounds](#ready-sounds). They are not part of StageRig; add them from
 the same repository StageRig came from:
 
@@ -2552,7 +2552,7 @@ the same repository StageRig came from:
     sudo dnf install stagerig-sounds        # Fedora
     sudo pacman -S stagerig-sounds          # Arch
 
-That downloads the six packs (3.5 GB on disk) into
+That downloads the six packs (about 5.0 GB, plus 0.6 GB for the plugins) into
 `/usr/share/stagerig/instruments`, where StageRig finds them with nothing to
 add, checks each one, and brings the reverbs the ready sounds play through
 (and the free plugins in
