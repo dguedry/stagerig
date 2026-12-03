@@ -37,6 +37,11 @@ public:
     explicit SongsPanel (Engine&);
     /** Opens the window of every pedal and button job (MainComponent's). */
     std::function<void()> onShowPedals;
+    /** Where the songs' files (backing tracks, charts) were last picked from is
+        kept here, so the next song's files are a click away. */
+    juce::PropertiesFile* settings = nullptr;
+    juce::File songFilesFolder() const;
+    void rememberSongFilesFolder (const juce::Array<juce::File>& picked);
     ~SongsPanel() override;
 
     void paint (juce::Graphics&) override;

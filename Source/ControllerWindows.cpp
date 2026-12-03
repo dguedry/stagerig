@@ -615,9 +615,9 @@ private:
         if (! shown.isEmpty()) text << "Shown on " << shown.joinIntoString (", ") << ". ";
         if (! turned.isEmpty()) text << "Turned by " << turned.joinIntoString (", ") << ", which " << (turned.size() == 1 ? "has" : "have") << " no screen for the names. ";
         if (! taught.isEmpty()) text << "Turned by the taught knobs of " << taught.joinIntoString (", ") << ". ";
-        if (! untaught.isEmpty()) text << untaught.joinIntoString (", ") << " plays this input as plain MIDI: teach its knobs in Options > Keyboards > Your keyboards. ";
+        if (! untaught.isEmpty()) text << untaught.joinIntoString (", ") << " plays this input as plain MIDI: teach its knobs in Options > Inputs > Your keyboards. ";
         if (! silent.isEmpty()) text << silent.joinIntoString (", ") << " plays this input as plain MIDI, and its knobs send no MIDI at all: "
-                                        "untick Plain MIDI for it in Options > Keyboards > Your keyboards and they turn these. ";
+                                        "untick Plain MIDI for it in Options > Inputs > Your keyboards and they turn these. ";
         if (text.isEmpty()) text = "No keyboard plays this input yet: choose its MIDI device in the Inputs list.";
         // The other kind of control, in this program only: a pedal or wheel mapped to this plugin.
         StringArray mapped;
@@ -1431,7 +1431,7 @@ private:
             bool anyTaught = false;
             for (int cc : inputs[(size_t) i].controls.knobCC) if (cc > 0) anyTaught = true;
             if (byItself.isNotEmpty())    addNote ("Its knobs work by themselves: what they turn is each instrument's Knobs window.");
-            else if (silent.isNotEmpty()) addNote ("Its knobs send no MIDI while it is plain MIDI: untick Plain MIDI in Options > Keyboards > Your keyboards and they work by themselves.");
+            else if (silent.isNotEmpty()) addNote ("Its knobs send no MIDI while it is plain MIDI: untick Plain MIDI in Options > Inputs > Your keyboards and they work by themselves.");
             if ((silent.isEmpty() && byItself.isEmpty()) || anyTaught)
             {
                 for (int k = 0; k < SurfaceControls::numKnobs; ++k)

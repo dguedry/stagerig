@@ -5355,7 +5355,7 @@ int main()
             ms[0].seconds = 0.5;
             engine.setSongMarkers (secSong, ms);
             engine.setSongJumpAt (secSong, SongDef::JumpAt::nextBeat);
-            engine.setProgramChangesPickScenes (true);
+            engine.setProgramChangesPick (Setup::PcPicks::part);
             engine.selectSong (secSong);
             CHECK (waitReady());
             CHECK (engine.getTrackSectionCount() == 4 && engine.getTrackSectionMarker (0) == -1);
@@ -5369,7 +5369,7 @@ int main()
             CHECK (engine.getTrackSectionMarker (engine.getTrackSection()) == 2);
             engine.stopTrack();
             levels (4); pump (50);
-            engine.setProgramChangesPickScenes (false);
+            engine.setProgramChangesPick (Setup::PcPicks::sound);
             ms[0].seconds = 0.0;
             engine.setSongMarkers (secSong, ms);
         }
@@ -6490,15 +6490,33 @@ int main()
                            (0 on the wire) is the first scene; past the last it does nothing; and
                            with the switch off, or no song with scenes up, the program as ever. */
                         {
-                            engine.setProgramChangesPickScenes (true);
+                            engine.setProgramChangesPick (Setup::PcPicks::part);
                             engine.selectScene (outro); settle();
                             engine.injectMidi (0, MidiMessage::programChange (1, verseV)); settle();
                             CHECK (engine.getScene() == verseV && engine.getSetup().inputs[0].currentProgram == 96);
                             engine.injectMidi (0, MidiMessage::programChange (1, 50)); settle();
                             CHECK (engine.getScene() == verseV && engine.getSetup().inputs[0].currentProgram == 96);    // past the last: nothing
-                            engine.setProgramChangesPickScenes (false);
+                            engine.setProgramChangesPick (Setup::PcPicks::sound);
                             engine.injectMidi (0, MidiMessage::programChange (1, 95)); settle();
                             CHECK (engine.getSetup().inputs[0].currentProgram == 95);
+                            engine.selectProgram (0, 96); settle();
+
+                            /* Picking the song: number 1 is the first song of the set list being
+                               played (or of the song list, with none); past the last, nothing. */
+                            engine.setProgramChangesPick (Setup::PcPicks::song);
+                            const auto& su = engine.getSetup();
+                            const bool inSet = su.currentSet >= 0 && su.currentSet < (int) su.sets.size() && ! su.sets[(size_t) su.currentSet].songs.empty();
+                            const int count = inSet ? (int) su.sets[(size_t) su.currentSet].songs.size() : (int) su.songs.size();
+                            const int pick = count > 1 ? 1 : 0;
+                            const int expect = inSet ? su.sets[(size_t) su.currentSet].songs[(size_t) pick] : pick;
+                            engine.injectMidi (0, MidiMessage::programChange (1, pick)); settle();
+                            std::printf ("     program %d with the song picked: song %d (expected %d, %s)\n", pick + 1,
+                                         engine.currentSongIndex(), expect, inSet ? "set list" : "song list");
+                            CHECK (engine.currentSongIndex() == expect);
+                            engine.injectMidi (0, MidiMessage::programChange (1, 127)); settle();
+                            CHECK (engine.currentSongIndex() == expect);                                                // past the last: nothing
+                            engine.setProgramChangesPick (Setup::PcPicks::sound);
+                            engine.selectSong (varied); settle();
                             engine.selectProgram (0, 96); settle();
                             engine.selectScene (outro); settle();
                         }

@@ -881,7 +881,8 @@ var Setup::toVar() const
     o->setProperty ("preloadAllPrograms", preloadAllPrograms);     // for StageRig 0.1.106 and older
     o->setProperty ("releaseTailSeconds", releaseTailSeconds);
     o->setProperty ("holdAcrossChange", holdAcrossChange);
-    o->setProperty ("programChangesPickScenes", programChangesPickScenes);
+    o->setProperty ("programChangesPick", programChangesPick == PcPicks::part ? "part" : programChangesPick == PcPicks::song ? "song" : "sound");
+    o->setProperty ("programChangesPickScenes", programChangesPick == PcPicks::part);     // for StageRig 0.1.126 and older
     o->setProperty ("tempoBpm", tempoBpm);
     o->setProperty ("tapTempoCC", tapTempoCC);
     if (! clockOut.empty())
@@ -940,7 +941,12 @@ Setup Setup::fromVar (const var& v)
     s.preloadAllPrograms = ! prop<bool> (v, "unloadAfterChange", false);
     s.releaseTailSeconds = prop<double> (v, "releaseTailSeconds", 4.0);
     s.holdAcrossChange = prop<bool> (v, "holdAcrossChange", true);
-    s.programChangesPickScenes = prop<bool> (v, "programChangesPickScenes", false);
+    {
+        const auto pick = prop<String> (v, "programChangesPick", {});
+        s.programChangesPick = pick == "song" ? PcPicks::song
+                             : pick == "part" || (pick.isEmpty() && prop<bool> (v, "programChangesPickScenes", false)) ? PcPicks::part
+                             : PcPicks::sound;
+    }
     s.tempoBpm           = prop<double> (v, "tempoBpm", 120.0);   // absent in older setups
     s.tapTempoCC         = prop<int>    (v, "tapTempoCC", 0);
     if (auto* ports = obj (v) != nullptr ? obj (v)->getProperty ("clockOut").getArray() : nullptr)

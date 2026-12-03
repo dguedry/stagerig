@@ -46,7 +46,7 @@ int main()
     s.preloadAllPrograms = false;      // Free up memory: not the default, so it must round-trip
     s.releaseTailSeconds = 2.5;
     s.holdAcrossChange = false;
-    s.programChangesPickScenes = true;
+    s.programChangesPick = Setup::PcPicks::song;
 
     auto& upper = s.inputs[0];
     upper.midiDeviceIdentifier = "alsa:24:0";
@@ -186,7 +186,14 @@ int main()
     }
     CHECK (std::abs (loaded.releaseTailSeconds - 2.5) < 1e-9);
     CHECK (loaded.holdAcrossChange == false);
-    CHECK (loaded.programChangesPickScenes && ! Setup::fromVar (Setup().toVar()).programChangesPickScenes);
+    CHECK (loaded.programChangesPick == Setup::PcPicks::song && Setup::fromVar (Setup().toVar()).programChangesPick == Setup::PcPicks::sound);
+    {
+        // A setup from 0.1.126 or older has only the tick: on is the part.
+        auto old = Setup().toVar();
+        old.getDynamicObject()->removeProperty ("programChangesPick");
+        old.getDynamicObject()->setProperty ("programChangesPickScenes", true);
+        CHECK (Setup::fromVar (old).programChangesPick == Setup::PcPicks::part);
+    }
     CHECK (loaded.outputs.size() == 2 && loaded.outputs[1].name == "Monitors" && loaded.outputs[1].left == 2 && loaded.outputs[1].right == 3);
     CHECK (std::abs (loaded.outputs[1].gainDb + 3.0f) < 1e-6f && loaded.outputs[1].volumeCC == 7);
     CHECK (loaded.inputs[0].output == 1 && loaded.inputs[1].output == 0);

@@ -10,11 +10,11 @@ const std::vector<Pack>& packs()
     static const std::vector<Pack> all {
         { "pianos",             "StageRig Pianos",             "Pianos",             "Grand and upright pianos, sampled",                              992, false },
         { "electric-pianos",    "StageRig Electric Pianos",    "Electric pianos",    "Rhodes, Wurlitzer and a clavinet",                               120, false },
-        { "band",               "StageRig Band",               "Band",               "Basses, guitars, saxes and more for a band",                     920, false },
+        { "band",               "StageRig Band",               "Band",               "Basses, guitars, saxes, steel pan and more for a band",         1361, false },
         { "drums",              "StageRig Drums",              "Drums",              "Drum kits and percussion",                                      1619, false },
         { "orchestra",          "StageRig Orchestra",          "Orchestra",          "Strings, solo cello, winds and brass",                           600, false },
-        { "organs-and-mallets", "StageRig Organs and Mallets", "Organs and mallets", "Organs, vibes, marimba and bells",                               280, false },
-        { "plugins",            "StageRig Plugins",            "Free plugins",       "Surge XT, Dexed, OB-Xf, String Machine, setBfree, Calf, Guitarix, Dragonfly and more synths and effects", 562, true },
+        { "organs-and-mallets", "StageRig Organs and Mallets", "Organs and mallets", "Organs, vibes, marimba and bells",                               312, false },
+        { "plugins",            "StageRig Plugins",            "Free plugins",       "Surge XT, Dexed, OB-Xf, String Machine, setBfree, Calf, Guitarix, Dragonfly and more synths and effects", 586, true },
     };
     return all;
 }

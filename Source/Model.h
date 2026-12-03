@@ -674,10 +674,16 @@ struct Setup
     bool preloadAllPrograms = true;
     double releaseTailSeconds = 4.0;  // how long the outgoing program keeps sounding
     bool holdAcrossChange = true;     // a program change leaves held notes and the pedal to the player
-    /** A Program Change from a keyboard picks the song's scene (1 the first) while a song
-        with scenes is in play, instead of the keyboard's own program: Gig Performer's setlist
-        mode. With no song in play, or one with no scenes, it picks the program as ever. */
-    bool programChangesPickScenes = false;
+    /** What a Program Change from a keyboard picks, for the whole setup.
+        sound: that keyboard's own sound, 000-127, as a synth does.
+        part:  the part of the song in play (1 the first) on every keyboard -- Gig
+               Performer's setlist mode; with no song with parts up, the sound.
+        song:  the song (1 the first) in the set list being played, or in the
+               song list when no set list is; with no songs at all, the sound.
+        A number past the last part or song does nothing, so a stray press cannot
+        knock the show off where it is. */
+    enum class PcPicks { sound, part, song };
+    PcPicks programChangesPick = PcPicks::sound;
 
     /** Tempo handed to every plugin, for tempo-synced delays and arpeggiators.
         One tempo for the whole rig rather than one per program: a band plays a

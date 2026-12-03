@@ -148,6 +148,19 @@ SongsPanel::~SongsPanel()
 }
 
 //==============================================================================
+File SongsPanel::songFilesFolder() const
+{
+    if (settings != nullptr)
+        if (const File f (settings->getValue ("songFilesFolder")); f.isDirectory()) return f;
+    return File::getSpecialLocation (File::userHomeDirectory);
+}
+
+void SongsPanel::rememberSongFilesFolder (const Array<File>& picked)
+{
+    if (settings != nullptr && ! picked.isEmpty())
+        settings->setValue ("songFilesFolder", picked.getFirst().getParentDirectory().getFullPathName());
+}
+
 void SongsPanel::paint (Graphics& g)
 {
     g.setColour (bgPanel);
@@ -367,10 +380,14 @@ void SongsPanel::timerCallback()
 
 void SongsPanel::refreshSceneStrip()
 {
+    /* A button per part: a song played by hand changes part at once; one
+       with a backing track goes there as the song says (the end of the part,
+       the next bar or beat), and while stopped, there is where Play starts. */
     const auto& songs = engine.getSongs();
-    const int song = engine.currentSongIndex();
-    const int count = engine.getSceneCount();
-    const bool show = count > 0 && song >= 0 && song < (int) songs.size() && ! engine.hasTrack();
+    const bool track = engine.hasTrack();
+    const int song = track ? engine.getTrackSong() : engine.currentSongIndex();
+    const int count = track ? engine.getTrackSectionCount() : engine.getSceneCount();
+    const bool show = count > (track ? 1 : 0) && song >= 0 && song < (int) songs.size();
     if ((show ? song : -1) != sceneStripSong || (show ? count : 0) != sceneStripCount)
     {
         sceneStripSong = show ? song : -1;
@@ -379,22 +396,25 @@ void SongsPanel::refreshSceneStrip()
         for (int i = 0; i < sceneStripCount; ++i)
         {
             auto b = std::make_unique<TextButton> (String (i + 1));
-            b->onClick = [this, i] { engine.selectScene (i); refreshTransport(); };
+            b->onClick = [this, i] { if (engine.hasTrack()) engine.queueTrackSection (i); else engine.selectScene (i); refreshTransport(); };
             addAndMakeVisible (*b);
             sceneButtons.push_back (std::move (b));
         }
         resized();
     }
     if (! show) return;
-    const auto& markers = songs[(size_t) song].markers;
-    const int current = engine.getScene();
+    const int current = track ? engine.getTrackSection() : engine.getScene();
+    const int queued = track ? engine.getQueuedTrackSection() : -1;
     for (int i = 0; i < (int) sceneButtons.size(); ++i)
     {
         auto& b = *sceneButtons[(size_t) i];
-        const auto name = i < (int) markers.size() ? markers[(size_t) i].name : String();
+        String name;
+        if (track) name = engine.getTrackSectionName (i) + (engine.isTrackSectionVamp (i) ? "  (vamp: repeats until Next part)" : String());
+        else if (const auto& markers = songs[(size_t) song].markers; i < (int) markers.size()) name = markers[(size_t) i].name;
         b.setTooltip (name.isNotEmpty() ? name : "Part " + String (i + 1));
-        b.setColour (TextButton::buttonColourId, i == current ? amberDim : getLookAndFeel().findColour (TextButton::buttonColourId));
-        b.setColour (TextButton::textColourOffId, i == current ? Colours::white : getLookAndFeel().findColour (TextButton::textColourOffId));
+        const auto colour = i == current ? amberDim : i == queued ? perf::theme::gold.darker (0.45f) : getLookAndFeel().findColour (TextButton::buttonColourId);
+        b.setColour (TextButton::buttonColourId, colour);
+        b.setColour (TextButton::textColourOffId, i == current || i == queued ? Colours::white : getLookAndFeel().findColour (TextButton::textColourOffId));
     }
 }
 
@@ -434,7 +454,8 @@ void SongsPanel::refreshTransport()
                                                    : mmss (engine.getTrackPosition()) + " / " + mmss (engine.getTrackLength());
         if (engine.getTrackSectionCount() > 1)
         {
-            text = engine.getTrackSectionName (engine.getTrackSection()) + (vamping ? " (vamp)" : "") + "  " + text;
+            // Beside the part buttons there is room for the part and the time in it, not the length too.
+            text = engine.getTrackSectionName (engine.getTrackSection()) + (vamping ? " (vamp)" : "") + "  " + mmss (engine.getTrackPosition());
             if (const int q = engine.getQueuedTrackSection(); q >= 0)
                 text << "  > " << engine.getTrackSectionName (q);
         }
@@ -924,13 +945,12 @@ void SongsPanel::showChartMenu()
     {
         if (r == 1)
         {
-            chooser = std::make_unique<FileChooser> ("Attach a chart",
-                                                     File::getSpecialLocation (File::userHomeDirectory),
-                                                     chartFilePatterns());
+            chooser = std::make_unique<FileChooser> ("Attach a chart", songFilesFolder(), chartFilePatterns());
             chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles
                                     | FileBrowserComponent::canSelectMultipleItems,
                                   [this, idx] (const FileChooser& fc)
             {
+                rememberSongFilesFolder (fc.getResults());
                 for (const auto& f : fc.getResults()) attachChartFile (f, idx);
             });
         }
@@ -1163,12 +1183,12 @@ public:
         addBtn.onClick = [this]
         {
             chooser = std::make_unique<FileChooser> ("Add audio or MIDI files to the backing track",
-                                                     File::getSpecialLocation (File::userHomeDirectory),
-                                                     trackFilePatterns());
+                                                     panel.songFilesFolder(), trackFilePatterns());
             chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles
                                     | FileBrowserComponent::canSelectMultipleItems,
                                   [this] (const FileChooser& fc)
             {
+                panel.rememberSongFilesFolder (fc.getResults());
                 for (const auto& f : fc.getResults()) panel.addTrackFile (f, songIndex);
                 rebuild();
             });
@@ -1288,11 +1308,13 @@ public:
             later();
         };
         addAndMakeVisible (pcPicks);
-        pcPicks.setTooltip ("On: while a song with parts is in play, a keyboard's patch buttons go to its parts -- 1 the first, 2 the second -- "
-                            "whatever song is up, and the same buttons work in every song (Gig Performer's setlist mode). "
-                            "Off: a program change picks the keyboard's own sound, as a synth does. The same switch is under Options > Keyboards.");
-        pcPicks.setToggleState (engine.getSetup().programChangesPickScenes, dontSendNotification);
-        pcPicks.onClick = [this] { engine.setProgramChangesPickScenes (pcPicks.getToggleState()); tell(); };
+        pcPicks.addItemList ({ "Program changes pick a sound", "Program changes pick the part", "Program changes pick the song" }, 1);
+        pcPicks.setTooltip ("What a program change picks, in every song, from any input -- a keyboard's patch buttons, a MIDI foot controller. "
+                            "A sound: the sound of that number, 000-127, on that input, as a synth does. The part: this song's parts, 1 the "
+                            "first, on every input -- the same buttons work in every song. The song: the song in the set list, 1 the first. "
+                            "The same choice is under Options > Inputs.");
+        pcPicks.setSelectedItemIndex ((int) engine.getSetup().programChangesPick, dontSendNotification);
+        pcPicks.onChange = [this] { engine.setProgramChangesPick ((Setup::PcPicks) pcPicks.getSelectedItemIndex()); tell(); };
         addAndMakeVisible (jumpLabel);
         jumpLabel.setColour (Label::textColourId, textDim);
         jumpLabel.setJustificationType (Justification::centredRight);
@@ -1397,6 +1419,13 @@ public:
                                                            &firstBeatLabel, &firstBeatText, &beatBackBtn, &beatFwdBtn, &countInOutLabel, &countInOutBox,
                                                            &startLabel, &startText, &transposeTrackBtn, &hint })
             c->setVisible (! byHand);
+        /* Finding the tempo, the files' own tempo and their first beat are about
+           audio: a MIDI file brings its own, so with no audio they would only ask
+           a question there is nothing to answer ("Files at ?"). */
+        const bool audio = std::any_of (sg.stems.begin(), sg.stems.end(), [] (const auto& st) { return ! st.isMidi(); });
+        for (auto* c : std::initializer_list<Component*> { &findTempoBtn, &halfBtn, &doubleBtn, &fileBpmLabel, &fileBpmText,
+                                                           &firstBeatLabel, &firstBeatText, &beatBackBtn, &beatFwdBtn })
+            c->setVisible (! byHand && audio);
         noTrack.setVisible (byHand);
         jumpLabel.setVisible (! byHand);
         jumpBox.setVisible (! byHand);
@@ -1472,7 +1501,7 @@ public:
         auto addRow = r.removeFromTop (26);
         addPartBtn.setBounds (addRow.removeFromLeft (130));
         addRow.removeFromLeft (16);
-        pcPicks.setBounds (addRow.removeFromLeft (jmin (addRow.getWidth(), 340)));
+        pcPicks.setBounds (addRow.removeFromLeft (jmin (addRow.getWidth(), 250)));
         if (! byHand)
         {
             jumpBox.setBounds (addRow.removeFromRight (jmin (addRow.getWidth() / 2, 190)));
@@ -2223,7 +2252,7 @@ private:
         else
             for (auto& row : rows) if (row->def.isMidi()) row->refreshParts();     // a plugin finished loading, a part was changed elsewhere
         playBtn.setButtonText (timeline != nullptr && timeline->isPlaying() ? "Stop" : "Play");
-        pcPicks.setToggleState (engine.getSetup().programChangesPickScenes, dontSendNotification);     // Options may have switched it
+        pcPicks.setSelectedItemIndex ((int) engine.getSetup().programChangesPick, dontSendNotification);     // Options may have switched it
     }
 
     Engine& engine;
@@ -2235,7 +2264,7 @@ private:
     Viewport partsView;
     Component partsList;
     TextButton addPartBtn { "+ Add part" };
-    ToggleButton pcPicks { "The keyboards' program changes pick the part" };
+    ComboBox pcPicks;
     Label jumpLabel { {}, "A part asked for starts" };
     ComboBox jumpBox;
     bool byHand = true;

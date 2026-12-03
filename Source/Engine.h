@@ -139,7 +139,7 @@ public:
         pedals but no new notes, and its tail starts when the last is let go),
         or releases everything at the change and lets the tail cover it. */
     void setHoldAcrossChange (bool);
-    void setProgramChangesPickScenes (bool);
+    void setProgramChangesPick (Setup::PcPicks);
 
     // Tempo ----------------------------------------------------------------------
     /** One tempo for the whole rig, handed to every plugin so tempo-synced

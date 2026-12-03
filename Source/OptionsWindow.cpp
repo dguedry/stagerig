@@ -54,6 +54,16 @@ namespace
             rows.push_back ({ t, what.isNotEmpty() ? describe (what) : nullptr, what.isEmpty() ? 28 : what.length() > 120 ? 62 : 46, false, true });
         }
 
+        /** A choice of a few, in a menu, with what it does beside it. Choosing item i runs id + i. */
+        void choice (const StringArray& items, int chosen, const String& what, int id)
+        {
+            auto* c = keep (std::make_unique<ComboBox>());
+            c->addItemList (items, 1);
+            c->setSelectedItemIndex (chosen, dontSendNotification);
+            c->onChange = [this, c, id] { run (id + c->getSelectedItemIndex()); };
+            rows.push_back ({ c, describe (what), what.length() > 120 ? 62 : 46, false });
+        }
+
         void note (const String& text)
         {
             rows.push_back ({ describe (text), nullptr, 34, false });
@@ -210,10 +220,12 @@ namespace
         p.toggle ("Let held notes ring through a program change",
                   "Keys you hold and the sustain pedal keep the old sound until you let go, so a change never cuts a note.",
                   setup.holdAcrossChange, 2);
-        p.toggle ("The keyboards' program changes pick the part",
-                  "Off: a keyboard's program change picks a sound, on that keyboard only. On: in a song with parts, it picks the part "
-                  "(1 the first) on every keyboard. See the manual's \"What a program change changes\".",
-                  setup.programChangesPickScenes, 15);
+        p.choice ({ "Program changes pick a sound", "Program changes pick the part", "Program changes pick the song" },
+                  (int) setup.programChangesPick,
+                  "What a program change picks, from any input -- a keyboard's patch buttons, a MIDI foot controller. A sound: the sound "
+                  "of that number, 000-127, on the input it came in on. The part: the part of the song in play, 1 the first, on every "
+                  "input. The song: the song in the set list, 1 the first. The status line says what each one did.",
+                  7000);
         p.toggle ("Free up memory",
                   "Unload a sound's plugins after changing away from it. Saves memory on a small computer, but changing back waits for them to load.",
                   ! setup.preloadAllPrograms, 1);
@@ -287,7 +299,7 @@ namespace
             tabs.setTabBarDepth (34);
             tabs.setOutline (0);
             addTab ("Sounds and plugins", soundsTab);
-            addTab ("Keyboards",          keyboardsTab);
+            addTab ("Inputs",             keyboardsTab);
             addTab ("Audio and sync",     audioTab);
             addTab ("The show",           showTab);
             addTab ("StageRig",           stageRigTab);
@@ -318,7 +330,7 @@ namespace
             const auto& setup = engine.getSetup();
             const auto folder = settings.getFile().getParentDirectory();
             String s;
-            s << (int) setup.holdAcrossChange << (int) setup.programChangesPickScenes << (int) setup.preloadAllPrograms
+            s << (int) setup.holdAcrossChange << (int) setup.programChangesPick << (int) setup.preloadAllPrograms
               << (int) engine.isLinkEnabled() << (int) engine.isLinkStartStopSync() << engine.getLinkPeers()
               << (int) engine.isRecording() << settings.getValue ("soundsNews") << settings.getValue ("updateCheck") << settings.getValue ("look")
               << (int) PluginInstall::vstenvInstalled() << (int) (SoundsPacks::demoFile() != File())

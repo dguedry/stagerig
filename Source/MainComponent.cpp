@@ -139,7 +139,7 @@ public:
         };
 
         addAndMakeVisible (deviceBox);
-        deviceBox.setTooltip ("The MIDI device this keyboard is plugged in as. Missing? Plug it in, then Options > Keyboards > Rescan MIDI devices.");
+        deviceBox.setTooltip ("The MIDI device this keyboard is plugged in as. Missing? Plug it in, then Options > Inputs > Rescan MIDI devices.");
         deviceBox.onChange = [this]
         {
             int sel = selectedInput();
@@ -321,7 +321,7 @@ public:
         deviceBox.addItem ("(no MIDI device)", 1);
         if (devices.isEmpty())
         {
-            deviceBox.addItem ("No MIDI device connected: plug one in, then Options > Keyboards > Rescan MIDI devices", 999);
+            deviceBox.addItem ("No MIDI device connected: plug one in, then Options > Inputs > Rescan MIDI devices", 999);
             deviceBox.setItemEnabled (999, false);
         }
         /* Shown the way the engine opens it (Engine::openMidiDevices): the name says
@@ -897,7 +897,7 @@ static void addPortItems (PopupMenu& m, const Array<MidiDeviceInfo>& ports, int 
     if (ports.isEmpty())
     {
         m.addItem (idBase - 2, "No MIDI interface connected", false);
-        m.addItem (idBase - 3, "Plug one in, then Options > Keyboards > Rescan MIDI devices", false);
+        m.addItem (idBase - 3, "Plug one in, then Options > Inputs > Rescan MIDI devices", false);
     }
 }
 
@@ -3173,6 +3173,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     songsPanel = std::make_unique<SongsPanel> (engine);
     songsPanel->onShowPedals = [this] { showPedals(); };
     songsPanel->selectedInputProvider = [this] { return getSelectedInput(); };
+    songsPanel->settings = &settings;
 
     // Pane dividers: drag to give a pane more room; remembered across runs.
     songsWidth    = settings.getIntValue ("paneSongsWidth",    SongsPanel::preferredWidth);
@@ -4188,6 +4189,15 @@ void MainComponent::toggleRecording()
         showStatus ("Could not record: " + error);
 }
 
+/* The status bar shows where the setup is kept with the home folder as ~,
+   which is shorter, and keeps the computer's user name off a shared screen,
+   a stream or a video. */
+static juce::String shownPath (const juce::File& f)
+{
+    const auto home = juce::File::getSpecialLocation (juce::File::userHomeDirectory);
+    return f.isAChildOf (home) ? "~/" + f.getRelativePathFrom (home) : f.getFullPathName();
+}
+
 void MainComponent::timerCallback()
 {
     PluginView::dropDeadSessions();      // a mirrored window that was closed ends its session
@@ -4309,7 +4319,7 @@ void MainComponent::timerCallback()
                     self->showStatus ("Autosave failed: " + saved.getErrorMessage());
                     return;
                 }
-                self->fileLabel.setText ((self->currentFile == File() ? String ("(unsaved setup)") : self->currentFile.getFullPathName())
+                self->fileLabel.setText ((self->currentFile == File() ? String ("(unsaved setup)") : shownPath (self->currentFile))
                                              + "   autosaved " + Time::getCurrentTime().toString (false, true, false), dontSendNotification);
             });
         });
@@ -4503,7 +4513,7 @@ void MainComponent::setCurrentFile (const File& f)
     engine.setSetupFile (f == File() ? getAutosaveFile() : f);
     settings.setValue ("lastSetup", f.getFullPathName());
     settings.saveIfNeeded();
-    fileLabel.setText (f == File() ? "(unsaved setup)" : f.getFullPathName(), dontSendNotification);
+    fileLabel.setText (f == File() ? "(unsaved setup)" : shownPath (f), dontSendNotification);
 }
 
 void MainComponent::newSetup()
@@ -5693,6 +5703,15 @@ void MainComponent::runOption (int r)
     if (r == 6001) { showAudioSettings(); return; }
     if (r == 6002) { showPluginManager(); return; }
     if (r == 8) { toggleRecording(); return; }
+    if (r >= 7000 && r <= 7002)
+    {
+        engine.setProgramChangesPick ((Setup::PcPicks) (r - 7000));
+        markDirty();
+        showStatus (r == 7000 ? "Program changes now pick a sound, 000-127, on the input they come in on"
+                  : r == 7001 ? "Program changes now pick the part of the song in play (1 the first)"
+                              : "Program changes now pick the song in the set list (1 the first)");
+        return;
+    }
     if (r == 5000) { chooseSampleLibrary(); return; }
     if (r == 5001) { chooseSampleZip(); return; }
     if (r >= 5100 && r < 5200)
@@ -5743,7 +5762,6 @@ void MainComponent::runOption (int r)
     {
         case 1: engine.setPreloadAllPrograms (! s.preloadAllPrograms); break;
         case 2: engine.setHoldAcrossChange (! s.holdAcrossChange); break;
-        case 15: engine.setProgramChangesPickScenes (! s.programChangesPickScenes); break;
         case 17:
         {
             const bool on = settings.getValue ("soundsNews") == "0";

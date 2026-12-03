@@ -1522,7 +1522,7 @@ Setup Engine::captureSetup (int budgetMs, bool onlyChanged)
 void Engine::setPreloadAllPrograms (bool b)  { setup.preloadAllPrograms = b; }
 void Engine::setReleaseTailSeconds (double s) { setup.releaseTailSeconds = jlimit (0.0, 30.0, s); }
 void Engine::setHoldAcrossChange (bool b)     { setup.holdAcrossChange = b; }
-void Engine::setProgramChangesPickScenes (bool b) { setup.programChangesPickScenes = b; }
+void Engine::setProgramChangesPick (Setup::PcPicks p) { setup.programChangesPick = p; }
 
 //==============================================================================
 void Engine::setTempoBpm (double bpm)
@@ -5567,26 +5567,66 @@ void Engine::handleAsyncUpdate()
         switch (e.type)
         {
             case Event::programChange:
-                /* In a song with scenes, when asked for, the number is the scene (1 the first):
-                   the keyboard's patch buttons mean intro, verse, chorus of whatever song is up.
-                   A number past the last scene does nothing. Otherwise the keyboard's program. */
-                if (setup.programChangesPickScenes)
+            {
+                /* What the number picks is one setting for the whole setup (Setup::programChangesPick).
+                   Part or song: from any keyboard, 1 the first, and a number past the last does
+                   nothing -- a stray press cannot knock the show off where it is. Each says on the
+                   status line what it did, since a keyboard's patch number alone does not tell. */
+                // Both numbers: most devices label their buttons from 1 and send from 0.
+                const String from = (e.input >= 0 && e.input < (int) setup.inputs.size() ? setup.inputs[(size_t) e.input].name + ", program change "
+                                                                                          : String ("Program change "))
+                                    + String (e.a) + " (" + String (e.a + 1) + " on most devices)";
+                auto say = [this] (const String& msg) { listeners.call ([&] (Listener& l) { l.statusMessage (msg); }); };
+
+                if (setup.programChangesPick == Setup::PcPicks::part)
                 {
                     if (const int song = currentSongIndex(); songHasScenes (song))
                     {
-                        if (e.a < getSceneCount()) selectScene (e.a);
+                        const auto& marks = setup.songs[(size_t) song].markers;
+                        if (e.a < getSceneCount())
+                        {
+                            selectScene (e.a);
+                            say (from + ": part " + String (e.a + 1) + ", " + marks[(size_t) e.a].name);
+                        }
+                        else say (from + ": past the song's last part (" + String (getSceneCount()) + "), so nothing changed");
                         break;
                     }
                     if (hasTrack() && getTrackSong() == currentSongIndex() && getTrackSectionCount() > 1)
                     {
                         // The number counts the song's parts, not the stretch before the first one.
+                        bool found = false;
                         for (int sec = 0; sec < getTrackSectionCount(); ++sec)
-                            if (getTrackSectionMarker (sec) == e.a) { queueTrackSection (sec); break; }
+                            if (getTrackSectionMarker (sec) == e.a)
+                            {
+                                queueTrackSection (sec);
+                                say (from + ": part " + String (e.a + 1) + ", " + getTrackSectionName (sec));
+                                found = true;
+                                break;
+                            }
+                        if (! found) say (from + ": past the song's last part, so nothing changed");
                         break;
                     }
                 }
+                else if (setup.programChangesPick == Setup::PcPicks::song && ! setup.songs.empty())
+                {
+                    const bool inSet = setup.currentSet >= 0 && setup.currentSet < (int) setup.sets.size()
+                                       && ! setup.sets[(size_t) setup.currentSet].songs.empty();
+                    const int count = inSet ? (int) setup.sets[(size_t) setup.currentSet].songs.size() : (int) setup.songs.size();
+                    if (e.a >= count)
+                    {
+                        say (from + ": past the " + String (inSet ? "set list's" : "song list's") + " last song ("
+                             + String (count) + "), so nothing changed");
+                        break;
+                    }
+                    if (inSet) selectSongInSet (e.a);
+                    else       selectSong (e.a);
+                    const int song = currentSongIndex();
+                    say (from + ": song " + String (e.a + 1) + (song >= 0 ? ", " + setup.songs[(size_t) song].name : String()));
+                    break;
+                }
                 selectProgram (e.input, e.a);
                 break;
+            }
 
             case Event::pedalLearn:
             {
@@ -5889,7 +5929,7 @@ void Engine::housekeeping()
                 const bool short_ = mb >= 0 && mb < preloadReserveMB;
                 if (short_ && ! preloadHeldForMemory)
                     listeners.call ([] (Listener& l) { l.statusMessage ("Memory is low, so the sounds not loaded yet will load when you choose them. "
-                                                                        "Close other applications, or tick Options > Keyboards > Free up memory."); });
+                                                                        "Close other applications, or tick Options > Inputs > Free up memory."); });
                 preloadHeldForMemory = short_;
             }
             if (preloadHeldForMemory) continue;
@@ -7136,7 +7176,7 @@ std::vector<Engine::CheckItem> Engine::showCheck() const
     if (loadingNow > 0) add (CheckItem::warning, String (loadingNow) + (loadingNow == 1 ? " plugin is" : " plugins are") + " still loading. Check again in a moment.");
     if (notLoaded > 0 && ! setup.preloadAllPrograms)
         add (CheckItem::warning, String (notLoaded) + (notLoaded == 1 ? " plugin loads" : " plugins load") + " only when its sound is chosen, "
-                                 "which can take seconds on stage. Untick Options > Keyboards > Free up memory to keep every sound loaded.");
+                                 "which can take seconds on stage. Untick Options > Inputs > Free up memory to keep every sound loaded.");
     else if (notLoaded > 0 && preloadHeldForMemory)
         add (CheckItem::warning, String (notLoaded) + (notLoaded == 1 ? " plugin is" : " plugins are") + " not loaded because memory is low: "
                                  "each loads when its sound is chosen, which can take seconds on stage. Close other applications, "

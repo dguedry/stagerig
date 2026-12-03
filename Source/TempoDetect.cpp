@@ -128,27 +128,51 @@ TempoEstimate detectTempo (AudioFormatReader& reader, int beatsPerBar,
     const int minLag = jmax (2, (int) std::floor (fps * 60.0 / kMaxBpm));
     const int maxLag = jmin (T / 2 - 1, (int) std::ceil (fps * 60.0 / kMinBpm));
     if (maxLag <= minLag + 2) { r.problem = "The file is too short to find a tempo in."; return r; }
-    auto acf = [&] (int lag)
+    /* Each lag scored on the onset curve as it is, and again softened a frame
+       either side. A beat seldom spans a whole number of frames, and an exact
+       track (one made from MIDI) can favour whichever wrong tempo happens to:
+       64 bpm, a whole 88 frames, over the true 96 at 58.6. When the softened
+       curve hears another tempo altogether it is the one taken; otherwise the
+       plain one, as it always was. */
+    std::vector<float> soft ((size_t) T, 0.0f);
+    for (int t = 0; t < T; ++t)
+        soft[(size_t) t] = 0.5f * osf[(size_t) t] + 0.25f * (t > 0 ? osf[(size_t) t - 1] : 0.0f) + 0.25f * (t + 1 < T ? osf[(size_t) t + 1] : 0.0f);
+    auto scoresOf = [&] (const std::vector<float>& curve)
     {
-        if (lag <= 0 || lag >= T) return 0.0;
-        double s = 0.0;
-        for (int t = 0; t + lag < T; ++t) s += (double) osf[(size_t) t] * osf[(size_t) t + (size_t) lag];
-        return s / (double) (T - lag);
+        auto acf = [&] (int lag)
+        {
+            if (lag <= 0 || lag >= T) return 0.0;
+            double s = 0.0;
+            for (int t = 0; t + lag < T; ++t) s += (double) curve[(size_t) t] * curve[(size_t) t + (size_t) lag];
+            return s / (double) (T - lag);
+        };
+        std::vector<double> acfs ((size_t) (3 * maxLag + 4), 0.0);
+        for (int lag = minLag; lag < (int) acfs.size(); ++lag) acfs[(size_t) lag] = acf (lag);
+        std::vector<double> sc ((size_t) maxLag + 1, 0.0);
+        for (int lag = minLag; lag <= maxLag; ++lag)
+        {
+            const double bpm = 60.0 * fps / lag;
+            const double prior = std::exp (-0.5 * std::pow (std::log2 (bpm / kPriorBpm) / kPriorOctaves, 2.0));
+            const double a = acfs[(size_t) lag]
+                           + 0.5 * (2 * lag < (int) acfs.size() ? acfs[(size_t) (2 * lag)] : 0.0)
+                           + 0.25 * (3 * lag < (int) acfs.size() ? acfs[(size_t) (3 * lag)] : 0.0);
+            sc[(size_t) lag] = prior * a;
+        }
+        return sc;
     };
-    std::vector<double> acfs ((size_t) (3 * maxLag + 4), 0.0);
-    for (int lag = minLag; lag < (int) acfs.size(); ++lag) acfs[(size_t) lag] = acf (lag);
-    std::vector<double> score ((size_t) maxLag + 1, 0.0);
-    for (int lag = minLag; lag <= maxLag; ++lag)
+    auto bestOf = [&] (const std::vector<double>& sc)
     {
-        const double bpm = 60.0 * fps / lag;
-        const double prior = std::exp (-0.5 * std::pow (std::log2 (bpm / kPriorBpm) / kPriorOctaves, 2.0));
-        const double a = acfs[(size_t) lag]
-                       + 0.5 * (2 * lag < (int) acfs.size() ? acfs[(size_t) (2 * lag)] : 0.0)
-                       + 0.25 * (3 * lag < (int) acfs.size() ? acfs[(size_t) (3 * lag)] : 0.0);
-        score[(size_t) lag] = prior * a;
+        int b = minLag;
+        for (int lag = minLag; lag <= maxLag; ++lag) if (sc[(size_t) lag] > sc[(size_t) b]) b = lag;
+        return b;
+    };
+    auto score = scoresOf (osf);
+    int best = bestOf (score);
+    if (auto softScore = scoresOf (soft); std::abs (bestOf (softScore) - best) > jmax (2, best / 20))
+    {
+        score = std::move (softScore);
+        best = bestOf (score);
     }
-    int best = minLag;
-    for (int lag = minLag; lag <= maxLag; ++lag) if (score[(size_t) lag] > score[(size_t) best]) best = lag;
     double lagF = best;
     if (best > minLag && best < maxLag)
     {

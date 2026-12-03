@@ -85,7 +85,7 @@ player, or another keyboard's sound. On an audio input, a sound is a row
 of **effects** with an input trim -- the clean vocal, the vocal with the long
 reverb, the vocoder.
 
-You change sounds with the keyboard's own patch buttons (a MIDI Sound
+You change sounds with the keyboard's own patch buttons (a MIDI Program
 Change), a footswitch, a click on the laptop, or a tap on the tablet. Every
 input changes independently, so the left hand can stay on a bass while the
 right hand moves through leads, and the vocal can go to its ballad reverb
@@ -167,7 +167,7 @@ needs looking up; each is explained where it matters below.
 | Tab | What is in it |
 | --- | --- |
 | **Sounds and plugins** (it opens here) | **Download sounds and plugins...** (StageRig's free sounds and plugins), **Windows plugins...** (installs or opens VST Environment), **Open the demo**, **Tell me when StageRig Sounds has new sounds**; your own sample libraries (**Add a .zip file...**, **Add a folder...**, **Remove** each); **Plugins...**; the General MIDI player's soundfont (**Choose a soundfont...**) |
-| **Keyboards** | **Your keyboards...**, **Pedals and buttons...**, **Rescan MIDI devices**; how sounds change: **Let held notes ring through a program change**, **The keyboards' program changes pick the part**, **Free up memory** |
+| **Inputs** | **Your keyboards...**, **Pedals and buttons...**, **Rescan MIDI devices**; how sounds change: **Let held notes ring through a program change**, what **Program changes pick** (a sound, the part or the song), **Free up memory** |
 | **Audio and sync** | **Audio interface...**, **Outputs and master effects...**, MIDI clock to each MIDI device, **Ableton Link** |
 | **The show** | **Pre-show check...**, **Print the sound list...**, **Record the gig** |
 | **StageRig** | **Colours**, **Check for updates once a day** |
@@ -297,8 +297,9 @@ Each keyboard input has, below the list:
   right-hand sound.
 - **Respond to Program Change** -- untick for an input whose sounds you want to
   change only by hand. A program change that gets through picks this input's
-  sound of that number, or, with **the keyboards' program changes pick the
-  part** on (see *Parts*), the part of the song in play.
+  sound of that number, or -- with **Program changes pick the part** or **the
+  song** chosen under **Options > Inputs** -- the part of the song in play
+  or the song in the set list (see *What a program change changes*).
 - **Arrive on** -- which channel this input's Program Change messages arrive
   on. *Same as notes* is the default and is right for most keyboards. Some
   workstations send program changes on a fixed channel instead of the one they
@@ -1259,10 +1260,10 @@ unchanged, and the part keeps it once you press **+ Add part** or its
 itself. A part keeps what it was captured with until you press its
 **Capture** again.
 
-**The keyboards' program changes pick the part**, under the parts in the
-song's window and under **Options**, lets a keyboard's patch buttons step
-through parts instead of sounds; the next section says exactly what a program
-change does with it on and off.
+**Program changes pick the part**, under the parts in the song's window and
+under **Options**, lets a keyboard's patch buttons step through parts instead
+of sounds (or **Program changes pick the song**, through the set list); the next
+section says exactly what a program change does with each.
 
 A song with a backing track is on the track's clock: the same window shows
 a timeline of the files above the parts, each part starts at a time on it
@@ -1274,42 +1275,50 @@ Capture and Actions work the same as for a song played by hand.
 ### What a program change changes
 
 A MIDI Program Change is the number a keyboard sends when you press one of
-its patch or program buttons (or step through them with its +/- buttons). In
-StageRig it does one of two things, and only one switch decides which:
-**The keyboards' program changes pick the part** (in the song's window, under
-the parts, and under **Options** -- the same switch, set once for the whole
-setup).
+its patch or program buttons (or step through them with its +/- buttons).
+In StageRig it picks one of three things, and one choice decides which, for
+the whole setup: **Program changes pick a sound**, **Program changes pick the
+part** or **Program changes pick the song**. The choice is under **Options >
+Keyboards**, and the same one is under the parts in every song's window.
+Whatever it picks, the status line says what it did -- *Keys, program
+change 2 (3 on most devices): part 3, Chorus* -- so a device's own patch
+number never leaves you guessing.
 
-**Switch off (the default): a program change picks a sound, on that keyboard
-only.** Program 12 from the top keyboard puts the top keyboard on its sound
-012, exactly as choosing 012 in the SOUNDS list would. The other keyboards
-keep playing what they play, the song and its part stay where they are, and
-a backing track plays on. This is how a hardware synth behaves, and it is
-the right choice when you think in sounds: each keyboard has 128, and you
-call them up by number.
+A program change can come from any input, not only a keyboard: a MIDI
+foot controller's switches send them too, and picking songs from the floor
+that way is common.
 
-**Switch on: in a song with parts, a program change picks a part.** Program
-1 goes to the song's first part, 2 to the second, and so on -- on every
+**A sound (the default): that keyboard's sound, 000-127.** Program 12 from
+the top keyboard puts the top keyboard on its sound 012, exactly as choosing
+012 in the SOUNDS list would. The other keyboards keep playing what they
+play, the song and its part stay where they are, and a backing track plays
+on. This is how a hardware synth behaves, and it is the right choice when
+you think in sounds: each keyboard has 128, and you call them up by number.
+
+**The part: the part of the song in play, on every keyboard.** Program 1
+goes to the song's first part, 2 to the second, and so on -- on every
 keyboard at once, since a part says what every keyboard plays. It does not
-matter which keyboard sent it. The same patch buttons then mean intro, verse,
-chorus in whatever song is up, which is how Gig Performer's setlist mode
-works. Two cases fall back to picking a sound, as with the switch off:
-
-- no song is in play, or the song in play has no parts;
-- the number is past the song's last part: nothing happens at all, so a
-  stray button press cannot knock you off the song.
-
-In a song with a backing track, a program change asks for that part like
-**Go** does, and it lands as the song's **A part asked for starts** says
-(see *When a part change lands*). It counts the song's parts as the
+matter which keyboard sent it. The same patch buttons then mean intro,
+verse, chorus in whatever song is up. With no song up, or a song without parts, a program change picks
+a sound instead. In a song with a backing track, it asks for the part like
+**Go** does, and the part lands as the song's **A part asked for starts**
+says (see *When a part change lands*). It counts the song's parts as the
 window numbers them: if the first part starts a little way into the track,
 the stretch before it is not a part, and program 1 is still the first part.
 
-**What a program change never does:** it never changes the song. Songs move
-with **Next song** and **Previous song** (a pedal each, under **Controls**),
-the set list, the songs panel or the tablet. Nor does it change a sound as
-saved: a part plays its sounds with its own instruments and effects on or
-off, and picking the sound any other way plays it as saved.
+**The song: the song in the set list.** Program 1 goes to the first song of
+the set list being played, 2 to the second, and so on, from any keyboard --
+the way many players run a show, with patch 5 meaning the fifth song. With
+no set list chosen, the numbers count the song list instead; with no songs
+at all, a program change picks a sound.
+
+With the part or the song chosen, a number past the last one does nothing
+at all, and the status line says so: a stray press cannot knock you off the
+song.
+
+**What a program change never does:** it never changes a sound as saved. A
+part plays its sounds with its own instruments and effects on or off, and
+picking the sound any other way plays it as saved.
 
 **Which program changes count**, per keyboard, on its input (see *Inputs*):
 **Respond to Program Change** unticked ignores them all from that keyboard;
@@ -1318,14 +1327,20 @@ program change when it is switched on, or when you pick one of its own
 sounds, does the same thing as pressing a button -- untick **Respond to
 Program Change** if that gets in the way. Program changes inside a backing
 track's MIDI files are separate: they choose what each MIDI part plays (see
-*MIDI files*), not your keyboards' sounds or the song's parts.
+*MIDI files*), not your keyboards' sounds, the song's parts or the song.
+
+**Keyboards that count from 1.** Many keyboards show their patches as 1-128
+and send 0-127, so the button marked 7 sends 6: with sounds picked, that is
+StageRig's sound 006, and with parts or songs picked it is the sixth -- the
+status line shows which.
 
 | You want | Set |
 | --- | --- |
-| The keyboard's buttons to call up sounds, one keyboard at a time | the switch off |
-| The keyboard's buttons to be intro, verse, chorus in every song | the switch on, and parts in each song |
+| The keyboard's buttons to call up sounds, one keyboard at a time | **Program changes pick a sound** |
+| The keyboard's buttons to be intro, verse, chorus in every song | **Program changes pick the part**, and parts in each song |
+| The keyboard's buttons to be the songs of the set | **Program changes pick the song**, and a set list |
 | A keyboard whose program changes StageRig should ignore | **Respond to Program Change** off on its input |
-| To move to the next song from the keyboard | a **Next song** pedal or button under **Controls**, not a program change |
+| To step to the next song with a footswitch | a **Next song** pedal or button under **Controls** |
 
 ## Charts on the stand
 
@@ -1613,8 +1628,8 @@ playing that it has to stay in time with.
 
 A song with a backing track keeps the track in time, so a change you ask for
 -- **Next part**, **Go**, a part tapped on the tablet or clicked on the
-timeline, a program change with the keyboards' program changes picking the
-part -- waits for a musical moment. Which one is the song's **A part asked
+timeline, a program change with **Program changes pick the part**
+chosen -- waits for a musical moment. Which one is the song's **A part asked
 for starts** setting, beside **+ Add part** in the song's window:
 
 - **at the end of the part** (the default) -- the band finishes the part it
@@ -1638,7 +1653,7 @@ the click is right, the jumps are. Set those first; with no tempo set, the
 rig's tempo is used.
 
 While a change is waiting, the songs panel shows where it is going
-(*Verse 1:12 / 3:40 > Chorus*), the tablet outlines that part in amber marked
+(*Verse 1:12 > Chorus*), the tablet outlines that part in amber marked
 *next*, and asking for another part replaces it.
 A part's actions (its sounds, a muted backing-track part, a lighting cue)
 fire when the track actually enters it, not when you ask. When the track
@@ -1674,7 +1689,9 @@ bar or beat (see *When a part change lands*). The tablet shows the parts as
 buttons under its Play bar -- tap one to go there -- with **End vamp ▸**
 during a vamp, and a footswitch can do the same: **Controls ▸ Next part, or
 end a vamp**. The panel shows the part you are in and the one asked for
-(*Verse 1:12 / 3:40 > Chorus*). For a song played by hand the tablet's big
+(*Verse 1:12 > Chorus*), and under Play a numbered button for each
+part: the one playing is lit, the one asked for is gold, and a tap asks for
+that part, the same as on the tablet. For a song played by hand the tablet's big
 button reads **Next part** too, and its row is the song's parts, which change
 the moment they are tapped (see *Parts*).
 
@@ -2766,7 +2783,7 @@ switching the plugin off; scan again once the install has finished.
 | No sound at all, even from **Test** in **Audio...** | Linux's volume for that interface is down, or the sound system has stalled: a stuck input on the same device holds the output too. | Raise **Linux volume** in **Audio...**. If that is not it, press **Reopen audio**; if still silent, choose another input (or none) for StageRig. A reboot clears a stuck device. |
 | A keyboard with its own USB audio keeps disconnecting every few seconds | Its digital (IEC958) output was chosen, which some keyboards cannot play. | Choose its analog output instead (for example *SL Analog Stereo*), in **Audio...** and in the system's sound settings. |
 | Program changes from the keyboard do nothing | They arrive on a channel the input is not watching, or **Respond to Program Change** is off. | Set **Arrive on** to *Any channel*; tick **Respond to Program Change**. |
-| A program change changes every keyboard, or the part, instead of one sound | **The keyboards' program changes pick the part** is on, and the song in play has parts. | Turn it off (song window or **Options**) to have program changes pick sounds; see *What a program change changes*. |
+| A program change changes every keyboard, the part or the song, instead of one sound | **Program changes pick the part** or **the song** is chosen. | Choose **Program changes pick a sound** (song window or **Options > Inputs**); the status line says what each press did. See *What a program change changes*. |
 | **Next part** seems to do nothing while the backing track plays | The song's parts land **at the end of the part**: the change waits for the part in play to end (the panel shows *> Chorus*), and with nothing asked for the track goes on into the next part anyway. | Set **A part asked for starts** to *on the next bar* (song window) to move on straight away; see *When a part change lands*. |
 | A jump lands off the beat | The song's tempo or **First beat** does not match the files. | Fix them under **BACKING TRACK** (Find the tempo, the beat buttons) until the click sits on the music. |
 | A note hangs | A plugin missed a note-off. | Press **PANIC**. |
