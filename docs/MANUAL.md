@@ -765,7 +765,8 @@ keyboard, click its row: the keys move to its channel.
 puts a second piano in it on channel 2, and plays it from a new sound.
 
 A plugin such as Kontakt holds many instruments at once, one on each MIDI
-channel. Rather than a copy of it in every sound, load it once and let each
+channel. Any plugin that can (SampleTank, a General MIDI player and others
+that call themselves multitimbral) is shared the same way. Rather than a copy of it in every sound, load it once and let each
 sound play the channel it wants: one Kontakt with the piano on channel 1 and
 the strings on channel 2 serves the piano sound, the strings sound and the
 piano-and-strings sound, and changing between them loads nothing.

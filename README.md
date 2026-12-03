@@ -50,8 +50,9 @@ other plugin, and it plays sampled instruments itself.
 - **One Kontakt, many sounds.** A shared instrument is a plugin loaded once
   for the whole setup, with an instrument on each channel: every sound plays
   the channel it wants, so ten sounds with the same piano hold one copy of it
-  in memory, and changing between them loads nothing. Separate copies still
-  work as before.
+  in memory, and changing between them loads nothing. Any plugin that plays
+  different sounds on different MIDI channels works this way: Kontakt,
+  SampleTank, a General MIDI player. Separate copies still work as before.
 - **Program changes never cut a note.** Keys you are holding and the sustain
   pedal keep sounding on the sound you left while the new one plays, and
   then ring out over a release tail you set (4 seconds unless you change it),
