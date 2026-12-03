@@ -933,7 +933,7 @@ static int exportSounds (const String& spec)
         const File presetFile (sound.upToLastOccurrenceOf (":", false, false).isNotEmpty() && File (sound.upToLastOccurrenceOf (":", false, false)).existsAsFile()
                                    ? sound.upToLastOccurrenceOf (":", false, false) : sound);
         if (sound.isEmpty()) {}
-        else if (presetFile.existsAsFile() && presetFile.hasFileExtension (".fxp"))
+        else if (presetFile.existsAsFile() && presetFile.hasFileExtension (".fxp;.odin"))
         {
             MemoryBlock now, made;
             if (! plugin->getState (now, 10000)) problem = "the plugin did not answer";
@@ -3473,6 +3473,82 @@ int main()
         CHECK (fxpState (f, other, out).failed());
         f.replaceWithText ("not a patch");
         CHECK (fxpState (f, current, out).failed());
+
+        // The sound inside a VST3 state this host made: JUCE's XML, or null
+        auto innerXml = [] (const MemoryBlock& state) -> std::unique_ptr<XmlElement>
+        {
+            auto w = AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+            MemoryBlock in;
+            if (w == nullptr || w->getChildByName ("IComponent") == nullptr || ! in.fromBase64Encoding (w->getChildByName ("IComponent")->getAllSubText())) return nullptr;
+            return AudioProcessor::getXmlFromBinary (in.getData(), (int) in.getSize());
+        };
+        auto vst3Of = [] (const XmlElement& sound)
+        {
+            MemoryBlock raw, st;
+            AudioProcessor::copyXmlToBinary (sound, raw);
+            XmlElement w ("VST3PluginState");
+            w.createNewChildElement ("IComponent")->addTextElement (raw.toBase64Encoding());
+            AudioProcessor::copyXmlToBinary (w, st);
+            return st;
+        };
+        /* OB-Xf: a patch's settings sit on its <OB-Xf>; the plugin keeps them on
+           a <program> inside, beside its other state, which stays. */
+        {
+            XmlElement patch ("OB-Xf");
+            patch.setAttribute ("ob-xf_version", "1.0.3");
+            patch.setAttribute ("programName", "Obright");
+            patch.setAttribute ("Cutoff", "0.7");
+            MemoryBlock chunkXml;
+            AudioProcessor::copyXmlToBinary (patch, chunkXml);
+            MemoryBlock obx;
+            auto be2 = [&] (uint32 v) { uint8 b[4] = { (uint8) (v >> 24), (uint8) (v >> 16), (uint8) (v >> 8), (uint8) v }; obx.append (b, 4); };
+            obx.append ("CcnK", 4); be2 ((uint32) (52 + chunkXml.getSize())); obx.append ("FPCh", 4); be2 (1); obx.append ("OBXf", 4); be2 (1); be2 (1);
+            char nm[28] = "Obright"; obx.append (nm, 28); be2 ((uint32) chunkXml.getSize()); obx.append (chunkXml.getData(), chunkXml.getSize());
+            const auto pf = dir.getChildFile ("Obright.fxp");
+            CHECK (pf.replaceWithData (obx.getData(), obx.getSize()));
+            XmlElement now ("OB-Xf");
+            now.setAttribute ("single-program-format", "1");
+            now.createNewChildElement ("program")->setAttribute ("programName", "Init");
+            now.createNewChildElement ("dawExtraState")->setAttribute ("zoom", "2");
+            MemoryBlock made;
+            CHECK (fxpState (pf, vst3Of (now), made).wasOk());
+            auto got = innerXml (made);
+            auto* prog = got != nullptr ? got->getChildByName ("program") : nullptr;
+            CHECK (prog != nullptr && prog->getStringAttribute ("programName") == "Obright" && prog->getStringAttribute ("Cutoff") == "0.7"
+                   && ! prog->hasAttribute ("ob-xf_version") && got->getStringAttribute ("single-program-format") == "1"
+                   && got->getChildByName ("dawExtraState") != nullptr && got->getNumChildElements() == 2);
+            CHECK (fxpState (pf, current, made).failed());      // a plugin that does not keep it so is left alone
+        }
+        /* Odin 2: a .odin is a ValueTree; the plugin keeps the same as XML, with
+           the tuning and MIDI learn it has now. */
+        {
+            ValueTree preset ("Odin");
+            ValueTree param ("PARAM");
+            param.setProperty ("id", "amp_gain", nullptr).setProperty ("value", 0.25, nullptr);
+            preset.appendChild (param, nullptr);
+            preset.appendChild (ValueTree ("misc").setProperty ("patch_name", "Lead 64", nullptr), nullptr);
+            const auto of = dir.getChildFile ("Factory Presets/Chiptune/Lead 64.odin");
+            of.getParentDirectory().createDirectory();
+            {
+                FileOutputStream os (of);
+                preset.writeToStream (os);
+            }
+            XmlElement now ("Odin");
+            now.createNewChildElement ("PARAM")->setAttribute ("id", "amp_gain");
+            now.createNewChildElement ("tuning_scl")->setAttribute ("text", "even");
+            now.createNewChildElement ("tuning_kbm")->setAttribute ("text", "even");
+            now.createNewChildElement ("midi_learn");
+            MemoryBlock made;
+            CHECK (fxpState (of, vst3Of (now), made).wasOk());
+            auto got = innerXml (made);
+            CHECK (got != nullptr && got->hasTagName ("Odin") && got->getChildByName ("PARAM") != nullptr
+                   && got->getChildByName ("PARAM")->getDoubleAttribute ("value") == 0.25
+                   && got->getChildByName ("tuning_scl") != nullptr && got->getChildByName ("tuning_kbm") != nullptr && got->getChildByName ("midi_learn") != nullptr
+                   && got->getChildByName ("misc") != nullptr);
+            CHECK (fxpState (of, current, made).failed());
+            PluginDescription od; od.name = "Odin2"; od.pluginFormatName = "VST3";
+            for (const auto& p : fxpPatchFilesFor (od)) CHECK (p.file.hasFileExtension ("odin") && p.group.size() >= 1);
+        }
     }
 
     // --- plugin icons: generated badges always, embedded Windows icons when present ------

@@ -2,6 +2,7 @@
 #include "ClapPluginFormat.h"
 #include <cstring>
 #include <map>
+#include <set>
 
 namespace perf
 {
@@ -1011,7 +1012,14 @@ namespace
        of the plugin's name; the folders, each with how the list names it; and
        the four letters the files carry as the plugin's id, so a file of another
        plugin's is passed over. */
-    struct FxpHome { const char* plugin; const char* fxId; const char* label; std::function<Array<File>()> folders; };
+    struct FxpHome { const char* plugin; const char* fxId; const char* label; std::function<Array<File>()> folders; const char* pattern = "*.fxp"; };
+
+    // Where StageRig Sounds puts a plugin's own data: in the user's install, or the package's
+    Array<File> packData (const char* sub)
+    {
+        return { File::getSpecialLocation (File::userHomeDirectory).getChildFile (".local/share/stagerig/StageRig Plugins/Plugin data").getChildFile (sub),
+                 File ("/usr/lib/stagerig/StageRig Plugins/Plugin data").getChildFile (sub) };
+    }
     const FxpHome fxpHomes[] = {
         { "surge xt", "cjs3", "Factory patches", []
           {
@@ -1031,7 +1039,75 @@ namespace
           {
               return Array<File> { File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("Surge XT/Patches") };
           } },
+        // OB-Xf: its factory patches, where it reads them and where StageRig Sounds keeps them
+        { "ob xf", "OBXf", "Factory patches", []
+          {
+              auto out = packData ("Surge Synth Team/OB-Xf/Patches");
+              out.add (File::getSpecialLocation (File::userHomeDirectory).getChildFile (".local/share/Surge Synth Team/OB-Xf/Patches"));
+              out.add (File ("/usr/share/Surge Synth Team/OB-Xf/Patches"));
+              return out;
+          } },
+        { "ob xf", "OBXf", "Your patches", []
+          {
+              return Array<File> { File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("Surge Synth Team/OB-Xf/Patches") };
+          } },
+        // Odin 2: its sound banks (.odin, a ValueTree), "Factory Presets" among them
+        { "odin 2", nullptr, "", []
+          {
+              auto out = packData ("odin2");
+              out.add (File::getSpecialLocation (File::userHomeDirectory).getChildFile (".local/share/odin2/Soundbanks"));
+              return out;
+          }, "*.odin" },
     };
+
+    // "OB-Xf", "ob xf" and "OBXf" alike; "Odin2" and "Odin 2"
+    String squashed (const String& name) { return plainWords (name).removeCharacters (" "); }
+
+    bool odinFile (const File& f)
+    {
+        FileInputStream in (f);
+        char head[5] = {};
+        return in.openedOk() && in.read (head, 5) == 5 && std::memcmp (head, "Odin", 5) == 0;
+    }
+
+    /* The plugin's own sound as XML, out of the state it has now, in
+       whichever version it is: null when it does not keep it as JUCE's XML. */
+    std::unique_ptr<XmlElement> soundXml (const MemoryBlock& current)
+    {
+        for (const auto* format : { "VST3", "LV2" })
+        {
+            MemoryBlock raw;
+            if (rawSoundFromState (current, format, raw))
+                if (auto x = AudioProcessor::getXmlFromBinary (raw.getData(), (int) raw.getSize())) return x;
+        }
+        auto x = AudioProcessor::getXmlFromBinary (current.getData(), (int) current.getSize());
+        return x != nullptr && ! x->hasTagName ("VST3PluginState") ? std::move (x) : nullptr;
+    }
+
+    Result xmlSoundToState (const XmlElement& sound, const MemoryBlock& current, MemoryBlock& out)
+    {
+        MemoryBlock raw;
+        AudioProcessor::copyXmlToBinary (sound, raw);
+        return rawSoundToState (static_cast<const uint8*> (raw.getData()), raw.getSize(), current, out);
+    }
+
+    /* An Odin 2 preset: the ValueTree the file holds, as the XML Odin keeps
+       its sound in, with the tuning and MIDI learn it has now (a preset
+       carries neither). */
+    Result odinState (const File& f, const MemoryBlock& current, MemoryBlock& out)
+    {
+        if (f.getSize() > 16 * 1024 * 1024 || ! odinFile (f)) return Result::fail (f.getFileName() + " is not an Odin 2 preset.");
+        FileInputStream in (f);
+        const auto tree = ValueTree::readFromStream (in);
+        auto xml = tree.isValid() ? tree.createXml() : nullptr;
+        if (xml == nullptr) return Result::fail ("Could not read " + f.getFileName() + ".");
+        const auto now = soundXml (current);
+        if (now == nullptr || ! now->hasTagName ("Odin")) return Result::fail ("This plugin does not keep its sound as Odin 2 does.");
+        for (auto* c : now->getChildIterator())
+            if (c->hasTagName ("tuning_scl") || c->hasTagName ("tuning_kbm") || c->hasTagName ("midi_learn"))
+                xml->addChildElement (new XmlElement (*c));
+        return xmlSoundToState (*xml, current, out);
+    }
 
     uint32 be32 (const uint8* p) { return ((uint32) p[0] << 24) | ((uint32) p[1] << 16) | ((uint32) p[2] << 8) | p[3]; }
 
@@ -1049,25 +1125,36 @@ namespace
 std::vector<FxpPatch> fxpPatchFilesFor (const PluginDescription& d)
 {
     std::vector<FxpPatch> out;
-    const auto wanted = plainWords (d.name);
+    const auto wanted = squashed (d.name);
+    std::set<String> seen;      // the same patch through a link (the pack's folder, linked where the plugin looks): once
     for (const auto& home : fxpHomes)
     {
-        if (plainWords (home.plugin) != wanted) continue;
+        if (squashed (home.plugin) != wanted) continue;
+        const bool odin = String (home.pattern) == "*.odin";
         for (const auto& root : home.folders())
         {
             if (! root.isDirectory()) continue;
-            auto files = root.findChildFiles (File::findFiles, true, "*.fxp");
+            auto files = root.findChildFiles (File::findFiles, true, home.pattern);
             files.sort();
             for (const auto& f : files)
             {
                 if (out.size() >= 5000) return out;
-                FileInputStream in (f);
-                uint8 head[60];
-                String why;
-                if (! in.openedOk() || in.read (head, 60) != 60 || fxpChunk (head, (size_t) f.getSize(), home.fxId, why) == 0) continue;
-                StringArray group { home.label };
+                if (odin)
+                {
+                    if (! odinFile (f)) continue;
+                }
+                else
+                {
+                    FileInputStream in (f);
+                    uint8 head[60];
+                    String why;
+                    if (! in.openedOk() || in.read (head, 60) != 60 || fxpChunk (head, (size_t) f.getSize(), home.fxId, why) == 0) continue;
+                }
+                StringArray group;
+                if (String (home.label).isNotEmpty()) group.add (home.label);
                 for (const auto& part : StringArray::fromTokens (f.getParentDirectory().getRelativePathFrom (root), File::getSeparatorString(), {}))
                     if (part.isNotEmpty() && part != ".") group.add (part);
+                if (! seen.insert (group.joinIntoString ("/") + "/" + f.getFileName()).second) continue;
                 out.push_back ({ f, group });
             }
         }
@@ -1077,13 +1164,30 @@ std::vector<FxpPatch> fxpPatchFilesFor (const PluginDescription& d)
 
 Result fxpState (const File& f, const MemoryBlock& current, MemoryBlock& out)
 {
+    if (f.hasFileExtension ("odin")) return odinState (f, current, out);
     if (f.getSize() > 64 * 1024 * 1024) return Result::fail (f.getFileName() + " is too big to be a patch.");
     MemoryBlock data;
     if (! f.loadFileAsData (data)) return Result::fail ("Could not read " + f.getFullPathName());
     String why;
     const auto chunk = fxpChunk (static_cast<const uint8*> (data.getData()), data.getSize(), nullptr, why);
     if (chunk == 0) return Result::fail (f.getFileName() + ": " + why + ".");
-    return rawSoundToState (static_cast<const uint8*> (data.getData()) + 60, chunk, current, out);
+    const auto* sound = static_cast<const uint8*> (data.getData()) + 60;
+    /* OB-Xf's patch holds its sound's settings on its <OB-Xf> element; the
+       plugin keeps them on a <program> inside that, beside what else it
+       keeps. So the patch's settings go onto the program it has now. */
+    if (auto patch = AudioProcessor::getXmlFromBinary (sound, (int) chunk); patch != nullptr && patch->hasTagName ("OB-Xf") && patch->getChildByName ("program") == nullptr)
+    {
+        auto now = soundXml (current);
+        auto* program = now != nullptr && now->hasTagName ("OB-Xf") ? now->getChildByName ("program") : nullptr;
+        if (program == nullptr) return Result::fail ("This plugin does not keep its sound as OB-Xf does.");
+        auto* made = new XmlElement ("program");
+        for (int i = 0; i < patch->getNumAttributes(); ++i)
+            if (patch->getAttributeName (i) != "ob-xf_version")
+                made->setAttribute (patch->getAttributeName (i), patch->getAttributeValue (i));
+        now->replaceChildElement (program, made);
+        return xmlSoundToState (*now, current, out);
+    }
+    return rawSoundToState (sound, chunk, current, out);
 }
 
 //==============================================================================

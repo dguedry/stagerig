@@ -3838,7 +3838,7 @@ std::vector<SoundChoice> MainComponent::soundChoicesFor (int input, int program,
         if (! bank.equalsIgnoreCase (desc.name)) group.add (bank);
         all.push_back ({ SoundChoice::From::vst3Preset, f.getFileNameWithoutExtension(), {}, f, -1, group });
     }
-    /* The maker's patch files (Surge XT's .fxp): made for the plugin's VST2
+    /* The maker's patch files (Surge XT's and OB-Xf's .fxp, Odin 2's .odin): made for the plugin's VST2
        sound, which its VST3 reads the same; another version is offered them
        only when it keeps its sound that way, tried here on the first. */
     auto patches = fxpPatchFilesFor (desc);

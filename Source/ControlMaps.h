@@ -180,13 +180,14 @@ bool rawSoundFromState (const juce::MemoryBlock& state, const juce::String& form
 juce::Result convertPluginState (const juce::MemoryBlock& state, const juce::String& fromFormat, const juce::MemoryBlock& current, juce::MemoryBlock& out);
 
 /** Patch files a plugin's maker ships as plain .fxp (Surge XT: its factory,
-    third-party and your own patches), found where that plugin keeps them;
-    each with where it sits, for the list ("Factory patches", "Keys"). Only
-    the plugins StageRig knows the folders of, and only files that name the
-    plugin. */
+    third-party and your own patches; OB-Xf's), or Odin 2's .odin presets,
+    found where that plugin keeps them and in StageRig Sounds; each with
+    where it sits, for the list ("Factory patches", "Keys"). Only the plugins
+    StageRig knows the folders of, and only files that name the plugin. */
 struct FxpPatch { juce::File file; juce::StringArray group; };
 std::vector<FxpPatch> fxpPatchFilesFor (const juce::PluginDescription&);
-/** The state for one such file (rawSoundToState of its chunk). */
+/** The state for one such file (rawSoundToState of its chunk; OB-Xf's and
+    Odin's put into the form the plugin keeps its sound in). */
 juce::Result fxpState (const juce::File&, const juce::MemoryBlock& current, juce::MemoryBlock& out);
 
 /** DX7 cartridges for Dexed: every voice of every .syx (a 32-voice bulk dump,
