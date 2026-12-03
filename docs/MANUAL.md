@@ -1278,6 +1278,8 @@ Capture and Actions work the same as for a song played by hand.
 
 ### What a program change changes
 
+*On video:* [Program Changes: a Sound, the Part, or the Song](https://youtu.be/Hr49B8ll1YY).
+
 A MIDI Program Change is the number a keyboard sends when you press one of
 its patch or program buttons (or step through them with its +/- buttons).
 In StageRig it picks one of three things, and one choice decides which, for
@@ -1413,6 +1415,10 @@ the song you are looking at instead. A song's stage notes are still the place
 for a key or a count-in; a chart is for what does not fit on one line.
 
 ## Backing tracks
+
+*On video:* [Backing Tracks and Vamps](https://youtu.be/_arxwgpEyEo) shows
+this chapter being played: a MIDI file's parts, an audio track's tempo,
+count-in and click, parts on the timeline, vamps and footswitches.
 
 A song can bring a backing track: audio files that play together -- a full
 mix, or drums, bass and pads on their own, plus a click and spoken cues for
