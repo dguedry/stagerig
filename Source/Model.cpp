@@ -511,6 +511,13 @@ var InputDef::toVar() const
     o->setProperty ("programChangeChannel", programChangeChannel);
     o->setProperty ("currentProgram", currentProgram);
     if (! controls.isEmpty()) o->setProperty ("controls", controls.toVar());
+    if (! rack.effects.empty()) o->setProperty ("effects", effectsToVar (rack.effects));
+    if (! rack.mappings.empty())
+    {
+        Array<var> maps;
+        for (auto& m : rack.mappings) maps.add (m.toVar());
+        o->setProperty ("effectMappings", maps);
+    }
 
     // Only store non-empty programs to keep files small.
     Array<var> progs;
@@ -573,6 +580,9 @@ InputDef InputDef::fromVar (const var& v)
     in.programChangeChannel   = juce::jlimit (-1, 16, prop<int> (v, "programChangeChannel", InputDef::pcChannelSameAsNotes));
     in.currentProgram         = jlimit (0, numPrograms - 1, prop<int> (v, "currentProgram", 0));
     in.controls               = SurfaceControls::fromVar (obj (v) != nullptr ? obj (v)->getProperty ("controls") : var());
+    in.rack.effects           = effectsFromVar (v);
+    if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("effectMappings").getArray() : nullptr)
+        for (auto& m : *arr) in.rack.mappings.push_back (MappingDef::fromVar (m));
 
     if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("programs").getArray() : nullptr)
         for (auto& pv : *arr)
@@ -885,11 +895,18 @@ SetDef SetDef::fromVar (const var& v)
 }
 
 //==============================================================================
+int Setup::neededFormatVersion() const
+{
+    for (auto& in : inputs)
+        if (! in.rack.effects.empty() || ! in.rack.mappings.empty()) return 4;     // input effects
+    return shared.empty() ? 2 : 3;                                                 // shared instruments
+}
+
 var Setup::toVar() const
 {
     auto* o = new DynamicObject();
     o->setProperty ("format", "stagerig-setup");
-    o->setProperty ("version", shared.empty() ? 2 : formatVersion);     // a setup without shared instruments still opens in an older StageRig without a warning
+    o->setProperty ("version", neededFormatVersion());     // a setup that uses nothing newer still opens in an older StageRig without a warning
     o->setProperty ("unloadAfterChange", ! preloadAllPrograms);
     o->setProperty ("preloadAllPrograms", preloadAllPrograms);     // for StageRig 0.1.106 and older
     o->setProperty ("releaseTailSeconds", releaseTailSeconds);

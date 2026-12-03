@@ -421,6 +421,12 @@ struct InputDef
     std::vector<ProgramDef> programs { (size_t) numPrograms };
     /** The keyboard's knobs and buttons: see SurfaceControls. */
     SurfaceControls controls;
+    /** The input's own effects, whatever sound it is on: a program change
+        never touches them. An audio input's come first, before the sound's
+        (a gate before the amp); a keyboard's come after its sounds. Only
+        `effects` and `mappings` are used; the mappings work them from this
+        input's pedals and knobs. */
+    ProgramDef rack;
 
     juce::var toVar() const;
     static InputDef fromVar (const juce::var&);
@@ -641,7 +647,10 @@ struct Setup
         Phrase effects, scenes, front-panel knobs. 3: shared instruments. A
         file with a higher number was made by a newer StageRig and may hold
         things this one drops. */
-    static constexpr int formatVersion = 3;
+    static constexpr int formatVersion = 4;
+    /** The oldest format that holds what this setup uses: 2 for the basics,
+        3 with shared instruments, 4 with input effects. */
+    int neededFormatVersion() const;
     int loadedFormatVersion = formatVersion;   // what the file said, when loaded
 
     std::vector<InputDef> inputs;

@@ -4257,6 +4257,73 @@ int main()
         std::printf ("     after a change to an empty program: %.3f rms (want 0.354)\n", switched);
         CHECK (std::abs (switched - 0.354f) < 0.03f);
 
+        /* The input's own effects: before the sound, the same whatever the
+           sound, worked from the input's pedals by their own mappings. */
+        if (haveAnyFx)
+        {
+            const int rackAt = Engine::inputRackAddress (ai);
+            CHECK (Engine::isInputRackAddress (rackAt) && ! Engine::isOutputAddress (rackAt) && ! Engine::isSharedAddress (rackAt));
+            CHECK (Engine::isOutputAddress (Engine::outputAddress (3)) && ! Engine::isOutputAddress (Engine::sharedAddress));
+            CHECK (engine.addEffect (rackAt, 0, -1, anyFx, err)); settle();
+            CHECK (engine.isPluginAlive (rackAt, 0, -1, 0));
+            CHECK (engine.getSetup().inputs[(size_t) ai].rack.effects.size() == 1);
+            auto* rackFx = engine.getPlugin (rackAt, 0, -1, 0);
+            const float open = feed (6);
+            std::printf ("     through the input's own %s: %.3f rms\n", anyFx.name.toRawUTF8(), open);
+            CHECK (open > 0.08f);
+
+            // A controller on its output level: at 0 the input is all but silent, whatever the sound.
+            int levelParam = -1;
+            if (rackFx != nullptr)
+                for (auto& pi : rackFx->getParameters())
+                    if (pi.name.containsIgnoreCase ("output") || pi.name.containsIgnoreCase ("level out")) { levelParam = pi.index; break; }
+            CHECK (levelParam >= 0);
+            if (levelParam >= 0)
+            {
+                MappingDef m;
+                m.source = MappingDef::Source::CC; m.number = 21; m.slot = -1; m.effect = 0;
+                m.paramId = rackFx->getParameters()[(size_t) levelParam].id;
+                m.paramName = rackFx->getParameters()[(size_t) levelParam].name;
+                engine.addMapping (rackAt, 0, m);
+                CHECK (engine.getSetup().inputs[(size_t) ai].rack.mappings.size() == 1);
+                engine.injectMidi (ai, MidiMessage::controllerEvent (1, 21, 0));
+                feed (2); pump (30);
+                const float down = feed (6);
+                std::printf ("     input effect's level at 0 by CC 21: %.4f rms (was %.3f)\n", down, open);
+                CHECK (down < open * 0.25f);
+
+                // A change of sound leaves the input's effects alone: the same plugin, still turned down.
+                engine.selectProgram (ai, 2); settle();
+                CHECK (engine.getPlugin (rackAt, 0, -1, 0) == rackFx);
+                const float after = feed (6);
+                std::printf ("     after a sound change: %.4f rms (still down)\n", after);
+                CHECK (after < open * 0.25f);
+                engine.injectMidi (ai, MidiMessage::controllerEvent (1, 21, 127));
+                feed (2); pump (30);
+                CHECK (feed (6) > open * 0.5f);
+                engine.removeMapping (rackAt, 0, 0);
+            }
+
+            // A pedal switches it off and on: the model follows, so it is saved as it is.
+            {
+                MappingDef m;
+                m.source = MappingDef::Source::CC; m.number = 20; m.slot = -1; m.effect = 0; m.paramId = "#on";
+                engine.addMapping (rackAt, 0, m);
+                engine.injectMidi (ai, MidiMessage::controllerEvent (1, 20, 0));
+                feed (2); pump (30);
+                CHECK (engine.getSetup().inputs[(size_t) ai].rack.effects[0].bypassed);
+                engine.injectMidi (ai, MidiMessage::controllerEvent (1, 20, 127));
+                feed (2); pump (30);
+                CHECK (! engine.getSetup().inputs[(size_t) ai].rack.effects[0].bypassed);
+            }
+            // Saved with the input, mappings and all.
+            {
+                const auto saved = engine.captureSetup();
+                CHECK (saved.inputs[(size_t) ai].rack.effects.size() == 1 && saved.inputs[(size_t) ai].rack.mappings.size() == 1);
+                CHECK (saved.neededFormatVersion() == 4);
+            }
+        }
+
         // Nothing leaks to a keyboard input's programs.
         engine.removeInput (ai);
         CHECK (feed (2) < 1e-3f);
@@ -4342,6 +4409,37 @@ int main()
         const auto back = levels (8);
         std::printf ("     after removing Monitors: ch1 %.3f ch3 %.3f\n", back[0], back[2]);
         CHECK (back[0] > 0.02f && back[2] < 1e-4f);
+
+        /* A keyboard's own effects come after its sounds: turned down there,
+           its note is turned down, and the rack goes with its input when
+           an input before it is removed. */
+        if (haveMasterFx)
+        {
+            const int rackAt = Engine::inputRackAddress (0);
+            CHECK (engine.addEffect (rackAt, 0, -1, masterFx, err)); settle();
+            auto* rackFx = engine.getPlugin (rackAt, 0, -1, 0);
+            CHECK (rackFx != nullptr && engine.isPluginAlive (rackAt, 0, -1, 0));
+            const float before = levels (8)[0];
+            int levelParam = -1;
+            if (rackFx != nullptr)
+                for (auto& pi : rackFx->getParameters())
+                    if (pi.name.containsIgnoreCase ("output") || pi.name.containsIgnoreCase ("level out")) { levelParam = pi.index; break; }
+            if (levelParam >= 0)
+            {
+                MappingDef m;
+                m.source = MappingDef::Source::CC; m.number = 22; m.slot = -1; m.effect = 0;
+                m.paramId = rackFx->getParameters()[(size_t) levelParam].id;
+                engine.addMapping (rackAt, 0, m);
+                engine.injectMidi (0, MidiMessage::controllerEvent (1, 22, 0));
+                render (engine, 4); pump (30);
+                const float down = levels (8)[0];
+                std::printf ("     keyboard through its own effect: %.4f, turned down by CC 22: %.4f\n", before, down);
+                CHECK (before > 0.01f && down < before * 0.25f);
+            }
+            engine.removeEffect (rackAt, 0, -1, 0); settle();
+            CHECK (engine.getSetup().inputs[0].rack.effects.empty() && engine.getSetup().inputs[0].rack.mappings.empty());
+            CHECK (levels (8)[0] > 0.01f);
+        }
 
         engine.injectMidi (0, MidiMessage::noteOff (1, 60));
         render (engine, 30);

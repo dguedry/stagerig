@@ -259,7 +259,19 @@ int main()
         {
             Setup withShared;
             withShared.shared.resize (1);
-            CHECK ((int) withShared.toVar().getProperty ("version", 0) == Setup::formatVersion);
+            CHECK ((int) withShared.toVar().getProperty ("version", 0) == 3);
+        }
+        {
+            // Input effects: version 4, and they come back.
+            Setup withRack;
+            withRack.inputs.resize (1);
+            withRack.inputs[0].rack.effects.resize (1);
+            withRack.inputs[0].rack.effects[0].bypassed = true;
+            withRack.inputs[0].rack.mappings.resize (1);
+            CHECK ((int) withRack.toVar().getProperty ("version", 0) == 4 && Setup::formatVersion >= 4);
+            const auto back = Setup::fromVar (withRack.toVar());
+            CHECK (back.inputs.size() == 1 && back.inputs[0].rack.effects.size() == 1 && back.inputs[0].rack.effects[0].bypassed
+                   && back.inputs[0].rack.mappings.size() == 1);
         }
         CHECK (Setup::fromVar (juce::JSON::parse (R"({"format":"stagerig-setup"})")).loadedFormatVersion == 1);
         CHECK (Setup::fromVar (juce::JSON::parse (R"({"format":"stagerig-setup","version":9})")).loadedFormatVersion == 9);

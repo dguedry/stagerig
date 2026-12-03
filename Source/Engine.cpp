@@ -332,6 +332,12 @@ struct Engine::InputRuntime
     } loop;
     std::map<int, std::unique_ptr<ProgramRuntime>> loaded;
     ProgramRuntime* active = nullptr;
+    /* The input's own effects (InputDef::rack), built once and kept whatever
+       the sound. An audio input's signal goes through them before its sound;
+       a keyboard's sounds are gathered in rackSound and go through them after. */
+    std::unique_ptr<ProgramRuntime> rack;
+    AudioBuffer<float> rackSound;
+    MidiBuffer rackPassed;         // this block's MIDI less what the rack's mappings took
     std::vector<ProgramRuntime*> releasing;
     bool isReleasing (const ProgramRuntime* p) const
     {
@@ -1461,6 +1467,8 @@ void Engine::notifyContent (int inputIndex, int program)
 {
     if (isOutputAddress (inputIndex))
         listeners.call ([] (Listener& l) { l.outputsChanged(); });
+    else if (isInputRackAddress (inputIndex))
+        listeners.call ([=] (Listener& l) { l.inputEffectsChanged (inputFromRackAddress (inputIndex)); });
     else
         listeners.call ([=] (Listener& l) { l.programContentChanged (inputIndex, program); });
 }
@@ -1544,6 +1552,18 @@ Setup Engine::captureSetup (int budgetMs, bool onlyChanged)
         }
         captureProgramState (outputAddress (o), outputs[(size_t) o]->chain, timeout, onlyChanged);
     }
+    for (int i = 0; i < (int) runtimes.size(); ++i)
+    {
+        if (runtimes[(size_t) i]->rack == nullptr) continue;
+        int timeout = -1;
+        if (budgetMs >= 0)
+        {
+            const auto now = Time::getMillisecondCounter();
+            if (now >= deadline) break;
+            timeout = (int) jmin ((uint32) 30000, deadline - now);
+        }
+        captureProgramState (inputRackAddress (i), *runtimes[(size_t) i]->rack, timeout, onlyChanged);
+    }
     for (auto& sh : sharedRuntimes)
     {
         int timeout = -1;
@@ -1601,6 +1621,10 @@ void Engine::setTempoBpm (double bpm)
     for (auto& o : outputs)
         for (auto& e : o->chain.effects)
             if (e->plugin != nullptr) e->plugin->setTempo (clamped, 4, 4);
+    for (auto& in : runtimes)
+        if (in->rack != nullptr)
+            for (auto& e : in->rack->effects)
+                if (e->plugin != nullptr) e->plugin->setTempo (clamped, 4, 4);
     for (auto& sh : sharedRuntimes)
         for (auto& sl : sh->slots)
         {
@@ -1663,6 +1687,12 @@ String Engine::openPluginWindow (int inputIndex, int program, int slot, int effe
         const int o = outputFromAddress (inputIndex);
         if (o >= 0 && o < (int) setup.outputs.size())
             title = "Output " + setup.outputs[(size_t) o].name + " / effect " + String (effect + 1) + " / " + plugin->getName();
+    }
+    else if (isInputRackAddress (inputIndex))
+    {
+        const int i = inputFromRackAddress (inputIndex);
+        if (validInput (i))
+            title = setup.inputs[(size_t) i].name + " / input effect " + String (effect + 1) + " / " + plugin->getName();
     }
     else if (validInput (inputIndex) && program >= 0 && program < InputDef::numPrograms)
     {
@@ -1771,6 +1801,18 @@ void Engine::buildShared()
     sharedRuntimes = std::move (built);
 }
 
+void Engine::buildRack (int i)
+{
+    if (! validInput (i) || i >= (int) runtimes.size()) return;
+    auto rack = buildProgram (inputRackAddress (i), 0);
+    rack->exact = &runtimes[(size_t) i]->exact;      // its mappings hear this input's keyboard at full resolution
+    auto& in = *runtimes[(size_t) i];
+    in.rackSound.setSize (2, blockSize);
+    in.rackPassed.ensureSize (8192);
+    const ScopedLock sl (lock);
+    in.rack = std::move (rack);
+}
+
 void Engine::rebuildRuntimes()
 {
     buildOutputs();
@@ -1779,6 +1821,8 @@ void Engine::rebuildRuntimes()
     resolveClockPorts();
     for (int i = 0; i < (int) setup.inputs.size(); ++i)
         runtimes.push_back (makeInputRuntime (setup.inputs[(size_t) i]));
+    for (int i = 0; i < (int) setup.inputs.size(); ++i)
+        buildRack (i);
 
     openMidiDevices();
 
@@ -1819,6 +1863,8 @@ void Engine::teardownRuntimes (bool captureFirst, int budgetMs)
             for (auto& [prog, rt] : in.loaded)
                 if (i < (int) setup.inputs.size())
                     captureProgramState (i, *rt, remaining());
+        if (captureFirst && in.rack != nullptr && i < (int) setup.inputs.size())
+            captureProgramState (inputRackAddress (i), *in.rack, remaining());
     }
     if (captureFirst)
         for (int o = 0; o < (int) oldOutputs.size() && o < (int) setup.outputs.size(); ++o)
@@ -1843,6 +1889,9 @@ void Engine::teardownRuntimes (bool captureFirst, int budgetMs)
         }
     for (auto& o : oldOutputs)
         for (auto& e : o->chain.effects) if (e->plugin != nullptr) e->plugin->requestQuit();
+    for (auto& in : old)
+        if (in->rack != nullptr)
+            for (auto& e : in->rack->effects) if (e->plugin != nullptr) e->plugin->requestQuit();
     for (auto& sh : oldShared)
         for (auto& s : sh->slots)
         {
@@ -1855,6 +1904,9 @@ void Engine::teardownRuntimes (bool captureFirst, int budgetMs)
             destroyProgramPlugins (*rt, patience);
     for (auto& o : oldOutputs)
         destroyProgramPlugins (o->chain, patience);
+    for (auto& in : old)
+        if (in->rack != nullptr)
+            destroyProgramPlugins (*in->rack, patience);
     for (auto& sh : oldShared)
         destroyProgramPlugins (*sh, patience);
     // Every reaper gets its patience and then a SIGKILL; a little more covers the kill itself.
@@ -1918,6 +1970,11 @@ ProgramDef* Engine::defFor (int inputIndex, int program)
     {
         const int o = outputFromAddress (inputIndex);
         return o >= 0 && o < (int) setup.outputs.size() ? &setup.outputs[(size_t) o].chain : nullptr;
+    }
+    if (isInputRackAddress (inputIndex))
+    {
+        const int i = inputFromRackAddress (inputIndex);
+        return validInput (i) && program == 0 ? &setup.inputs[(size_t) i].rack : nullptr;
     }
     return validInput (inputIndex) && validProgram (program) ? &setup.inputs[(size_t) inputIndex].programs[(size_t) program] : nullptr;
 }
@@ -2109,6 +2166,7 @@ int Engine::addInput (const String& name, InputDef::Kind kind)
         runtimes.push_back (std::move (rt));
     }
     const int idx = (int) setup.inputs.size() - 1;
+    buildRack (idx);
     auto* prog = ensureProgramLoaded (idx, 0);
     {
         const ScopedLock sl (lock);
@@ -2138,10 +2196,15 @@ void Engine::removeInput (int inputIndex)
                 }
                 for (auto& e : rt->effects) e->inputIndex.store (i);
             }
+        for (int i = inputIndex; i < (int) runtimes.size(); ++i)
+            if (auto& rack = runtimes[(size_t) i]->rack)
+                for (auto& e : rack->effects) e->inputIndex.store (inputRackAddress (i));
     }
 
     for (auto& [p, rt] : in->loaded)
         destroyProgramPlugins (*rt);
+    if (in->rack != nullptr)
+        destroyProgramPlugins (*in->rack);
 
     setup.inputs.erase (setup.inputs.begin() + inputIndex);
     // Songs hold one program per input, by index: the entry for this input goes, the rest shift.
@@ -2751,6 +2814,11 @@ Engine::ProgramRuntime* Engine::getLoaded (int inputIndex, int program) const
     {
         const int o = outputFromAddress (inputIndex);
         return o >= 0 && o < (int) outputs.size() ? &outputs[(size_t) o]->chain : nullptr;
+    }
+    if (isInputRackAddress (inputIndex))
+    {
+        const int i = inputFromRackAddress (inputIndex);
+        return i >= 0 && i < (int) runtimes.size() && program == 0 ? runtimes[(size_t) i]->rack.get() : nullptr;
     }
     if (! validInput (inputIndex)) return nullptr;
     auto& m = runtimes[(size_t) inputIndex]->loaded;
@@ -3881,6 +3949,9 @@ void Engine::resetPluginPositions()
         }
     for (auto& o : outputs)
         for (auto& e : o->chain.effects) if (e->plugin != nullptr) e->plugin->resetMusicalPosition();
+    for (auto& in : runtimes)
+        if (in->rack != nullptr)
+            for (auto& e : in->rack->effects) if (e->plugin != nullptr) e->plugin->resetMusicalPosition();
     for (auto& sh : sharedRuntimes)
         for (auto& sl : sh->slots)
         {
@@ -5362,7 +5433,7 @@ void Engine::moveEffect (int inputIndex, int program, int slot, int from, int to
 
 void Engine::setEffectBypassed (int inputIndex, int program, int slot, int effect, bool b)
 {
-    if (! isOutputAddress (inputIndex) && editIsForThePart (inputIndex, program)) { setEffectLive (inputIndex, program, slot, effect, ! b); return; }
+    if (! isOutputAddress (inputIndex) && ! isInputRackAddress (inputIndex) && editIsForThePart (inputIndex, program)) { setEffectLive (inputIndex, program, slot, effect, ! b); return; }
     auto* defPtr = defFor (inputIndex, program);
     if (defPtr == nullptr) return;
     auto& def = *defPtr;
@@ -5822,8 +5893,9 @@ void Engine::resolveMappings (ProgramRuntime& rt, const ProgramDef& def)
 
 void Engine::addMapping (int inputIndex, int program, const MappingDef& m)
 {
-    if (! validInput (inputIndex) || ! validProgram (program)) return;
-    auto& def = setup.inputs[(size_t) inputIndex].programs[(size_t) program];
+    auto* defPtr = defFor (inputIndex, program);
+    if (defPtr == nullptr) return;
+    auto& def = *defPtr;
     def.mappings.push_back (m);
     if (auto* rt = getLoaded (inputIndex, program)) { const ScopedLock sl (lock); resolveMappings (*rt, def); }
     notifyContent (inputIndex, program);
@@ -5831,8 +5903,9 @@ void Engine::addMapping (int inputIndex, int program, const MappingDef& m)
 
 void Engine::updateMapping (int inputIndex, int program, int mappingIndex, const MappingDef& m)
 {
-    if (! validInput (inputIndex) || ! validProgram (program)) return;
-    auto& def = setup.inputs[(size_t) inputIndex].programs[(size_t) program];
+    auto* defPtr = defFor (inputIndex, program);
+    if (defPtr == nullptr) return;
+    auto& def = *defPtr;
     if (mappingIndex < 0 || mappingIndex >= (int) def.mappings.size()) return;
     def.mappings[(size_t) mappingIndex] = m;
     if (auto* rt = getLoaded (inputIndex, program)) { const ScopedLock sl (lock); resolveMappings (*rt, def); }
@@ -5841,8 +5914,9 @@ void Engine::updateMapping (int inputIndex, int program, int mappingIndex, const
 
 void Engine::removeMapping (int inputIndex, int program, int mappingIndex)
 {
-    if (! validInput (inputIndex) || ! validProgram (program)) return;
-    auto& def = setup.inputs[(size_t) inputIndex].programs[(size_t) program];
+    auto* defPtr = defFor (inputIndex, program);
+    if (defPtr == nullptr) return;
+    auto& def = *defPtr;
     if (mappingIndex < 0 || mappingIndex >= (int) def.mappings.size()) return;
     def.mappings.erase (def.mappings.begin() + mappingIndex);
     if (auto* rt = getLoaded (inputIndex, program)) { const ScopedLock sl (lock); resolveMappings (*rt, def); }
@@ -6059,8 +6133,9 @@ void Engine::handleAsyncUpdate()
             case Event::mappedSwitch:
             {
                 // a = program, b = slot (or chain address), c = effect (-1 = the instrument), d = on / off or a level in dB
-                if (! validInput (e.input) || ! validProgram (e.a)) break;
-                auto& def = setup.inputs[(size_t) e.input].programs[(size_t) e.a];
+                auto* defPtr = defFor (e.input, e.a);
+                if (defPtr == nullptr) break;
+                auto& def = *defPtr;
                 if (e.c < 0)
                 {
                     if (e.b < 0 || e.b >= (int) def.slots.size()) break;
@@ -6575,6 +6650,13 @@ void Engine::audioDeviceAboutToStart (AudioIODevice* device)
         for (auto& e : o->chain.effects)
             if (e->alive()) e->plugin->prepare (sampleRate, blockSize);
     }
+    for (auto& in : runtimes)
+        if (in->rack != nullptr)
+        {
+            in->rack->mix.setSize (2, blockSize, false, false, true);
+            in->rackSound.setSize (2, blockSize, false, false, true);
+            for (auto& e : in->rack->effects) prep (*e);
+        }
     for (auto& sh : sharedRuntimes)
     {
         sh->mix.setSize (2, blockSize, false, false, true);
@@ -6903,6 +6985,22 @@ void Engine::processInput (InputRuntime& in, const float* const* audioIn, int nu
     for (auto& [p, rt] : in.loaded)
         if (rt.get() != in.active) receive (rt->sentMidi, rt->received);
 
+    /* The input's own effects. Their mappings come first, on the keys' own
+       MIDI, and what they take for themselves goes no further. */
+    ProgramRuntime* rack = in.rack != nullptr && (! in.rack->effects.empty() || ! in.rack->mappings.empty()) ? in.rack.get() : nullptr;
+    if (rack != nullptr && ! rack->mappings.empty())
+    {
+        in.rackPassed.clear();
+        for (const auto meta : in.block)
+        {
+            const auto m = meta.getMessage();
+            if (! applyMappings (*rack, m)) in.rackPassed.addEvent (m, meta.samplePosition);
+        }
+        in.block.swapWith (in.rackPassed);
+    }
+    const bool rackEffects = rack != nullptr && ! rack->effects.empty() && in.rackSound.getNumSamples() >= numSamples;
+    static const MidiBuffer emptyMidi;
+
     /* An audio input's signal goes to the program that is current. One left
        behind by a change gets silence instead and rings out: a delay or
        reverb finishing is the tail, exactly as a released note is. */
@@ -6935,11 +7033,38 @@ void Engine::processInput (InputRuntime& in, const float* const* audioIn, int nu
         }
     }
 
+    /* The input's effects: an audio input's signal goes through them first,
+       and the sound gets what comes out (a gate before the amp). A keyboard's
+       sounds are gathered instead, and go through them at the end. */
+    float* rackOut[2] = { nullptr, nullptr };
+    float* const* sound = out;
+    int numSound = numOut;
+    if (rackEffects)
+    {
+        rackOut[0] = in.rackSound.getWritePointer (0);
+        rackOut[1] = in.rackSound.getWritePointer (1);
+        FloatVectorOperations::clear (rackOut[0], numSamples);
+        FloatVectorOperations::clear (rackOut[1], numSamples);
+        if (in.audio.load (std::memory_order_relaxed))
+        {
+            if (inL != nullptr)
+            {
+                processProgram (*rack, emptyMidi, nullptr, inL, inR, rackOut, 2, numSamples, panicNow, false);
+                inL = rackOut[0];
+                inR = rackOut[1];
+            }
+        }
+        else
+        {
+            sound = rackOut;
+            numSound = 2;
+        }
+    }
+
     const bool fromTrack = in.track.load (std::memory_order_relaxed);
     if (in.active != nullptr)
-        processProgram (*in.active, in.block, &in.received, inL, inR, out, numOut, numSamples, panicNow, fromTrack);
+        processProgram (*in.active, in.block, &in.received, inL, inR, sound, numSound, numSamples, panicNow, fromTrack);
 
-    static const MidiBuffer emptyMidi;
     bool holdBlockBuilt = false;
     for (auto it = in.releasing.begin(); it != in.releasing.end();)
     {
@@ -6958,7 +7083,7 @@ void Engine::processInput (InputRuntime& in, const float* const* audioIn, int nu
             }
             midi = &in.holdBlock;
         }
-        processProgram (*p, *midi, &p->received, nullptr, nullptr, out, numOut, numSamples, panicNow, fromTrack);
+        processProgram (*p, *midi, &p->received, nullptr, nullptr, sound, numSound, numSamples, panicNow, fromTrack);
 
         if (p->holding && ! panicNow && p->anythingHeld()) { ++it; continue; }    // still held: the tail waits
         p->holding = false;
@@ -6974,7 +7099,10 @@ void Engine::processInput (InputRuntime& in, const float* const* audioIn, int nu
        Strings" while Upper's keys are on the piano. */
     for (auto& [p, rt] : in.loaded)
         if (rt->lent && rt.get() != in.active && ! in.isReleasing (rt.get()))
-            processProgram (*rt, emptyMidi, &rt->received, nullptr, nullptr, out, numOut, numSamples, panicNow, false);
+            processProgram (*rt, emptyMidi, &rt->received, nullptr, nullptr, sound, numSound, numSamples, panicNow, false);
+
+    if (rackEffects && ! in.audio.load (std::memory_order_relaxed))
+        processProgram (*rack, emptyMidi, nullptr, rackOut[0], rackOut[1], out, numOut, numSamples, panicNow, false);
 }
 
 static inline float normalisedValueOf (const MidiMessage& m, MappingDef::Source s, const ExactValues* exact)
@@ -7096,6 +7224,60 @@ void Engine::runMidiChains (ProgramRuntime& prog, int numSamples, bool notesOffN
     }
 }
 
+/* A program's mappings, for one message: what they move is moved, and the
+   answer is whether one of them took the message for itself. */
+bool Engine::applyMappings (ProgramRuntime& prog, const MidiMessage& m)
+{
+    bool consumed = false;
+    for (auto& map : prog.mappings)
+    {
+        if (! mappingMatches (map.def, m)) continue;
+        if (map.builtIn != MappingRuntime::none)
+        {
+            /* The instrument or effect itself. Changed here, at once, and
+               told to the message thread so the setup and the panel agree. */
+            if (map.slotNode == nullptr && map.effectNode == nullptr) continue;
+            const float norm = normalisedValueOf (m, map.def.source, prog.exact);
+            const float value = jlimit (0.0f, 1.0f, map.def.minValue + (map.def.maxValue - map.def.minValue) * norm);
+            const bool high = value >= 0.5f;
+            bool apply = false, on = false;
+            int levelDb = 0;
+            if (map.builtIn == MappingRuntime::onOff) { apply = true; on = high; }
+            else if (map.builtIn == MappingRuntime::toggle)
+            {
+                if (high && ! map.wasHigh)
+                {
+                    apply = true;
+                    on = map.slotNode != nullptr ? ! map.slotNode->enabled.load() : map.effectNode->bypassed.load();
+                }
+                map.wasHigh = high;
+            }
+            else if (map.builtIn == MappingRuntime::level)
+            {
+                apply = true;
+                levelDb = roundToInt (-60.0f + 72.0f * value);          // the fader's travel: -60 dB to +12
+            }
+            if (apply)
+            {
+                if (map.builtIn == MappingRuntime::level) map.slotNode->gain.store (Decibels::decibelsToGain ((float) levelDb, -60.0f));
+                else if (map.slotNode != nullptr) map.slotNode->enabled.store (on);
+                else map.effectNode->bypassed.store (! on);
+                const PluginNode* node = map.slotNode != nullptr ? static_cast<const PluginNode*> (map.slotNode) : map.effectNode;
+                postEvent ({ Event::mappedSwitch, node->inputIndex.load (std::memory_order_relaxed), prog.program, map.def.slot, map.def.effect,
+                             map.builtIn == MappingRuntime::level ? 1000 + levelDb : (on ? 1 : 0) });
+            }
+            if (! map.def.passThrough) consumed = true;
+            continue;
+        }
+        if (map.plugin == nullptr || map.paramIndex < 0 || ! map.plugin->isAlive()) continue;
+        const float norm = normalisedValueOf (m, map.def.source, prog.exact);
+        const float value = map.def.minValue + (map.def.maxValue - map.def.minValue) * norm;
+        map.plugin->queueParameterChange (map.paramIndex, jlimit (0.0f, 1.0f, value));
+        if (! map.def.passThrough) consumed = true;
+    }
+    return consumed;
+}
+
 void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const MidiBuffer* received, const float* inL, const float* inR,
                              float* const* out, int numOut, int numSamples, bool panicNow, bool fromTrack)
 {
@@ -7119,54 +7301,7 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
     {
         prog.track (m);
 
-        bool consumed = false;
-        for (auto& map : prog.mappings)
-        {
-            if (! mappingMatches (map.def, m)) continue;
-            if (map.builtIn != MappingRuntime::none)
-            {
-                /* The instrument or effect itself. Changed here, at once, and
-                   told to the message thread so the setup and the panel agree. */
-                if (map.slotNode == nullptr && map.effectNode == nullptr) continue;
-                const float norm = normalisedValueOf (m, map.def.source, prog.exact);
-                const float value = jlimit (0.0f, 1.0f, map.def.minValue + (map.def.maxValue - map.def.minValue) * norm);
-                const bool high = value >= 0.5f;
-                bool apply = false, on = false;
-                int levelDb = 0;
-                if (map.builtIn == MappingRuntime::onOff) { apply = true; on = high; }
-                else if (map.builtIn == MappingRuntime::toggle)
-                {
-                    if (high && ! map.wasHigh)
-                    {
-                        apply = true;
-                        on = map.slotNode != nullptr ? ! map.slotNode->enabled.load() : map.effectNode->bypassed.load();
-                    }
-                    map.wasHigh = high;
-                }
-                else if (map.builtIn == MappingRuntime::level)
-                {
-                    apply = true;
-                    levelDb = roundToInt (-60.0f + 72.0f * value);          // the fader's travel: -60 dB to +12
-                }
-                if (apply)
-                {
-                    if (map.builtIn == MappingRuntime::level) map.slotNode->gain.store (Decibels::decibelsToGain ((float) levelDb, -60.0f));
-                    else if (map.slotNode != nullptr) map.slotNode->enabled.store (on);
-                    else map.effectNode->bypassed.store (! on);
-                    const PluginNode* node = map.slotNode != nullptr ? static_cast<const PluginNode*> (map.slotNode) : map.effectNode;
-                    postEvent ({ Event::mappedSwitch, node->inputIndex.load (std::memory_order_relaxed), prog.program, map.def.slot, map.def.effect,
-                                 map.builtIn == MappingRuntime::level ? 1000 + levelDb : (on ? 1 : 0) });
-                }
-                if (! map.def.passThrough) consumed = true;
-                continue;
-            }
-            if (map.plugin == nullptr || map.paramIndex < 0 || ! map.plugin->isAlive()) continue;
-            const float norm = normalisedValueOf (m, map.def.source, prog.exact);
-            const float value = map.def.minValue + (map.def.maxValue - map.def.minValue) * norm;
-            map.plugin->queueParameterChange (map.paramIndex, jlimit (0.0f, 1.0f, value));
-            if (! map.def.passThrough) consumed = true;
-        }
-        if (consumed) return;
+        if (applyMappings (prog, m)) return;
 
         prog.programMidi.addEvent (m, pos);
 
@@ -7394,6 +7529,7 @@ void Engine::watchForStalls()
         for (auto& [p, rt] : in->loaded) walk (*rt);
     for (auto& o : outputs) walk (o->chain);
     for (auto& sh : sharedRuntimes) walk (*sh);
+    for (auto& in : runtimes) if (in->rack != nullptr) walk (*in->rack);
 }
 
 int Engine::getRecentLateBlocks() const
@@ -7568,6 +7704,9 @@ std::vector<Engine::CheckItem> Engine::showCheck() const
         inspect (outputAddress (o), 0, getLoaded (outputAddress (o), 0), setup.outputs[(size_t) o].chain, setup.outputs[(size_t) o].name + "'s master effects");
     for (int k = 0; k < (int) setup.shared.size(); ++k)
         inspect (sharedAddress, k, getLoaded (sharedAddress, k), setup.shared[(size_t) k], setup.shared[(size_t) k].name + " (shared)");
+    for (int i = 0; i < (int) setup.inputs.size(); ++i)
+        if (! setup.inputs[(size_t) i].rack.effects.empty())
+            inspect (inputRackAddress (i), 0, getLoaded (inputRackAddress (i), 0), setup.inputs[(size_t) i].rack, setup.inputs[(size_t) i].name + "'s input effects");
 
     for (auto& m : missingFiles) add (CheckItem::problem, "Plugin not installed: " + m + ".");
     if (pluginsOk > 0) add (CheckItem::good, String (pluginsOk) + (pluginsOk == 1 ? " plugin" : " plugins") + " running");

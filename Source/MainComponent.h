@@ -65,6 +65,10 @@ public:
     int getEditedProgram() const;
 
     void openPluginEditor (int inputIndex, int program, int slot, int effect = -1);
+    /** An input's own effects, and the pedals and knobs that work them. */
+    void showInputEffects (int input);
+    /** The mappings panel whose Learn was pressed last: a learned controller goes there. */
+    void setLearner (MappingsPanel* p);
 
     void showStatus (const juce::String&);
     /** Does option `id` of the Options window (OptionsWindow.cpp lists them). */
@@ -125,6 +129,7 @@ private:
     // Engine::Listener
     void setupChanged() override;
     void outputsChanged() override;
+    void inputEffectsChanged (int input) override;
     void programChanged (int inputIndex, int program) override;
     void programContentChanged (int inputIndex, int program) override;
     void slotLiveChanged (int inputIndex, int program, int slot) override;
@@ -270,6 +275,7 @@ private:
     std::unique_ptr<SlotsPanel> slotsPanel;
     std::unique_ptr<ControlsPanel> controlsPanel;     // the one table of what every control does
     MappingsPanel* mappingsPanel = nullptr;           // its This program tab, owned by it
+    juce::Component::SafePointer<juce::Component> learner;   // the MappingsPanel learning, when it is not that one
 
     std::unique_ptr<juce::FileChooser> fileChooser;
     juce::String statusText;

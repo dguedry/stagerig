@@ -238,6 +238,12 @@ public:
             list.repaint();
         };
 
+        addAndMakeVisible (effectsBtn);
+        effectsBtn.setTooltip ("Effects that belong to this input, not to a sound: they stay the same whatever sound it is on, "
+                               "and a pedal can switch them. On an audio input they come first (a gate before the amp); "
+                               "on a keyboard, after its sounds.");
+        effectsBtn.onClick = [this] { owner.showInputEffects (selectedInput()); };
+
         for (auto* l : { &deviceLabel, &channelLabel, &pcChannelLabel, &audioLabel, &outputLabel })
         {
             addAndMakeVisible (l);
@@ -292,6 +298,9 @@ public:
             c->setVisible (! def.isTrack());
         findBtn.setVisible (! def.isTrack());
         extrasBtn.setVisible (! def.isTrack());
+        effectsBtn.setVisible (! def.isTrack());
+        effectsBtn.setButtonText (def.rack.effects.empty() ? String ("Input effects...")
+                                  : "Input effects (" + String ((int) def.rack.effects.size()) + ")...");
         {
             // The controllers, the ones not plugged in marked so.
             const auto heard = engine.getInputExtraDevicesHeard (sel);
@@ -363,7 +372,8 @@ public:
            It was 150, so the last row was being clipped, which is why the PC
            channel selector looked squeezed. */
         const bool audio = audioBox.isVisible();
-        auto editor = r.removeFromBottom ((audio ? 262 : 216) + (findBtn.isVisible() ? 25 : 0) + (extrasBtn.isVisible() ? 25 : 0));
+        auto editor = r.removeFromBottom ((audio ? 262 : 216) + (findBtn.isVisible() ? 25 : 0) + (extrasBtn.isVisible() ? 25 : 0)
+                                          + (effectsBtn.isVisible() ? 30 : 0));
         auto buttons = r.removeFromBottom (26);
         r.removeFromBottom (4);
         list.setBounds (r);
@@ -401,6 +411,7 @@ public:
         auto outRow = editor.removeFromTop (24);
         outputLabel.setBounds (outRow.removeFromLeft (56));
         outputBox.setBounds (outRow);
+        if (effectsBtn.isVisible()) { editor.removeFromTop (6); effectsBtn.setBounds (editor.removeFromTop (24)); }
     }
 
     // ListBoxModel
@@ -552,6 +563,7 @@ private:
     };
     std::unique_ptr<KeyFinder> finder;
     TextButton findBtn { "Find it: play a key..." };
+    TextButton effectsBtn { "Input effects..." };
     TextButton extrasBtn;
 
     /* The devices that could be this keyboard's controllers, each ticked if it
@@ -939,7 +951,7 @@ public:
         {
             auto row = std::make_unique<Row> (*this, i);
             auto shown = effects[(size_t) i];        // on or bypassed as it is now: a scene may have it for itself
-            if (! Engine::isOutputAddress (inputIndex)) shown.bypassed = engine.effectBypassedNow (inputIndex, program, slot, i);
+            if (inputIndex >= 0) shown.bypassed = engine.effectBypassedNow (inputIndex, program, slot, i);   // a sound's: a part may have it otherwise
             row->update (shown,
                          engine.isPluginAlive (inputIndex, program, slot, i),
                          engine.isPluginLoading (inputIndex, program, slot, i),
@@ -2752,7 +2764,11 @@ public:
         learnBtn.setClickingTogglesState (true);
         learnBtn.setTooltip ("Press, then move the knob, pedal or wheel on your keyboard");
         learnBtn.setColour (TextButton::buttonOnColourId, Colours::orangered);
-        learnBtn.onClick = [this] { engine.setLearnArmed (learnBtn.getToggleState()); if (learnBtn.getToggleState()) owner.showStatus ("Move a MIDI controller..."); };
+        learnBtn.onClick = [this]
+        {
+            engine.setLearnArmed (learnBtn.getToggleState());
+            if (learnBtn.getToggleState()) { owner.setLearner (this); owner.showStatus ("Move a MIDI controller..."); }
+        };
         sourceLabel.setColour (Label::textColourId, perf::theme::heading);
         sourceLabel.setFont (FontOptions (13.0f, Font::bold));
         for (auto* s : { &minSlider, &maxSlider })
@@ -2779,9 +2795,9 @@ public:
         templateBtn.setTooltip ("Save the selected target's current mappings as the default template for this plugin");
         suggestBtn.onClick  = [this] { showSuggestions(); };
         templateBtn.onClick = [this] { saveTemplate(); };
-        addBtn.onClick    = [this] { if (auto m = makeMapping()) engine.addMapping (owner.getSelectedInput(), owner.getEditedProgram(), *m); };
-        updateBtn.onClick = [this] { int r = table.getSelectedRow(); if (r >= 0) if (auto m = makeMapping()) engine.updateMapping (owner.getSelectedInput(), owner.getEditedProgram(), r, *m); };
-        removeBtn.onClick = [this] { int r = table.getSelectedRow(); if (r >= 0) engine.removeMapping (owner.getSelectedInput(), owner.getEditedProgram(), r); };
+        addBtn.onClick    = [this] { if (auto m = makeMapping()) engine.addMapping (addrInput(), addrProgram(), *m); };
+        updateBtn.onClick = [this] { int r = table.getSelectedRow(); if (r >= 0) if (auto m = makeMapping()) engine.updateMapping (addrInput(), addrProgram(), r, *m); };
+        removeBtn.onClick = [this] { int r = table.getSelectedRow(); if (r >= 0) engine.removeMapping (addrInput(), addrProgram(), r); };
 
         /* Min, max and pass-through apply to the selected mapping as they are
            changed. They used to take effect only on Update, and nothing said
@@ -2798,7 +2814,7 @@ public:
             m.minValue    = (float) minSlider.getValue();
             m.maxValue    = (float) maxSlider.getValue();
             m.passThrough = passToggle.getToggleState();
-            engine.updateMapping (owner.getSelectedInput(), owner.getEditedProgram(), r, m);
+            engine.updateMapping (addrInput(), addrProgram(), r, m);
             owner.markDirty();
         };
         minSlider.onValueChange = applyEdit;
@@ -2807,6 +2823,25 @@ public:
     }
 
     void hideHeader()                       { header.setVisible (false); }
+
+    /** Whose mappings these are: the sound being edited, unless set to an
+        input's own effects (Engine::inputRackAddress, program 0). */
+    std::function<std::pair<int, int>()> address;
+    int addrInput() const   { return address ? address().first : owner.getSelectedInput(); }
+    int addrProgram() const { return address ? address().second : owner.getEditedProgram(); }
+    bool isRack() const     { return Engine::isInputRackAddress (addrInput()); }
+    /** The input whose keyboard and pedals the mappings hear. */
+    int realInput() const   { return isRack() ? Engine::inputFromRackAddress (addrInput()) : addrInput(); }
+    /** For the input's own effects: no keyboard-knob line (the knobs follow the sound). */
+    void showAsRack()
+    {
+        hideHeader();
+        knobsLine.setVisible (false);
+        knobsBtn.setVisible (false);
+        table.getHeader().setColumnName (colTarget, "Effect");
+        addBtn.setTooltip ("Add this mapping to the input's effects");
+        resized();
+    }
 
     void refresh()
     {
@@ -2829,7 +2864,7 @@ public:
                     targets.push_back ({ s, e, String (s + 1) + " > effect " + String (e + 1) + ": " + def->slots[(size_t) s].effects[(size_t) e].displayName() });
             }
             for (int e = 0; e < (int) def->effects.size(); ++e)
-                targets.push_back ({ -1, e, "Sound effect " + String (e + 1) + ": " + def->effects[(size_t) e].displayName() });
+                targets.push_back ({ -1, e, (isRack() ? "Input effect " : "Sound effect ") + String (e + 1) + ": " + def->effects[(size_t) e].displayName() });
         }
         for (int i = 0; i < (int) targets.size(); ++i)
             targetBox.addItem (targets[(size_t) i].label, i + 1);
@@ -2875,7 +2910,7 @@ public:
     {
         touchedSlot = slot; touchedEffect = effect; touchedParam = paramIndex;
         touchedBtn.setEnabled (true);
-        if (auto* plugin = engine.getPlugin (owner.getSelectedInput(), owner.getEditedProgram(), slot, effect))
+        if (auto* plugin = engine.getPlugin (addrInput(), addrProgram(), slot, effect))
             for (auto& p : plugin->getParameters())
                 if (p.index == paramIndex)
                     touchedBtn.setButtonText ("Use last moved: " + p.name.substring (0, 24));
@@ -2886,8 +2921,10 @@ public:
         if (getNumRows() > 0) return;
         g.setColour (textDim);
         g.setFont (FontOptions (13.0f));
-        g.drawFittedText ("No mappings in this sound.\n\nTo make one: press Learn MIDI, move a knob or pedal on your keyboard, "
-                          "pick the instrument or effect and the parameter it should move, then Add.",
+        g.drawFittedText (isRack() ? String ("No pedals or knobs work these effects yet.\n\nTo make one: press Learn MIDI, move a pedal or knob, "
+                                             "pick the effect and what it should do (On / off for a pedal), then Add.")
+                                   : String ("No mappings in this sound.\n\nTo make one: press Learn MIDI, move a knob or pedal on your keyboard, "
+                                             "pick the instrument or effect and the parameter it should move, then Add."),
                           table.getBounds().withTrimmedTop (22).reduced (24), Justification::centred, 4);
     }
 
@@ -2895,11 +2932,14 @@ public:
     {
         auto r = getLocalBounds().reduced (6);
         if (header.isVisible()) header.setBounds (r.removeFromTop (22));
-        auto knobsRow = r.removeFromTop (22);
-        knobsBtn.setBounds (knobsRow.removeFromRight (80).reduced (0, 1));
-        knobsRow.removeFromRight (6);
-        knobsLine.setBounds (knobsRow);
-        r.removeFromTop (2);
+        if (knobsLine.isVisible())
+        {
+            auto knobsRow = r.removeFromTop (22);
+            knobsBtn.setBounds (knobsRow.removeFromRight (80).reduced (0, 1));
+            knobsRow.removeFromRight (6);
+            knobsLine.setBounds (knobsRow);
+            r.removeFromTop (2);
+        }
         auto editor = r.removeFromBottom (3 * 26 + 8);
         r.removeFromBottom (4);
         table.setBounds (r);
@@ -2947,7 +2987,7 @@ public:
                 text = m.sourceDescription();
                 // A controller the keyboard's knobs take never reaches a mapping: say so where it is set.
                 if (m.source == MappingDef::Source::CC)
-                    if (const int k = engine.keyboardKnobFor (owner.getSelectedInput(), m.number); k >= 0)
+                    if (const int k = engine.keyboardKnobFor (realInput(), m.number); k >= 0)
                         text << "  (taken by keyboard knob " << (k + 1) << ")";
                 break;
             case colTarget: text = targetLabel (m.slot, m.effect); break;
@@ -2987,7 +3027,7 @@ private:
     int channelInto (const Target& t) const
     {
         const auto& inputs = engine.getSetup().inputs;
-        const int in = owner.getSelectedInput();
+        const int in = realInput();
         int ch = (in >= 0 && in < (int) inputs.size()) ? inputs[(size_t) in].channel : 0;
         if (auto* def = currentProgram(); def != nullptr && t.slot >= 0 && t.slot < (int) def->slots.size()
                                            && def->slots[(size_t) t.slot].outChannel > 0)
@@ -2995,19 +3035,13 @@ private:
         return ch;
     }
 
-    const ProgramDef* currentProgram() const
-    {
-        const auto& inputs = engine.getSetup().inputs;
-        const int in = owner.getSelectedInput();
-        if (in < 0 || in >= (int) inputs.size()) return nullptr;
-        return &inputs[(size_t) in].programs[(size_t) owner.getEditedProgram()];
-    }
+    const ProgramDef* currentProgram() const { return engine.findDef (addrInput(), addrProgram()); }
 
     String targetLabel (int slot, int effect) const
     {
         for (auto& t : targets)
             if (t.slot == slot && t.effect == effect) return t.label;
-        if (slot < 0) return "Sound effect " + String (effect + 1);
+        if (slot < 0) return (isRack() ? "Input effect " : "Sound effect ") + String (effect + 1);
         return String (slot + 1) + (effect >= 0 ? " > effect " + String (effect + 1) : String());
     }
 
@@ -3024,7 +3058,7 @@ private:
         paramBox.clear (dontSendNotification);
         paramIds.clear();
         auto* t = selectedTarget();
-        auto* plugin = t != nullptr ? engine.getPlugin (owner.getSelectedInput(), owner.getEditedProgram(), t->slot, t->effect) : nullptr;
+        auto* plugin = t != nullptr ? engine.getPlugin (addrInput(), addrProgram(), t->slot, t->effect) : nullptr;
         paramIndices.clear();
         int id = 1, reselect = 0;
         const auto* shownProg = currentProgram();
@@ -3109,7 +3143,7 @@ private:
         touchedBtn.setEnabled (touchedParam >= 0);
 
         auto* t = selectedTarget();
-        const bool loaded = t != nullptr && engine.getPlugin (owner.getSelectedInput(), owner.getEditedProgram(), t->slot, t->effect) != nullptr;
+        const bool loaded = t != nullptr && engine.getPlugin (addrInput(), addrProgram(), t->slot, t->effect) != nullptr;
         suggestBtn.setEnabled (loaded);
         int mappedHere = 0;
         if (auto* def = currentProgram(); def != nullptr && t != nullptr)
@@ -3131,12 +3165,12 @@ private:
         auto* t = selectedTarget();
         auto* def = currentProgram();
         if (t == nullptr || def == nullptr) return;
-        auto* plugin = engine.getPlugin (owner.getSelectedInput(), owner.getEditedProgram(), t->slot, t->effect);
+        auto* plugin = engine.getPlugin (addrInput(), addrProgram(), t->slot, t->effect);
         auto* desc = targetDescription (*t);
         if (plugin == nullptr || desc == nullptr) { owner.showStatus ("Plugin is not loaded"); return; }
 
         auto suggestions = suggestMappings (plugin->getParameters(), *desc, engine.getPluginHost().getMappingTemplates(), t->slot, t->effect, def->mappings);
-        auto* content = new SuggestionsComponent (engine, owner.getSelectedInput(), owner.getEditedProgram(), t->label, std::move (suggestions));
+        auto* content = new SuggestionsComponent (engine, addrInput(), addrProgram(), t->label, std::move (suggestions));
         perf::theme::launchDialog (content, "Suggested mappings", 0, 0, false);
     }
 
@@ -3175,6 +3209,88 @@ private:
     int learnedNumber = 1;
     bool haveSource = false;
     int touchedSlot = -1, touchedEffect = -1, touchedParam = -1;
+};
+
+//==============================================================================
+/** An input's own effects: kept whatever sound it is on, worked by its own
+    pedals and knobs. The mappings table is the sound's own, pointed at them. */
+class InputEffectsComponent : public Component,
+                              private Engine::Listener
+{
+public:
+    InputEffectsComponent (Engine& e, MainComponent& o, int inputIndex)
+        : engine (e), owner (o), input (inputIndex), chain (e, o, -1), mappings (e, o)
+    {
+        engine.addListener (this);
+        chain.address    = [this] { return std::make_pair (Engine::inputRackAddress (input), 0); };
+        mappings.address = [this] { return std::make_pair (Engine::inputRackAddress (input), 0); };
+        mappings.showAsRack();
+
+        for (auto* l : { &chainLabel, &mapLabel })
+        {
+            addAndMakeVisible (l);
+            l->setFont (FontOptions (13.0f, Font::bold));
+            l->setColour (Label::textColourId, perf::theme::heading);
+        }
+        addAndMakeVisible (about);
+        about.setColour (Label::textColourId, textDim);
+        about.setFont (FontOptions (12.5f));
+        about.setJustificationType (Justification::topLeft);
+        mapLabel.setText ("PEDALS AND KNOBS  (switch an effect on and off, or turn one of its settings)", dontSendNotification);
+        addAndMakeVisible (chain);
+        addAndMakeVisible (mappings);
+        refresh();
+    }
+    ~InputEffectsComponent() override { engine.removeListener (this); }
+
+    void refresh()
+    {
+        const auto& inputs = engine.getSetup().inputs;
+        if (input < 0 || input >= (int) inputs.size()) { setEnabled (false); return; }
+        const auto& def = inputs[(size_t) input];
+        chainLabel.setText ("EFFECTS ON " + def.name.toUpperCase() + "  (the same whatever sound it is on)", dontSendNotification);
+        about.setText (def.isAudio()
+                         ? "What comes in goes through these first, then through the sound you choose: a noise gate or a compressor "
+                           "before the amp. Changing sounds never touches them, so a pedal you switch stays switched."
+                         : "Everything this input plays goes through these, after its sound's own effects. Changing sounds never "
+                           "touches them, so a pedal you switch stays switched.",
+                       dontSendNotification);
+        chain.rebuild (def.rack.effects, Engine::inputRackAddress (input), 0);
+        mappings.refresh();
+        resized();
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (10);
+        chainLabel.setBounds (r.removeFromTop (20));
+        about.setBounds (r.removeFromTop (36));
+        r.removeFromTop (4);
+        chain.setBounds (r.removeFromTop (jmax (chain.preferredHeight(), 30)));
+        r.removeFromTop (12);
+        mapLabel.setBounds (r.removeFromTop (20));
+        mappings.setBounds (r);
+    }
+
+private:
+    // Deferred, as the Outputs window does: a chain row's button may be the one asking.
+    void inputEffectsChanged (int i) override
+    {
+        if (i == input)
+            MessageManager::callAsync ([self = SafePointer<InputEffectsComponent> (this)] { if (self != nullptr) self->refresh(); });
+    }
+    void setupChanged() override { refresh(); }
+    void parameterTouched (int inputIndex, int program, int slot, int effect, int paramIndex) override
+    {
+        if (inputIndex == Engine::inputRackAddress (input) && program == 0) mappings.onTouched (slot, effect, paramIndex);
+    }
+
+    Engine& engine;
+    MainComponent& owner;
+    int input;
+    Label chainLabel, mapLabel, about;
+    EffectChainComponent chain;
+    MappingsPanel mappings;
 };
 
 //==============================================================================
@@ -4615,21 +4731,29 @@ void MainComponent::slotLiveChanged (int inputIndex, int program, int)
     });
 }
 
+void MainComponent::setLearner (MappingsPanel* p) { learner = p; }
+
 void MainComponent::learnReceived (int inputIndex, MappingDef::Source source, int number)
 {
+    // The panel whose Learn was pressed: this window's, or an input's effects window.
+    auto* target = dynamic_cast<MappingsPanel*> (learner.getComponent());
+    if (target == nullptr) target = mappingsPanel;
+    if (target == nullptr) return;
+    const int wanted = target->realInput();
+
     // A mapping belongs to the input the controller arrives on. One from another
     // keyboard would be stored here and never fire: say so, and keep waiting.
     const auto& inputs = engine.getSetup().inputs;
-    if (inputIndex != selectedInput && inputIndex >= 0 && inputIndex < (int) inputs.size())
+    if (inputIndex != wanted && inputIndex >= 0 && inputIndex < (int) inputs.size())
     {
         MappingDef tmp; tmp.source = source; tmp.number = number;
         showStatus (tmp.sourceDescription() + " came from " + inputs[(size_t) inputIndex].name + ", not "
-                    + (selectedInput >= 0 && selectedInput < (int) inputs.size() ? inputs[(size_t) selectedInput].name : String ("this input"))
-                    + ": select that input under INPUTS to map it there. Still waiting...");
+                    + (wanted >= 0 && wanted < (int) inputs.size() ? inputs[(size_t) wanted].name : String ("this input"))
+                    + (target == mappingsPanel ? ": select that input under INPUTS to map it there. Still waiting..." : ". Still waiting..."));
         engine.setLearnArmed (true);
         return;
     }
-    mappingsPanel->onLearn (source, number);
+    target->onLearn (source, number);
 }
 
 void MainComponent::learnedKeyboardKnob (int, int knob)
@@ -4875,7 +4999,7 @@ void MainComponent::saveSetup (bool forceAskForFile)
 void MainComponent::markSlotEdited (int inputIndex, int program)
 {
     markDirty();
-    if (! Engine::isOutputAddress (inputIndex) && engine.editIsForThePart (inputIndex, program))
+    if (inputIndex >= 0 && engine.editIsForThePart (inputIndex, program))
         showStatus ("For the part you are setting up: Capture (or + Add part) keeps it. The sound itself, in other songs, is unchanged.");
 }
 
@@ -5047,9 +5171,24 @@ void MainComponent::showOutputs()
     perf::theme::launchDialog (content, "Outputs & master effects", 0, 0);
 }
 
+void MainComponent::showInputEffects (int input)
+{
+    const auto& inputs = engine.getSetup().inputs;
+    if (input < 0 || input >= (int) inputs.size()) return;
+    auto* content = new InputEffectsComponent (engine, *this, input);
+    content->setSize (760, 560);
+    perf::theme::launchDialog (content, inputs[(size_t) input].name + ": input effects", 0, 0);
+}
+
 void MainComponent::playInstrumentFromKeyboard (int slot)
 {
     if (keyboardPanel != nullptr && keyboardPanel->isVisible()) keyboardPanel->playInstrument (slot);
+}
+
+void MainComponent::inputEffectsChanged (int)
+{
+    markDirty();
+    MessageManager::callAsync ([self = SafePointer<MainComponent> (this)] { if (self != nullptr) self->inputsPanel->refresh(); });
 }
 
 void MainComponent::outputsChanged()

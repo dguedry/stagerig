@@ -61,6 +61,8 @@ public:
         virtual void midiDevicesReconnected() {}
         /** An output was added, removed or changed, or a master chain's plugin loaded or died. */
         virtual void outputsChanged() {}
+        /** An input's own effects (InputDef::rack) changed: added, removed, moved, bypassed, loaded. */
+        virtual void inputEffectsChanged (int /*input*/) {}
         virtual void outputVolumeLearned (int output, int cc) { juce::ignoreUnused (output, cc); }
         /** The active program of an input changed (via MIDI or UI). */
         virtual void programChanged (int inputIndex, int program) { juce::ignoreUnused (inputIndex, program); }
@@ -121,6 +123,9 @@ public:
     //==============================================================================
     // Setup document
     const Setup& getSetup() const                   { return setup; }
+    /** The definition at an address: a program, an output's master chain, an
+        input's own effects, a shared instrument. Null when there is none. */
+    const ProgramDef* findDef (int inputIndex, int program) const   { return defFor (inputIndex, program); }
     void loadSetup (Setup newSetup);
     /** Pulls the live plugin states into the model and returns a snapshot for saving. */
     /** `budgetMs` >= 0 bounds the whole capture: hosts that have stopped
@@ -243,13 +248,20 @@ public:
         this in place of the input index and 0 as the program. Negative, so it
         can never be mistaken for an input. */
     static int  outputAddress (int output)       { return -1 - output; }
-    static bool isOutputAddress (int input)      { return input < 0 && input != sharedAddress; }
+    static bool isOutputAddress (int input)      { return input < 0 && input > sharedAddress; }
     /** The shared instruments (Setup::shared) are addressed the same way:
         this in place of the input, the shared instrument's index as the
         program, and slot 0. */
     static constexpr int sharedAddress = -1000000;
     static bool isSharedAddress (int input)      { return input == sharedAddress; }
     static int  outputFromAddress (int input)    { return -1 - input; }
+    /** An input's own effects (InputDef::effects), the same way: this in
+        place of the input, program 0, the rack's chain as slot -1. They stay
+        whatever sound the input is on. */
+    static constexpr int inputRackBase = -2000000;
+    static int  inputRackAddress (int input)     { return inputRackBase - input; }
+    static bool isInputRackAddress (int input)   { return input <= inputRackBase; }
+    static int  inputFromRackAddress (int input) { return inputRackBase - input; }
 
     int  addOutput (const juce::String& name, int left, int right);
     /** The last output cannot be removed; inputs on a removed one land on the first. */
@@ -816,6 +828,8 @@ private:
         Setup::shared's order; same lock as runtimes. */
     std::vector<std::unique_ptr<ProgramRuntime>> sharedRuntimes;
     void buildShared();
+    /** Input i's rack (InputDef::rack): its effects started and its mappings resolved. */
+    void buildRack (int i);
     /** A shared row's address becomes its shared instrument's (sharedAddress,
         k, 0), for what the row's buttons and colours are about: its window,
         Reload, loaded or not. Anything else is left as it is. */
@@ -916,6 +930,7 @@ private:
     /** `received`: MIDI another input's "its sounds" instrument sent here
         this block, which is played but never passed on again (no echoes
         between two keyboards that each layer the other). May be null. */
+    bool applyMappings (ProgramRuntime&, const juce::MidiMessage&);
     void processProgram (ProgramRuntime&, const juce::MidiBuffer& in, const juce::MidiBuffer* received, const float* inL, const float* inR,
                          float* const* out, int numOut, int numSamples, bool panic, bool fromTrack);
     /** The GM player's view of a slot's MIDI: its mixer's choices over the file's. */
