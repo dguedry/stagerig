@@ -14,6 +14,7 @@ works inside, see the [README](../README.md).
 - [The main window](#the-main-window)
 - [Inputs: keyboards, and audio](#inputs-keyboards-and-audio)
   - [Audio inputs](#audio-inputs)
+  - [The tuner](#the-tuner)
 - [Sounds](#sounds)
   - [Ready sounds](#ready-sounds)
   - [Grouping sounds](#grouping-sounds)
@@ -23,6 +24,8 @@ works inside, see the [README](../README.md).
   - [An instrument's MIDI chain](#an-instruments-midi-chain)
 - [Splits and layers](#splits-and-layers)
 - [Effects](#effects)
+  - [Input effects: the same whatever the sound](#input-effects-the-same-whatever-the-sound)
+  - [Send effects: one reverb for every sound](#send-effects-one-reverb-for-every-sound)
 - [MIDI mappings: knobs and pedals](#midi-mappings-knobs-and-pedals)
 - [Keyboards: knobs, buttons, screens and lights](#keyboards-knobs-buttons-screens-and-lights)
 - [Outputs and master effects](#outputs-and-master-effects)
@@ -356,6 +359,19 @@ An audio input has, in place of the instruments:
 
 The tablet's **GUI** button opens an audio input's effects the way it opens a
 keyboard's instruments.
+
+### The tuner
+
+An audio input's effects panel has a **Tuner** button beside its meter. Play
+one string or one note: the window shows the note (A2, E4...), a needle
+that leans left when you are flat and right when you are sharp, and the
+cents and hertz. It turns green within 3 cents. It hears the low B of a
+five-string bass and up to about 1.5 kHz.
+
+**Silence the sound while tuning** (on unless you untick it) keeps the
+audience from hearing you tune: while the window is open the input's sound
+gets nothing -- a reverb or delay still rings out -- and closing the window
+brings it straight back. The tuner listens only while its window is open.
 
 ## Sounds
 
@@ -889,17 +905,70 @@ The extremes of your playing are untouched, only the feel in between changes.
 
 ## Effects
 
-There are two places for effects:
+There are four places for effects:
 
 - **Per instrument** -- **+ Add... ▸ Effect on the sound** under an instrument
   puts an effect after its sound. The order is the instrument, then its effects
   top to bottom, then its gain and pan.
-- **Per sound** -- **EFFECTS ON THE WHOLE SOUND** at the bottom works on the mix of
-  every instrument, which is where a shared reverb or a master compressor goes.
+- **Per sound** -- **EFFECTS ON THE WHOLE SOUND** works on the mix of every
+  instrument in the sound.
+- **Per input** -- **Input effects...** under the inputs list: effects that
+  belong to the input, not to a sound, so changing sounds never touches them.
+  See [Input effects](#input-effects-the-same-whatever-the-sound).
+- **Shared by every sound** -- the **SENDS** row: a reverb or delay loaded
+  once, that each sound sends to at its own level. See
+  [Send effects](#send-effects-one-reverb-for-every-sound).
 
 Each effect has a checkbox to bypass it, **^** and **v** to reorder, **Window**
 and **X**. Effects receive the same MIDI as their instrument, so tempo-synced
 and MIDI-controlled effects work.
+
+### Input effects: the same whatever the sound
+
+Some effects belong to what you plug in rather than to a sound: the noise gate
+in front of a guitar amp, the compressor on a vocal mic, a rotary speaker you
+switch with a footswitch whatever organ is playing. Select the input and press
+**Input effects...** under the inputs list (the button shows how many there
+are).
+
+- **On an audio input** they come **first**: the signal goes through them, then
+  through the sound you have chosen. Put the gate here, and the amp in the
+  sounds.
+- **On a keyboard** they come **last**: everything the keyboard plays, in any
+  sound, goes through them.
+- **A program change never touches them.** They stay loaded, an effect you
+  switched off stays off, and a delay's repeats carry on into the next sound.
+
+The lower half of the window, **PEDALS AND KNOBS**, works them from the input's
+own pedals and knobs, as the sound's MIDI mappings do: press **Learn MIDI**,
+press the pedal, pick the effect and **On / off** (or **On / off, toggled by
+each press** for a footswitch that sends a tap), then **Add**. A knob can turn
+any of the effect's settings instead -- the wah's position, the delay's mix.
+What these take is used up there (unless **Pass through** is ticked), so a
+pedal that bypasses the gate does not also reach the sound.
+
+### Send effects: one reverb for every sound
+
+A reverb in every sound means a reverb loaded for every sound, and a reverb
+that stops dead when you change sounds. A **send effect** is loaded once for the
+whole setup: each sound says how much of itself goes there.
+
+1. Under a sound's effects, the **SENDS** row has **+ Add a send effect...**.
+   It makes one called *Reverb* and opens **Send effects** (also under
+   **Options ▸ Audio and sync**).
+2. Under **EFFECTS ON THE SEND**, **+ Add effect...** and choose the reverb or
+   delay. Set it to all wet (mix 100%): the dry sound still comes from the
+   sound itself. **Plays on** picks the output; **Return level** is the
+   effect's level for every sound.
+3. Back in each sound, the **SENDS** row has a slider for each send effect:
+   how much of this sound goes there. All the way down is none. The tick
+   switches the send off and keeps the level for when it is on again.
+
+Changing sounds loads nothing, and the reverb's tail rings on under the next
+sound. Up to eight send effects -- a hall, a plate, a tempo delay.
+
+A pedal or knob works a sound's send from **MIDI MAPPINGS**: the targets list
+has **Send to Reverb**, with **On / off** for a pedal and **Level** for a knob.
 
 ## MIDI mappings: knobs and pedals
 
@@ -1147,7 +1216,7 @@ Kontrol MK2 and MK3 are not driven yet.
 
 ## Outputs and master effects
 
-Everything an input makes lands on an **output**: a pair of the audio
+Everything an input makes -- and every send effect -- lands on an **output**: a pair of the audio
 interface's channels. A new setup has one, *Main*, on channels 1-2, and that is
 all most rigs need. **Options ▸ Audio and sync ▸ Outputs and master effects...** is where there
 can be more:

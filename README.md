@@ -53,6 +53,13 @@ other plugin, and it plays sampled instruments itself.
   in memory, and changing between them loads nothing. Any plugin that plays
   different sounds on different MIDI channels works this way: Kontakt,
   SampleTank, a General MIDI player. Separate copies still work as before.
+- **Effects that stay put.** Each input can have its own effects that no
+  program change touches -- a gate before a guitar's amp, a compressor on a
+  vocal mic, a rotary speaker on the organ manual -- switched and turned from
+  that input's pedals and knobs. **Send effects** are a reverb or delay
+  loaded once for the whole setup: each sound sends to it at its own level,
+  and its tail rings on across a change. Audio inputs have a **tuner**,
+  which silences the sound while you tune.
 - **Program changes never cut a note.** Keys you are holding and the sustain
   pedal keep sounding on the sound you left while the new one plays, and
   then ring out over a release tail you set (4 seconds unless you change it),
