@@ -363,6 +363,9 @@ keyboard's instruments.
 
 ### The tuner
 
+*On video:* [Guitar and Vocals](https://youtu.be/_ie8HaUfN8E) adds a guitar as an audio input, tunes it,
+gives it sounds, input effects and a shared reverb, and opens the mixer.
+
 An audio input's effects panel has a **Tuner** button beside its meter. Play
 one string or one note: the window shows the note (A2, E4...), a needle
 that leans left when you are flat and right when you are sharp, and the
@@ -954,6 +957,8 @@ pedal that bypasses the gate does not also reach the sound.
 
 ### Send effects: one reverb for every sound
 
+*On video:* [Guitar and Vocals](https://youtu.be/_ie8HaUfN8E) sets up one reverb for a guitar and a piano.
+
 A reverb in every sound means a reverb loaded for every sound, and a reverb
 that stops dead when you change sounds. A **send effect** is loaded once for the
 whole setup: each sound says how much of itself goes there.
@@ -1249,6 +1254,8 @@ that lands on it, along with the input's own effects and the send effects its
 sound is sending to.
 
 ### The mixer
+
+*On video:* [Guitar and Vocals](https://youtu.be/_ie8HaUfN8E) shows the mixer and a part that fades.
 
 **Options ▸ Audio and sync ▸ Mixer...** puts every level in one window, each
 with a meter:

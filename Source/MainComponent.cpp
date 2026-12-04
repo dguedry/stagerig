@@ -5738,11 +5738,13 @@ private:
 
     void layoutStrips()
     {
-        const int w = 86, gap = 14;
+        const int gap = 14;
         const int h = jmax (200, viewport.getMaximumVisibleHeight());
         int x = 0;
         for (const auto& g : groups)
         {
+            // Wide enough for the group's name: a lone strip under a long name is a wider strip.
+            const int w = jmax (86, (g.title.length() * 8 + 16 + g.count - 1) / jmax (1, g.count));
             for (int k = 0; k < g.count; ++k)
             {
                 strips_[(size_t) (g.first + k)]->setBounds (x, 28, w, h - 28);
