@@ -69,6 +69,7 @@ public:
     void showInputEffects (int input);
     /** The send effects window; `select` picks one, or 0 with none makes the first. -1: as it is. */
     void showSends (int select);
+    void showMixer();
     /** The tuner, listening to an audio input. */
     void showTuner (int input);
     /** The mappings panel whose Learn was pressed last: a learned controller goes there. */
@@ -137,6 +138,7 @@ private:
     void sendsChanged() override;
     void tunerPedal (int input) override;
     juce::Component::SafePointer<juce::DialogWindow> tunerWindow;
+    juce::Component::SafePointer<juce::DialogWindow> mixerWindow;
     void programChanged (int inputIndex, int program) override;
     void programContentChanged (int inputIndex, int program) override;
     void slotLiveChanged (int inputIndex, int program, int slot) override;

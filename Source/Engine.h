@@ -299,6 +299,11 @@ public:
     void setOutputName (int output, const juce::String&);
     void setOutputChannels (int output, int left, int right);
     void setOutputGainDb (int output, float dB);
+    /** For the mixer's meters: the loudest an instrument, a send effect's
+        return or an output has been since last asked (1 = full scale). */
+    float takeSlotPeak (int inputIndex, int program, int slot);
+    float takeSendPeak (int send);
+    float takeOutputPeak (int output);
     /** A controller, on any input and channel, that moves this output's volume; 0 = none. */
     void setOutputVolumeCC (int output, int cc);
     /** The next controller to arrive becomes that output's volume control. -1 cancels. */

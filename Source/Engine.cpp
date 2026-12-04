@@ -84,6 +84,12 @@ struct Engine::EffectRuntime : public PluginNode
     MidiBuffer produced;           // a MIDI processor's output, swapped into the slot's MIDI
 };
 
+/** Audio thread: keeps the loudest level seen until the mixer takes it. */
+static inline void notePeak (std::atomic<float>& peak, float level)
+{
+    if (level > peak.load (std::memory_order_relaxed)) peak.store (level, std::memory_order_relaxed);
+}
+
 struct Engine::SlotRuntime : public PluginNode
 {
     SlotRuntime (Engine& e, int in, int prog, int slot) : PluginNode (e, in, prog, slot, -1) {}
@@ -112,6 +118,7 @@ struct Engine::SlotRuntime : public PluginNode
     std::atomic<float> glideSeconds { 0.0f };
     // Audio thread: the level heard now, where it is heading, and how fast.
     float shownGain = -1.0f, glideTarget = -1.0f, glideStep = 0.0f;
+    std::atomic<float> peak { 0.0f };            // the loudest it has been in the mix since the mixer last looked
     uint32 mixedAtMs = 0;
     /** Whether it takes notes: a running plugin, a running GM player, an
         external instrument, another input, or anything with a MIDI chain
@@ -369,6 +376,7 @@ struct Engine::OutputRuntime
 {
     ProgramRuntime chain;                        // only its effects are used
     std::atomic<float> gain { 1.0f };
+    std::atomic<float> peak { 0.0f };            // for the mixer's meter
     std::atomic<int> left { 0 }, right { 1 }, volumeCC { 0 };
     AudioBuffer<float> mix;
 };
@@ -378,6 +386,7 @@ struct Engine::SendRuntime
 {
     ProgramRuntime chain;                        // only its effects are used
     std::atomic<float> gain { 1.0f };            // the return level
+    std::atomic<float> peak { 0.0f };            // for the mixer's meter
     std::atomic<int> output { 0 };
     AudioBuffer<float> mix;
 };
@@ -2298,6 +2307,22 @@ void Engine::setOutputChannels (int output, int left, int right)
     outputs[(size_t) output]->right.store (def.right);
     ensureAudioOutputsOpen (jmax (def.left, def.right) + 1);
     listeners.call ([] (Listener& l) { l.outputsChanged(); });
+}
+
+float Engine::takeSlotPeak (int inputIndex, int program, int slot)
+{
+    auto* rt = getLoaded (inputIndex, program);
+    return rt != nullptr && slot >= 0 && slot < (int) rt->slots.size() ? rt->slots[(size_t) slot]->peak.exchange (0.0f) : 0.0f;
+}
+
+float Engine::takeSendPeak (int send)
+{
+    return send >= 0 && send < (int) sends.size() ? sends[(size_t) send]->peak.exchange (0.0f) : 0.0f;
+}
+
+float Engine::takeOutputPeak (int output)
+{
+    return output >= 0 && output < (int) outputs.size() ? outputs[(size_t) output]->peak.exchange (0.0f) : 0.0f;
 }
 
 void Engine::setOutputGainDb (int output, float dB)
@@ -7158,6 +7183,7 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
             int o = sd->output.load (std::memory_order_relaxed);
             if (o < 0 || o >= (int) outputs.size()) o = 0;
             const float g = sd->gain.load (std::memory_order_relaxed);
+            notePeak (sd->peak, view.getMagnitude (0, n) * g);
             outputs[(size_t) o]->mix.addFrom (0, 0, view, 0, 0, n, g);
             outputs[(size_t) o]->mix.addFrom (1, 0, view, 1, 0, n, g);
         }
@@ -7166,6 +7192,7 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
             AudioBuffer<float> view (o->mix.getArrayOfWritePointers(), 2, n);
             runChain (o->chain.effects, noMidi, view, n);
             const float g = o->gain.load (std::memory_order_relaxed);
+            notePeak (o->peak, view.getMagnitude (0, n) * g);
             const int l = o->left.load (std::memory_order_relaxed);
             const int r = o->right.load (std::memory_order_relaxed);
             if (l >= 0 && l < numOut && chunk[l] != nullptr) FloatVectorOperations::addWithMultiply (chunk[l], view.getReadPointer (0), g, n);
@@ -7807,6 +7834,7 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
         }
         slot->shownGain = to;
         if (from <= 0.0f && to <= 0.0f) continue;
+        notePeak (slot->peak, stereo.getMagnitude (0, numSamples) * jmax (from, to));
         float pl = 1.0f, pr = 1.0f;
         panGains (slot->pan.load(), pl, pr);
         if (from == to)

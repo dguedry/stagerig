@@ -5545,6 +5545,304 @@ void MainComponent::tunerPedal (int input)
     showTuner (target);
 }
 
+//==============================================================================
+/** The mixer: every level in one window. Each input's current sound, an
+    instrument a strip; the send effects' returns; the outputs' volumes. The
+    faders are the same levels the rest of the app shows, so a part's level
+    is still for the part. */
+class MixerComponent : public Component,
+                       private Engine::Listener,
+                       private Timer
+{
+public:
+    MixerComponent (Engine& e, MainComponent& o) : engine (e), owner (o)
+    {
+        engine.addListener (this);
+        addAndMakeVisible (viewport);
+        viewport.setViewedComponent (&strips, false);
+        viewport.setScrollBarsShown (false, true);
+        addAndMakeVisible (hint);
+        hint.setFont (FontOptions (13.0f));
+        hint.setColour (Label::textColourId, textDim);
+        hint.setJustificationType (Justification::centredLeft);
+        hint.setText ("Each input's current sound, the send effects and the outputs. Double-click a fader for 0 dB.", dontSendNotification);
+        rebuild();
+        startTimerHz (15);
+    }
+    ~MixerComponent() override { engine.removeListener (this); }
+
+    void paint (Graphics& g) override { g.fillAll (bgPanel); }
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (10);
+        hint.setBounds (r.removeFromBottom (22));
+        viewport.setBounds (r);
+        layoutStrips();
+    }
+
+private:
+    enum class What { instrument, trim, send, output };
+
+    struct Strip : public Component
+    {
+        Strip (MixerComponent& m, What w, int a_, int b_, int c_, const String& title) : mixer (m), what (w), a (a_), b (b_), c (c_)
+        {
+            addAndMakeVisible (name);
+            name.setText (title, dontSendNotification);
+            name.setFont (FontOptions (13.0f));
+            name.setJustificationType (Justification::centred);
+            name.setMinimumHorizontalScale (0.7f);
+            name.setTooltip (title);
+            addAndMakeVisible (fader);
+            fader.setSliderStyle (Slider::LinearVertical);
+            fader.setTextBoxStyle (Slider::TextBoxBelow, false, 70, 20);
+            fader.setRange (-60.0, 12.0, 0.1);
+            fader.setSkewFactorFromMidPoint (-12.0);
+            fader.setDoubleClickReturnValue (true, 0.0);
+            fader.textFromValueFunction = [] (double v) { return v <= -59.95 ? String ("Off") : String (v, 1) + " dB"; };
+            fader.valueFromTextFunction = [] (const String& t) { return t.trim().equalsIgnoreCase ("off") ? -60.0 : t.retainCharacters ("-.0123456789").getDoubleValue(); };
+            fader.updateText();
+            fader.onValueChange = [this] { mixer.setLevel (*this, (float) fader.getValue()); };
+            if (what == What::instrument)
+            {
+                addAndMakeVisible (on);
+                on.setTooltip ("Whether this instrument plays");
+                on.onClick = [this] { mixer.setOn (*this, on.getToggleState()); };
+            }
+            fader.setTooltip (what == What::instrument ? "This instrument's level in the sound"
+                              : what == What::trim     ? "The input's level before its effects"
+                              : what == What::send     ? "How loud this send effect comes back"
+                                                       : "This output's volume");
+        }
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (4);
+            name.setBounds (r.removeFromTop (34));
+            if (what == What::instrument) on.setBounds (r.removeFromBottom (24).withSizeKeepingCentre (56, 22));
+            else r.removeFromBottom (24);
+            meterArea = r.removeFromRight (10).withTrimmedBottom (22).withTrimmedTop (4);
+            fader.setBounds (r);
+        }
+        void paint (Graphics& g) override
+        {
+            g.setColour (bgRow);
+            g.fillRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f), 5.0f);
+            g.setColour (bgDark);
+            g.fillRect (meterArea);
+            const float frac = jlimit (0.0f, 1.0f, (shownDb + 60.0f) / 60.0f);
+            if (frac > 0.0f)
+            {
+                g.setColour (shownDb > -1.0f ? Colours::red : shownDb > -9.0f ? amber : accent);
+                g.fillRect (meterArea.withTop (meterArea.getBottom() - roundToInt (frac * (float) meterArea.getHeight())));
+            }
+        }
+        void meter (float peak)
+        {
+            const float db = Decibels::gainToDecibels (peak, -60.0f);
+            const float next = jmax (db, shownDb - 1.5f, -60.0f);      // falls about 20 dB a second
+            if (std::abs (next - shownDb) > 0.05f) { shownDb = next; repaint (meterArea); }
+        }
+        MixerComponent& mixer;
+        What what;
+        int a, b, c;
+        Label name;
+        Slider fader;
+        ToggleButton on { "On" };
+        Rectangle<int> meterArea;
+        float shownDb = -60.0f;
+    };
+
+    struct Group { String title; int first = 0, count = 0; };
+
+    /** The strips side by side, each group under its name. */
+    struct Strips : public Component
+    {
+        explicit Strips (MixerComponent& m) : mixer (m) {}
+        void paint (Graphics& g) override
+        {
+            for (const auto& gr : mixer.groups)
+            {
+                if (gr.count <= 0) continue;
+                const auto first = mixer.strips_[(size_t) gr.first]->getBounds();
+                const auto last = mixer.strips_[(size_t) (gr.first + gr.count - 1)]->getBounds();
+                const Rectangle<int> head (first.getX(), 0, last.getRight() - first.getX(), 24);
+                g.setColour (bgRaised);
+                g.fillRoundedRectangle (head.toFloat().reduced (1.0f), 4.0f);
+                g.setColour (text);
+                g.setFont (FontOptions (13.0f, Font::bold));
+                g.drawFittedText (gr.title, head.reduced (6, 0), Justification::centredLeft, 1, 0.7f);
+            }
+        }
+        MixerComponent& mixer;
+    };
+
+    /** What the window is made of: when it changes, the strips are made again. */
+    String shape() const
+    {
+        String s;
+        const auto& setup = engine.getSetup();
+        for (const auto& in : setup.inputs)
+        {
+            s << "|" << in.name << "#" << in.currentProgram << (in.isAudio() ? "a" : "");
+            if (in.currentProgram >= 0 && in.currentProgram < (int) in.programs.size())
+            {
+                s << in.programs[(size_t) in.currentProgram].name;
+                for (const auto& sl : in.programs[(size_t) in.currentProgram].slots) s << ";" << sl.displayName();
+            }
+        }
+        for (const auto& sd : setup.sends) s << "|s" << sd.name;
+        for (const auto& o : setup.outputs) s << "|o" << o.name;
+        return s;
+    }
+
+    void rebuild()
+    {
+        builtShape = shape();
+        strips_.clear();
+        groups.clear();
+        const auto& setup = engine.getSetup();
+        auto add = [this] (What w, int a, int b, int c, const String& title)
+        {
+            auto* s = strips_.emplace_back (std::make_unique<Strip> (*this, w, a, b, c, title)).get();
+            strips.addAndMakeVisible (s);
+        };
+        for (int i = 0; i < (int) setup.inputs.size(); ++i)
+        {
+            const auto& in = setup.inputs[(size_t) i];
+            const int p = in.currentProgram;
+            if (p < 0 || p >= (int) in.programs.size()) continue;
+            const auto& prog = in.programs[(size_t) p];
+            Group g;
+            g.title = in.name + (prog.name.isNotEmpty() ? ": " + prog.name : String());
+            g.first = (int) strips_.size();
+            if (in.isAudio()) add (What::trim, i, p, 0, "Input level");
+            for (int k = 0; k < (int) prog.slots.size(); ++k)
+                if (! prog.slots[(size_t) k].isInput()) add (What::instrument, i, p, k, prog.slots[(size_t) k].displayName());
+            g.count = (int) strips_.size() - g.first;
+            if (g.count > 0) groups.push_back (g);
+        }
+        if (! setup.sends.empty())
+        {
+            Group g; g.title = "Send effects"; g.first = (int) strips_.size(); g.count = (int) setup.sends.size();
+            for (int k = 0; k < (int) setup.sends.size(); ++k) add (What::send, k, 0, 0, setup.sends[(size_t) k].name);
+            groups.push_back (g);
+        }
+        {
+            Group g; g.title = "Outputs"; g.first = (int) strips_.size(); g.count = (int) setup.outputs.size();
+            for (int k = 0; k < (int) setup.outputs.size(); ++k) add (What::output, k, 0, 0, setup.outputs[(size_t) k].name);
+            groups.push_back (g);
+        }
+        sync();
+        layoutStrips();
+    }
+
+    void layoutStrips()
+    {
+        const int w = 86, gap = 14;
+        const int h = jmax (200, viewport.getMaximumVisibleHeight());
+        int x = 0;
+        for (const auto& g : groups)
+        {
+            for (int k = 0; k < g.count; ++k)
+            {
+                strips_[(size_t) (g.first + k)]->setBounds (x, 28, w, h - 28);
+                x += w;
+            }
+            x += gap;
+        }
+        strips.setSize (jmax (0, x - gap), h);
+        strips.repaint();
+    }
+
+    /** The faders and switches as things are now, leaving alone one being dragged. */
+    void sync()
+    {
+        const auto& setup = engine.getSetup();
+        for (auto& s : strips_)
+        {
+            float dB = 0.0f;
+            switch (s->what)
+            {
+                case What::instrument:
+                    dB = engine.slotGainDbNow (s->a, s->b, s->c);
+                    s->on.setToggleState (engine.slotEnabledNow (s->a, s->b, s->c), dontSendNotification);
+                    break;
+                case What::trim:
+                    if (s->a < (int) setup.inputs.size() && s->b < (int) setup.inputs[(size_t) s->a].programs.size())
+                        dB = setup.inputs[(size_t) s->a].programs[(size_t) s->b].inputGainDb;
+                    break;
+                case What::send:   if (s->a < (int) setup.sends.size())   dB = setup.sends[(size_t) s->a].returnDb; break;
+                case What::output: if (s->a < (int) setup.outputs.size()) dB = setup.outputs[(size_t) s->a].gainDb; break;
+            }
+            if (! s->fader.isMouseButtonDown (true)) s->fader.setValue (dB, dontSendNotification);
+        }
+    }
+
+    void setLevel (Strip& s, float dB)
+    {
+        switch (s.what)
+        {
+            case What::instrument: engine.setSlotGainDb (s.a, s.b, s.c, dB); break;
+            case What::trim:       engine.setProgramInputGainDb (s.a, s.b, dB); break;
+            case What::send:       engine.setSendReturnDb (s.a, dB); break;
+            case What::output:     engine.setOutputGainDb (s.a, dB); break;
+        }
+        owner.markDirty();
+    }
+
+    void setOn (Strip& s, bool on)
+    {
+        engine.setSlotEnabled (s.a, s.b, s.c, on);
+        owner.markDirty();
+    }
+
+    void timerCallback() override
+    {
+        if (stale.exchange (false))
+        {
+            if (shape() != builtShape) rebuild(); else sync();
+        }
+        for (auto& s : strips_)
+        {
+            float peak = 0.0f;
+            switch (s->what)
+            {
+                case What::instrument: peak = engine.takeSlotPeak (s->a, s->b, s->c); break;
+                case What::trim:       { const auto l = engine.getInputLevel (s->a); peak = jmax (l.left, l.right); break; }
+                case What::send:       peak = engine.takeSendPeak (s->a); break;
+                case What::output:     peak = engine.takeOutputPeak (s->a); break;
+            }
+            s->meter (peak);
+        }
+    }
+
+    // Anything that may have changed what is shown: looked at on the next tick, on the message thread.
+    void setupChanged() override                       { stale = true; }
+    void outputsChanged() override                     { stale = true; }
+    void sendsChanged() override                       { stale = true; }
+    void programChanged (int, int) override            { stale = true; }
+    void programContentChanged (int, int) override     { stale = true; }
+    void slotLiveChanged (int, int, int) override      { stale = true; }
+
+    Engine& engine;
+    MainComponent& owner;
+    Viewport viewport;
+    Strips strips { *this };
+    std::vector<std::unique_ptr<Strip>> strips_;
+    std::vector<Group> groups;
+    Label hint;
+    String builtShape;
+    std::atomic<bool> stale { false };
+};
+
+void MainComponent::showMixer()
+{
+    if (mixerWindow != nullptr) { mixerWindow->toFront (true); return; }
+    auto* content = new MixerComponent (engine, *this);
+    content->setSize (900, 420);
+    mixerWindow = perf::theme::launchDialog (content, "Mixer", 0, 0);
+}
+
 void MainComponent::showSends (int select)
 {
     auto* content = new SendsComponent (engine, *this, select);
@@ -6497,6 +6795,7 @@ void MainComponent::runOption (int r)
         case 4: printProgramMap(); break;
         case 5: showOutputs(); break;
         case 19: showSends (-1); break;
+        case 20: showMixer(); break;
         case 7: chooseGmSoundfont(); break;
         case 11: showShowCheck(); break;
         case 12: showControllers(); break;

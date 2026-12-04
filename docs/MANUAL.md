@@ -29,6 +29,7 @@ works inside, see the [README](../README.md).
 - [MIDI mappings: knobs and pedals](#midi-mappings-knobs-and-pedals)
 - [Keyboards: knobs, buttons, screens and lights](#keyboards-knobs-buttons-screens-and-lights)
 - [Outputs and master effects](#outputs-and-master-effects)
+  - [The mixer](#the-mixer)
 - [Songs and set lists](#songs-and-set-lists)
   - [Making a song](#making-a-song)
   - [Making a set list](#making-a-set-list)
@@ -1246,6 +1247,24 @@ can be more:
 The tablet's **GUI** chooser lists an output's master effects under every input
 that lands on it, along with the input's own effects and the send effects its
 sound is sending to.
+
+### The mixer
+
+**Options ▸ Audio and sync ▸ Mixer...** puts every level in one window, each
+with a meter:
+
+- under each input's name, a fader and an **On** switch for every instrument
+  of the sound it is playing now (and, for an audio input, its **Input
+  level**);
+- under **Send effects**, how loud each one comes back;
+- under **Outputs**, each output's volume.
+
+These are the same levels as everywhere else, so nothing here is new to
+learn: move a fader and the instrument's **Level** moves with it, and while a
+song with parts is up the change is for the part, as it is in the main
+window. The window follows you as you change sounds. Double-click a fader
+for 0 dB, or type a number under it. A meter turns amber near the top and
+red when it is about to clip.
 
 ## Songs and set lists
 
