@@ -1680,7 +1680,7 @@ public:
         auto words = r.removeFromTop (24);
         g.drawText ("flat", words.removeFromLeft (60), Justification::centredLeft);
         g.drawText ("sharp", words.removeFromRight (60), Justification::centredRight);
-        g.drawText (have ? String (cents >= 0 ? "+" : "") + String (cents, 0) + " cents   " + String (shown.hz, 1) + " Hz"
+        g.drawText (have ? String (roundToInt (cents) > 0 ? "+" : "") + String (roundToInt (cents)) + " cents   " + String (shown.hz, 1) + " Hz"
                          : String ("Play one string or note"), words, Justification::centred);
     }
 
