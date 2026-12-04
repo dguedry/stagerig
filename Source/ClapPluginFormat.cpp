@@ -4,6 +4,7 @@
 #include <clap/clap.h>
 #include <dlfcn.h>
 #include <atomic>
+#include <cmath>
 #include <cstring>
 #include <poll.h>
 #include <vector>
@@ -824,6 +825,43 @@ void ClapInstance::stopProcessingFromAudioThread()
     processing.store (false);
 }
 
+void fillClapTransport (const AudioPlayHead::PositionInfo& pos, clap_event_transport& t)
+{
+    t = {};
+    t.header.size = sizeof (t);
+    t.header.type = CLAP_EVENT_TRANSPORT;
+    t.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
+    if (pos.getIsPlaying())   t.flags |= CLAP_TRANSPORT_IS_PLAYING;
+    if (pos.getIsRecording()) t.flags |= CLAP_TRANSPORT_IS_RECORDING;
+    if (const auto bpm = pos.getBpm(); bpm.hasValue() && *bpm > 0.0)
+    {
+        t.flags |= CLAP_TRANSPORT_HAS_TEMPO;
+        t.tempo = *bpm;
+    }
+    int num = 4, den = 4;
+    if (const auto sig = pos.getTimeSignature(); sig.hasValue() && sig->numerator > 0 && sig->denominator > 0)
+    {
+        num = sig->numerator; den = sig->denominator;
+        t.flags |= CLAP_TRANSPORT_HAS_TIME_SIGNATURE;
+        t.tsig_num = (uint16_t) num; t.tsig_denom = (uint16_t) den;
+    }
+    if (const auto ppq = pos.getPpqPosition(); ppq.hasValue())
+    {
+        t.flags |= CLAP_TRANSPORT_HAS_BEATS_TIMELINE;
+        t.song_pos_beats = (clap_beattime) std::llround (*ppq * (double) CLAP_BEATTIME_FACTOR);
+        // The bar this block starts in: a bar is so many quarter notes long.
+        const double barLength = (double) num * 4.0 / (double) den;
+        const double bar = std::floor (*ppq / barLength);
+        t.bar_number = (int32_t) bar;
+        t.bar_start = (clap_beattime) std::llround (bar * barLength * (double) CLAP_BEATTIME_FACTOR);
+    }
+    if (const auto secs = pos.getTimeInSeconds(); secs.hasValue())
+    {
+        t.flags |= CLAP_TRANSPORT_HAS_SECONDS_TIMELINE;
+        t.song_pos_seconds = (clap_sectime) std::llround (*secs * (double) CLAP_SECTIME_FACTOR);
+    }
+}
+
 void ClapInstance::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
     audioThreadId.store (Thread::getCurrentThreadId());
@@ -1009,7 +1047,17 @@ void ClapInstance::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
     clap_process_t proc {};
     proc.steady_time = steadyTime;
     proc.frames_count = (uint32_t) numSamples;
-    proc.transport = nullptr;           // StageRig has no transport; CLAP allows null
+    /* The rig's tempo and position, where the host keeps one (the plugin host
+       process does): a synced delay, an arpeggiator or a sampler follows it as
+       the VST3 version does. With no play head, null: CLAP allows a free-running host. */
+    clap_event_transport_t transport {};
+    proc.transport = nullptr;
+    if (auto* head = getPlayHead())
+        if (const auto pos = head->getPosition())
+        {
+            fillClapTransport (*pos, transport);
+            proc.transport = &transport;
+        }
     proc.audio_inputs = mainInChannels > 0 ? &ab_in : nullptr;
     proc.audio_inputs_count = mainInChannels > 0 ? 1u : 0u;
     proc.audio_outputs = &ab_out;

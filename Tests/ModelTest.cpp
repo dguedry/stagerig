@@ -6,6 +6,7 @@
 #include <juce_events/juce_events.h>
 #include <cstdio>
 #include "ClapPluginFormat.h"
+#include <clap/clap.h>
 #include "ControlMaps.h"
 #include "Charts.h"
 
@@ -1032,6 +1033,56 @@ int main()
         std::vector<float> noise (4096);
         for (auto& x : noise) x = rnd.nextFloat() * 0.6f - 0.3f;
         CHECK (perf::Tuner::detect (noise.data(), 4096, 48000.0).midiNote < 0);
+    }
+
+    // --- a CLAP plugin's transport: the tempo, the beat, the bar, in CLAP's fixed point ---
+    {
+        juce::AudioPlayHead::PositionInfo pos;
+        pos.setBpm (90.0); pos.setPpqPosition (7.5); pos.setTimeInSeconds (5.0);
+        pos.setTimeSignature (juce::AudioPlayHead::TimeSignature { 3, 4 });
+        pos.setIsPlaying (true);
+        clap_event_transport_t t {};
+        perf::fillClapTransport (pos, t);
+        CHECK (t.header.type == CLAP_EVENT_TRANSPORT && t.header.size == sizeof (t) && t.header.space_id == CLAP_CORE_EVENT_SPACE_ID);
+        CHECK (t.flags == (CLAP_TRANSPORT_HAS_TEMPO | CLAP_TRANSPORT_HAS_BEATS_TIMELINE | CLAP_TRANSPORT_HAS_SECONDS_TIMELINE
+                           | CLAP_TRANSPORT_HAS_TIME_SIGNATURE | CLAP_TRANSPORT_IS_PLAYING));
+        CHECK (t.tempo == 90.0 && t.tsig_num == 3 && t.tsig_denom == 4);
+        CHECK (t.song_pos_beats == (clap_beattime) (7.5 * CLAP_BEATTIME_FACTOR));
+        CHECK (t.song_pos_seconds == (clap_sectime) (5.0 * CLAP_SECTIME_FACTOR));
+        CHECK (t.bar_number == 2 && t.bar_start == (clap_beattime) (6.0 * CLAP_BEATTIME_FACTOR));      // 3/4: bars start at 0, 3, 6
+        // Nothing known: nothing claimed.
+        perf::fillClapTransport (juce::AudioPlayHead::PositionInfo(), t);
+        CHECK (t.flags == 0);
+
+        // A real CLAP plugin, when one is installed: each block asks the play head, and the plugin takes what it is given.
+        struct Head : juce::AudioPlayHead
+        {
+            juce::Optional<PositionInfo> getPosition() const override { ++asked; PositionInfo p; p.setBpm (90.0); p.setPpqPosition (1.0); p.setIsPlaying (true); return p; }
+            mutable int asked = 0;
+        } head;
+        const juce::File plate ("/usr/lib/clap/DragonflyPlateReverb.clap");
+        if (plate.exists())
+        {
+            juce::ScopedJuceInitialiser_GUI gui;
+            perf::ClapPluginFormat clapFmt;
+            juce::OwnedArray<juce::PluginDescription> found;
+            clapFmt.findAllTypesForFile (found, plate.getFullPathName());
+            CHECK (found.size() > 0);
+            juce::String err;
+            auto inst = found.size() > 0 ? clapFmt.createInstanceFromDescription (*found[0], 48000.0, 256, err) : nullptr;
+            CHECK (inst != nullptr);
+            if (inst != nullptr)
+            {
+                inst->setPlayHead (&head);
+                inst->prepareToPlay (48000.0, 256);
+                juce::AudioBuffer<float> buf (2, 256); juce::MidiBuffer midi;
+                for (int k = 0; k < 8; ++k) { buf.clear(); inst->processBlock (buf, midi); }
+                CHECK (head.asked == 8);
+                std::printf ("     a CLAP plugin (%s): asked the play head %d times in 8 blocks\n", found[0]->name.toRawUTF8(), head.asked);
+                inst->releaseResources();
+            }
+        }
+        else std::printf ("     no Dragonfly Plate CLAP here; the live transport check skipped\n");
     }
 
     std::printf (failures == 0 ? "ModelTest: all checks passed\n" : "ModelTest: %d failure(s)\n", failures);

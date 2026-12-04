@@ -2,6 +2,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+struct clap_event_transport;
+
 namespace perf
 {
 
@@ -24,6 +26,10 @@ namespace perf
     ships the synth and its effects rack in one file), which is why a
     description's identifier has to carry the plugin id as well as the path.
 */
+/** The host's tempo and position as CLAP wants them, for clap_process.transport:
+    tempo, beats and seconds, time signature, the bar, and whether it is playing. */
+void fillClapTransport (const juce::AudioPlayHead::PositionInfo&, clap_event_transport&);
+
 class ClapPluginFormat : public juce::AudioPluginFormat
 {
 public:
