@@ -330,7 +330,7 @@ Each keyboard input has, below the list:
 - **The MIDI monitor** (**Options ▸ Inputs ▸ MIDI monitor...**) lists every
   message your inputs hear as it arrives: the input, the device it came from,
   the channel it was sent on, what it was (*Note on C3*, *Controller 64
-  = 127 Sustain*, *Program change 5*) and what became of it. That last
+  = 127 Hold Pedal*, *Program change 5*) and what became of it. That last
   column is the one to read when something does not respond: *moved to ch 3*
   for an added controller's message taken to the keyboard's channel;
   *accepted* for a program change that got through; *ignored: Arrive on
@@ -339,6 +339,12 @@ Each keyboard input has, below the list:
   input is not set to. **Pause** holds the list still to read it; **Clear**
   empties it. It shows only devices that belong to an input: one that is on
   none is not heard at all.
+
+  ![The MIDI monitor](images/midi-monitor.png)
+
+  *A keyboard on channel 1 with a pad box added, and **Arrive on** set to
+  Ch 2: the pads' notes are moved to the keyboard's channel, and only the
+  program change sent on channel 2 is accepted.*
 - A keyboard that speaks MIDI 2.0 is heard as MIDI 2.0 by itself: its knobs,
   pedals, pressure and pitch bend arrive at full resolution instead of in
   MIDI 1.0's 128 steps, so a slow sweep of a mapped knob, a keyboard knob or
