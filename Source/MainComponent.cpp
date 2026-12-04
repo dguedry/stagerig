@@ -1629,6 +1629,92 @@ private:
 };
 
 //==============================================================================
+/** The tuner for an audio input: the note, how far off it is, and the sound
+    silenced while it listens if wanted. Listens only while it is open. */
+class TunerComponent : public Component,
+                       private Timer
+{
+public:
+    TunerComponent (Engine& e, int inputIndex) : engine (e), input (inputIndex)
+    {
+        addAndMakeVisible (mute);
+        mute.setButtonText ("Silence the sound while tuning");
+        mute.setToggleState (engine.isTunerMuting(), dontSendNotification);
+        mute.setTooltip ("Nobody hears you tune: the input's sound is silent while this window is open");
+        mute.onClick = [this] { engine.setTuner (input, mute.getToggleState()); };
+        engine.setTuner (input, mute.getToggleState());
+        startTimerHz (12);
+    }
+    ~TunerComponent() override { engine.setTuner (-1, mute.getToggleState()); }
+
+    void paint (Graphics& g) override
+    {
+        g.fillAll (bgPanel);
+        auto r = getLocalBounds().reduced (16);
+        r.removeFromBottom (30);
+        const bool have = shown.midiNote >= 0;
+        const bool inTune = have && std::abs (cents) < 3.0f;
+        const auto colour = ! have ? textDim : inTune ? Colours::limegreen : Colours::orange;
+
+        auto top = r.removeFromTop (r.getHeight() / 2);
+        g.setColour (colour);
+        g.setFont (FontOptions (72.0f, Font::bold));
+        g.drawText (have ? shown.name() : String ("-"), top, Justification::centred);
+
+        // The scale: flat to the left, sharp to the right, the needle where the note is.
+        auto scale = r.removeFromTop (40).reduced (10, 0);
+        g.setColour (textDim);
+        for (int c = -50; c <= 50; c += 10)
+        {
+            const float x = scale.getX() + scale.getWidth() * (c + 50) / 100.0f;
+            g.drawVerticalLine ((int) x, (float) scale.getY() + (c == 0 ? 0.0f : 10.0f), (float) scale.getBottom() - (c == 0 ? 0.0f : 10.0f));
+        }
+        if (have)
+        {
+            const float x = scale.getX() + scale.getWidth() * (jlimit (-50.0f, 50.0f, cents) + 50.0f) / 100.0f;
+            g.setColour (colour);
+            g.fillRect (Rectangle<float> (x - 3.0f, (float) scale.getY(), 6.0f, (float) scale.getHeight()));
+        }
+        g.setColour (textDim);
+        g.setFont (FontOptions (13.0f));
+        auto words = r.removeFromTop (24);
+        g.drawText ("flat", words.removeFromLeft (60), Justification::centredLeft);
+        g.drawText ("sharp", words.removeFromRight (60), Justification::centredRight);
+        g.drawText (have ? String (cents >= 0 ? "+" : "") + String (cents, 0) + " cents   " + String (shown.hz, 1) + " Hz"
+                         : String ("Play one string or note"), words, Justification::centred);
+    }
+
+    void resized() override
+    {
+        mute.setBounds (getLocalBounds().reduced (16).removeFromBottom (24));
+    }
+
+private:
+    void timerCallback() override
+    {
+        const auto now = engine.readTuner();
+        if (now.midiNote < 0)
+        {
+            // Hold the last note a moment as a string dies away, then let go.
+            if (++quiet > 6) { shown = {}; repaint(); }
+            return;
+        }
+        quiet = 0;
+        // Steady: a new note shows at once, the same note's cents settle.
+        cents = (now.midiNote == shown.midiNote) ? cents + 0.35f * (now.cents - cents) : now.cents;
+        shown = now;
+        repaint();
+    }
+
+    Engine& engine;
+    int input;
+    ToggleButton mute;
+    Tuner::Reading shown;
+    float cents = 0.0f;
+    int quiet = 0;
+};
+
+//==============================================================================
 /** The send effects: a reverb or delay the whole setup shares. Each sound
     sends to it at its own level (under its effects); the plugins load once,
     so changing sounds loads nothing and the tail rings on. */
@@ -2434,6 +2520,9 @@ public:
         emptyLabel.setInterceptsMouseClicks (false, false);
 
         // Audio inputs only: the level arriving, and the trim on the signal before the chain.
+        addChildComponent (tunerBtn);
+        tunerBtn.setTooltip ("Tune: shows the note this input is playing and how far off it is");
+        tunerBtn.onClick = [this] { owner.showTuner (owner.getSelectedInput()); };
         addChildComponent (meter);
         meter.setTooltip ("What is arriving at this input, before the trim: set the interface's gain so it stays out of the red.");
         addChildComponent (trimCap);
@@ -2500,6 +2589,7 @@ public:
                                                             : "INSTRUMENTS", dontSendNotification);
         addBtn.setVisible (! audioInput);
         meter.setVisible (audioInput);
+        tunerBtn.setVisible (audioInput);
         trimCap.setVisible (audioInput);
         trim.setVisible (audioInput);
         emptyLabel.setText (audioInput ? "No effects in this sound. The signal passes straight through; add an effect below."
@@ -2520,6 +2610,8 @@ public:
             trimCap.setBounds (top.removeFromRight (80));
             top.removeFromRight (12);
             meter.setBounds (top.removeFromRight (160).reduced (0, 5));
+            top.removeFromRight (8);
+            tunerBtn.setBounds (top.removeFromRight (70));
         }
         else
             addBtn.setBounds (top.removeFromRight (140));
@@ -2853,6 +2945,7 @@ private:
     std::vector<std::unique_ptr<SlotRow>> rows;
     std::unique_ptr<ProgramChainRow> programChain;
     std::unique_ptr<SendsRow> sendsRow;
+    TextButton tunerBtn { "Tuner" };
     Label emptyLabel { {}, "No instruments in this sound. Click \"Add instrument...\"" };
     bool audioInput = false;
     LevelMeter meter { engine };
@@ -5428,6 +5521,15 @@ void MainComponent::showOutputs()
     auto* content = new OutputsComponent (engine, *this);
     content->setSize (760, 420);
     perf::theme::launchDialog (content, "Outputs & master effects", 0, 0);
+}
+
+void MainComponent::showTuner (int input)
+{
+    const auto& inputs = engine.getSetup().inputs;
+    if (input < 0 || input >= (int) inputs.size() || ! inputs[(size_t) input].isAudio()) return;
+    auto* content = new TunerComponent (engine, input);
+    content->setSize (420, 280);
+    perf::theme::launchDialog (content, inputs[(size_t) input].name + ": tuner", 0, 0);
 }
 
 void MainComponent::showSends (int select)

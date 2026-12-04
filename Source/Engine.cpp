@@ -303,6 +303,7 @@ struct Engine::InputRuntime
     std::atomic<bool> audio { false };                       // an audio input: the signal is the instrument
     std::atomic<bool> track { false };                       // the backing track: its MIDI files play here
     std::atomic<int> audioLeft { 0 }, audioRight { 1 };      // device input channels; right -1 = mono
+    std::atomic<bool> tuning { false }, tuneMuted { false };  // the tuner listens here (and the sound is silent)
     std::atomic<float> levelL { 0.0f }, levelR { 0.0f };     // the meter: pre-trim peaks, falling 20 dB/s
     std::atomic<uint32_t> clipMs { 0 };                      // when the input last touched full scale
     std::atomic<int> output { 0 };                           // which output it lands on
@@ -1852,6 +1853,7 @@ void Engine::buildRack (int i)
 
 void Engine::rebuildRuntimes()
 {
+    tunerInput = -1;          // a new setup's inputs are not the old ones
     buildOutputs();
     buildSends();
     buildShared();
@@ -2185,6 +2187,32 @@ void Engine::setProgramSend (int inputIndex, int program, int send, SendLevel le
     if (auto* rt = getLoaded (inputIndex, program)) applySendLevels (*rt, *def);
 }
 
+//==============================================================================
+// The tuner
+//==============================================================================
+void Engine::setTuner (int inputIndex, bool muteWhileTuning)
+{
+    tunerInput = validInput (inputIndex) && setup.inputs[(size_t) inputIndex].isAudio() ? inputIndex : -1;
+    tunerMute = muteWhileTuning;
+    for (int i = 0; i < (int) runtimes.size(); ++i)
+    {
+        runtimes[(size_t) i]->tuneMuted.store (i == tunerInput && muteWhileTuning);
+        runtimes[(size_t) i]->tuning.store (i == tunerInput);
+    }
+}
+
+Tuner::Reading Engine::readTuner()
+{
+    if (tunerInput < 0) return {};
+    const int n = sampleRate > 50000.0 ? 8192 : 4096;      // long enough for a bass's low B at any rate
+    std::vector<float> latest ((size_t) n);
+    const auto w = tunerWritten.load (std::memory_order_acquire);
+    if (w < (uint32_t) n) return {};
+    for (int i = 0; i < n; ++i)
+        latest[(size_t) i] = tunerRing[(size_t) ((w - (uint32_t) n + (uint32_t) i) % (uint32_t) tunerRingSize)];
+    return Tuner::detect (latest.data(), n, sampleRate);
+}
+
 int Engine::addOutput (const String& name, int left, int right)
 {
     OutputDef def;
@@ -2398,6 +2426,8 @@ void Engine::removeInput (int inputIndex)
     if (in->rack != nullptr)
         destroyProgramPlugins (*in->rack);
 
+    if (tunerInput == inputIndex) tunerInput = -1;
+    else if (tunerInput > inputIndex) --tunerInput;
     setup.inputs.erase (setup.inputs.begin() + inputIndex);
     // Songs hold one program per input, by index: the entry for this input goes, the rest shift.
     for (auto& song : setup.songs)
@@ -7278,6 +7308,16 @@ void Engine::processInput (InputRuntime& in, const float* const* audioIn, int nu
             in.levelR.store (jmax (pr, in.levelR.load (std::memory_order_relaxed) * fall), std::memory_order_relaxed);
             if (pl >= 0.999f || pr >= 0.999f)
                 in.clipMs.store (Time::getMillisecondCounter(), std::memory_order_relaxed);
+        }
+
+        // The tuner hears what arrives; muted, the sound hears nothing while it does.
+        if (in.tuning.load (std::memory_order_relaxed) && inL != nullptr)
+        {
+            auto w = tunerWritten.load (std::memory_order_relaxed);
+            for (int i = 0; i < numSamples; ++i)
+                tunerRing[(size_t) ((w + (uint32_t) i) % (uint32_t) tunerRingSize)] = inL[i];
+            tunerWritten.store (w + (uint32_t) numSamples, std::memory_order_release);
+            if (in.tuneMuted.load (std::memory_order_relaxed)) inL = inR = nullptr;
         }
     }
 

@@ -1,5 +1,6 @@
 // Round-trip test for the StageRig setup file format.
 #include "Model.h"
+#include "Tuner.h"
 #include "ProgramMap.h"
 #include "MappingSuggestions.h"
 #include <juce_events/juce_events.h>
@@ -992,6 +993,38 @@ int main()
         sc.knobCC = { 21, 104, 0, 0, 0, 0, 0, 0 };
         CHECK (sc.heardCC (false) == (std::array<int, 8> { 21, 104, 0, 0, 0, 0, 0, 0 }));
         CHECK (sc.heardCC (true)  == (std::array<int, 8> { 21, 104, 105, 106, 107, 108, 109, 110 }));   // knob 3's spare was taken
+    }
+
+    // The tuner: low strings to high notes, the cents right, a chord or silence no answer.
+    {
+        auto tone = [] (double hz, double sr, int n, float amp = 0.3f)
+        {
+            std::vector<float> v ((size_t) n);
+            for (int i = 0; i < n; ++i)   // a plucked string's overtones, not a bare sine
+                v[(size_t) i] = amp * (float) (std::sin (juce::MathConstants<double>::twoPi * hz * i / sr)
+                                               + 0.5 * std::sin (juce::MathConstants<double>::twoPi * 2 * hz * i / sr)
+                                               + 0.25 * std::sin (juce::MathConstants<double>::twoPi * 3 * hz * i / sr));
+            return v;
+        };
+        struct Case { double hz; const char* name; float cents; };
+        for (auto c : { Case { 30.87, "B0", 0.0f }, Case { 41.20, "E1", 0.0f }, Case { 82.41, "E2", 0.0f },
+                        Case { 110.0 * std::pow (2.0, 10.0 / 1200.0), "A2", 10.0f }, Case { 329.63, "E4", 0.0f },
+                        Case { 440.0 * std::pow (2.0, -20.0 / 1200.0), "A4", -20.0f }, Case { 1046.5, "C6", 0.0f } })
+            for (double sr : { 44100.0, 48000.0, 96000.0 })
+            {
+                const int n = sr > 50000.0 ? 8192 : 4096;
+                const auto v = tone (c.hz, sr, n);
+                const auto r = perf::Tuner::detect (v.data(), n, sr);
+                const bool ok = r.name() == c.name && std::abs (r.cents - c.cents) < 1.5f;
+                if (! ok) std::printf ("     tuner: %.2f Hz at %.0f: got %s %+.1f (%.2f Hz), want %s %+.1f\n", c.hz, sr, r.name().toRawUTF8(), r.cents, r.hz, c.name, c.cents);
+                CHECK (ok);
+            }
+        std::vector<float> quiet (4096, 0.0f);
+        CHECK (perf::Tuner::detect (quiet.data(), 4096, 48000.0).midiNote < 0);
+        juce::Random rnd (7);
+        std::vector<float> noise (4096);
+        for (auto& x : noise) x = rnd.nextFloat() * 0.6f - 0.3f;
+        CHECK (perf::Tuner::detect (noise.data(), 4096, 48000.0).midiNote < 0);
     }
 
     std::printf (failures == 0 ? "ModelTest: all checks passed\n" : "ModelTest: %d failure(s)\n", failures);

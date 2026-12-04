@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Tuner.h"
 #include "Model.h"
 #include "PluginHost.h"
 #include "RemotePlugin.h"
@@ -281,6 +282,14 @@ public:
     void setSendReturnDb (int send, float dB);
     /** How much of this sound goes to send `send`, and whether that is on. */
     void setProgramSend (int inputIndex, int program, int send, SendLevel);
+
+    /** The tuner: listens to one audio input (-1: none). Muted, the input's
+        sound is silent while it listens -- tails ring out. */
+    void setTuner (int inputIndex, bool muteWhileTuning);
+    int  getTunerInput() const                    { return tunerInput; }
+    bool isTunerMuting() const                    { return tunerMute; }
+    /** The pitch of what the tuner input has played lately. Message thread. */
+    Tuner::Reading readTuner();
 
     int  addOutput (const juce::String& name, int left, int right);
     /** The last output cannot be removed; inputs on a removed one land on the first. */
@@ -992,6 +1001,12 @@ private:
     juce::File setupFile;             // see setSetupFile
     std::vector<std::unique_ptr<InputRuntime>> runtimes;
     std::vector<std::unique_ptr<OutputRuntime>> outputs;      // same lock as runtimes
+    // The tuner's input, as the audio thread writes it: the newest samples of the input being tuned.
+    static constexpr int tunerRingSize = 16384;
+    std::vector<float> tunerRing = std::vector<float> ((size_t) tunerRingSize, 0.0f);
+    std::atomic<uint32_t> tunerWritten { 0 };
+    int tunerInput = -1;
+    bool tunerMute = true;
     std::atomic<int> outputLearn { -1 };                        // which output is waiting for its volume controller
     juce::StringArray lastDeviceWarnings;
     pthread_t callbackThread {};

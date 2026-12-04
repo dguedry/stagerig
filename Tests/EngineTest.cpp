@@ -4257,6 +4257,26 @@ int main()
         std::printf ("     after a change to an empty program: %.3f rms (want 0.354)\n", switched);
         CHECK (std::abs (switched - 0.354f) < 0.03f);
 
+        /* The tuner: it hears the input, silences the sound while it does if
+           asked, and names the note. */
+        {
+            engine.setTuner (ai, true);
+            const float muted = feed (48000 / kBlock / 4);     // a quarter of a second: enough to hear a note
+            const auto r = engine.readTuner();
+            std::printf ("     tuner on 1 kHz: %s %+.1f cents, %.1f Hz; sound while tuning %.4f rms\n", r.name().toRawUTF8(), r.cents, r.hz, muted);
+            // The tone is made for 48 kHz; at the engine's own rate it is that much lower.
+            const float wantHz = (float) (1000.0 * engine.getSampleRate() / 48000.0);
+            const double wantNote = 69.0 + 12.0 * std::log2 (wantHz / 440.0);
+            const float wantCents = (float) ((wantNote - std::round (wantNote)) * 100.0);
+            std::printf ("     (want %.1f Hz, %+.1f cents)\n", wantHz, wantCents);
+            CHECK (std::abs (r.hz - wantHz) < 2.0f && std::abs (r.cents - wantCents) < 2.0f && r.midiNote == (int) std::round (wantNote));
+            CHECK (muted < 1e-3f);
+            engine.setTuner (ai, false);
+            CHECK (feed (4) > 0.08f);                   // not silenced: heard while tuning
+            engine.setTuner (-1, true);
+            CHECK (engine.getTunerInput() == -1 && feed (4) > 0.08f);
+        }
+
         /* The input's own effects: before the sound, the same whatever the
            sound, worked from the input's pedals by their own mappings. */
         if (haveAnyFx)
