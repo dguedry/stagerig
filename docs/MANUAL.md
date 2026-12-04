@@ -368,6 +368,10 @@ that leans left when you are flat and right when you are sharp, and the
 cents and hertz. It turns green within 3 cents. It hears the low B of a
 five-string bass and up to about 1.5 kHz.
 
+A footswitch can open and close it: **Pedals...** has **Tuner on / off**,
+taught like every other pedal. Pressed on an audio input's own controller it
+tunes that input; pressed anywhere else, the first audio input.
+
 **Silence the sound while tuning** (on unless you untick it) keeps the
 audience from hearing you tune: while the window is open the input's sound
 gets nothing -- a reverb or delay still rings out -- and closing the window
@@ -1240,7 +1244,8 @@ can be more:
   (a fader is not a press). A fader taper: half way is -12 dB.
 
 The tablet's **GUI** chooser lists an output's master effects under every input
-that lands on it.
+that lands on it, along with the input's own effects and the send effects its
+sound is sending to.
 
 ## Songs and set lists
 

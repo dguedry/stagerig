@@ -2907,6 +2907,26 @@ String RemoteServer::slotsJson (int inputIndex) const
                 if (def.effects[(size_t) e].plugin.name.isNotEmpty())
                     add (-1, e, def.effects[(size_t) e].plugin.name + " \xe2\x80\x94 effect on the whole sound", ! engine.effectBypassedNow (inputIndex, prog, -1, e));
         }
+        /* The input's own effects, and the send effects its sound sends to:
+           addressed, like an output's, by a "bus" number (1000 + the input,
+           2000 + the send) that /api/pluginview reads back. */
+        auto addChain = [&out] (int bus, int e, const EffectDef& fx, const String& what)
+        {
+            if (fx.plugin.name.isEmpty()) return;
+            DynamicObject::Ptr so (new DynamicObject());
+            so->setProperty ("slot", -1);
+            so->setProperty ("effect", e);
+            so->setProperty ("bus", bus);
+            so->setProperty ("name", fx.plugin.name + " \xe2\x80\x94 " + what);
+            so->setProperty ("enabled", ! fx.bypassed);
+            out.add (var (so.get()));
+        };
+        for (int e = 0; e < (int) in.rack.effects.size(); ++e)
+            addChain (1000 + inputIndex, e, in.rack.effects[(size_t) e], "effect on " + in.name + ", whatever the sound");
+        for (int k = 0; k < (int) setup.sends.size(); ++k)
+            if (const auto sl = def.sendLevel (k); sl.isUsed() && sl.on)
+                for (int e = 0; e < (int) setup.sends[(size_t) k].chain.effects.size(); ++e)
+                    addChain (2000 + k, e, setup.sends[(size_t) k].chain.effects[(size_t) e], "send effect " + setup.sends[(size_t) k].name);
         // And the master chain of the output this input lands on.
         if (in.output >= 0 && in.output < (int) setup.outputs.size())
         {
@@ -3490,7 +3510,19 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         MessageManager::callAsync ([this, input, slot, effect, bus, title, error, ready]
         {
             const auto& setup = engine.getSetup();
-            if (bus >= 0 && bus < (int) setup.outputs.size())
+            if (bus >= 1000)
+            {
+                // An input's own effects (1000 + the input) or a send effect's (2000 + the send): see slotsJson.
+                const int address = bus >= 2000 ? Engine::sendAddress (bus - 2000) : Engine::inputRackAddress (bus - 1000);
+                const auto* chainDef = engine.findDef (address, 0);
+                if (chainDef == nullptr || effect < 0 || effect >= (int) chainDef->effects.size())
+                    *error = "That plugin is not loaded on the computer.";
+                else if (const auto problem = engine.openPluginWindow (address, 0, -1, effect, title.get()); problem.isNotEmpty())
+                    *error = problem;
+                else if (auto* plugin = engine.getPlugin (address, 0, -1, effect))
+                    plugin->keepEditorOnTop (true);
+            }
+            else if (bus >= 0 && bus < (int) setup.outputs.size())
             {
                 // An output's master chain, reached from any input that lands on it.
                 const auto& od = setup.outputs[(size_t) bus];
