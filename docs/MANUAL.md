@@ -48,6 +48,7 @@ works inside, see the [README](../README.md).
 - [The tablet](#the-tablet)
   - [Set list](#set-list)
   - [The Sounds tab](#the-sounds-tab)
+  - [The Mixer tab](#the-mixer-tab)
   - [Showing a plugin's own window](#showing-a-plugins-own-window)
   - [If the tablet cannot connect](#if-the-tablet-cannot-connect)
   - [When the venue has no usable wifi](#when-the-venue-has-no-usable-wifi)
@@ -1926,13 +1927,14 @@ toolbar; **Perform** again brings the panes back.
 
 **Tablet** in the toolbar starts a small web app on your network. Nothing is
 installed on the tablet: it is a web page, and a laptop or phone on the same
-network does the same job. It has three tabs: **Set list** (the running order
+network does the same job. It has four tabs: **Set list** (the running order
 and the backing track), **Sounds** (every sound on every keyboard, with
-what each keyboard is on now at the top, and its front panel) and
+what each keyboard is on now at the top, and its front panel),
 **Controls** (what every pedal, knob and button does, in the laptop's
 Controls panel's sections, to check from the stand; the jobs nothing is
 taught for fold into one line per section, tapped to see them; teaching is
-done at the laptop). **TAP TEMPO** and **PANIC** are in the header.
+done at the laptop) and **Mixer** (every level, with meters, and the tuner).
+**TAP TEMPO** and **PANIC** are in the header.
 
 The header's title is the setup's name. Tap it to **Save** the setup,
 **Save as...** under a new name, or **open another** of the setups saved in
@@ -1966,7 +1968,7 @@ Anyone on your network who has the code can change your sounds, which is the
 right level of care for a stage tool and no more: do not expect it to be safe on
 an untrusted network.
 
-`?tab=songs` or `?tab=programs` on the address opens the page on that tab,
+`?tab=songs`, `?tab=programs` or `?tab=mixer` on the address opens the page on that tab,
 for a home-screen shortcut straight to it.
 
 ### Set list
@@ -2076,6 +2078,24 @@ its own, its styles inside. **Presets...** on the computer lists the same.
 The page changes only what changed: picking a sound or a song relights
 the button and rewrites the name where they stand, and nothing else on the
 page moves.
+
+### The Mixer tab
+
+The **Mixer** tab is the laptop's mixer on the stand: under each input's
+name, a slider and an **On** button for every instrument of the sound it is
+playing now, and for an audio input its **Input level**; under **Send
+effects**, how loud each one comes back; under **Outputs**, each output's
+volume. Every slider has a meter under it that turns amber near the top and
+red when it is about to clip. These are the same levels as on the laptop, so
+a move here is saved with the setup, and for the part when a song with parts
+is up.
+
+An audio input's group has a **Tuner** button. Tap it and play one string:
+the note shows large, with a mark that sits in the middle and turns green
+when the string is in tune. The input is silent while the tuner is open, so
+the audience hears nothing; **Done** brings the sound back. If the tablet
+goes to sleep or loses the network with the tuner open, StageRig puts the
+tuner away by itself after a few seconds, so the input is never left silent.
 
 ### Showing a plugin's own window
 

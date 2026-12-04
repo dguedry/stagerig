@@ -96,6 +96,14 @@ private:
     mutable std::map<juce::String, std::vector<FilePart>> partCache;
     const std::vector<FilePart>& partsOf (const juce::File&) const;
     juce::String slotsJson (int inputIndex) const;
+    /** The mixer page: every level with its meter, and what the tuner hears. */
+    juce::String mixerJson();
+    /** The tablet's tuner silences an input: if the tablet stops asking (its
+        page shut, its wifi gone) the tuner is put away so the sound comes back. */
+    void watchTabletTuner();
+    std::atomic<bool> tabletTuner { false };
+    std::atomic<juce::int64> tunerAskedMs { 0 };
+    std::shared_ptr<std::atomic<bool>> alive { std::make_shared<std::atomic<bool>> (true) };
     bool authorised (const juce::String& request) const;
 
     void programChanged (int, int) override

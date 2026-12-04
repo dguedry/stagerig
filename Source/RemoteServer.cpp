@@ -243,6 +243,29 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
                  padding:11px; font-size:14px; font-weight:800; letter-spacing:.04em; }
   .tabs button.on { background:var(--raise); color:var(--text); box-shadow:inset 0 -3px 0 var(--amber); }
   #controls { padding:8px 12px 24px; }
+  /* The mixer: a row a level, wide enough for a thumb, the meter under the fader. */
+  #mixer { padding:8px 12px 24px; }
+  #mixer .grp { background:var(--panel); border-radius:12px; padding:10px 12px 6px; margin-bottom:10px; }
+  #mixer .grp h3 { display:flex; align-items:center; gap:10px; font-size:13px; color:var(--dim); letter-spacing:.06em; margin:0 0 6px; text-transform:uppercase; }
+  #mixer .grp h3 span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #mixer .grp h3 button { background:var(--row); color:var(--text); border:0; border-radius:8px; padding:8px 14px; font-size:13px; font-weight:800; }
+  #mixer .st { display:grid; grid-template-columns:minmax(90px,28%) 1fr 64px 58px; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--border); }
+  #mixer .st .nm { font-size:15px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #mixer .st .fd { position:relative; }
+  #mixer .st input[type=range] { width:100%; height:34px; margin:0; accent-color:var(--amber); }
+  #mixer .st .mt { height:5px; background:var(--row); border-radius:3px; overflow:hidden; }
+  #mixer .st .mt i { display:block; height:100%; width:0; background:var(--accent); }
+  #mixer .st .mt i.hot { background:var(--amber); }
+  #mixer .st .mt i.clip { background:#e5484d; }
+  #mixer .st .db { font-size:13px; color:var(--dim); text-align:right; font-variant-numeric:tabular-nums; }
+  #mixer .st .on { background:var(--row); color:var(--dim); border:0; border-radius:8px; padding:9px 0; font-size:13px; font-weight:800; }
+  #mixer .st .on.lit { background:var(--accent); color:var(--on-accent); }
+  #tunNote { font-size:96px; font-weight:800; text-align:center; color:var(--amber); line-height:1.1; margin:6px 0 10px; }
+  #tunNote.ok { color:#3fca6b; }
+  #tunScale { position:relative; height:44px; background:var(--row); border-radius:8px; margin:0 0 8px; }
+  #tunScale i { position:absolute; left:50%; top:0; bottom:0; width:2px; background:var(--dim); }
+  #tunScale b { position:absolute; top:4px; bottom:4px; width:6px; margin-left:-3px; border-radius:3px; background:var(--amber); left:50%; display:none; }
+  #tunScale b.ok { background:#3fca6b; }
   /* Lists -- the controls, a plugin's sounds, the setup files -- are one panel
      per group with hairlines between rows, not a stack of separate boxes. */
   #controls .csec { background:var(--panel); border-radius:14px; margin-top:14px; overflow:hidden; }
@@ -422,10 +445,20 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
   <button id="tabSongs" class="on">Set list</button>
   <button id="tabProgs">Sounds</button>
   <button id="tabCtrl">Controls</button>
+  <button id="tabMix">Mixer</button>
 </div>
 <div id="setview"></div>
 <div id="inputs"></div>
 <div id="controls"></div>
+<div id="mixer"></div>
+<div id="tun" class="dlg"><div class="box">
+  <h2>TUNER</h2>
+  <div class="head"><p class="cur" id="tunName"></p><button id="tunClose">Done</button></div>
+  <div id="tunNote">--</div>
+  <div id="tunScale"><i></i><b id="tunNeedle"></b></div>
+  <p class="where" id="tunCents">Play one string</p>
+  <p class="note">This input is silent while the tuner is open.</p>
+</div></div>
 <script>
 /* Tapping is timed on the server, where the tempo lives: a few milliseconds of
    network on a local wifi is far below the precision of a finger, and doing the
@@ -451,7 +484,7 @@ let rev = -1;
 function askForCode(message) {
   document.getElementById("gate").style.display = "flex";
   document.getElementById("gatemsg").textContent = message || "";
-  for (const id of ["inputs", "setview"]) document.getElementById(id).style.display = "none";
+  for (const id of ["inputs", "setview", "mixer"]) document.getElementById(id).style.display = "none";
   document.querySelector(".tabs").style.display = "none";
   document.querySelector(".hdr").style.display = "none";
   const f = document.getElementById("codeform");
@@ -647,8 +680,8 @@ const hue = i => HUES[(i >= 0 ? i : 0) % HUES.length];
 let tab = localStorage.getItem("tab") || "songs";
 /* ?tab=songs or ?tab=programs opens on that page: a home-screen shortcut
    straight to the one a player always wants. */
-{ const want = new URLSearchParams(location.search).get("tab"); if (want === "songs" || want === "programs" || want === "controls") { tab = want; localStorage.setItem("tab", tab); } }
-if (tab !== "songs" && tab !== "programs" && tab !== "controls") tab = "songs";
+{ const want = new URLSearchParams(location.search).get("tab"); if (want === "songs" || want === "programs" || want === "controls" || want === "mixer") { tab = want; localStorage.setItem("tab", tab); } }
+if (tab !== "songs" && tab !== "programs" && tab !== "controls" && tab !== "mixer") tab = "songs";
 let songFilter = "";          // what is typed in the song search, if anything
 
 function syncTabs() {
@@ -659,8 +692,115 @@ function syncTabs() {
   document.getElementById("setview").style.display = t === "songs" ? "" : "none";
   document.getElementById("inputs").style.display  = t === "programs" ? "" : "none";
   document.getElementById("controls").style.display = t === "controls" ? "" : "none";
+  document.getElementById("tabMix").className = t === "mixer" ? "on" : "";
+  document.getElementById("mixer").style.display = t === "mixer" ? "" : "none";
   if (t === "controls") loadControls();
+  syncMixerPolling();
 }
+
+/* The mixer: every level in one list, each with its meter -- the instruments
+   of each input's current sound, the send effects, the outputs -- and the
+   tuner for an audio input. Asked for eight times a second, only while it
+   is the page on show. A fader being dragged is left alone by the poll. */
+let mixTimer = null, mixKey = "", tunerOpen = -1;
+const mixEls = [];
+function syncMixerPolling() {
+  const want = !!token && (tab === "mixer" || tunerOpen >= 0) && document.visibilityState === "visible";
+  if (want && !mixTimer) { mixTimer = setInterval(pollMixer, 125); pollMixer(); }
+  if (!want && mixTimer) { clearInterval(mixTimer); mixTimer = null; }
+}
+document.addEventListener("visibilitychange", syncMixerPolling);
+function mixDb(v) { return v <= -59.9 ? "Off" : (v > 0 ? "+" : "") + v.toFixed(1) + " dB"; }
+function mixSet(st, what) {
+  api("/api/mixset?k=" + st.k + "&a=" + st.a + "&b=" + st.b + "&c=" + st.c + "&" + what, { method: "POST" }).catch(e => { if (!e.gate) show(e.message); });
+}
+function buildMixer(d) {
+  const root = document.getElementById("mixer");
+  root.textContent = ""; mixEls.length = 0;
+  d.groups.forEach(g => {
+    const box = document.createElement("div"); box.className = "grp";
+    const h = document.createElement("h3"); const t = document.createElement("span"); t.textContent = g.title; h.appendChild(t);
+    if (g.tuner !== undefined) {
+      const b = document.createElement("button"); b.textContent = "Tuner";
+      b.onclick = () => openTuner(g.tuner);
+      h.appendChild(b);
+    }
+    box.appendChild(h);
+    g.strips.forEach(st => {
+      const row = document.createElement("div"); row.className = "st";
+      const nm = document.createElement("div"); nm.className = "nm"; nm.textContent = st.name;
+      const fd = document.createElement("div"); fd.className = "fd";
+      const sl = document.createElement("input"); sl.type = "range"; sl.min = -60; sl.max = 12; sl.step = 0.5; sl.value = st.db;
+      const mt = document.createElement("div"); mt.className = "mt"; const bar = document.createElement("i"); mt.appendChild(bar);
+      fd.appendChild(sl); fd.appendChild(mt);
+      const db = document.createElement("div"); db.className = "db"; db.textContent = mixDb(st.db);
+      const el = { st, sl, bar, db, on: null, held: false, shown: 0, sent: 0 };
+      sl.oninput = () => {
+        el.held = true; db.textContent = mixDb(+sl.value);
+        const now = Date.now();
+        if (now - el.sent > 60) { el.sent = now; mixSet(st, "db=" + sl.value); }      // as it moves, but not a flood
+      };
+      sl.onchange = () => { mixSet(st, "db=" + sl.value); setTimeout(() => { el.held = false; }, 400); };
+      sl.ondblclick = () => { sl.value = 0; db.textContent = mixDb(0); mixSet(st, "db=0"); };
+      row.appendChild(nm); row.appendChild(fd); row.appendChild(db);
+      if (st.k === "i") {
+        const on = document.createElement("button"); on.className = "on" + (st.on ? " lit" : ""); on.textContent = st.on ? "On" : "Off";
+        on.onclick = () => { const next = !on.classList.contains("lit"); on.classList.toggle("lit", next); on.textContent = next ? "On" : "Off"; mixSet(st, "on=" + (next ? 1 : 0)); };
+        el.on = on; row.appendChild(on);
+      } else row.appendChild(document.createElement("span"));
+      box.appendChild(row); mixEls.push(el);
+    });
+    root.appendChild(box);
+  });
+}
+async function pollMixer() {
+  let d;
+  try { d = await api("/api/mixer"); } catch (e) { return; }
+  if (tab === "mixer") {
+    const key = JSON.stringify(d.groups.map(g => [g.title, g.tuner, g.strips.map(s => [s.k, s.a, s.b, s.c, s.name])]));
+    if (key !== mixKey) { mixKey = key; buildMixer(d); }
+    let n = 0;
+    d.groups.forEach(g => g.strips.forEach(s => {
+      const el = mixEls[n++]; if (!el) return;
+      if (!el.held) { el.sl.value = s.db; el.db.textContent = mixDb(s.db); }
+      if (el.on) { el.on.classList.toggle("lit", !!s.on); el.on.textContent = s.on ? "On" : "Off"; }
+      const pct = meterPct(s.peak);
+      el.shown = Math.max(pct, el.shown - 4);                    // falls back gently, like the computer's
+      el.bar.style.width = el.shown + "%";
+      el.bar.className = el.shown > 98 ? "clip" : el.shown > 85 ? "hot" : "";
+    }));
+  }
+  showTuner(d.tuner);
+}
+function openTuner(input) {
+  tunerOpen = input;
+  document.getElementById("tunName").textContent = "";
+  document.getElementById("tun").style.display = "flex";
+  api("/api/tuner?input=" + input, { method: "POST" }).catch(e => { if (!e.gate) show(e.message); });
+  syncMixerPolling();
+}
+function closeTuner() {
+  if (tunerOpen < 0) return;
+  tunerOpen = -1;
+  document.getElementById("tun").style.display = "none";
+  api("/api/tuner?input=-1", { method: "POST" }).catch(() => {});
+  syncMixerPolling();
+}
+function showTuner(t) {
+  if (tunerOpen < 0) return;
+  const note = document.getElementById("tunNote"), needle = document.getElementById("tunNeedle"), cents = document.getElementById("tunCents");
+  if (!t) return;                                  // not open yet: the next poll says
+  document.getElementById("tunName").textContent = t.name;
+  if (!t.note) { note.textContent = "--"; note.className = ""; needle.style.display = "none"; cents.textContent = "Play one string"; return; }
+  const ok = Math.abs(t.cents) < 3;
+  note.textContent = t.note; note.className = ok ? "ok" : "";
+  needle.style.display = "block"; needle.className = ok ? "ok" : "";
+  needle.style.left = (50 + Math.max(-50, Math.min(50, t.cents))) + "%";
+  cents.textContent = (ok ? "In tune" : t.cents < 0 ? (-t.cents) + " cents flat" : t.cents + " cents sharp") + "   " + t.hz.toFixed(1) + " Hz";
+}
+document.getElementById("tunClose").onclick = closeTuner;
+window.addEventListener("pagehide", closeTuner);
+document.getElementById("tabMix").onclick = () => { tab = "mixer"; localStorage.setItem("tab", tab); syncTabs(); };
 
 /* The Controls panel, to read from the stand: what every pedal, knob and
    button does, in the laptop's sections. Read-only: Learn needs a hand on
@@ -1760,6 +1900,7 @@ RemoteServer::RemoteServer (Engine& e, PropertiesFile& s)
 
 RemoteServer::~RemoteServer()
 {
+    alive->store (false);
     engine.removeListener (this);
     stop();
 }
@@ -2847,6 +2988,91 @@ String RemoteServer::levelsJson() const
     return JSON::toString (var (root.get()), true);
 }
 
+String RemoteServer::mixerJson()
+{
+    DynamicObject::Ptr root (new DynamicObject());
+    const auto& setup = engine.getSetup();
+    Array<var> groups;
+    auto strip = [] (const char* kind, int a, int b, int c, const String& name, float dB, float peak) -> DynamicObject::Ptr
+    {
+        DynamicObject::Ptr o (new DynamicObject());
+        o->setProperty ("k", kind); o->setProperty ("a", a); o->setProperty ("b", b); o->setProperty ("c", c);
+        o->setProperty ("name", name); o->setProperty ("db", dB); o->setProperty ("peak", peak);
+        return o;
+    };
+    auto group = [&groups] (const String& title, const Array<var>& strips, int tunerInput)
+    {
+        DynamicObject::Ptr g (new DynamicObject());
+        g->setProperty ("title", title); g->setProperty ("strips", strips);
+        if (tunerInput >= 0) g->setProperty ("tuner", tunerInput);
+        groups.add (var (g.get()));
+    };
+    for (int i = 0; i < (int) setup.inputs.size(); ++i)
+    {
+        const auto& in = setup.inputs[(size_t) i];
+        const int p = in.currentProgram;
+        if (p < 0 || p >= (int) in.programs.size()) continue;
+        const auto& prog = in.programs[(size_t) p];
+        Array<var> strips;
+        if (in.isAudio())
+        {
+            const auto l = engine.getInputLevel (i);
+            strips.add (var (strip ("t", i, p, 0, "Input level", prog.inputGainDb, jmax (l.left, l.right)).get()));
+        }
+        for (int k = 0; k < (int) prog.slots.size(); ++k)
+        {
+            if (prog.slots[(size_t) k].isInput()) continue;
+            auto o = strip ("i", i, p, k, prog.slots[(size_t) k].displayName(), engine.slotGainDbNow (i, p, k), engine.takeSlotPeak (i, p, k));
+            o->setProperty ("on", engine.slotEnabledNow (i, p, k));
+            strips.add (var (o.get()));
+        }
+        if (! strips.isEmpty()) group (in.name + (prog.name.isNotEmpty() ? ": " + prog.name : String()), strips, in.isAudio() ? i : -1);
+    }
+    if (! setup.sends.empty())
+    {
+        Array<var> strips;
+        for (int k = 0; k < (int) setup.sends.size(); ++k)
+            strips.add (var (strip ("s", k, 0, 0, setup.sends[(size_t) k].name, setup.sends[(size_t) k].returnDb, engine.takeSendPeak (k)).get()));
+        group ("Send effects", strips, -1);
+    }
+    {
+        Array<var> strips;
+        for (int k = 0; k < (int) setup.outputs.size(); ++k)
+            strips.add (var (strip ("o", k, 0, 0, setup.outputs[(size_t) k].name, setup.outputs[(size_t) k].gainDb, engine.takeOutputPeak (k)).get()));
+        group ("Outputs", strips, -1);
+    }
+    root->setProperty ("groups", groups);
+
+    if (const int t = engine.getTunerInput(); t >= 0 && t < (int) setup.inputs.size())
+    {
+        const auto r = engine.readTuner();
+        DynamicObject::Ptr o (new DynamicObject());
+        o->setProperty ("input", t);
+        o->setProperty ("name", setup.inputs[(size_t) t].name);
+        o->setProperty ("note", r.name());
+        o->setProperty ("cents", roundToInt (r.cents));
+        o->setProperty ("hz", r.hz);
+        root->setProperty ("tuner", var (o.get()));
+    }
+    return JSON::toString (var (root.get()), true);
+}
+
+void RemoteServer::watchTabletTuner()
+{
+    Timer::callAfterDelay (1000, [this, stillHere = alive]
+    {
+        if (! stillHere->load() || ! tabletTuner.load()) return;
+        if (engine.getTunerInput() < 0) { tabletTuner = false; return; }       // put away at the computer
+        if (Time::currentTimeMillis() - tunerAskedMs.load() > 3000)
+        {
+            tabletTuner = false;
+            engine.setTuner (-1, false);
+            return;
+        }
+        watchTabletTuner();
+    });
+}
+
 String RemoteServer::slotsJson (int inputIndex) const
 {
     DynamicObject::Ptr root (new DynamicObject());
@@ -3169,6 +3395,56 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
             sockPtr->close();
             delete sockPtr;
         }).detach();
+        return;
+    }
+
+    if (path.startsWith ("/api/mixer"))
+    {
+        if (tabletTuner.load()) tunerAskedMs = Time::currentTimeMillis();
+        String body;
+        if (produceOnMessageThread ([this] { return mixerJson(); }, body, 500))
+            sendJson (sock, "200 OK", body);
+        else
+            sendBusy (sock);
+        return;
+    }
+    if (path.startsWith ("/api/mixset"))
+    {
+        /* One fader or switch: an instrument's level or on and off (for the
+           part, when a song with parts is up, as at the computer), an audio
+           input's trim, a send effect's return, an output's volume. */
+        const String kind = query.count ("k") ? query["k"] : String();
+        const int a = arg ("a"), b = arg ("b"), c = arg ("c");
+        const bool hasDb = query.count ("db") > 0, hasOn = query.count ("on") > 0;
+        const float dB = hasDb ? jlimit (-60.0f, 12.0f, query["db"].getFloatValue()) : 0.0f;
+        const bool on = arg ("on") != 0;
+        MessageManager::callAsync ([this, stillHere = alive, kind, a, b, c, hasDb, hasOn, dB, on]
+        {
+            if (! stillHere->load()) return;
+            if (onEdited) onEdited();
+            if (kind == "i")      { if (hasDb) engine.setSlotGainDb (a, b, c, dB); if (hasOn) engine.setSlotEnabled (a, b, c, on); }
+            else if (kind == "t") { if (hasDb) engine.setProgramInputGainDb (a, b, dB); }
+            else if (kind == "s") { if (hasDb) engine.setSendReturnDb (a, dB); }
+            else if (kind == "o") { if (hasDb) engine.setOutputGainDb (a, dB); }
+        });
+        sendJson (sock, "200 OK", "{\"ok\":true}");
+        return;
+    }
+    if (path.startsWith ("/api/tuner"))
+    {
+        // input=N opens the tuner on that audio input, silencing it; input=-1 puts it away.
+        const int input = arg ("input", -1);
+        tunerAskedMs = Time::currentTimeMillis();
+        tabletTuner = input >= 0;
+        MessageManager::callAsync ([this, stillHere = alive, input]
+        {
+            if (! stillHere->load()) return;
+            const auto& inputs = engine.getSetup().inputs;
+            if (input >= 0 && (input >= (int) inputs.size() || ! inputs[(size_t) input].isAudio())) return;
+            engine.setTuner (input, input >= 0);
+            if (input >= 0) watchTabletTuner();
+        });
+        sendJson (sock, "200 OK", "{\"ok\":true}");
         return;
     }
 

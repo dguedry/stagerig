@@ -175,6 +175,8 @@ other plugin, and it plays sampled instruments itself.
   page or a B-3X's drawbars without walking back to the computer. Nothing to
   install -- scan the code or type a short one, and add it to the home screen if
   you like. StageRig can serve its own wifi network when the venue has none.
+  A **Mixer** tab puts every level on the stand with meters, and a guitar or
+  bass is tuned from it: the tuner silences the input while you tune.
 - **Backing tracks.** A song can carry audio files -- a full mix, or drums,
   bass and pads apart, plus a click and cues for the in-ears -- each on its
   own output, and MIDI files whose parts each play on what you choose: the
