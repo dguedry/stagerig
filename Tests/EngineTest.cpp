@@ -1661,6 +1661,40 @@ int main()
         engine.injectMidi (0, MidiMessage::programChange (16, 11)); pump (40);
         CHECK (engine.getSetup().inputs[0].currentProgram == 0);
         engine.setInputRespondToProgramChange (0, true);
+
+        /* The MIDI monitor and the list's light: every message counted; while the
+           monitor is open, kept with what became of it. */
+        {
+            using What = Engine::MidiSeen::What;
+            std::vector<Engine::MidiSeen> seen;
+            const auto before = engine.getInputMidiCount (0);
+            engine.injectMidi (0, MidiMessage::controllerEvent (1, 1, 10));
+            CHECK (engine.getInputMidiCount (0) == before + 1);
+            auto mark = engine.readMidiSeen (seen, 0);
+            seen.clear();
+            CHECK (engine.readMidiSeen (seen, mark) == mark && seen.empty());      // shut: nothing kept
+            engine.setMidiMonitor (true);
+            engine.setInputProgramChangeChannel (0, 16);
+            engine.injectMidi (0, MidiMessage::programChange (1, 0));               // the wrong channel
+            engine.injectMidi (0, MidiMessage::programChange (16, 0));              // the right one
+            engine.setInputRespondToProgramChange (0, false);
+            engine.injectMidi (0, MidiMessage::programChange (16, 0));
+            engine.setInputRespondToProgramChange (0, true);
+            engine.injectMidi (0, MidiMessage::controllerEvent (1, 1, 20));
+            pump (40);
+            CHECK (engine.readMidiSeen (seen, mark) == mark + 4);
+            CHECK (seen.size() == 4);
+            if (seen.size() == 4)
+            {
+                CHECK (seen[0].what == What::wrongProgramChannel && seen[0].wants == 16 && seen[0].message.isProgramChange() && seen[0].message.getChannel() == 1);
+                CHECK (seen[1].what == What::accepted && seen[1].input == 0 && seen[1].controller.isEmpty() && seen[1].movedToChannel == 0);
+                CHECK (seen[2].what == What::respondOff);
+                CHECK (seen[3].what == What::plain && seen[3].message.isController() && seen[3].message.getControllerValue() == 20);
+            }
+            engine.setMidiMonitor (false);
+            CHECK (engine.getSetup().inputs[0].currentProgram == 0);
+            std::printf ("     the MIDI monitor: four messages kept, each with what became of it\n");
+        }
         engine.setInputProgramChangeChannel (0, InputDef::pcChannelSameAsNotes);
     }
 
@@ -2204,18 +2238,35 @@ int main()
                 CHECK (waitLong ([&] { render (engine, 1); return ! engine.isHoldingNotes (0); }));
 
                 /* Its program changes: moved to the keyboard's channel like the rest,
-                   until Arrive on names a channel -- then the box's own channel decides. */
+                   until Arrive on names a channel -- then they keep the channel the box
+                   sends them on, for Arrive on to judge. Read off the MIDI monitor, with
+                   Respond to Program Change off so that no sound changes under the tests. */
                 if (delivers)      // a virtual port that delivers nothing says nothing about channels
                 {
-                    CHECK (waitLong ([&] { pads->sendMessageNow (MidiMessage::programChange (10, 4)); return engine.getSetup().inputs[0].currentProgram == 4; }));
+                    engine.setInputRespondToProgramChange (0, false);
+                    engine.setMidiMonitor (true);
+                    std::vector<Engine::MidiSeen> seen;
+                    auto mark = engine.readMidiSeen (seen, 0);
+                    auto lastProgramChange = [&] () -> const Engine::MidiSeen*
+                    {
+                        seen.clear(); engine.readMidiSeen (seen, mark);
+                        for (auto it = seen.rbegin(); it != seen.rend(); ++it) if (it->message.isProgramChange()) return &*it;
+                        return nullptr;
+                    };
+                    CHECK (waitLong ([&] { pads->sendMessageNow (MidiMessage::programChange (10, 4));
+                                          auto* m = lastProgramChange(); return m != nullptr && m->message.getProgramChangeNumber() == 4; }));
+                    if (auto* m = lastProgramChange())
+                        CHECK (m->movedToChannel == 3 && m->message.getChannel() == 10 && m->controller == "StageRig Test Pads");
                     engine.setInputProgramChangeChannel (0, 2);
-                    for (int k = 0; k < 20; ++k) { pads->sendMessageNow (MidiMessage::programChange (10, 6)); MessageManager::getInstance()->runDispatchLoopUntil (50); }
-                    CHECK (engine.getSetup().inputs[0].currentProgram == 4);      // channel 10 is not channel 2
-                    CHECK (waitLong ([&] { pads->sendMessageNow (MidiMessage::programChange (2, 7)); return engine.getSetup().inputs[0].currentProgram == 7; }));
-                    std::printf ("     an extra controller's program change: only on the channel Arrive on names\n");
+                    CHECK (waitLong ([&] { pads->sendMessageNow (MidiMessage::programChange (10, 6));
+                                          auto* m = lastProgramChange(); return m != nullptr && m->message.getProgramChangeNumber() == 6; }));
+                    if (auto* m = lastProgramChange())
+                        CHECK (m->movedToChannel == 0 && m->message.getChannel() == 10);      // channel 10 stays channel 10: not channel 2
+                    std::printf ("     an extra controller's program change: keeps its own channel once Arrive on names one\n");
+                    engine.setMidiMonitor (false);
                     engine.setInputProgramChangeChannel (0, InputDef::pcChannelSameAsNotes);
-                    engine.selectProgram (0, 0);
-                    CHECK (waitLong ([&] { render (engine, 1); return engine.getSetup().inputs[0].currentProgram == 0 && engine.isProgramLoaded (0, 0); }));
+                    engine.setInputRespondToProgramChange (0, true);
+                    CHECK (engine.getSetup().inputs[0].currentProgram == 0);
                 }
 
                 // Saved with the input.

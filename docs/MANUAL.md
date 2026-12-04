@@ -172,7 +172,7 @@ needs looking up; each is explained where it matters below.
 | Tab | What is in it |
 | --- | --- |
 | **Sounds and plugins** (it opens here) | **Download sounds and plugins...** (StageRig's free sounds and plugins), **Windows plugins...** (installs or opens VST Environment), **Open the demo**, **Tell me when StageRig Sounds has new sounds**; your own sample libraries (**Add a .zip file...**, **Add a folder...**, **Remove** each); **Plugins...**; the General MIDI player's soundfont (**Choose a soundfont...**) |
-| **Inputs** | **Your keyboards...**, **Pedals and buttons...**, **Rescan MIDI devices**; how sounds change: **Let held notes ring through a program change**, what **Program changes pick** (a sound, the part or the song), **Free up memory** |
+| **Inputs** | **Your keyboards...**, **Pedals and buttons...**, **MIDI monitor...**, **Rescan MIDI devices**; how sounds change: **Let held notes ring through a program change**, what **Program changes pick** (a sound, the part or the song), **Free up memory** |
 | **Audio and sync** | **Audio interface...**, **Outputs and master effects...**, MIDI clock to each MIDI device, **Ableton Link** |
 | **The show** | **Pre-show check...**, **Print the sound list...**, **Record the gig** |
 | **StageRig** | **Colours**, **Check for updates once a day** |
@@ -322,6 +322,23 @@ Each keyboard input has, below the list:
   not getting through and you do not know what the keyboard sends.
   A named channel also applies to the keyboard's added controllers: only
   program changes they send on that channel get through.
+- **A light on each input** in the list blinks whenever MIDI arrives on it,
+  from the keyboard or from a controller added to it. No blink when you play:
+  the keyboard is not reaching this input -- look at its **MIDI device**. A
+  blink but no sound: it arrives, and something further on is the matter (the
+  **Channel**, or a sound with nothing in it).
+- **The MIDI monitor** (**Options ▸ Inputs ▸ MIDI monitor...**) lists every
+  message your inputs hear as it arrives: the input, the device it came from,
+  the channel it was sent on, what it was (*Note on C3*, *Controller 64
+  = 127 Sustain*, *Program change 5*) and what became of it. That last
+  column is the one to read when something does not respond: *moved to ch 3*
+  for an added controller's message taken to the keyboard's channel;
+  *accepted* for a program change that got through; *ignored: Arrive on
+  wants ch 2* or *ignored: Respond to Program Change is off* for one that
+  did not; *not this input's channel* for anything else on a channel the
+  input is not set to. **Pause** holds the list still to read it; **Clear**
+  empties it. It shows only devices that belong to an input: one that is on
+  none is not heard at all.
 - A keyboard that speaks MIDI 2.0 is heard as MIDI 2.0 by itself: its knobs,
   pedals, pressure and pitch bend arrive at full resolution instead of in
   MIDI 1.0's 128 steps, so a slow sweep of a mapped knob, a keyboard knob or
@@ -2994,7 +3011,7 @@ switching the plugin off; scan again once the install has finished.
 | A pad box, knob box or footswitch does nothing, and Learn MIDI does not hear it | StageRig listens only to the devices your inputs are on: a second device is not heard until it belongs to one. | Select the keyboard's input and press **Add a controller...** under its MIDI device, then tick the device. Its knobs can then be learned like the keyboard's own. |
 | No sound at all, even from **Test** in **Audio...** | Linux's volume for that interface is down, or the sound system has stalled: a stuck input on the same device holds the output too. | Raise **Linux volume** in **Audio...**. If that is not it, press **Reopen audio**; if still silent, choose another input (or none) for StageRig. A reboot clears a stuck device. |
 | A keyboard with its own USB audio keeps disconnecting every few seconds | Its digital (IEC958) output was chosen, which some keyboards cannot play. | Choose its analog output instead (for example *SL Analog Stereo*), in **Audio...** and in the system's sound settings. |
-| Program changes from the keyboard do nothing | They arrive on a channel the input is not watching, or **Respond to Program Change** is off. | Set **Arrive on** to *Any channel*; tick **Respond to Program Change**. |
+| Program changes from the keyboard do nothing | They arrive on a channel the input is not watching, or **Respond to Program Change** is off. | Set **Arrive on** to *Any channel*; tick **Respond to Program Change**. **Options ▸ Inputs ▸ MIDI monitor...** shows the channel each one came on and why it was ignored. |
 | A program change changes every keyboard, the part or the song, instead of one sound | **Program changes pick the part** or **the song** is chosen. | Choose **Program changes pick a sound** (song window or **Options > Inputs**); the status line says what each press did. See *What a program change changes*. |
 | **Next part** seems to do nothing while the backing track plays | The song's parts land **at the end of the part**: the change waits for the part in play to end (the panel shows *> Chorus*), and with nothing asked for the track goes on into the next part anyway. | Set **A part asked for starts** to *on the next bar* (song window) to move on straight away; see *When a part change lands*. |
 | A jump lands off the beat | The song's tempo or **First beat** does not match the files. | Fix them under **BACKING TRACK** (Find the tempo, the beat buttons) until the click sits on the music. |

@@ -214,6 +214,7 @@ namespace
         p.header ("What is plugged in");
         p.action ("Your keyboards...", "Every keyboard connected, and how StageRig talks to each: its screens, lights, knobs and buttons.", 12, true, true);
         p.action ("Pedals and buttons...", "The Controls panel: teach a pedal or button its job -- next song, next part, start the track, tap tempo, loop.", 13);
+        p.action ("MIDI monitor...", "Every message your inputs hear, as it arrives: which input and device, the channel, what it was and what became of it. For finding out what a pad, a pedal or a knob really sends.", 21);
         p.action ("Rescan MIDI devices", "Looks again for keyboards and MIDI devices. StageRig notices most by itself.", 3);
 
         p.header ("How sounds change");

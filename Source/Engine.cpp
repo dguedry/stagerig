@@ -314,6 +314,7 @@ struct Engine::InputRuntime
     std::atomic<int> channel { 0 };
     std::atomic<bool> respondToProgramChange { true };
     std::atomic<int> programChangeChannel { InputDef::pcChannelSameAsNotes };
+    std::atomic<uint32_t> midiSeen { 0 };                    // messages taken in: the list's light watches it change
     std::atomic<bool> audio { false };                       // an audio input: the signal is the instrument
     std::atomic<bool> track { false };                       // the backing track: its MIDI files play here
     std::atomic<int> audioLeft { 0 }, audioRight { 1 };      // device input channels; right -1 = mono
@@ -6692,6 +6693,7 @@ void Engine::receiveMidi (const String& id, const MidiMessage& m, int64 exact)
         auto& in = *runtimes[(size_t) i];
         if (in.deviceIdentifier == id)
         {
+            sawMidi (in, i, m, 0, -1);
             recorder.writeMidi (i, m);
             routeMidi (in, i, m, exact);
         }
@@ -6706,10 +6708,86 @@ void Engine::receiveMidi (const String& id, const MidiMessage& m, int64 exact)
             const int notes = in.channel.load(), pc = in.programChangeChannel.load();
             const int to = m.isProgramChange() && pc != InputDef::pcChannelSameAsNotes ? 0 : notes;
             if (to >= 1 && to <= 16) c.setChannel (to);
+            sawMidi (in, i, m, c.getChannel() != m.getChannel() ? c.getChannel() : 0, in.extraIdentifiers.indexOf (id));
             recorder.writeMidi (i, c);
             routeMidi (in, i, c, -1);
         }
     }
+}
+
+/** MIDI thread, under the lock: counted for the list's light, and kept for the
+    monitor while it is open -- as the device sent it, with what became of it. */
+void Engine::sawMidi (InputRuntime& in, int i, const MidiMessage& asSent, int movedTo, int extra)
+{
+    in.midiSeen.fetch_add (1, std::memory_order_relaxed);
+    if (! monitorOn.load (std::memory_order_relaxed) || asSent.getRawDataSize() > 3) return;
+
+    const int ch = movedTo > 0 ? movedTo : asSent.getChannel();
+    const int notes = in.channel.load();
+    auto what = MidiSeen::What::plain;
+    int wants = 0;
+    if (asSent.isProgramChange())
+    {
+        const int pc = in.programChangeChannel.load();
+        if (! in.respondToProgramChange.load())      what = MidiSeen::What::respondOff;
+        else if (acceptsProgramChangeOn (in, ch))    what = MidiSeen::What::accepted;
+        else { what = MidiSeen::What::wrongProgramChannel; wants = pc == InputDef::pcChannelSameAsNotes ? notes : pc; }
+    }
+    else if (notes != 0 && ch != notes) { what = MidiSeen::What::otherChannel; wants = notes; }
+
+    SeenRaw r {};
+    r.timeMs = Time::getMillisecondCounterHiRes();
+    r.input = i;
+    r.size = (uint8) asSent.getRawDataSize();
+    std::memcpy (r.bytes, asSent.getRawData(), r.size);
+    r.movedTo = (int8) movedTo; r.extra = (int8) jlimit (-1, 127, extra); r.what = (int8) what; r.wants = (int8) wants;
+    const SpinLock::ScopedLockType sl (seenLock);
+    seen[(size_t) (seenCount % seenSize)] = r;
+    ++seenCount;
+}
+
+uint32 Engine::getInputMidiCount (int inputIndex) const
+{
+    if (! validInput (inputIndex) || inputIndex >= (int) runtimes.size()) return 0;
+    return runtimes[(size_t) inputIndex]->midiSeen.load (std::memory_order_relaxed);
+}
+
+void Engine::setMidiMonitor (bool on) { monitorOn.store (on); }
+
+uint64 Engine::readMidiSeen (std::vector<MidiSeen>& out, uint64 since) const
+{
+    std::vector<SeenRaw> raw;
+    uint64 newest = 0;
+    {
+        const SpinLock::ScopedLockType sl (seenLock);
+        newest = seenCount;
+        const uint64 from = jmax (since, newest > (uint64) seenSize ? newest - (uint64) seenSize : (uint64) 0);
+        raw.reserve ((size_t) (newest - jmin (newest, from)));
+        for (uint64 k = from; k < newest; ++k) raw.push_back (seen[(size_t) (k % seenSize)]);
+    }
+    if (raw.empty()) return newest;
+
+    // Which added controller: the port's name, looked up here and not on the MIDI thread.
+    const auto devices = MidiInput::getAvailableDevices();
+    for (const auto& r : raw)
+    {
+        MidiSeen m;
+        m.timeMs = r.timeMs; m.input = r.input;
+        m.message = MidiMessage (r.bytes, (int) r.size);
+        m.movedToChannel = r.movedTo; m.what = (MidiSeen::What) r.what; m.wants = r.wants;
+        if (r.extra >= 0)
+        {
+            String id;
+            {
+                const ScopedLock sl (lock);
+                if (r.input >= 0 && r.input < (int) runtimes.size()) id = runtimes[(size_t) r.input]->extraIdentifiers[r.extra];
+            }
+            for (const auto& d : devices) if (d.identifier == id) m.controller = d.name;
+            if (m.controller.isEmpty()) m.controller = "an added controller";
+        }
+        out.push_back (std::move (m));
+    }
+    return newest;
 }
 
 void Engine::injectMidi (int inputIndex, const MidiMessage& m)
@@ -6720,6 +6798,7 @@ void Engine::injectMidi (int inputIndex, const MidiMessage& m)
         stamped.setTimeStamp (Time::getMillisecondCounterHiRes() * 0.001);
 
     const ScopedLock sl (lock);
+    if (inputIndex >= 0 && inputIndex < (int) runtimes.size()) sawMidi (*runtimes[(size_t) inputIndex], inputIndex, stamped, 0, -1);
     if (inputIndex >= 0 && inputIndex < (int) runtimes.size()) recorder.writeMidi (inputIndex, stamped);
     if (inputIndex >= 0 && inputIndex < (int) runtimes.size())
         routeMidi (*runtimes[(size_t) inputIndex], inputIndex, stamped);
@@ -6733,6 +6812,7 @@ void Engine::injectMidi2 (int inputIndex, const universal_midi_packets::View& v)
         if (m.getChannel() == 0) return;
         const ScopedLock sl (lock);
         if (inputIndex < 0 || inputIndex >= (int) runtimes.size()) return;
+        sawMidi (*runtimes[(size_t) inputIndex], inputIndex, m, 0, -1);
         recorder.writeMidi (inputIndex, m);
         routeMidi (*runtimes[(size_t) inputIndex], inputIndex, m, exact);
     });

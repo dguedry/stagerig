@@ -17,6 +17,7 @@
 #include "GmMixer.h"
 #include "Confirm.h"
 #include "LevelMeter.h"
+#include "MidiMonitor.h"
 #include "PluginView.h"
 #include "QrCode.h"
 #include "MappingSuggestions.h"
@@ -465,6 +466,16 @@ public:
 
         if (def.isAudio())
             LevelMeterPainter::paint (g, { w - 104, 6, 96, 12 }, engine.getInputLevel (row));
+
+        /* A light that blinks when MIDI arrives, from the keyboard or a controller
+           added to it: the answer to "is it reaching StageRig at all?". */
+        if (! def.isTrack())
+        {
+            const bool lit = (size_t) row < midiLitUntil.size() && Time::getMillisecondCounterHiRes() < midiLitUntil[(size_t) row];
+            const Rectangle<float> dot ((float) (def.isAudio() ? w - 120 : w - 20), 8.0f, 8.0f, 8.0f);
+            g.setColour (lit ? amber : textDim.withAlpha (0.35f));
+            g.fillEllipse (dot);
+        }
     }
 
     void selectedRowsChanged (int row) override { if (row >= 0 && row < (int) shown.size()) owner_select (shown[(size_t) row]); }
@@ -473,6 +484,19 @@ private:
     void timerCallback() override
     {
         lookForKey();
+        // The MIDI lights: lit for a moment after each message, repainted only when one changes.
+        {
+            const int n = (int) engine.getSetup().inputs.size();
+            const double now = Time::getMillisecondCounterHiRes();
+            midiCounts.resize ((size_t) n, 0); midiLitUntil.resize ((size_t) n, 0.0); midiShownLit.resize ((size_t) n, false);
+            for (int i = 0; i < n; ++i)
+            {
+                const auto count = engine.getInputMidiCount (i);
+                if (count != midiCounts[(size_t) i]) { midiCounts[(size_t) i] = count; midiLitUntil[(size_t) i] = now + 120.0; }
+                const bool lit = now < midiLitUntil[(size_t) i];
+                if (lit != midiShownLit[(size_t) i]) { midiShownLit[(size_t) i] = lit; list.repaint(); }
+            }
+        }
         // Repaint only the audio rows, and only when their meter would look different.
         const auto& inputs = engine.getSetup().inputs;
         for (int i = 0; i < (int) inputs.size(); ++i)
@@ -486,6 +510,9 @@ private:
         }
     }
     std::vector<int> meterKeys;
+    std::vector<uint32> midiCounts;
+    std::vector<double> midiLitUntil;
+    std::vector<bool> midiShownLit;
 
 public:
     /** The input was chosen elsewhere (the Stage view's readout): the list and its editor show that one too. */
@@ -5837,6 +5864,12 @@ private:
     std::atomic<bool> stale { false };
 };
 
+void MainComponent::showMidiMonitor()
+{
+    if (midiMonitorWindow != nullptr) { midiMonitorWindow->toFront (true); return; }
+    midiMonitorWindow = perf::theme::launchDialog (new perf::MidiMonitorComponent (engine), "MIDI monitor", 860, 420);
+}
+
 void MainComponent::showMixer()
 {
     if (mixerWindow != nullptr) { mixerWindow->toFront (true); return; }
@@ -6798,6 +6831,7 @@ void MainComponent::runOption (int r)
         case 5: showOutputs(); break;
         case 19: showSends (-1); break;
         case 20: showMixer(); break;
+        case 21: showMidiMonitor(); break;
         case 7: chooseGmSoundfont(); break;
         case 11: showShowCheck(); break;
         case 12: showControllers(); break;

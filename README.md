@@ -60,6 +60,9 @@ other plugin, and it plays sampled instruments itself.
   loaded once for the whole setup: each sound sends to it at its own level,
   and its tail rings on across a change. Audio inputs have a **tuner**,
   which silences the sound while you tune.
+- **A MIDI monitor, and a light on every input.** Each input blinks when
+  MIDI reaches it, and the monitor lists every message as it arrives: which
+  device and channel, what it was, and what became of it.
 - **A mixer, and parts that fade.** One window shows every level with a
   meter: each instrument of the sounds in play, the send effects, the
   outputs. A song's part can fade its instruments in and out over 1 to 16

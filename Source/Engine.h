@@ -325,6 +325,27 @@ public:
         Zero for a keyboard input. Read from any thread. */
     struct InputLevel { float left = 0.0f, right = 0.0f; bool clipped = false; };
     InputLevel getInputLevel (int inputIndex) const;
+    /** How many MIDI messages this input has taken in since the start, from its
+        keyboard and its added controllers: it only ever counts up, so a light
+        that blinks watches it change. Read from any thread. */
+    juce::uint32 getInputMidiCount (int inputIndex) const;
+
+    /** One message as an input heard it, for the MIDI monitor. */
+    struct MidiSeen
+    {
+        enum class What { plain, accepted, respondOff, wrongProgramChannel, otherChannel };
+        double timeMs = 0.0;             // Time::getMillisecondCounterHiRes when it came
+        int input = 0;
+        juce::MidiMessage message;       // as the device sent it, on the channel it sent it on
+        int movedToChannel = 0;          // an added controller's message, moved to this channel; 0 = where it came
+        juce::String controller;         // the added controller it came from; empty = the input's own keyboard
+        What what = What::plain;         // a program change: accepted or why not; anything else off the input's channel: otherChannel
+        int wants = 0;                   // the channel the input wanted instead (wrongProgramChannel, otherChannel)
+    };
+    /** The monitor is open: messages are kept (the last thousand) while it is. */
+    void setMidiMonitor (bool on);
+    /** Appends the messages kept after number `since` and returns the newest's number, to ask from next time. */
+    juce::uint64 readMidiSeen (std::vector<MidiSeen>& out, juce::uint64 since) const;
     /** Opens the device's inputs if none are, best effort: the output device's
         own inputs, with its default channels. False when that cannot be done,
         in which case Audio settings is where to choose one. */
@@ -1064,6 +1085,16 @@ private:
     void pedalPressed (int inputIndex, InputRuntime&, Pedal);    // MIDI thread: what a press does
 
     juce::CriticalSection lock;          // guards runtimes for audio + midi threads
+
+    /* The MIDI monitor's record: written on the MIDI thread while the monitor is
+       open, read by its window. Small fixed entries, so nothing is allocated there. */
+    struct SeenRaw { double timeMs; int input; juce::uint8 bytes[3]; juce::uint8 size; juce::int8 movedTo, extra, what, wants; };
+    static constexpr int seenSize = 1024;
+    std::array<SeenRaw, seenSize> seen {};
+    juce::uint64 seenCount = 0;                       // guarded by seenLock
+    mutable juce::SpinLock seenLock;
+    std::atomic<bool> monitorOn { false };
+    void sawMidi (InputRuntime&, int inputIndex, const juce::MidiMessage& asSent, int movedTo, int extra);
     juce::CriticalSection eventLock;
     std::vector<Event> pendingEvents, handlingEvents;
 
