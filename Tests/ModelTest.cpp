@@ -97,6 +97,7 @@ int main()
         sg.click = true; sg.beatsPerBar = 3; sg.firstBeat = 0.25; sg.startSeconds = 1.79; sg.trackBpm = 117.4; sg.transposeTrack = true; sg.jumpAt = SongDef::JumpAt::nextBar;
         sg.keyRoot = 2; sg.keyMode = 1;                                           // D natural minor
         sg.markers = { { "Intro", 0.0, true }, { "Verse", 8.5, false } };
+        sg.markers[1].fadeSeconds = 4.0;
         {
             ActionDef prog; prog.kind = ActionDef::Kind::program; prog.input = 1; prog.program = 7;
             ActionDef part; part.kind = ActionDef::Kind::part; part.channel = 10; part.on = false;
@@ -316,6 +317,7 @@ int main()
     CHECK (loaded.songs[0].stems[1].displayName() == "click");
     CHECK (loaded.songs[0].markers.size() == 2 && loaded.songs[0].markers[0].vamp && loaded.songs[0].markers[1].name == "Verse"
            && std::abs (loaded.songs[0].markers[1].seconds - 8.5) < 1e-9);
+    CHECK (loaded.songs[0].markers[0].fadeSeconds == 0.0 && std::abs (loaded.songs[0].markers[1].fadeSeconds - 4.0) < 1e-9);
     CHECK (loaded.songs[0].countInBeats == 4 && loaded.songs[0].countInOutput == 1 && loaded.transportCC == 85);
     CHECK (loaded.clockOut.size() == 2 && loaded.clockOut[0].identifier == "alsa:20:0" && loaded.clockOut[1].name == "Minilogue");
     {

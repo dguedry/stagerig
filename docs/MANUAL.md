@@ -1390,6 +1390,15 @@ or a hardware synth, or any instrument or effect by hand) and **^** to move
 it up; click a name to rename it. Entering the song enters its first part,
 and the part in play is lit.
 
+**Fades.** A part normally puts each instrument where it belongs at once.
+Pick a time in the part's **No fade** box (1, 2, 4, 8 or 16 seconds) and
+the instruments glide there instead when the part is entered: one the part
+switches on fades in, one it switches off fades out with the notes you were
+holding still ringing, and a level that changes moves smoothly. A pad that
+swells in under the last chorus, or strings that fade away through the
+outro, is a part with a fade. It is the instruments' levels that fade;
+effects and sounds still switch at once.
+
 What a part does to an instrument or an effect is for the part only: the
 sound as saved is never changed by playing it, and picking the sound any
 other way -- from the list, a pedal, the keyboard's own buttons -- plays it

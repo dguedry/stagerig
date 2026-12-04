@@ -748,6 +748,7 @@ var MarkerDef::toVar() const
     o->setProperty ("name", name);
     o->setProperty ("seconds", seconds);
     if (vamp) o->setProperty ("vamp", true);
+    if (fadeSeconds > 0.0) o->setProperty ("fade", fadeSeconds);
     if (! actions.empty())
     {
         Array<var> arr;
@@ -763,6 +764,7 @@ MarkerDef MarkerDef::fromVar (const var& v)
     m.name    = propStr (v, "name");
     m.seconds = jmax (0.0, prop<double> (v, "seconds", 0.0));
     m.vamp    = prop<bool> (v, "vamp", false);
+    m.fadeSeconds = jlimit (0.0, 60.0, prop<double> (v, "fade", 0.0));
     if (auto* arr = v.getProperty ("actions", var()).getArray())
         for (const auto& a : *arr) m.actions.push_back (ActionDef::fromVar (a));
     return m;

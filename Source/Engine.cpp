@@ -107,6 +107,12 @@ struct Engine::SlotRuntime : public PluginNode
     bool isSharedSlot = false;
     std::atomic<int> sharedIndex { -1 };
     bool sharedWasOn = true;       // audio thread: to let go of its notes when the row is switched off
+    /** How long the next change of level (or on and off) takes to be heard:
+        a part that fades its instruments. Never less than a click-free moment. */
+    std::atomic<float> glideSeconds { 0.0f };
+    // Audio thread: the level heard now, where it is heading, and how fast.
+    float shownGain = -1.0f, glideTarget = -1.0f, glideStep = 0.0f;
+    uint32 mixedAtMs = 0;
     /** Whether it takes notes: a running plugin, a running GM player, an
         external instrument, another input, or anything with a MIDI chain
         (whose sends and processors want them). */
@@ -116,6 +122,7 @@ struct Engine::SlotRuntime : public PluginNode
     {
         enabled.store (d.enabled);
         gain.store (Decibels::decibelsToGain (d.gainDb, -60.0f));
+        glideSeconds.store (0.0f);
         transpose.store (d.transpose);
         lowKey.store (d.lowKey);
         highKey.store (d.highKey);
@@ -3381,13 +3388,14 @@ void Engine::selectScene (int index)
     if (index < 0 || index >= (int) song.markers.size()) return;
     currentScene = index;
     const auto actions = song.markers[(size_t) index].actions;      // a copy: an action may edit the setup
+    const float fade = (float) song.markers[(size_t) index].fadeSeconds;
     restorePartPresets (actions);
     // A part without a tempo of its own plays at the song's, when another part changes it.
     const auto isTempo = [] (const ActionDef& a) { return a.kind == ActionDef::Kind::tempo; };
     if (song.tempoBpm > 0.0 && std::none_of (actions.begin(), actions.end(), isTempo)
         && std::any_of (song.markers.begin(), song.markers.end(), [&] (const MarkerDef& m) { return std::any_of (m.actions.begin(), m.actions.end(), isTempo); }))
         setTempoBpm (song.tempoBpm);
-    for (const auto& a : actions) performAction (songIndex, a);
+    for (const auto& a : actions) performAction (songIndex, a, fade);
     listeners.call ([] (Listener& l) { l.transportChanged(); });
 }
 
@@ -3672,7 +3680,7 @@ void Engine::restorePartPresets (const std::vector<ActionDef>& upcoming)
                 p->setState (def->slots[(size_t) k[2]].state);
 }
 
-void Engine::performAction (int songIndex, const ActionDef& a)
+void Engine::performAction (int songIndex, const ActionDef& a, float fadeSeconds)
 {
     switch (a.kind)
     {
@@ -3693,7 +3701,7 @@ void Engine::performAction (int songIndex, const ActionDef& a)
             break;
         case ActionDef::Kind::instrument:
             if (validInput (a.input))
-                setSlotLive (a.input, a.program >= 0 ? a.program : setup.inputs[(size_t) a.input].currentProgram, a.slot, a.on, a.gainDb);
+                setSlotLive (a.input, a.program >= 0 ? a.program : setup.inputs[(size_t) a.input].currentProgram, a.slot, a.on, a.gainDb, fadeSeconds);
             break;
         case ActionDef::Kind::tempo:
             setTempoBpm (a.bpm);
@@ -5094,10 +5102,11 @@ void Engine::setSlotGainDb (int inputIndex, int program, int slotIndex, float dB
     else setSlotGainDbInSound (inputIndex, program, slotIndex, dB);
 }
 
-void Engine::setSlotLive (int inputIndex, int program, int slotIndex, bool on, float gainDb)
+void Engine::setSlotLive (int inputIndex, int program, int slotIndex, bool on, float gainDb, float fadeSeconds)
 {
     auto* rt = getLoaded (inputIndex, program);
     if (rt == nullptr || slotIndex < 0 || slotIndex >= (int) rt->slots.size()) return;
+    rt->slots[(size_t) slotIndex]->glideSeconds.store (jlimit (0.0f, 60.0f, fadeSeconds));
     rt->slots[(size_t) slotIndex]->enabled.store (on);
     rt->slots[(size_t) slotIndex]->gain.store (Decibels::decibelsToGain (jlimit (-60.0f, 12.0f, gainDb), -60.0f));
     listeners.call ([=] (Listener& l) { l.slotLiveChanged (inputIndex, program, slotIndex); });
@@ -6422,7 +6431,8 @@ void Engine::handleAsyncUpdate()
                     {
                         const auto actions = song.markers[(size_t) mk].actions;      // a copy: an action may edit the setup
                         restorePartPresets (actions);
-                        for (const auto& a : actions) performAction (trackSong, a);
+                        const float fade = (float) song.markers[(size_t) mk].fadeSeconds;
+                        for (const auto& a : actions) performAction (trackSong, a, fade);
                     }
                 }
                 break;
@@ -6946,6 +6956,7 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
                                                float* const* out, int numOut, int numSamples,
                                                const AudioIODeviceCallbackContext&)
 {
+    ++callbackCount;
     /* JUCE's ALSA thread is an ordinary high-priority thread, while the plugin
        hosts' audio threads are realtime and wait on it -- so the rig ran at the
        priority of its least urgent part, and a busy desktop could hold the
@@ -7687,6 +7698,7 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
             slot->plugin->beginProcess (nullptr, nullptr, slot->midi, numSamples);
     }
 
+    const uint32 mixNowMs = callbackCount;       // which callback this is: a slot not mixed in the last one was not playing
     for (auto& slot : prog.slots)
     {
         AudioBuffer<float> stereo (slot->stereo.getArrayOfWritePointers(), 2, numSamples);
@@ -7771,12 +7783,42 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
         }
         runChain (slot->effects, slot->midi, stereo, numSamples);
 
-        const float g = slot->enabled.load() ? slot->gain.load() : 0.0f;
-        if (g <= 0.0f) continue;
+        /* Its level moves to where it should be instead of jumping there:
+           in a moment for an ordinary change (no click), over the part's
+           fade time when a part asked for one. A sound that was not playing
+           starts where it should be. */
+        const float target = slot->enabled.load() ? slot->gain.load() : 0.0f;
+        if (slot->shownGain < 0.0f || mixNowMs - slot->mixedAtMs > 1)
+            slot->shownGain = slot->glideTarget = target;
+        slot->mixedAtMs = mixNowMs;
+        if (target != slot->glideTarget)
+        {
+            slot->glideTarget = target;
+            const float secs = jmax (0.01f, slot->glideSeconds.load (std::memory_order_relaxed));
+            slot->glideStep = std::abs (target - slot->shownGain) / (secs * (float) sampleRate);
+        }
+        const float from = slot->shownGain;
+        float to = from;
+        if (from != target)
+        {
+            const float d = slot->glideStep * (float) numSamples;
+            to = target > from ? jmin (target, from + d) : jmax (target, from - d);
+            if (d <= 0.0f) to = target;
+        }
+        slot->shownGain = to;
+        if (from <= 0.0f && to <= 0.0f) continue;
         float pl = 1.0f, pr = 1.0f;
         panGains (slot->pan.load(), pl, pr);
-        mix.addFrom (0, 0, stereo, 0, 0, numSamples, g * pl);
-        mix.addFrom (1, 0, stereo, 1, 0, numSamples, g * pr);
+        if (from == to)
+        {
+            mix.addFrom (0, 0, stereo, 0, 0, numSamples, to * pl);
+            mix.addFrom (1, 0, stereo, 1, 0, numSamples, to * pr);
+        }
+        else
+        {
+            mix.addFromWithRamp (0, 0, stereo.getReadPointer (0), numSamples, from * pl, to * pl);
+            mix.addFromWithRamp (1, 0, stereo.getReadPointer (1), numSamples, from * pr, to * pr);
+        }
     }
 
     runChain (prog.effects, prog.programMidi, mix, numSamples);

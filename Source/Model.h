@@ -572,6 +572,9 @@ struct MarkerDef
     juce::String name;
     double seconds = 0.0;
     bool vamp = false;
+    /** How long this part's instrument levels take to get where its actions
+        put them: one switched on fades in, one switched off fades out. 0: at once. */
+    double fadeSeconds = 0.0;
     std::vector<ActionDef> actions;
 
     juce::var toVar() const;

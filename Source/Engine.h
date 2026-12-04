@@ -503,7 +503,7 @@ public:
     bool isTrackSectionVamp (int i) const           { return player != nullptr && player->isSectionVamp (i); }
     int  getTrackSectionMarker (int i) const        { return player != nullptr ? player->getSectionMarker (i) : -1; }
     /** Does what one action says, now: the section's cue sheet, one line. Also for trying one out from the window. */
-    void performAction (int songIndex, const ActionDef&);
+    void performAction (int songIndex, const ActionDef&, float fadeSeconds = 0.0f);
     /** A line of words for an action, for the window and the tablet. */
     juce::String describeAction (const ActionDef&) const;
     /** Message thread: the MIDI output ports StageRig can send to, for choosing one. */
@@ -622,7 +622,7 @@ public:
     void setSlotGainDbInSound  (int inputIndex, int program, int slot, float);
     /** A scene's instrument action: on or off and at a level for now, the
         program as saved left as it is (selectProgram puts it back). */
-    void setSlotLive (int inputIndex, int program, int slot, bool on, float gainDb);
+    void setSlotLive (int inputIndex, int program, int slot, bool on, float gainDb, float fadeSeconds = 0.0f);
     /** What the instrument does now: a scene's live setting, else as saved. */
     bool  slotEnabledNow (int inputIndex, int program, int slot) const;
     float slotGainDbNow  (int inputIndex, int program, int slot) const;
@@ -1096,6 +1096,7 @@ private:
     bool keepsMidiPortsRead = false;      // not in the tests, which run without the sound card or the keyboards
     int currentScene = -1;       // of the song in play, when it has scenes
     std::atomic<int> lateBlocks { 0 };
+    juce::uint32 callbackCount = 0;       // audio thread: counts the callbacks
     std::atomic<int> lastBlockSamples { 0 };
     timespec blockDeadline {};
     TouchedParam lastTouched;

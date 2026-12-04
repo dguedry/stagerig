@@ -1968,6 +1968,21 @@ private:
                 up.setEnabled (index > 0);
                 up.onClick = [this] { owner.moveScene (index, index - 1); };
             }
+            addAndMakeVisible (fade);
+            fade.addItem ("No fade", 1);
+            for (int i = 0; i < 5; ++i) fade.addItem ("Fade " + String (fadeTimes[i]) + " s", i + 2);
+            {
+                int pick = 1;
+                for (int i = 0; i < 5; ++i) if (m.fadeSeconds >= fadeTimes[i] - 0.25) pick = i + 2;
+                fade.setSelectedId (pick, dontSendNotification);
+            }
+            fade.setTooltip ("How long this part's instruments take to reach their levels: one the part switches on fades in, one it switches off fades out");
+            fade.onChange = [this]
+            {
+                const int id = fade.getSelectedId();
+                const double secs = id >= 2 ? (double) fadeTimes[id - 2] : 0.0;
+                owner.updateMarker (index, [secs] (MarkerDef& d) { d.fadeSeconds = secs; });
+            };
             addAndMakeVisible (capture);
             capture.setTooltip ("This part becomes what every keyboard plays right now: its sound, each instrument on or off and at its level. Its other actions stay.");
             capture.onClick = [this] { owner.captureScene (index); };
@@ -1997,6 +2012,7 @@ private:
             go.setBounds (r.removeFromRight (44));       r.removeFromRight (6);
             actions.setBounds (r.removeFromRight (96));  r.removeFromRight (6);
             capture.setBounds (r.removeFromRight (76));  r.removeFromRight (6);
+            fade.setBounds (r.removeFromRight (92));     r.removeFromRight (6);
             if (byHand)
             {
                 up.setBounds (r.removeFromRight (28));       r.removeFromRight (6);
@@ -2013,6 +2029,8 @@ private:
         bool byHand, isCurrent;
         Label num, name, time;
         ToggleButton vamp { "Vamp" };
+        ComboBox fade;
+        static constexpr int fadeTimes[5] = { 1, 2, 4, 8, 16 };
         TextButton go { "Go" }, actions, remove { "X" }, capture { "Capture" }, up { "^" };
     };
 

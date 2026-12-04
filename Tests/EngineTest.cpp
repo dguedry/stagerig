@@ -4517,6 +4517,25 @@ int main()
             CHECK (levels (8)[0] > 0.01f);
         }
 
+        /* A part's fade: an instrument's level glides to where it is going
+           over the time asked for, instead of jumping; without one it is
+           there in a moment. */
+        {
+            const float full = levels (8)[0];
+            engine.setSlotLive (0, 70, 0, false, 0.0f, 1.0f);            // off, over a second
+            const double rate = engine.getSampleRate();
+            const int blocksInHalf = (int) (rate * 0.5 / kBlock);
+            for (int b = 0; b < blocksInHalf - 1; ++b) levels (1);
+            const float half = levels (1)[0];
+            for (int b = 0; b < blocksInHalf + 2; ++b) levels (1);
+            const float gone = levels (2)[0];
+            std::printf ("     fading out over 1 s: %.4f, halfway %.4f, after %.5f\n", full, half, gone);
+            CHECK (full > 0.01f && half > full * 0.3f && half < full * 0.7f && gone < full * 0.01f);
+            CHECK (! engine.slotEnabledNow (0, 70, 0));
+            engine.setSlotLive (0, 70, 0, true, 0.0f);                   // back, at once
+            CHECK (levels (8)[0] > full * 0.8f);
+        }
+
         engine.injectMidi (0, MidiMessage::noteOff (1, 60));
         render (engine, 30);
     }
