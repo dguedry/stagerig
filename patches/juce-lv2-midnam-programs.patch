@@ -1,0 +1,140 @@
+diff --git a/modules/juce_audio_processors_headless/format_types/juce_LV2PluginFormatImpl.h b/modules/juce_audio_processors_headless/format_types/juce_LV2PluginFormatImpl.h
+index c4590ca..b1f3039 100644
+--- a/modules/juce_audio_processors_headless/format_types/juce_LV2PluginFormatImpl.h
++++ b/modules/juce_audio_processors_headless/format_types/juce_LV2PluginFormatImpl.h
+@@ -3539,7 +3539,7 @@ public:
+     AudioProcessorEditor* createEditor() override { return nullptr; }
+     bool hasEditor() const override { return false; }
+ 
+-    int getNumPrograms() override { return (int) presetUris.size(); }
++    int getNumPrograms() override { return presetUris.empty() ? (int) midnamPrograms.size() : (int) presetUris.size(); }
+ 
+     int getCurrentProgram() override
+     {
+@@ -3550,6 +3550,20 @@ public:
+     {
+         JUCE_ASSERT_MESSAGE_THREAD;
+ 
++        // StageRig: a plugin whose programs are named through Ardour's midnam interface
++        // (setBfree) is switched with a MIDI program change, sent with its next block
++        if (presetUris.empty() && isPositiveAndBelow (newProgram, midnamPrograms.size()))
++        {
++            lastAppliedPreset = newProgram;
++            pendingProgramChange = midnamPrograms[(size_t) newProgram].second;
++
++            // A host reads the plugin's state next, to keep the sound: wait (briefly) for the
++            // audio thread to have played the change, so that state is the program's
++            for (int waited = 0; pendingProgramChange.load() >= 0 && active && waited < 250; waited += 5)
++                Thread::sleep (5);
++            return;
++        }
++
+         if (! isPositiveAndBelow (newProgram, presetUris.size()))
+             return;
+ 
+@@ -3565,6 +3579,9 @@ public:
+         if (isPositiveAndBelow (program, presetUris.size()))
+             return loadStateWithUri (presetUris[(size_t) program]).getLabel();
+ 
++        if (presetUris.empty() && isPositiveAndBelow (program, midnamPrograms.size()))
++            return midnamPrograms[(size_t) program].first;
++
+         return {};
+     }
+ 
+@@ -3675,6 +3692,60 @@ private:
+           instance (std::move (in))
+     {
+         applyStateWithAppropriateLocking (std::move (stateToApply), ConcurrentWithAudioCallback::no);
++
++        if (presetUris.empty())
++            readMidnamPrograms();
++    }
++
++    /*  StageRig: Ardour's midnam extension (http://ardour.org/lv2/midnam). A plugin
++        offering it (setBfree) names its programs in a MIDNAM document; each is chosen
++        with a MIDI program change. Read here when the plugin has no LV2 presets. */
++    struct MidnamInterface
++    {
++        char* (*midnam) (LV2_Handle);
++        char* (*model) (LV2_Handle);
++        void (*free) (char*);
++    };
++
++    void readMidnamPrograms()
++    {
++        const auto ext = instance->instance.getExtensionData<MidnamInterface> (world->newUri ("http://ardour.org/lv2/midnam#interface"));
++
++        if (! ext.valid || ext.extension.midnam == nullptr)
++            return;
++
++        auto* text = ext.extension.midnam (instance->instance.getHandle());
++
++        if (text == nullptr)
++            return;
++
++        const String doc = String::fromUTF8 (text);
++
++        if (ext.extension.free != nullptr)
++            ext.extension.free (text);
++
++        const auto xml = parseXML (doc);
++
++        if (xml == nullptr)
++            return;
++
++        std::function<void (const XmlElement&)> look = [&] (const XmlElement& e)
++        {
++            if (e.hasTagName ("Patch") && e.hasAttribute ("ProgramChange"))
++            {
++                const auto pc = e.getIntAttribute ("ProgramChange", -1);
++
++                if (isPositiveAndBelow (pc, 128))
++                    midnamPrograms.emplace_back (e.getStringAttribute ("Name").trim(), pc);
++
++                return;
++            }
++
++            for (auto* child : e.getChildIterator())
++                look (*child);
++        };
++
++        look (*xml);
+     }
+ 
+     void setStateInformationImpl (const void* data, int size, ConcurrentWithAudioCallback concurrent)
+@@ -3710,9 +3781,16 @@ private:
+ 
+     void processBlockImpl (AudioBuffer<float>& audio, MidiBuffer& midi)
+     {
++        // Not in the first block after a state was restored: setBfree builds the restored
++        // organ aside and swaps it in at the end of that block, so a change in it is lost
++        if (! restoredSinceRun.load())
++            if (const auto pc = pendingProgramChange.exchange (-1); pc >= 0)
++                midi.addEvent (MidiMessage::programChange (1, pc), 0);
++
+         preparePortsForRun (audio, midi);
+ 
+         instance->instance.run (static_cast<uint32_t> (audio.getNumSamples()));
++        restoredSinceRun = false;
+         instance->features.processResponses();
+ 
+         processPortsAfterRun (midi);
+@@ -3753,6 +3831,7 @@ private:
+         }
+ 
+         parameterValues.updateFromControlPorts (controlPortStructure);
++        restoredSinceRun = true;
+     }
+ 
+     PluginState loadStateWithUri (const String& str)
+@@ -4195,6 +4274,9 @@ private:
+                                                        : nullptr;
+ 
+     int lastAppliedPreset = 0;
++    std::vector<std::pair<String, int>> midnamPrograms;     // StageRig: name, MIDI program number
++    std::atomic<int> pendingProgramChange { -1 };
++    std::atomic<bool> restoredSinceRun { false };
+     bool hasThreadSafeRestore = plugin.hasExtensionData (world->newUri (LV2_STATE__threadSafeRestore));
+     bool active { false };
+ 
