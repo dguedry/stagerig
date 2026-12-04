@@ -296,7 +296,11 @@ Each keyboard input has, below the list:
   box is set to, so everything that listens to the keyboard listens to them
   too: **Learn MIDI** in the mappings, the knobs taught in the Controls
   panel, the pedal jobs (next song, next sound, tap tempo), and Sound
-  Change. A pad box's pads play notes like keys. The button then names them
+  Change. A pad box's pads play notes like keys. Its program changes are
+  moved to the keyboard's channel too -- unless **Arrive on** names a channel
+  or says *Any channel*: then they keep the channel the box sends them on, so
+  **Arrive on** *Ch 2* takes only the program changes the box sends on
+  channel 2. The button then names them
   (**Also: LPD8**); one that is not plugged in is marked *unplugged* and
   joins in again when it is. Untick it in the same list to take it off.
 - **Channel** -- **All channels** takes everything the device sends, or pick
@@ -316,6 +320,8 @@ Each keyboard input has, below the list:
   front-panel buttons select StageRig sounds. *Any channel* accepts sound
   changes from anywhere on that MIDI port: the setting to try when they are
   not getting through and you do not know what the keyboard sends.
+  A named channel also applies to the keyboard's added controllers: only
+  program changes they send on that channel get through.
 - A keyboard that speaks MIDI 2.0 is heard as MIDI 2.0 by itself: its knobs,
   pedals, pressure and pitch bend arrive at full resolution instead of in
   MIDI 1.0's 128 steps, so a slow sweep of a mapped knob, a keyboard knob or

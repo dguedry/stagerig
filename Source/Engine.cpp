@@ -6699,12 +6699,12 @@ void Engine::receiveMidi (const String& id, const MidiMessage& m, int64 exact)
         {
             /* One of the keyboard's extra controllers: as if the keyboard sent
                it, so on its channel -- whatever channel the box was set to. A
-               program change goes to the channel the input takes them on. */
+               program change does the same, unless the input names the one
+               channel it takes them on: then the box's own channel decides,
+               which is how its program changes are kept out, or let in alone. */
             MidiMessage c (m);
             const int notes = in.channel.load(), pc = in.programChangeChannel.load();
-            const int to = ! m.isProgramChange() ? notes
-                         : pc == InputDef::pcChannelSameAsNotes ? notes
-                         : pc == InputDef::pcChannelAny ? 0 : pc;
+            const int to = m.isProgramChange() && pc != InputDef::pcChannelSameAsNotes ? 0 : notes;
             if (to >= 1 && to <= 16) c.setChannel (to);
             recorder.writeMidi (i, c);
             routeMidi (in, i, c, -1);

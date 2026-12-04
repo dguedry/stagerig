@@ -2194,13 +2194,29 @@ int main()
                 CHECK (engine.getSetup().inputs[0].extraDeviceNames == StringArray { "StageRig Test Pads" });
                 CHECK (waitFor ([&] { return engine.getInputExtraDevicesHeard (0).contains ("StageRig Test Pads"); }));
                 // Channel 10 from the box, held with the sustain pedal: heard on the keyboard's channel 3.
-                CHECK (waitLong ([&] { pads->sendMessageNow (MidiMessage::noteOn (10, 60, (uint8) 100));
+                const bool delivers = waitLong ([&] { pads->sendMessageNow (MidiMessage::noteOn (10, 60, (uint8) 100));
                                       pads->sendMessageNow (MidiMessage::controllerEvent (10, 64, 127));
-                                      render (engine, 1); return engine.isHoldingNotes (0); }));
+                                      render (engine, 1); return engine.isHoldingNotes (0); });
+                CHECK (delivers);
                 std::printf ("     an extra controller on channel 10, heard on the keyboard's channel 3\n");
                 pads->sendMessageNow (MidiMessage::controllerEvent (10, 64, 0));
                 pads->sendMessageNow (MidiMessage::noteOff (10, 60));
                 CHECK (waitLong ([&] { render (engine, 1); return ! engine.isHoldingNotes (0); }));
+
+                /* Its program changes: moved to the keyboard's channel like the rest,
+                   until Arrive on names a channel -- then the box's own channel decides. */
+                if (delivers)      // a virtual port that delivers nothing says nothing about channels
+                {
+                    CHECK (waitLong ([&] { pads->sendMessageNow (MidiMessage::programChange (10, 4)); return engine.getSetup().inputs[0].currentProgram == 4; }));
+                    engine.setInputProgramChangeChannel (0, 2);
+                    for (int k = 0; k < 20; ++k) { pads->sendMessageNow (MidiMessage::programChange (10, 6)); MessageManager::getInstance()->runDispatchLoopUntil (50); }
+                    CHECK (engine.getSetup().inputs[0].currentProgram == 4);      // channel 10 is not channel 2
+                    CHECK (waitLong ([&] { pads->sendMessageNow (MidiMessage::programChange (2, 7)); return engine.getSetup().inputs[0].currentProgram == 7; }));
+                    std::printf ("     an extra controller's program change: only on the channel Arrive on names\n");
+                    engine.setInputProgramChangeChannel (0, InputDef::pcChannelSameAsNotes);
+                    engine.selectProgram (0, 0);
+                    CHECK (waitLong ([&] { render (engine, 1); return engine.getSetup().inputs[0].currentProgram == 0 && engine.isProgramLoaded (0, 0); }));
+                }
 
                 // Saved with the input.
                 CHECK (InputDef::fromVar (engine.getSetup().inputs[0].toVar()).extraDeviceNames == StringArray { "StageRig Test Pads" });
