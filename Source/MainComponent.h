@@ -135,6 +135,8 @@ private:
     void outputsChanged() override;
     void inputEffectsChanged (int input) override;
     void sendsChanged() override;
+    void tunerPedal (int input) override;
+    juce::Component::SafePointer<juce::DialogWindow> tunerWindow;
     void programChanged (int inputIndex, int program) override;
     void programContentChanged (int inputIndex, int program) override;
     void slotLiveChanged (int inputIndex, int program, int slot) override;

@@ -1757,6 +1757,7 @@ const char* Engine::pedalName (Pedal p)
         case Pedal::section:     return "Next part, or end a vamp";
         case Pedal::looper:      return "Record, play, stop";
         case Pedal::looperClear: return "Clear the loop";
+        case Pedal::tuner:       return "Tuner on / off";
         case Pedal::count:       break;
     }
     return "";
@@ -1773,6 +1774,7 @@ int& Engine::pedalField (Pedal p)
         case Pedal::section:     return setup.sectionCC;
         case Pedal::looper:      return setup.looperCC;
         case Pedal::looperClear: return setup.looperClearCC;
+        case Pedal::tuner:       return setup.tunerCC;
         case Pedal::count:       break;
     }
     return setup.tapTempoCC;
@@ -1826,6 +1828,7 @@ void Engine::pedalPressed (int i, InputRuntime& in, Pedal p)
         // The looper's pedals act on the keyboard they are pressed on, straight away.
         case Pedal::looper:      in.loop.command.store (1); break;
         case Pedal::looperClear: in.loop.command.store (2); break;
+        case Pedal::tuner:       postEvent ({ Event::tunerPedal, i, 0, 0, 0, 0 }); break;
         case Pedal::count:       break;
     }
 }
@@ -6319,6 +6322,10 @@ void Engine::handleAsyncUpdate()
                     setup.outputs[(size_t) e.input].gainDb = Decibels::gainToDecibels (f * f, -60.0f);
                     listeners.call ([] (Listener& l) { l.outputsChanged(); });
                 }
+                break;
+
+            case Event::tunerPedal:
+                listeners.call ([&] (Listener& l) { l.tunerPedal (e.input); });
                 break;
 
             case Event::tapTempo:

@@ -5527,9 +5527,22 @@ void MainComponent::showTuner (int input)
 {
     const auto& inputs = engine.getSetup().inputs;
     if (input < 0 || input >= (int) inputs.size() || ! inputs[(size_t) input].isAudio()) return;
+    if (tunerWindow != nullptr) delete tunerWindow.getComponent();      // one tuner at a time
     auto* content = new TunerComponent (engine, input);
     content->setSize (420, 280);
-    perf::theme::launchDialog (content, inputs[(size_t) input].name + ": tuner", 0, 0);
+    tunerWindow = perf::theme::launchDialog (content, inputs[(size_t) input].name + ": tuner", 0, 0);
+}
+
+void MainComponent::tunerPedal (int input)
+{
+    // Pressed again: the tuner goes, and the sound comes back.
+    if (tunerWindow != nullptr) { delete tunerWindow.getComponent(); showStatus ("Tuner off"); return; }
+    const auto& inputs = engine.getSetup().inputs;
+    int target = input >= 0 && input < (int) inputs.size() && inputs[(size_t) input].isAudio() ? input : -1;
+    for (int i = 0; target < 0 && i < (int) inputs.size(); ++i)
+        if (inputs[(size_t) i].isAudio()) target = i;
+    if (target < 0) { showStatus ("The tuner pedal: there is no audio input to tune"); return; }
+    showTuner (target);
 }
 
 void MainComponent::showSends (int select)

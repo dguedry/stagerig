@@ -743,6 +743,8 @@ struct Setup
         keyboard it is pressed on, and one that clears it. 0 for none. */
     int looperCC = 0;
     int looperClearCC = 0;
+    /** Opens and closes the tuner, on the audio input it is pressed on (or the first). */
+    int tunerCC = 0;
 
     /** Every used program's plugins loaded at start and kept (instant changes),
         unless the player chose to free up memory: then a program loads when

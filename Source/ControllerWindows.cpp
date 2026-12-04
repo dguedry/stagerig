@@ -1403,6 +1403,9 @@ private:
         addHeader ("LOOP A PASSAGE  (on the keyboard the pedal is pressed on)");
         rig ("Record, play, stop", [&e] { return e.getLooperCC(); }, [&e] { e.armLooperLearn (false); }, [&e] { e.setLooperCC (0); }, [&e] { return e.isLooperLearnArmed (false); });
         rig ("Clear the loop",     [&e] { return e.getLooperClearCC(); }, [&e] { e.armLooperLearn (true); }, [&e] { e.setLooperClearCC (0); }, [&e] { return e.isLooperLearnArmed (true); });
+        addHeader ("TUNER  (an audio input's: the one the pedal is pressed on, or the first)");
+        rig ("Tuner on / off", [&e] { return e.getPedalCC (Engine::Pedal::tuner); }, [&e] { e.armPedalLearn (Engine::Pedal::tuner); },
+             [&e] { e.setPedalCC (Engine::Pedal::tuner, 0); }, [&e] { return e.isPedalLearnArmed (Engine::Pedal::tuner); });
         const auto& outputs = engine.getSetup().outputs;
         if (! outputs.empty())
         {

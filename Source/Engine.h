@@ -82,6 +82,8 @@ public:
         virtual void learnedKeyboardKnob (int inputIndex, int knob) { juce::ignoreUnused (inputIndex, knob); }
         /** A controller was pressed while waiting to learn the tap controller. */
         virtual void tapTempoLearned (int cc) { juce::ignoreUnused (cc); }
+        /** The tuner pedal was pressed on this input: open the tuner, or close it. */
+        virtual void tunerPedal (int input) { juce::ignoreUnused (input); }
         /** The user touched a parameter in a plugin GUI (effect == -1 for an instrument). */
         virtual void parameterTouched (int inputIndex, int program, int slot, int effect, int paramIndex) { juce::ignoreUnused (inputIndex, program, slot, effect, paramIndex); }
         virtual void statusMessage (const juce::String&) {}
@@ -174,7 +176,7 @@ public:
         (a value of 64 or more). 0 = nothing assigned. One controller, one
         job: teaching a pedal a controller another pedal had takes it away
         from that one, and from an output's volume. */
-    enum class Pedal { tapTempo, nextSong, prevSong, transport, section, looper, looperClear, count };
+    enum class Pedal { tapTempo, nextSong, prevSong, transport, section, looper, looperClear, tuner, count };
     static constexpr int numPedals = (int) Pedal::count;
     static const char* pedalName (Pedal);                   // as the Pedals window says it: "Tap tempo", "Next song"...
     int  getPedalCC (Pedal) const;
@@ -875,7 +877,7 @@ private:
         enum Type { programChange, learn, touched, pluginDied, pluginLoaded, tapTempo, pedalLearn,
                     songStep, editorClosed, outputVolume, outputLearn,
                     transport, trackFinished, sectionPedal, sectionEntered, mappedSwitch,
-                    linkTempo, linkStartStop, surfaceKnob, surfaceButton, surfaceLearn };
+                    linkTempo, linkStartStop, surfaceKnob, surfaceButton, surfaceLearn, tunerPedal };
         Type type; int input = 0, a = 0, b = 0, c = 0, d = 0;
     };
 

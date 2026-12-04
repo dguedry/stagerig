@@ -1018,6 +1018,7 @@ var Setup::toVar() const
     if (sectionCC > 0)   o->setProperty ("sectionCC", sectionCC);
     if (looperCC > 0)    o->setProperty ("looperCC", looperCC);
     if (looperClearCC > 0) o->setProperty ("looperClearCC", looperClearCC);
+    if (tunerCC > 0)     o->setProperty ("tunerCC", tunerCC);
     return var (o);
 }
 
@@ -1076,6 +1077,7 @@ Setup Setup::fromVar (const var& v)
     s.sectionCC   = jlimit (0, 127, prop<int> (v, "sectionCC", 0));
     s.looperCC    = jlimit (0, 127, prop<int> (v, "looperCC", 0));
     s.looperClearCC = jlimit (0, 127, prop<int> (v, "looperClearCC", 0));
+    s.tunerCC     = jlimit (0, 127, prop<int> (v, "tunerCC", 0));
     if (auto* o = obj (v))
     {
         if (auto* arr = o->getProperty ("songs").getArray())
