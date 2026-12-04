@@ -4730,7 +4730,7 @@ void MainComponent::resized()
     tailLabel.setBounds (toolbar.removeFromRight (26));     toolbar.removeFromRight (8);
     tapButton.setBounds (toolbar.removeFromRight (42));     toolbar.removeFromRight (2);
     // Room for what it says: the tempo, a song's transpose, and Link with its peers.
-    tempoLabel.setBounds (toolbar.removeFromRight (70 + (engine.getTranspose() != 0 ? 52 : 0) + (engine.isLinkEnabled() ? (engine.getLinkPeers() > 0 ? 66 : 46) : 0)));    toolbar.removeFromRight (8);
+    tempoLabel.setBounds (toolbar.removeFromRight (70 + (engine.getTranspose() != 0 ? 52 : 0) + (engine.isLinkEnabled() ? (engine.getLinkPeers() > 0 ? 66 : 46) : 0) + (shownClockTag == 1 ? 52 : shownClockTag == 2 ? 74 : 0)));    toolbar.removeFromRight (8);
 
     whereLabel.setBounds (r.removeFromTop (22).reduced (12, 0));
 
@@ -4888,6 +4888,7 @@ void MainComponent::timerCallback()
     checkForUpdates();                    // once a day, when the player said yes
     checkForSounds();                     // new sounds in StageRig Sounds, once a run and daily after
     if (const auto w = whereText(); w != whereLabel.getText()) whereLabel.setText (w, dontSendNotification);
+    if (engine.getClockFrom().name.isNotEmpty() && engine.isClockArriving() != shownClockArriving) updateTempoLabel();
     {
         // Each audio interface, once it is open: is the computer turning it down?
         auto& dm = engine.getDeviceManager();
@@ -6159,9 +6160,16 @@ void MainComponent::updateTempoLabel()
     const int st = engine.getTranspose();
     // The dot as UTF-8, said to be so: a plain string literal is read as Latin-1, and showed "Â·".
     const String linkText = engine.isLinkEnabled() ? "   Link" + (engine.getLinkPeers() > 0 ? String::fromUTF8 (" \xc2\xb7 ") + String (engine.getLinkPeers()) : String()) : String();
-    tempoLabel.setText (String (engine.getTempoBpm(), 1) + " bpm" + (st != 0 ? "   " + String (st > 0 ? "+" : "") + String (st) + " st" : String()) + linkText, dontSendNotification);
+    // Following a device's MIDI clock: said while it ticks, and that it is waited for while it does not.
+    const String clockText = engine.getClockFrom().name.isEmpty() ? String() : engine.isClockArriving() ? String ("   Clock") : String ("   No clock");
+    shownClockArriving = engine.isClockArriving();
+    if (const int tag = engine.getClockFrom().name.isEmpty() ? 0 : shownClockArriving ? 1 : 2; tag != shownClockTag) { shownClockTag = tag; resized(); }
+    tempoLabel.setText (String (engine.getTempoBpm(), 1) + " bpm" + (st != 0 ? "   " + String (st > 0 ? "+" : "") + String (st) + " st" : String()) + linkText + clockText, dontSendNotification);
     tempoLabel.setTooltip (st != 0 ? "The tempo, and the song's transpose: the keyboards play " + String (std::abs (st)) + (std::abs (st) == 1 ? " semitone " : " semitones ") + (st > 0 ? "up" : "down")
                                    : "The tempo. Tap it, or set it on the song.");
+    if (clockText.isNotEmpty())
+        tempoLabel.setTooltip (shownClockArriving ? "The tempo, taken from " + engine.getClockFrom().name + "'s MIDI clock while it runs."
+                                                  : "The tempo. " + engine.getClockFrom().name + " is followed, but its clock is not arriving: start it, or switch on its clock output.");
 }
 
 /** Choosing what taps the tempo. Behind a right-click because it is set up
@@ -6757,6 +6765,24 @@ void MainComponent::runOption (int r)
     if (r == 6001) { showAudioSettings(); return; }
     if (r == 6002) { showPluginManager(); return; }
     if (r == 8) { toggleRecording(); return; }
+    if (r >= 3000 && r < 4000)
+    {
+        // The clock to follow: one device at most. Ticking the one already followed stops following it.
+        const auto sources = Engine::midiClockSources();
+        const auto was = engine.getClockFrom().name;
+        if (r == 3999 || (r - 3000 < sources.size() && sources[r - 3000].name == was))
+        {
+            engine.setClockFrom ({});
+            showStatus ("No longer following " + was + "'s clock: the tempo is the rig's own again");
+        }
+        else if (r - 3000 < sources.size())
+        {
+            engine.setClockFrom (sources[r - 3000]);
+            showStatus ("Following " + sources[r - 3000].name + "'s MIDI clock: the tempo is taken from it while it runs");
+        }
+        updateTempoLabel();
+        return;
+    }
     if (r >= 7000 && r <= 7002)
     {
         engine.setProgramChangesPick ((Setup::PcPicks) (r - 7000));
@@ -6800,6 +6826,7 @@ void MainComponent::runOption (int r)
         return;
     }
     if (r == 10) { engine.setLinkStartStopSync (! engine.isLinkStartStopSync()); return; }
+    if (r == 23) { engine.setClockStartStop (! engine.isClockStartStop()); return; }
     if (r >= 100)
     {
         const auto devices = engine.midiOutputDevices();

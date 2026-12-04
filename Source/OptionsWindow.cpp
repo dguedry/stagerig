@@ -251,6 +251,30 @@ namespace
             p.note ("A ticked device keeps time with the rig's tempo, and starts and stops with the backing track.");
         (void) setup;
 
+        p.header ("Follow a MIDI clock");
+        {
+            const auto sources = Engine::midiClockSources();
+            const auto& from = engine.getClockFrom();
+            bool listed = false;
+            for (int i = 0; i < sources.size(); ++i)
+            {
+                const bool on = sources[i].name == from.name && from.name.isNotEmpty();
+                listed = listed || on;
+                p.toggle (sources[i].name, on ? String ("Followed. The tempo readout says Clock while its clock runs, and No clock while it does not.") : String(),
+                          on, 3000 + i);
+            }
+            if (from.name.isNotEmpty() && ! listed)
+                p.toggle (from.name + "  (not plugged in)", "Followed again when it is back. Untick to stop following it.", true, 3999);
+            if (sources.isEmpty() && from.name.isEmpty())
+                p.note ("No MIDI devices found. A drum machine or a sequencer plugged in shows here.");
+            else
+            {
+                p.note ("Tick the one device that keeps the band's time: the rig's tempo follows its clock, and so do the plugins, the arpeggiators and the clock sent to other hardware. "
+                        "It follows the speed, not the bar lines.");
+                p.toggle ("Its Start and Stop also start and stop the backing track", String(), engine.isClockStartStop(), 23, from.name.isNotEmpty());
+            }
+        }
+
         p.header ("Ableton Link");
         const int peers = engine.getLinkPeers();
         p.toggle ("Share the tempo and the beat over the network",

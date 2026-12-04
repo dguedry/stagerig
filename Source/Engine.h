@@ -11,6 +11,7 @@
 #include <ableton/Link.hpp>
 #include "GmSynth.h"
 #include "Midi2Inputs.h"
+#include "ClockFollower.h"
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <atomic>
@@ -211,6 +212,22 @@ public:
     const std::vector<Setup::MidiPortRef>& getClockOut() const { return setup.clockOut; }
     bool sendsClockTo (const juce::String& identifier) const;
     void setClockTo (const juce::MidiDeviceInfo&, bool on);
+
+    /** MIDI clock in: the rig's tempo follows this device's clock -- a drum
+        machine or a sequencer that is the band's time. The tempo only: the
+        rig takes its speed and not its bar lines. An empty device follows
+        none. Message thread. */
+    void setClockFrom (const juce::MidiDeviceInfo&);
+    const Setup::MidiPortRef& getClockFrom() const  { return setup.clockIn; }
+    /** Its Start and Stop also start and stop the backing track. */
+    void setClockStartStop (bool on);
+    bool isClockStartStop() const                   { return setup.clockInStartStop; }
+    /** A device is followed and its clock is ticking now. Any thread. */
+    bool isClockArriving() const;
+    /** The devices a clock can come from. */
+    static juce::Array<juce::MidiDeviceInfo> midiClockSources();
+    /** One realtime message from the followed device (clock, Start, Continue, Stop); `seconds` is when it came. Its port's thread, or a test. */
+    void clockInMessage (const juce::MidiMessage&, double seconds);
     /** Ticks produced since the engine started, for tests. */
     int  getClockTicksForTesting() const            { return clockTicks.load(); }
 
@@ -903,7 +920,7 @@ private:
         enum Type { programChange, learn, touched, pluginDied, pluginLoaded, tapTempo, pedalLearn,
                     songStep, editorClosed, outputVolume, outputLearn,
                     transport, trackFinished, sectionPedal, sectionEntered, mappedSwitch,
-                    linkTempo, linkStartStop, surfaceKnob, surfaceButton, surfaceLearn, tunerPedal };
+                    linkTempo, linkStartStop, clockTempo, clockStartStop, surfaceKnob, surfaceButton, surfaceLearn, tunerPedal };
         Type type; int input = 0, a = 0, b = 0, c = 0, d = 0;
     };
 
@@ -1191,6 +1208,22 @@ private:
     std::atomic<int> clockPorts[MidiOuts::kMaxPorts] {};
     std::atomic<int> numClockPorts { 0 };
     std::atomic<double> tempoAtomic { 120.0 };
+
+    // MIDI clock in: the followed device's own port, and the tempo read off its ticks.
+    struct ClockIn : juce::MidiInputCallback
+    {
+        explicit ClockIn (Engine& e) : engine (e) {}
+        void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& m) override
+        { engine.clockInMessage (m, juce::Time::getMillisecondCounterHiRes() * 0.001); }
+        Engine& engine;
+    };
+    ClockIn clockIn { *this };
+    std::unique_ptr<juce::MidiInput> clockInPort;
+    ClockFollower clockFollower;                      // its port's thread only
+    double clockPostedAt = 0.0;                       // likewise: when a tempo was last handed on
+    std::atomic<double> clockInTempo { 0.0 };
+    std::atomic<double> clockTickMs { 0.0 };
+    void resolveClockIn();
     std::atomic<int> beatsPerBarAtomic { 4 };     // the song's bar, for the looper
     int linkStartBeats = 0, linkStartBpb = 4;     // a Play held for Link: its count-in and bar, for placing it when ready
     static double stretchOf (const SongDef&);     // the files' length over their own: 1 when they play as they are

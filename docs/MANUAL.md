@@ -173,7 +173,7 @@ needs looking up; each is explained where it matters below.
 | --- | --- |
 | **Sounds and plugins** (it opens here) | **Download sounds and plugins...** (StageRig's free sounds and plugins), **Windows plugins...** (installs or opens VST Environment), **Open the demo**, **Tell me when StageRig Sounds has new sounds**; your own sample libraries (**Add a .zip file...**, **Add a folder...**, **Remove** each); **Plugins...**; the General MIDI player's soundfont (**Choose a soundfont...**) |
 | **Inputs** | **Your keyboards...**, **Pedals and buttons...**, **MIDI monitor...**, **Rescan MIDI devices**; how sounds change: **Let held notes ring through a program change**, what **Program changes pick** (a sound, the part or the song), **Free up memory** |
-| **Audio and sync** | **Audio interface...**, **Outputs and master effects...**, MIDI clock to each MIDI device, **Ableton Link** |
+| **Audio and sync** | **Audio interface...**, **Outputs and master effects...**, MIDI clock to each MIDI device, **Follow a MIDI clock**, **Ableton Link** |
 | **The show** | **Pre-show check...**, **Print the sound list...**, **Record the gig** |
 | **StageRig** | **Colours**, **Check for updates once a day** |
 
@@ -2297,6 +2297,38 @@ keeps devices apart gives *Link* with no number, and nothing else changes.
 
 Link is Ableton's, open source, and is built in -- see *Licence* in the
 README.
+
+### Following a MIDI clock
+
+When a drum machine, a sequencer or a looper keeps the band's time, the rig
+can take its tempo from it. **Options ▸ Audio and sync ▸ Follow a MIDI
+clock** lists the MIDI devices on the computer; tick the one to follow. One
+at most: ticking another moves the tick, and ticking the same one again
+stops following.
+
+While that device's clock runs, the rig's tempo is the clock's, and
+everything that goes by the tempo goes with it: the plugins' synced delays
+and arpeggiators, the looper, the clock sent on to other hardware. The tempo
+readout says **Clock** beside the number. Turn the device's tempo and the
+rig follows within about half a beat. A tempo tapped or typed here, or a
+song's own tempo, lasts only until the clock's next beat -- the clock is the
+master while it runs.
+
+When the clock stops, the readout says **No clock** and the rig keeps the
+last tempo; tapping and typing work again. If it says **No clock** while the
+device is playing, the device is not sending its clock: look for *MIDI clock
+out* or *Sync out* in its settings.
+
+**Its Start and Stop also start and stop the backing track** does what it
+says, for a song that has a backing track.
+
+Two things to know. The rig follows the device's *speed*, not its bar
+lines: a delay or an arpeggiator stays in tempo, but a long loop recorded
+here is not locked to the device's bar one. (Ableton Link, above, shares the
+bar as well.) And a device that is followed should not also be ticked under
+*MIDI clock to hardware* if it passes on what it receives: the clock would
+go round in a circle. The choice is saved with the setup, and a device that
+was unplugged is followed again when it is back.
 
 ### MIDI clock to hardware
 

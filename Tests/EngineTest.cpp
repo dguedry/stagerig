@@ -1698,6 +1698,27 @@ int main()
         engine.setInputProgramChangeChannel (0, InputDef::pcChannelSameAsNotes);
     }
 
+    // --- following a MIDI clock: the rig's tempo is the clock's, and stays it against a change made here ---
+    {
+        const double was = engine.getTempoBpm();
+        double t = 100.0;
+        auto ticks = [&] (double bpm, int n) { for (int i = 0; i < n; ++i) { t += 60.0 / (24.0 * bpm); engine.clockInMessage (MidiMessage::midiClock(), t); } };
+        CHECK (! engine.isClockArriving());
+        ticks (96.0, 48); pump (60);
+        CHECK (std::abs (engine.getTempoBpm() - 96.0) < 0.05);
+        CHECK (engine.isClockArriving());
+        engine.setTempoBpm (130.0);                  // tapped, or a song's own tempo: the clock has it back
+        ticks (96.0, 24); pump (60);
+        CHECK (std::abs (engine.getTempoBpm() - 96.0) < 0.05);
+        ticks (141.5, 60); pump (60);
+        CHECK (std::abs (engine.getTempoBpm() - 141.5) < 0.05);
+        std::printf ("     a MIDI clock followed: 96, then 141.5 -> the rig at %.1f bpm\n", engine.getTempoBpm());
+        // Start and Stop do nothing unless asked to, and nothing without a backing track.
+        engine.clockInMessage (MidiMessage::midiStart(), t); engine.clockInMessage (MidiMessage::midiStop(), t); pump (40);
+        CHECK (! engine.isTrackRunning());
+        engine.setTempoBpm (was);
+    }
+
     // --- velocity range, velocity curve, pan -----------------------------------------
     engine.setSlotVelocityRange (0, 0, 0, 90, 127);
     engine.injectMidi (0, MidiMessage::noteOn (1, 60, (uint8) 50));    // too soft for this layer

@@ -170,6 +170,8 @@ other plugin, and it plays sampled instruments itself.
 - **Ableton Link**: the tempo and the beat shared over the network with Live, Bitwig, DJ software and loop apps; Play waits for the shared bar.
 - **A global tempo with tap tempo** and **MIDI clock out** to hardware, so tempo-synced delays and arpeggiators
   have something to sync to. Tap it in the toolbar or from a footswitch.
+- **Follow an external MIDI clock**: tick a drum machine or a sequencer and the rig's tempo is its clock's,
+  with its Start and Stop running the backing track if you want.
 - **An on-screen keyboard** for building a setup without a controller attached.
 - **Tablet control -- the whole plugin, not a remote control for it.** A
   built-in web app changes sounds from a music stand, and opens any loaded

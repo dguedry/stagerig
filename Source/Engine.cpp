@@ -526,6 +526,7 @@ Engine::~Engine()
     cancelPendingUpdate();
     midiDeviceList.reset();
     midi2.reset();
+    clockInPort.reset();       // no more ticks into an engine on its way out
     deviceManager.removeMidiInputDeviceCallback ({}, this);
     deviceManager.removeAudioCallback (this);
     deviceManager.removeChangeListener (this);
@@ -1879,6 +1880,7 @@ void Engine::rebuildRuntimes()
     buildShared();
     tempoAtomic.store (setup.tempoBpm);
     resolveClockPorts();
+    resolveClockIn();
     for (int i = 0; i < (int) setup.inputs.size(); ++i)
         runtimes.push_back (makeInputRuntime (setup.inputs[(size_t) i]));
     for (int i = 0; i < (int) setup.inputs.size(); ++i)
@@ -2691,7 +2693,75 @@ void Engine::setClockTo (const MidiDeviceInfo& device, bool on)
     list.erase (std::remove_if (list.begin(), list.end(), [&] (const Setup::MidiPortRef& c) { return c.identifier == device.identifier; }), list.end());
     if (on) list.push_back ({ device.identifier, device.name });
     resolveClockPorts();
+    resolveClockIn();
     listeners.call ([] (Listener& l) { l.setupChanged(); });
+}
+
+Array<MidiDeviceInfo> Engine::midiClockSources()
+{
+    Array<MidiDeviceInfo> out;
+    for (const auto& d : MidiInput::getAvailableDevices())
+        if (! d.name.containsIgnoreCase ("Midi Through")) out.add (d);
+    return out;
+}
+
+void Engine::setClockFrom (const MidiDeviceInfo& device)
+{
+    setup.clockIn = { device.identifier, device.name };
+    resolveClockIn();
+    listeners.call ([] (Listener& l) { l.setupChanged(); });
+}
+
+void Engine::setClockStartStop (bool on)
+{
+    setup.clockInStartStop = on;
+    listeners.call ([] (Listener& l) { l.setupChanged(); });
+}
+
+bool Engine::isClockArriving() const
+{
+    const double at = clockTickMs.load (std::memory_order_relaxed);
+    return at > 0.0 && Time::getMillisecondCounterHiRes() - at < 1000.0;
+}
+
+/** The followed device's port, opened as it is now: by its number if that is
+    still the device of that name, else by its name (replugged, it comes back
+    under another number). Gone, or none chosen: no port, and no tempo from it. */
+void Engine::resolveClockIn()
+{
+    String want;
+    if (setup.clockIn.name.isNotEmpty() || setup.clockIn.identifier.isNotEmpty())
+    {
+        const auto available = MidiInput::getAvailableDevices();
+        for (const auto& d : available) if (d.identifier == setup.clockIn.identifier && (setup.clockIn.name.isEmpty() || d.name == setup.clockIn.name)) want = d.identifier;
+        if (want.isEmpty()) for (const auto& d : available) if (d.name == setup.clockIn.name) { want = d.identifier; break; }
+    }
+    if (clockInPort != nullptr && clockInPort->getIdentifier() == want) return;
+    clockInPort.reset();
+    clockTickMs.store (0.0);
+    if (want.isEmpty()) return;
+    clockInPort = MidiInput::openDevice (want, &clockIn);
+    if (clockInPort != nullptr) clockInPort->start();
+}
+
+void Engine::clockInMessage (const MidiMessage& m, double seconds)
+{
+    if (m.isMidiClock())
+    {
+        clockTickMs.store (Time::getMillisecondCounterHiRes(), std::memory_order_relaxed);
+        const double bpm = clockFollower.tick (seconds);
+        if (bpm < 20.0 || bpm > 300.0) return;
+        /* To a tenth, and only when the rig is not there already: a steady
+           clock read a hair differently each beat is one tempo, not a stream
+           of them. Handed on ten times a second at most. */
+        const double rounded = std::round (bpm * 10.0) / 10.0;
+        if (std::abs (rounded - tempoAtomic.load (std::memory_order_relaxed)) < 0.15 || seconds - clockPostedAt < 0.1) return;
+        clockPostedAt = seconds;
+        clockInTempo.store (rounded);
+        postEvent ({ Event::clockTempo, 0, 0, 0, 0, 0 });
+    }
+    else if (m.isMidiStart() || m.isMidiContinue()) { clockFollower.reset(); postEvent ({ Event::clockStartStop, 0, 1, 0, 0, 0 }); }
+    else if (m.isMidiStop())                                                  postEvent ({ Event::clockStartStop, 0, 0, 0, 0, 0 });
 }
 
 void Engine::resolveClockPorts()
@@ -2833,6 +2903,7 @@ void Engine::midiDevicesChanged (const StringArray& reconnected)
                 outsAgain.addIfNotAlreadyThere (d.identifier);
     midiOuts.refresh (outsAgain);
     resolveClockPorts();
+    resolveClockIn();
     listeners.call ([] (Listener& l) { l.setupChanged(); });
 
     // A device gives no sign of its own: say what changed, once for each.
@@ -2856,6 +2927,7 @@ void Engine::refreshMidiDevices()
     openMidiDevices();
     midiOuts.refresh();
     resolveClockPorts();
+    resolveClockIn();
     listeners.call ([] (Listener& l) { l.setupChanged(); });
 }
 
@@ -6379,6 +6451,19 @@ void Engine::handleAsyncUpdate()
             case Event::linkTempo:
                 // A peer changed the tempo: the rig follows, and tells the plugins.
                 if (const double bpm = linkTempoFromPeer.load(); bpm > 0.0) setTempoBpm (bpm);    // which tells the listeners
+                break;
+
+            case Event::clockTempo:
+                // The followed clock's tempo: the rig takes it, and tells the plugins.
+                if (const double bpm = clockInTempo.load(); bpm > 0.0) setTempoBpm (bpm);
+                break;
+
+            case Event::clockStartStop:
+                if (setup.clockInStartStop && hasTrack())
+                {
+                    if (e.a != 0 && ! isTrackRunning()) startTrack();
+                    else if (e.a == 0 && isTrackRunning()) stopTrack();
+                }
                 break;
 
             case Event::linkStartStop:

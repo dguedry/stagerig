@@ -5,6 +5,7 @@
 #include "MappingSuggestions.h"
 #include <juce_events/juce_events.h>
 #include <cstdio>
+#include "ClockFollower.h"
 #include "ClapPluginFormat.h"
 #include <clap/clap.h>
 #include "ControlMaps.h"
@@ -1083,6 +1084,47 @@ int main()
             }
         }
         else std::printf ("     no Dragonfly Plate CLAP here; the live transport check skipped\n");
+    }
+
+    // --- following a MIDI clock: the tempo off the ticks, steady though each tick is rough ---
+    {
+        perf::ClockFollower f;
+        juce::Random jitter (3);
+        double t = 10.0, bpm = 0.0;
+        auto run = [&] (double tempo, int ticks, double roughMs)
+        {
+            for (int i = 0; i < ticks; ++i)
+            {
+                t += 60.0 / (24.0 * tempo);
+                bpm = f.tick (t + (jitter.nextDouble() * 2.0 - 1.0) * roughMs * 0.001);
+            }
+        };
+        run (120.0, 12, 0.0);
+        CHECK (bpm == 0.0);                                   // under half a beat: too soon to say
+        run (120.0, 1, 0.0);
+        CHECK (std::abs (bpm - 120.0) < 0.01);                // half a beat of an exact clock
+        run (120.0, 200, 1.0);
+        CHECK (std::abs (bpm - 120.0) < 0.15);                // a millisecond out each way: still 120 to the tenth
+        double worst = 0.0;
+        for (int i = 0; i < 400; ++i) { run (120.0, 1, 1.0); worst = juce::jmax (worst, std::abs (bpm - 120.0)); }
+        std::printf ("     a 120 bpm clock, each tick up to 1 ms out: never read more than %.3f bpm off\n", worst);
+        CHECK (worst < 0.15);
+        run (90.0, 14, 0.0);                                  // the drummer's box turned down to 90
+        CHECK (std::abs (bpm - 90.0) < 0.5);                  // followed inside a beat, not four
+        run (90.0, 100, 0.0);
+        CHECK (std::abs (bpm - 90.0) < 0.01);
+        t += 3.0;                                             // stopped, and started again at 140
+        run (140.0, 12, 0.0);
+        CHECK (bpm == 0.0);
+        run (140.0, 1, 0.0);
+        CHECK (std::abs (bpm - 140.0) < 0.01);
+
+        // Saved with the setup.
+        Setup s2 = Setup::makeDefault();
+        s2.clockIn = { "20-0", "Drum Machine" }; s2.clockInStartStop = true;
+        const auto back = Setup::fromVar (s2.toVar());
+        CHECK (back.clockIn.identifier == "20-0" && back.clockIn.name == "Drum Machine" && back.clockInStartStop);
+        CHECK (Setup::fromVar (Setup::makeDefault().toVar()).clockIn.name.isEmpty());
     }
 
     std::printf (failures == 0 ? "ModelTest: all checks passed\n" : "ModelTest: %d failure(s)\n", failures);

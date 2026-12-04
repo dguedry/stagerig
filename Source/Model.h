@@ -783,6 +783,12 @@ struct Setup
     struct MidiPortRef { juce::String identifier, name; };
     std::vector<MidiPortRef> clockOut;
 
+    /** The MIDI device whose clock sets the rig's tempo -- a drum machine, a
+        sequencer, a looper that is the band's time -- or none (empty). With
+        clockInStartStop its Start and Stop start and stop the backing track. */
+    MidiPortRef clockIn;
+    bool clockInStartStop = false;
+
     juce::var toVar() const;
     static Setup fromVar (const juce::var&);
 

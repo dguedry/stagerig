@@ -141,6 +141,8 @@ private:
     juce::Component::SafePointer<juce::DialogWindow> tunerWindow;
     juce::Component::SafePointer<juce::DialogWindow> mixerWindow;
     juce::Component::SafePointer<juce::DialogWindow> midiMonitorWindow;
+    int shownClockTag = 0;                // 0 no clock followed, 1 arriving, 2 followed but silent: the readout's width goes by it
+    bool shownClockArriving = false;      // what the tempo readout last said of the followed clock
     void programChanged (int inputIndex, int program) override;
     void programContentChanged (int inputIndex, int program) override;
     void slotLiveChanged (int inputIndex, int program, int slot) override;

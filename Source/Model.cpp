@@ -973,6 +973,14 @@ var Setup::toVar() const
         }
         o->setProperty ("clockOut", ports);
     }
+    if (clockIn.name.isNotEmpty() || clockIn.identifier.isNotEmpty())
+    {
+        auto* ci = new DynamicObject();
+        ci->setProperty ("identifier", clockIn.identifier);
+        ci->setProperty ("name", clockIn.name);
+        ci->setProperty ("startStop", clockInStartStop);
+        o->setProperty ("clockIn", var (ci));
+    }
     Array<var> arr;
     for (auto& i : inputs) arr.add (i.toVar());
     o->setProperty ("inputs", arr);
@@ -1043,6 +1051,11 @@ Setup Setup::fromVar (const var& v)
         for (const auto& pv : *ports)
             if (const auto id = propStr (pv, "identifier"); id.isNotEmpty())
                 s.clockOut.push_back ({ id, propStr (pv, "name") });
+    if (const auto ci = obj (v) != nullptr ? obj (v)->getProperty ("clockIn") : var(); ci.isObject())
+    {
+        s.clockIn = { propStr (ci, "identifier"), propStr (ci, "name") };
+        s.clockInStartStop = prop<bool> (ci, "startStop", false);
+    }
     if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("inputs").getArray() : nullptr)
         for (auto& iv : *arr) s.inputs.push_back (InputDef::fromVar (iv));
     if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("outputs").getArray() : nullptr)
