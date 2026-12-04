@@ -296,6 +296,11 @@ int main()
             const auto& bp = back.inputs[0].programs[5];
             CHECK (bp.sendLevel (1).gainDb == -12.0f && ! bp.sendLevel (1).on && ! bp.sendLevel (0).isUsed() && ! bp.sendLevel (7).isUsed());
             CHECK (MappingDef::sendOf (MappingDef::sendTarget (3)) == 3 && MappingDef::sendOf (-1) == -1 && MappingDef::sendOf (2) == -1);
+            // A sound kept outside the setup leaves its sends behind.
+            pd.mappings.resize (2);
+            pd.mappings[1].slot = MappingDef::sendTarget (1);
+            const auto alone = withSends.standalone (pd);
+            CHECK (alone.sends.empty() && alone.mappings.size() == 1 && alone.slots.size() == 1);
         }
         CHECK (Setup::fromVar (juce::JSON::parse (R"({"format":"stagerig-setup"})")).loadedFormatVersion == 1);
         CHECK (Setup::fromVar (juce::JSON::parse (R"({"format":"stagerig-setup","version":9})")).loadedFormatVersion == 9);

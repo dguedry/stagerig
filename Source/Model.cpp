@@ -1129,6 +1129,10 @@ ProgramDef Setup::standalone (const ProgramDef& def) const
         sd.sharedName.clear();
         if (sd.outChannel <= 0) sd.outChannel = 1;
     }
+    // Its sends name this setup's send effects, which another setup does not have.
+    out.sends.clear();
+    out.mappings.erase (std::remove_if (out.mappings.begin(), out.mappings.end(),
+                                        [] (const MappingDef& m) { return MappingDef::sendOf (m.slot) >= 0; }), out.mappings.end());
     return out;
 }
 
