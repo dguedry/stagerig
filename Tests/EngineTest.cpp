@@ -4801,6 +4801,76 @@ int main()
             CHECK (MidiFx::describe (dd) == "A natural minor: C6 Dm7 Em7 F6 G7 Am7 Bm7b5");
             std::printf ("     chords read and named: %s\n", MidiFx::describe (dd).toRawUTF8());
         }
+        // Voice: a chord shared out among instruments, a note apiece.
+        {
+            struct Ev { double ms; bool on; int note; };
+            struct Out { int at; bool on; int note; int vel; };
+            // Plays `evs` through one Voice (which note, what when fewer are held, gather ms) in 256-sample blocks at 48 kHz.
+            auto play = [] (int pick, int whenShort, int gatherMs, const std::vector<Ev>& evs, double lengthMs)
+            {
+                EffectDef d; d.kind = EffectDef::Kind::voice; d.voicePick = pick; d.voiceShort = whenShort; d.voiceGatherMs = gatherMs;
+                auto fx = MidiFx::create (d);
+                std::vector<Out> got;
+                const int total = (int) (lengthMs * 48.0);
+                for (int start = 0; start < total; start += 256)
+                {
+                    MidiBuffer in, out;
+                    for (const auto& e : evs)
+                        if (const int at = (int) (e.ms * 48.0); at >= start && at < start + 256)
+                            in.addEvent (e.on ? MidiMessage::noteOn (1, e.note, (uint8) (e.note + 20)) : MidiMessage::noteOff (1, e.note), at - start);
+                    fx->process (in, out, 256, 48000.0, 120.0);
+                    for (const auto meta : out)
+                        if (const auto m = meta.getMessage(); m.isNoteOn() || m.isNoteOff())
+                            got.push_back ({ start + meta.samplePosition, m.isNoteOn(), m.getNoteNumber(), m.isNoteOn() ? (int) m.getVelocity() : 0 });
+                }
+                return got;
+            };
+            auto notesOn = [] (const std::vector<Out>& got) { std::vector<int> n; for (auto& o : got) if (o.on) n.push_back (o.note); return n; };
+            auto letGo = [] (const std::vector<Out>& got) { int depth = 0; for (auto& o : got) depth += o.on ? 1 : -1; return depth == 0; };
+
+            // Four keys not quite together, let go a finger at a time: each horn one note, one attack, and its key's velocity.
+            const std::vector<Ev> chord { { 0, true, 60 }, { 2, true, 64 }, { 4, true, 67 }, { 6, true, 71 }, { 500, false, 71 }, { 503, false, 67 }, { 506, false, 64 }, { 509, false, 60 } };
+            const int expect[] = { 71, 67, 64, 60 };
+            for (int v = 1; v <= 4; ++v)
+            {
+                const auto got = play (v, 0, 10, chord, 800);
+                CHECK (notesOn (got) == std::vector<int> { expect[v - 1] } && got.size() == 2 && letGo (got));
+                CHECK (got.size() == 2 && got[0].at == 480 && got[0].vel == expect[v - 1] + 20);        // when the 10 ms are up, counted from the first key
+            }
+            CHECK (notesOn (play (0, 0, 10, chord, 800)) == std::vector<int> { 60 });                      // the lowest held
+
+            // Three keys: the 4th horn doubles the lowest, or the top an octave down, or sits out.
+            const std::vector<Ev> three { { 0, true, 60 }, { 1, true, 64 }, { 2, true, 67 }, { 400, false, 60 }, { 401, false, 64 }, { 402, false, 67 } };
+            CHECK (notesOn (play (4, 0, 10, three, 700)) == std::vector<int> { 60 } && letGo (play (4, 0, 10, three, 700)));
+            CHECK (notesOn (play (4, 1, 10, three, 700)) == std::vector<int> { 55 } && letGo (play (4, 1, 10, three, 700)));
+            CHECK (play (4, 2, 10, three, 700).empty());
+            CHECK (notesOn (play (3, 2, 10, three, 700)) == std::vector<int> { 60 });
+
+            // A line played with the fingers overlapping: the lead moves with it, and a horn that was doubling follows a moment after.
+            const std::vector<Ev> line { { 0, true, 60 }, { 300, true, 62 }, { 330, false, 60 }, { 600, false, 62 } };
+            CHECK (notesOn (play (1, 0, 10, line, 900)) == (std::vector<int> { 60, 62 }) && letGo (play (1, 0, 10, line, 900)));
+            const auto third = play (3, 0, 10, line, 900);
+            CHECK (notesOn (third) == (std::vector<int> { 60, 62 }) && letGo (third) && third.size() == 4 && third[2].at == (int) (390 * 48.0));
+
+            // The top of a held chord let go: only its horn stops; the rest play on without a new attack.
+            const std::vector<Ev> topOff { { 0, true, 60 }, { 0, true, 64 }, { 0, true, 67 }, { 200, false, 67 }, { 220, true, 67 }, { 600, false, 60 }, { 600, false, 64 }, { 600, false, 67 } };
+            CHECK (notesOn (play (2, 0, 10, topOff, 900)) == std::vector<int> { 64 });
+            CHECK (notesOn (play (1, 0, 10, topOff, 900)) == (std::vector<int> { 67, 67 }) && letGo (play (1, 0, 10, topOff, 900)));
+
+            // A key tapped shorter than the gather time still plays; a note given twice (a chord effect ahead) holds until both let go.
+            const auto tap = play (1, 0, 25, { { 0, true, 60 }, { 3, false, 60 } }, 300);
+            CHECK (tap.size() == 2 && tap[0].on && tap[0].note == 60 && ! tap[1].on);
+            const auto twice = play (1, 0, 10, { { 0, true, 60 }, { 50, true, 60 }, { 100, false, 60 }, { 300, false, 60 } }, 600);
+            CHECK (twice.size() == 2 && ! twice[1].on && twice[1].at == (int) (300 * 48.0));
+
+            // No wait: notes that arrive together (from Big band) are shared out on the spot.
+            const auto together = play (2, 0, 0, { { 5, true, 60 }, { 5, true, 64 }, { 5, true, 67 }, { 5, true, 71 }, { 200, false, 60 }, { 200, false, 64 }, { 200, false, 67 }, { 200, false, 71 } }, 400);
+            CHECK (together.size() == 2 && together[0].at == 240 && together[0].note == 67 && letGo (together));
+
+            EffectDef dv; dv.kind = EffectDef::Kind::voice; dv.voicePick = 4; dv.voiceShort = 1;
+            CHECK (MidiFx::describe (dv) == "the 4th from the top, or the top note an octave down when fewer are held" && dv.displayName() == "Voice");
+            std::printf ("     voice: a chord shared out a note apiece, one attack each; fewer keys, overlaps and taps handled\n");
+        }
         // Humanize: every note lands within the window, never early; its off follows by the note's own length; velocity stays within the band.
         {
             EffectDef d; d.kind = EffectDef::Kind::humanize; d.humanTimingMs = 25; d.humanVelocity = 10;

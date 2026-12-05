@@ -1063,6 +1063,7 @@ private:
                                : def.kind == EffectDef::Kind::run      ? "Each key you press starts a run up (or down) the scale from it, in time; the last note holds while the key does. A chord is a run in each voice."
                                : def.kind == EffectDef::Kind::bigBand  ? "Each key plays the chord on that step of the key, as a big band section voices it: C6 on the tonic, Dm7 on the 2nd, G7 on the 5th. Chords... sets the notes of each."
                                : def.kind == EffectDef::Kind::humanize ? "Each note lands a little late and a little louder or softer, by a different amount every time: a player's unevenness on keyed or quantised notes"
+                               : def.kind == EffectDef::Kind::voice    ? "This instrument plays one note of what you hold. Give each horn its own -- the top, the 2nd, the 3rd, the 4th -- and a chord is shared out, a note apiece."
                                : def.kind == EffectDef::Kind::phrase   ? "Each key plays a short MIDI file -- a lick, a fill, a riff -- moved to begin on the key pressed, at the rig's tempo and the key's velocity"
                                                                         : "Notes off the scale are moved down to the nearest note on it");
                 guiBtn.setButtonText ("Settings...");
@@ -1191,6 +1192,22 @@ private:
             m.addSubMenu ("Timing", timing);
             m.addSubMenu ("Velocity", vel);
         }
+        else if (def.kind == EffectDef::Kind::voice)
+        {
+            PopupMenu which, fewer, gather;
+            for (int i = 1; i <= 8; ++i) which.addItem (2200 + i, MidiFx::voiceName (i).replaceFirstOccurrenceOf ("the ", "The "), true, def.voicePick == i);
+            which.addSeparator();
+            which.addItem (2200, "The lowest note held  (a bass part, however many notes there are)", true, def.voicePick == 0);
+            fewer.addItem (2300, "Plays the lowest note held  (one note: every horn plays it)", true, def.voiceShort == 0);
+            fewer.addItem (2301, "Plays the top note an octave down  (as a baritone doubles the lead)", true, def.voiceShort == 1);
+            fewer.addItem (2302, "Stays silent", true, def.voiceShort == 2);
+            gather.addItem (2400 + 10, "Tight  (10 ms: keys pressed together)", true, def.voiceGatherMs == 10);
+            gather.addItem (2400 + 25, "Loose  (25 ms: a chord not pressed quite together)", true, def.voiceGatherMs == 25);
+            gather.addItem (2400, "No wait  (after Big band or a Chord, or on a MIDI file's part)", true, def.voiceGatherMs == 0);
+            m.addSubMenu ("Plays", which);
+            m.addSubMenu ("With fewer notes held than that", fewer, def.voicePick >= 2);
+            m.addSubMenu ("Takes keys as one chord when they are within", gather);
+        }
         else if (def.kind == EffectDef::Kind::phrase)
         {
             PopupMenu root, library;
@@ -1293,6 +1310,9 @@ private:
                 d.phraseRoot = drums ? -2 : 60;                 // written in C: C4 plays it as it is; drums stay put
                 if (drums) d.phraseLoop = true;                 // a groove goes round while the key is held
             }
+            else if (r >= 2200 && r <= 2208) d.voicePick = r - 2200;
+            else if (r >= 2300 && r <= 2302) d.voiceShort = r - 2300;
+            else if (r >= 2400 && r <= 2450) d.voiceGatherMs = r - 2400;
             else if (r == 2000) d.phraseStop = ! d.phraseStop;
             else if (r == 2001) d.phraseLoop = ! d.phraseLoop;
             engine.setBuiltInMidiEffect (a.first, a.second, s, index, d);
@@ -1410,6 +1430,7 @@ private:
             procMenu.addItem (300005, "Big band  (each key plays the chord on that step of the key: C6, Dm7, G7)");
             procMenu.addItem (300006, "Humanize  (notes land a little late, a little louder or softer, as a player's do)");
             procMenu.addItem (300007, "Phrase  (each key plays a short MIDI file, moved to the key pressed)");
+            procMenu.addItem (300008, "Voice  (this instrument plays one note of the chord: four horns, a note apiece)");
             procMenu.addSectionHeader ("Plugins");
             addPluginsToMenu (procMenu, all, engine.getPluginHost().getIcons(), midiBase);
             if (all.isEmpty()) procMenu.addItem (99998, "No plugins known yet: scan under Plugins...", false);
@@ -1426,14 +1447,34 @@ private:
             auto& owner = self->owner;
             const int slot = self->slot;
             const auto a = self->address();
-            if (result >= 300001 && result <= 300007)
+            if (result >= 300001 && result <= 300008)
             {
                 const auto kind = result == 300001 ? EffectDef::Kind::arpeggio : result == 300002 ? EffectDef::Kind::chord
                                 : result == 300003 ? EffectDef::Kind::scale : result == 300005 ? EffectDef::Kind::bigBand
-                                : result == 300006 ? EffectDef::Kind::humanize : result == 300007 ? EffectDef::Kind::phrase : EffectDef::Kind::run;
-                engine.addBuiltInMidiEffect (a.first, a.second, slot, kind);
-                owner.showStatus (kind == EffectDef::Kind::phrase ? "Added. Settings... on its row loads the MIDI file it plays."
-                                                                  : "Added. Settings... on its row sets it up; it works at the rig's tempo.");
+                                : result == 300006 ? EffectDef::Kind::humanize : result == 300007 ? EffectDef::Kind::phrase
+                                : result == 300008 ? EffectDef::Kind::voice : EffectDef::Kind::run;
+                /* A Voice takes the next note down from those the sound's other
+                   instruments already have: added to four horns in turn, they are
+                   the top, the 2nd, the 3rd and the 4th with nothing to set. */
+                int nextVoice = 1;
+                const int s = ProgramDef::slotOfChain (slot);
+                const auto& inputs = engine.getSetup().inputs;
+                const bool ours = a.first >= 0 && a.first < (int) inputs.size() && a.second >= 0 && a.second < (int) inputs[(size_t) a.first].programs.size();
+                if (kind == EffectDef::Kind::voice && ours)
+                    for (const auto& sl : inputs[(size_t) a.first].programs[(size_t) a.second].slots)
+                        for (const auto& e : sl.midiEffects)
+                            if (e.kind == EffectDef::Kind::voice && e.voicePick >= nextVoice) nextVoice = jmin (8, e.voicePick + 1);
+                if (! engine.addBuiltInMidiEffect (a.first, a.second, slot, kind)) return;
+                if (kind == EffectDef::Kind::voice && ours && nextVoice > 1)
+                {
+                    const auto& chain = inputs[(size_t) a.first].programs[(size_t) a.second].slots[(size_t) s].midiEffects;
+                    EffectDef d = chain.back();
+                    d.voicePick = nextVoice;
+                    engine.setBuiltInMidiEffect (a.first, a.second, s, (int) chain.size() - 1, d);
+                }
+                owner.showStatus (kind == EffectDef::Kind::phrase ? String ("Added. Settings... on its row loads the MIDI file it plays.")
+                                : kind == EffectDef::Kind::voice  ? "Added: this instrument plays " + MidiFx::voiceName (nextVoice) + ". Add Voice to the next instrument and it takes the note below."
+                                                                  : String ("Added. Settings... on its row sets it up; it works at the rig's tempo."));
                 owner.markDirty();
                 return;
             }

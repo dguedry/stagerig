@@ -938,6 +938,151 @@ namespace
             while (v.numSounding > 0) endNote (out, v, v.soundingIndex[0], at);
         }
     };
+
+    //==========================================================================
+    /** One note of what is held: the top, the 2nd from the top ... or the
+        lowest. On four horns, each with its own number, a chord is shared out
+        a note apiece.
+
+        Fingers do not land or lift together, so the notes are not taken as
+        they come. Keys going down within the gather time are one chord: the
+        voices move once, when it is over, and a voice already on its note
+        plays on without a new attack. A key coming up stops the voice that
+        was on it, at once, and nothing else: the other horns hold. Only if
+        keys are still down a moment later does a voice left with nothing take
+        its note of what remains -- so a line played with the fingers
+        overlapping keeps every horn, and a chord let go a finger at a time
+        does not make the horns jump about on the way out. */
+    class Voice : public MidiFx
+    {
+    public:
+        Voice() { reset(); }
+        void configure (const EffectDef& d) override
+        {
+            pick.store (jlimit (0, 8, d.voicePick));
+            whenShort.store (jlimit (0, 2, d.voiceShort));
+            gatherMs.store (jlimit (0, 50, d.voiceGatherMs));
+        }
+        void reset() override
+        {
+            for (auto& c : chans)
+            {
+                for (auto& n : c.count) n = 0;
+                for (auto& v : c.velocity) v = 0;
+                c.held = 0; c.sounding = -1; c.source = -1; c.gatherDue = -1; c.rejoinDue = -1;
+            }
+        }
+        void process (const MidiBuffer& in, MidiBuffer& out, int numSamples, double sampleRate, double) override
+        {
+            const int gather = (int) (sampleRate * gatherMs.load() / 1000.0);
+            const int rejoin = (int) (sampleRate * 0.06);
+            for (const auto meta : in)
+            {
+                const auto m = meta.getMessage();
+                const int at = meta.samplePosition;
+                fireDue (out, at);                       // what fell due before this event
+                if (m.isNoteOn())
+                {
+                    auto& c = chans[jlimit (1, 16, m.getChannel()) - 1];
+                    const int key = m.getNoteNumber();
+                    if (c.count[key]++ == 0) ++c.held;
+                    c.velocity[key] = m.getVelocity();
+                    if (c.gatherDue < 0) c.gatherDue = at + gather;      // from the chord's first key
+                    c.rejoinDue = -1;                                    // the chord's own sharing-out covers it
+                }
+                else if (m.isNoteOff())
+                {
+                    const int ch = jlimit (1, 16, m.getChannel());
+                    auto& c = chans[ch - 1];
+                    const int key = m.getNoteNumber();
+                    if (c.count[key] == 0) continue;                     // not one of ours
+                    // A key tapped shorter than the gather time still plays: the chord is settled first.
+                    if (c.gatherDue >= 0) { c.gatherDue = -1; share (out, ch, at, true); }
+                    if (--c.count[key] > 0) continue;                    // two keys gave this note: the other still holds it
+                    --c.held;
+                    if (c.sounding >= 0 && c.source == key)
+                    {
+                        out.addEvent (MidiMessage::noteOff (ch, c.sounding), at);
+                        c.sounding = -1; c.source = -1;
+                    }
+                    c.rejoinDue = c.held > 0 ? at + rejoin : -1;
+                }
+                else if (m.isAllNotesOff() || m.isAllSoundOff())
+                {
+                    const int ch = jlimit (1, 16, m.getChannel());
+                    auto& c = chans[ch - 1];
+                    if (c.sounding >= 0) out.addEvent (MidiMessage::noteOff (ch, c.sounding), at);
+                    for (auto& n : c.count) n = 0;
+                    c.held = 0; c.sounding = -1; c.source = -1; c.gatherDue = -1; c.rejoinDue = -1;
+                    out.addEvent (m, at);
+                }
+                else
+                    out.addEvent (m, at);
+            }
+            fireDue (out, numSamples);
+            for (auto& c : chans)
+            {
+                if (c.gatherDue >= 0) c.gatherDue -= numSamples;
+                if (c.rejoinDue >= 0) c.rejoinDue -= numSamples;
+            }
+        }
+    private:
+        struct Chan
+        {
+            uint8 count[128];        // how many keys hold each note (a chord effect ahead may give one note twice)
+            uint8 velocity[128];
+            int held;                // notes with a count
+            int sounding, source;    // the note this voice plays, and the held note it comes from (not the same an octave down)
+            int gatherDue, rejoinDue;  // block positions; -1 = not waiting
+        };
+
+        /** Everything due before `before`, in this block. */
+        void fireDue (MidiBuffer& out, int before)
+        {
+            for (int ch = 1; ch <= 16; ++ch)
+            {
+                auto& c = chans[ch - 1];
+                if (c.gatherDue >= 0 && c.gatherDue < before) { const int at = jmax (0, c.gatherDue); c.gatherDue = -1; share (out, ch, at, true); }
+                if (c.rejoinDue >= 0 && c.rejoinDue < before) { const int at = jmax (0, c.rejoinDue); c.rejoinDue = -1; share (out, ch, at, false); }
+            }
+        }
+
+        /** Puts the voice on its note of what is held now. `move`: even if it
+            is playing another (a new chord); otherwise only if it is silent. */
+        void share (MidiBuffer& out, int ch, int at, bool move)
+        {
+            auto& c = chans[ch - 1];
+            if (! move && c.sounding >= 0) return;
+            int note = -1, from = -1;
+            if (c.held > 0)
+            {
+                const int want = pick.load();
+                int top = -1, low = -1, nth = -1, seen = 0;
+                for (int k = 127; k >= 0; --k)
+                    if (c.count[k] > 0)
+                    {
+                        if (top < 0) top = k;
+                        low = k;
+                        if (++seen == want) nth = k;
+                    }
+                if (want == 0)      note = from = low;
+                else if (nth >= 0)  note = from = nth;
+                else switch (whenShort.load())
+                {
+                    case 0:  note = from = low; break;
+                    case 1:  from = top; note = top >= 12 ? top - 12 : top; break;
+                    default: break;
+                }
+            }
+            if (note == c.sounding) { c.source = from; return; }
+            if (c.sounding >= 0) out.addEvent (MidiMessage::noteOff (ch, c.sounding), at);
+            c.sounding = note; c.source = from;
+            if (note >= 0) out.addEvent (MidiMessage::noteOn (ch, note, (uint8) jlimit (1, 127, (int) c.velocity[from])), at);
+        }
+
+        std::atomic<int> pick { 1 }, whenShort { 0 }, gatherMs { 10 };
+        Chan chans[16];
+    };
 }
 
 std::unique_ptr<MidiFx> MidiFx::create (const EffectDef& def)
@@ -952,6 +1097,7 @@ std::unique_ptr<MidiFx> MidiFx::create (const EffectDef& def)
         case EffectDef::Kind::bigBand:  fx = std::make_unique<BigBand>(); break;
         case EffectDef::Kind::humanize: fx = std::make_unique<Humanize>(); break;
         case EffectDef::Kind::phrase:   fx = std::make_unique<Phrase>(); break;
+        case EffectDef::Kind::voice:    fx = std::make_unique<Voice>(); break;
         default: return nullptr;
     }
     fx->configure (def);
@@ -1025,8 +1171,20 @@ String MidiFx::describe (const EffectDef& d)
                    + (d.phraseRoot == -2 ? ", as written whatever the key" : d.phraseRoot < 0 ? ", starting on the key" : ", as written from " + MidiMessage::getMidiNoteName (d.phraseRoot, true, true, 4))
                    + (d.phraseLoop ? ", repeating" : "") + (d.phraseStop ? ", stops with the key" : "");
         }
+        case EffectDef::Kind::voice:
+            return voiceName (d.voicePick) + (d.voicePick == 0 || d.voicePick == 1 ? String()
+                     : d.voiceShort == 0 ? ", or the lowest when fewer are held"
+                     : d.voiceShort == 1 ? ", or the top note an octave down when fewer are held"
+                                         : ", silent when fewer are held");
         default: return {};
     }
+}
+
+String MidiFx::voiceName (int pick)
+{
+    static const char* names[] = { "the lowest note held", "the top note", "the 2nd note from the top", "the 3rd from the top", "the 4th from the top",
+                                   "the 5th from the top", "the 6th from the top", "the 7th from the top", "the 8th from the top" };
+    return names[jlimit (0, 8, pick)];
 }
 
 bool MidiFx::importPhrase (const File& file, EffectDef& def, String& error)

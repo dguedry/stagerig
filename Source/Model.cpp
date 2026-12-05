@@ -71,7 +71,7 @@ var EffectDef::toVar() const
     if (isBuiltIn())
     {
         o->setProperty ("kind", kind == Kind::arpeggio ? "arpeggio" : kind == Kind::chord ? "chord" : kind == Kind::scale ? "scale" : kind == Kind::bigBand ? "bigBand"
-                              : kind == Kind::humanize ? "humanize" : kind == Kind::phrase ? "phrase" : "run");
+                              : kind == Kind::humanize ? "humanize" : kind == Kind::phrase ? "phrase" : kind == Kind::voice ? "voice" : "run");
         if (kind == Kind::arpeggio)
         {
             o->setProperty ("rate", arpRate);
@@ -85,6 +85,12 @@ var EffectDef::toVar() const
         {
             o->setProperty ("timing", humanTimingMs);
             o->setProperty ("velocity", humanVelocity);
+        }
+        else if (kind == Kind::voice)
+        {
+            o->setProperty ("voice", voicePick);
+            o->setProperty ("short", voiceShort);
+            o->setProperty ("gather", voiceGatherMs);
         }
         else if (kind == Kind::phrase)
         {
@@ -146,10 +152,16 @@ EffectDef EffectDef::fromVar (const var& v)
         e.bypassed = prop<bool> (v, "bypassed", false);
         return e;
     }
-    if (const auto kind = propStr (v, "kind"); kind == "arpeggio" || kind == "chord" || kind == "scale" || kind == "run" || kind == "bigBand" || kind == "humanize" || kind == "phrase")
+    if (const auto kind = propStr (v, "kind"); kind == "arpeggio" || kind == "chord" || kind == "scale" || kind == "run" || kind == "bigBand" || kind == "humanize" || kind == "phrase" || kind == "voice")
     {
         e.kind = kind == "arpeggio" ? Kind::arpeggio : kind == "chord" ? Kind::chord : kind == "scale" ? Kind::scale : kind == "bigBand" ? Kind::bigBand
-               : kind == "humanize" ? Kind::humanize : kind == "phrase" ? Kind::phrase : Kind::run;
+               : kind == "humanize" ? Kind::humanize : kind == "phrase" ? Kind::phrase : kind == "voice" ? Kind::voice : Kind::run;
+        if (e.kind == Kind::voice)
+        {
+            e.voicePick = jlimit (0, 8, prop<int> (v, "voice", 1));
+            e.voiceShort = jlimit (0, 2, prop<int> (v, "short", 0));
+            e.voiceGatherMs = jlimit (0, 50, prop<int> (v, "gather", 10));
+        }
         if (e.kind == Kind::humanize)
         {
             e.humanTimingMs = jlimit (0, 100, prop<int> (v, "timing", 12));
@@ -942,6 +954,13 @@ SetDef SetDef::fromVar (const var& v)
 //==============================================================================
 int Setup::neededFormatVersion() const
 {
+    auto hasVoice = [] (const std::vector<ProgramDef>& programs)
+    {
+        for (auto& pd : programs) for (auto& sl : pd.slots) for (auto& e : sl.midiEffects) if (e.kind == EffectDef::Kind::voice) return true;
+        return false;
+    };
+    for (auto& in : inputs) if (hasVoice (in.programs)) return 5;                  // the Voice effect
+    if (hasVoice (shared)) return 5;
     for (auto& in : inputs)
         if (! in.rack.effects.empty() || ! in.rack.mappings.empty()) return 4;     // input effects
     if (! sends.empty()) return 4;                                                 // send effects

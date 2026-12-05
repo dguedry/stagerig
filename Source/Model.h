@@ -17,7 +17,7 @@ struct EffectDef
     /** A plugin, or -- in a slot's MIDI chain only -- a send: the MIDI at
         that point also goes out of a port, to a hardware synth or another
         program, and carries on unchanged to the next block. */
-    enum class Kind { plugin, midiSend, arpeggio, chord, scale, run, bigBand, humanize, phrase };
+    enum class Kind { plugin, midiSend, arpeggio, chord, scale, run, bigBand, humanize, phrase, voice };
     Kind kind = Kind::plugin;
 
     juce::PluginDescription plugin;
@@ -63,9 +63,13 @@ struct EffectDef
     int phraseRoot = -1;              // the file's note the key pressed stands for; -1 = the first note in the file; -2 = fixed (drums: every key plays it as written)
     bool phraseStop = false;          // letting go of the key stops the phrase (else a tap plays the whole of it)
     bool phraseLoop = false;          // repeats while the key is held
+    // Voice: this instrument plays one note of what is held, so a chord is shared out among several.
+    int voicePick = 1;                // 1..8: that note counted from the top; 0: the lowest
+    int voiceShort = 0;               // fewer notes held than that: 0 = the lowest held, 1 = the top note an octave down, 2 = nothing
+    int voiceGatherMs = 10;           // notes pressed within this long are one chord (0: only those that arrive together)
 
     bool isSend() const               { return kind == Kind::midiSend; }
-    bool isBuiltIn() const            { return kind == Kind::arpeggio || kind == Kind::chord || kind == Kind::scale || kind == Kind::run || kind == Kind::bigBand || kind == Kind::humanize || kind == Kind::phrase; }
+    bool isBuiltIn() const            { return kind == Kind::arpeggio || kind == Kind::chord || kind == Kind::scale || kind == Kind::run || kind == Kind::bigBand || kind == Kind::humanize || kind == Kind::phrase || kind == Kind::voice; }
     bool isPlugin() const             { return kind == Kind::plugin; }
     juce::String displayName() const
     {
@@ -79,6 +83,7 @@ struct EffectDef
             case Kind::bigBand:  return "Big band";
             case Kind::humanize: return "Humanize";
             case Kind::phrase:   return "Phrase";
+            case Kind::voice:    return "Voice";
             default:             return plugin.name;
         }
     }
@@ -685,10 +690,11 @@ struct SetDef
 struct Setup
 {
     /** The file format this StageRig writes. 2: built-in Big band, Humanize and
-        Phrase effects, scenes, front-panel knobs. 3: shared instruments. A
+        Phrase effects, scenes, front-panel knobs. 3: shared instruments. 4: input
+        and send effects. 5: the built-in Voice effect. A
         file with a higher number was made by a newer StageRig and may hold
         things this one drops. */
-    static constexpr int formatVersion = 4;
+    static constexpr int formatVersion = 5;
     /** The oldest format that holds what this setup uses: 2 for the basics,
         3 with shared instruments, 4 with input effects or send effects. */
     int neededFormatVersion() const;

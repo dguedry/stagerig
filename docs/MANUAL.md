@@ -19,6 +19,7 @@ works inside, see the [README](../README.md).
   - [Ready sounds](#ready-sounds)
   - [Grouping sounds](#grouping-sounds)
 - [Instruments inside a sound](#instruments-inside-a-sound)
+  - [A section from one chord](#a-section-from-one-chord)
   - [Routing by channel](#routing-by-channel)
   - [MIDI devices](#midi-devices)
   - [An instrument's MIDI chain](#an-instruments-midi-chain)
@@ -775,7 +776,7 @@ chosen per sound).
 
 - **Effect on the sound** -- reverb, EQ, an amp: after the instrument.
 - **MIDI effect on the notes** -- an arpeggiator, a chord generator: before it.
-  Seven are built in, under **Built in** at the top of that list, with
+  Eight are built in, under **Built in** at the top of that list, with
   nothing to install and nothing to open: **Arpeggiator** plays the notes you
   hold one at a time, in time with the rig's tempo (rate, pattern, octaves,
   note length and latch under **Settings...**); **Chord** makes every note a
@@ -833,11 +834,63 @@ chosen per sound).
   pitch fixed and repeating while the key is held. Licks and comping are
   written in C, so C4 plays them as they are and every other key moves
   them. They are MIDI files in `share/stagerig/phrases`; add your own to
-  the folder and they are in the menu. Each shows its settings in words on
-  its row.
+  the folder and they are in the menu. **Voice** makes the instrument play
+  one note of what you hold: the top note, the 2nd from the top, the 3rd,
+  and so on down to the 8th, or the lowest. See *A section from one chord*
+  below. Each shows its settings in words on its row.
 - **Send to a MIDI device too** -- the instrument's notes go out of a MIDI port
   as well, so a hardware synth doubles the plugin, or a lighting controller
   follows the keys.
+
+### A section from one chord
+
+Four horns in one sound all play every note you press. Give each a **Voice**
+(**+ Add... ▸ MIDI effect on the notes ▸ Built in ▸ Voice**) and a chord is
+shared out among them, a note apiece:
+
+| Instrument | Voice plays | In the chord C E G B |
+|---|---|---|
+| Trumpet | the top note | B |
+| Alto sax | the 2nd note from the top | G |
+| Tenor sax | the 3rd from the top | E |
+| Baritone sax | the 4th from the top | C |
+
+Add Voice to the instruments in order and they number themselves: the first
+takes the top note, the next the one below. **Settings... ▸ Plays** changes
+it; **The lowest note held** is for a bass part that should stay on the
+bottom however many notes there are.
+
+**With fewer notes held than that** says what a horn does when there is no
+note for it -- three keys down, and the fourth horn:
+
+- **Plays the lowest note held** (as it comes). One key, and every horn plays
+  it: a unison line.
+- **Plays the top note an octave down**, as a baritone doubles the lead.
+- **Stays silent**, so the section thins out as you play fewer keys.
+
+Fingers never land quite together, so Voice waits a moment before it shares
+a chord out: keys pressed within 10 ms are one chord (**Tight**), or within
+25 ms (**Loose**, for a chord that is rolled a little). The notes sound that
+much later. **No wait** is for notes that arrive exactly together: after
+**Big band** or **Chord** on the same instrument, or on a backing track's
+MIDI part.
+
+What to expect as you play:
+
+- Press another key while holding a chord and the horns are shared out
+  again: one whose note has not changed plays on, the others move to their
+  new note with a new attack.
+- Let go of a key and the horn that was on it stops; the others hold. If
+  you keep the rest down, that horn joins them again a moment later, on its
+  note of what is left.
+
+Each instrument's **KEY RANGE** still applies, and comes first: a horn
+hears only the keys in its range, and takes its note from those. For a
+section, give every horn the whole range the chords are played in.
+
+**Big band, a horn to each note.** Put **Big band** and then **Voice** on
+each horn (Big band first, Voice set to **No wait**): one key plays the
+whole harmonised chord, and each horn takes its own note of it.
 
 ### Routing by channel
 
