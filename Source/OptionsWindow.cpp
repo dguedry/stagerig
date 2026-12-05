@@ -1,4 +1,5 @@
 #include "UpdateCheck.h"
+#include "Autostart.h"
 #include "OptionsWindow.h"
 #include "MainComponent.h"
 #include "GmSynth.h"
@@ -305,6 +306,23 @@ namespace
     {
         auto& settings = main.getSettings();
         const auto folder = settings.getFile().getParentDirectory();
+        p.header ("Starting");
+        p.toggle ("Start StageRig when the computer starts",
+                  "StageRig opens by itself as soon as you are logged in, with the setup you had open. For a computer that needs no password either, "
+                  "switch on automatic login in the system's own settings, under Users: then switching it on is all there is to do.",
+                  perf::Autostart::isOn(), 24);
+
+        p.header ("Size");
+        {
+            const int chosen = roundToInt (Desktop::getInstance().getGlobalScaleFactor() * 100.0f), most = largestUiSizeThatFits();
+            StringArray sizes;
+            int index = 0;
+            for (const int s : uiSizes)
+                if (s <= most) { if (s <= chosen) index = sizes.size(); sizes.add (String (s) + "%" + (s == 100 ? "  (normal)" : "")); }
+            p.choice (sizes, index, "How big everything in StageRig is drawn: words, buttons, lists. Bigger for a small screen, or one that is far away. "
+                                    "Only the sizes this screen has room for are offered. Plugins' own windows keep their size.", 7100);
+        }
+
         p.header ("Colours");
         const auto now = findLook (folder, settings.getValue ("look")).name;
         int id = 200;

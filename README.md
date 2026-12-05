@@ -172,6 +172,8 @@ other plugin, and it plays sampled instruments itself.
   have something to sync to. Tap it in the toolbar or from a footswitch.
 - **Follow an external MIDI clock**: tick a drum machine or a sequencer and the rig's tempo is its clock's,
   with its Start and Stop running the backing track if you want.
+- **Made to be an appliance**: StageRig can start by itself when the computer starts, and draws everything
+  bigger (up to 200%) for a small or distant screen.
 - **An on-screen keyboard** for building a setup without a controller attached.
 - **Tablet control -- the whole plugin, not a remote control for it.** A
   built-in web app changes sounds from a music stand, and opens any loaded

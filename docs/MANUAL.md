@@ -175,7 +175,7 @@ needs looking up; each is explained where it matters below.
 | **Inputs** | **Your keyboards...**, **Pedals and buttons...**, **MIDI monitor...**, **Rescan MIDI devices**; how sounds change: **Let held notes ring through a program change**, what **Program changes pick** (a sound, the part or the song), **Free up memory** |
 | **Audio and sync** | **Audio interface...**, **Outputs and master effects...**, MIDI clock to each MIDI device, **Follow a MIDI clock**, **Ableton Link** |
 | **The show** | **Pre-show check...**, **Print the sound list...**, **Record the gig** |
-| **StageRig** | **Colours**, **Check for updates once a day** |
+| **StageRig** | **Start StageRig when the computer starts**, **Size**, **Colours**, **Check for updates once a day** |
 
 Pressing **Options** again brings the window forward; Escape closes it, and
 it opens on the tab you last used.
@@ -217,6 +217,25 @@ setups, no plugins. The library's server keeps a scrambled copy of that
 number for each day, which is how StageRig knows how many people play it.
 When the server cannot be reached, GitHub answers instead and nothing is
 counted.
+
+**Options ▸ StageRig ▸ Size** draws everything bigger: the words, the
+buttons, the lists, in every StageRig window at once. Choose 110%, 125%,
+150% or more when the screen is small or sits far from you; 100% is the
+size it was designed at. Only the sizes your screen has room for are
+offered, so the window's buttons never end up off its edge, and a window
+that would be taller than the screen is brought inside it. Bigger means
+less fits: at 150% a 1920 x 1080 screen holds what a 1280 x 720 one does at
+100%. Plugins' own windows are the plugins' and keep their size. The choice
+is remembered.
+
+**Options ▸ StageRig ▸ Start StageRig when the computer starts** makes the
+computer an instrument you switch on: StageRig opens by itself as soon as
+you are logged in, with the setup you had open. If the computer asks for a
+password first, turn on *automatic login* in the system's own settings
+(usually under **Users**), and then the power button is all there is.
+Untick it to go back; it is a small file in `~/.config/autostart`, which is
+how Linux desktops start things at login, and it needs no administrator's
+password.
 
 **Options ▸ StageRig ▸ Colours** chooses how StageRig looks: **Calm** (nearly black,
 soft blue, amber only on what is live now), **Vivid** (deep blue and bright

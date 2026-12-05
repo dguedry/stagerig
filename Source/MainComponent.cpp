@@ -28,6 +28,7 @@
 #include "ControllerWindows.h"
 #include "SoundBrowser.h"
 #include "UpdateCheck.h"
+#include "Autostart.h"
 #include "SoundsDownload.h"
 #include <thread>
 #include "SoundsPacks.h"
@@ -6790,6 +6791,26 @@ void MainComponent::runOption (int r)
         updateTempoLabel();
         return;
     }
+    if (r >= 7100 && r < 7100 + (int) std::size (perf::theme::uiSizes))
+    {
+        const int percent = perf::theme::uiSizes[r - 7100];
+        if (percent > perf::theme::largestUiSizeThatFits()) return;
+        settings.setValue ("uiSize", percent);
+        settings.saveIfNeeded();
+        /* After this click has been dealt with: the Options window is drawn at
+           the new size too, and the menu that was clicked is part of it. */
+        MessageManager::callAsync ([self = SafePointer<MainComponent> (this), percent]
+        {
+            perf::theme::applyUiSize (percent);
+            if (self == nullptr) return;
+            // The window keeps its size in its own units, so it grew or shrank on the screen: back inside the screen.
+            if (auto* w = dynamic_cast<ResizableWindow*> (self->getTopLevelComponent()); w != nullptr && ! w->isFullScreen())
+                if (const auto* d = Desktop::getInstance().getDisplays().getDisplayForRect (w->getScreenBounds()))
+                    w->setBounds (w->getBounds().constrainedWithin (d->userArea.reduced (0, 16)));
+            self->showStatus ("Everything is drawn at " + String (percent) + "%. Options > StageRig > Size changes it.");
+        });
+        return;
+    }
     if (r >= 7000 && r <= 7002)
     {
         engine.setProgramChangesPick ((Setup::PcPicks) (r - 7000));
@@ -6834,6 +6855,16 @@ void MainComponent::runOption (int r)
     }
     if (r == 10) { engine.setLinkStartStopSync (! engine.isLinkStartStopSync()); return; }
     if (r == 23) { engine.setClockStartStop (! engine.isClockStartStop()); return; }
+    if (r == 24)
+    {
+        const bool on = ! perf::Autostart::isOn();
+        if (! perf::Autostart::set (on))
+            showStatus ("Could not " + String (on ? "write " : "remove ") + perf::Autostart::file().getFullPathName());
+        else
+            showStatus (on ? "StageRig now starts by itself when you log in to this computer."
+                           : "StageRig no longer starts by itself.");
+        return;
+    }
     if (r >= 100)
     {
         const auto devices = engine.midiOutputDevices();

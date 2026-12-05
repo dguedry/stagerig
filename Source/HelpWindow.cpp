@@ -955,6 +955,9 @@ public:
         setContentOwned (c, true);
         setResizable (true, false);
         centreWithSize (980, 720);
+        // Drawn bigger (Options > StageRig > Size) it can be taller than the screen: inside it.
+        if (const auto* d = Desktop::getInstance().getDisplays().getDisplayForRect (getBounds()))
+            setBounds (getBounds().constrainedWithin (d->userArea.reduced (0, 16)));
         setVisible (true);
     }
 

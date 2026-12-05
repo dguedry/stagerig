@@ -165,6 +165,8 @@ public:
 
         host   = std::make_unique<perf::PluginHost> (*settings);
         engine = std::make_unique<perf::Engine> (*host, *settings);
+        // The size the player chose for everything on screen, never more than this screen has room for.
+        perf::theme::applyUiSize (juce::jmin (settings->getIntValue ("uiSize", 100), perf::theme::largestUiSizeThatFits()));
         mainWindow = std::make_unique<MainWindow> (getApplicationName(), *engine, *settings, initialSetup);
 
         std::signal (SIGTERM, onQuitSignal);
@@ -270,6 +272,10 @@ public:
             // Where it was left, or the middle of the screen the first time.
             if (const auto state = settings.getValue ("windowState"); state.isEmpty() || ! restoreWindowStateFromString (state))
                 centreWithSize (getWidth(), getHeight());
+            // Left bigger than this screen, or drawn bigger since (Options > StageRig > Size): inside the screen.
+            if (! isFullScreen())
+                if (const auto* d = juce::Desktop::getInstance().getDisplays().getDisplayForRect (getBounds()))
+                    setBounds (getBounds().constrainedWithin (d->userArea.reduced (0, 16)));
 
             /* The X11 window icon (_NET_WM_ICON, what the panel shows) has to be
                on the window BEFORE it is mapped. Cinnamon's window list reads

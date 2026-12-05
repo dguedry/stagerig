@@ -184,6 +184,31 @@ inline juce::LookAndFeel_V4::ColourScheme colourScheme()
     a size of 0 keeps the one the content already has. */
 /** A window title, marked when this is a separate copy (its own settings folder,
     STAGERIG_SETTINGS_DIR) so it is never taken for the rig playing beside it. */
+/** How big everything is drawn: the sizes on offer, in percent. Kept in the
+    settings as "uiSize"; 100 is as designed. */
+inline const int uiSizes[] = { 100, 110, 125, 150, 175, 200 };
+
+/** The biggest size at which the main window still fits this screen at its
+    smallest (960 x 600 and a title bar): a notebook is not offered a size
+    that would push the window's buttons off the edge. */
+inline int largestUiSizeThatFits()
+{
+    auto& desktop = juce::Desktop::getInstance();
+    const auto* display = desktop.getDisplays().getPrimaryDisplay();
+    if (display == nullptr) return 100;
+    const float now = desktop.getGlobalScaleFactor();
+    const float room = juce::jmin ((float) display->userArea.getWidth() * now / 960.0f, (float) display->userArea.getHeight() * now / 640.0f);
+    int best = 100;
+    for (const int s : uiSizes) if ((float) s <= room * 100.0f + 0.5f) best = s;
+    return best;
+}
+
+/** Draws everything at this size, every window at once. Plugins' own windows are other programs' and keep theirs. */
+inline void applyUiSize (int percent)
+{
+    juce::Desktop::getInstance().setGlobalScaleFactor ((float) juce::jlimit (100, 200, percent) / 100.0f);
+}
+
 inline juce::String windowTitle (const juce::String& title)
 {
     return std::getenv ("STAGERIG_SETTINGS_DIR") != nullptr ? title + " (separate copy)" : title;
@@ -222,6 +247,12 @@ inline juce::DialogWindow* launchDialog (juce::Component* content, const juce::S
     o.escapeKeyTriggersCloseButton = true;
     o.useNativeTitleBar = true;
     o.resizable = resizable;
-    return o.launchAsync();
+    auto* window = o.launchAsync();
+    // Drawn bigger (Options > StageRig > Size), a tall window can be more than the screen holds: brought inside it, buttons and all.
+    if (window != nullptr)
+        if (const auto* d = juce::Desktop::getInstance().getDisplays().getDisplayForRect (window->getScreenBounds()))
+            if (const auto fits = window->getBounds().constrainedWithin (d->userArea.reduced (0, 16)); fits != window->getBounds())
+                window->setBounds (fits);
+    return window;
 }
 }
