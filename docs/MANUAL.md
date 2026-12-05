@@ -207,8 +207,8 @@ everyone on the computer (see *Install*); StageRig finds either. The free
 plugins are looked for first, so a sound saved with one of them plays with
 that copy even where the distribution has its own.
 
-**Options ▸ StageRig ▸ Check for updates once a day** is off until you turn it on, and
-nothing asks. Turned on, StageRig looks once a day, and when a newer release
+**Options ▸ StageRig ▸ Check for updates once a day** is on unless you turn
+it off; the status line says so once, before the first check. StageRig looks once a day, and when a newer release
 is out a button at the bottom of the window opens its download page; it never
 installs anything itself, so updating stays something you do after the show.
 It sends the version, "linux", the distribution's name (*ubuntu*, *fedora*)

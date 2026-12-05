@@ -4152,7 +4152,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
         if (! url.startsWith ("https://")) url = "https://github.com/dguedry/stagerig/releases/latest";
         URL (url).launchInDefaultBrowser();
     };
-    showUpdateButton();     // off unless turned on under Options: nothing asks at startup
+    showUpdateButton();     // on unless turned off under Options: the status line says so once
 
     addAndMakeVisible (whereLabel);
     whereLabel.setFont (FontOptions (13.0f));
@@ -4331,7 +4331,7 @@ static String runningVersion()
 
 void MainComponent::checkForUpdates()
 {
-    if (settings.getValue ("updateCheck") != "1" || updateChecking) return;
+    if (! UpdateCheck::isOn (settings) || updateChecking) return;
     const auto today = Time::getCurrentTime().formatted ("%Y-%m-%d");
     if (settings.getValue ("updateCheckedDay") == today) return;
     // Not reached (no network at a gig): tried again in an hour, not four times a second.
@@ -4344,6 +4344,13 @@ void MainComponent::checkForUpdates()
         id = Uuid().toString();
         settings.setValue ("installId", id);
         settings.saveIfNeeded();
+    }
+    // On unless turned off, so said once, with where to turn it off, before the first one goes.
+    if (settings.getValue ("updateCheckSaid") != "1")
+    {
+        settings.setValue ("updateCheckSaid", "1");
+        settings.saveIfNeeded();
+        showStatus ("StageRig looks for a newer version once a day (it sends its version, your distribution's name and a random number). Options > StageRig turns it off.");
     }
     updateChecking = true;
     Thread::launch ([self = SafePointer<MainComponent> (this), id, today, version = runningVersion()]
@@ -4367,7 +4374,7 @@ void MainComponent::checkForUpdates()
 void MainComponent::showUpdateButton()
 {
     const auto latest = settings.getValue ("updateLatest");
-    const bool show = settings.getValue ("updateCheck") == "1" && UpdateCheck::isNewer (latest, runningVersion());
+    const bool show = UpdateCheck::isOn (settings) && UpdateCheck::isNewer (latest, runningVersion());
     if (show) updateBtn.setButtonText ("StageRig " + latest + " is out: download");
     if (show != updateBtn.isVisible())
     {
@@ -6865,7 +6872,7 @@ void MainComponent::runOption (int r)
         case 13: showPedals(); break;
         case 14:
         {
-            const bool on = settings.getValue ("updateCheck") != "1";
+            const bool on = ! UpdateCheck::isOn (settings);
             settings.setValue ("updateCheck", on ? "1" : "0");
             settings.setValue ("updateCheckedDay", String());
             settings.saveIfNeeded();

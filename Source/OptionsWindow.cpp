@@ -1,3 +1,4 @@
+#include "UpdateCheck.h"
 #include "OptionsWindow.h"
 #include "MainComponent.h"
 #include "GmSynth.h"
@@ -312,8 +313,8 @@ namespace
 
         p.header ("Updates");
         p.toggle ("Check for updates once a day",
-                  "A button down at the bottom says when a newer StageRig is out. Sends the version and a random number, nothing else.",
-                  settings.getValue ("updateCheck") == "1", 14);
+                  "A button down at the bottom says when a newer StageRig is out. Sends the version, your distribution's name and a random number, nothing else. Untick to stop.",
+                  UpdateCheck::isOn (settings), 14);
     }
 
     //==============================================================================
