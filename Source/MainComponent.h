@@ -140,7 +140,7 @@ private:
     void outputsChanged() override;
     void inputEffectsChanged (int input) override;
     void sendsChanged() override;
-    struct AllWetWaiting { int send, effect, input, program; juce::uint32 since; };
+    struct AllWetWaiting { int send, effect, input, program; juce::uint32 since; juce::uint32 aliveSince = 0; };
     std::vector<AllWetWaiting> allWetWaiting;
     void setWaitingAllWet();
     void tunerPedal (int input) override;

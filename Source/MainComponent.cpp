@@ -2507,25 +2507,38 @@ public:
             for (int k = 0; k < (int) all.size(); ++k)
             {
                 auto line = std::make_unique<Line>();
-                const auto sl = def.sendLevel (k);
+                /* A sound that has never sent here is shown as a box to tick, with the
+                   level it will send at beside it. It used to be a bar at the bottom
+                   reading "none", which looked like a send effect that did not work. */
+                auto sl = def.sendLevel (k);
+                const bool never = ! sl.isUsed();
+                if (never) { sl.gainDb = SendLevel::startDb; sl.on = false; }
                 line->name.setText (all[(size_t) k].name, dontSendNotification);
                 line->on.setToggleState (sl.on, dontSendNotification);
-                line->on.setTooltip ("On (off = this sound sends nothing there, and keeps its level for when it is on again)");
+                line->on.setTooltip (never ? "Tick to send this sound to " + all[(size_t) k].name
+                                           : String ("On (off = this sound sends nothing there, and keeps its level for when it is on again)"));
                 line->level.setRange (SendLevel::offDb, 12.0, 0.5);
                 line->level.setSliderStyle (Slider::LinearBar);
                 line->level.textFromValueFunction = [] (double v) { return v <= SendLevel::offDb ? String ("none") : String (v, 1) + " dB"; };
                 line->level.setValue (sl.gainDb, dontSendNotification);
                 line->level.updateText();          // at 0 dB the value has not changed, and the text was written before it could say "dB"
-                line->level.setDoubleClickReturnValue (true, -12.0);
-                line->level.setTooltip ("How much of this sound goes to " + all[(size_t) k].name + ". All the way down: none. Double-click for -12 dB.");
+                line->level.setDoubleClickReturnValue (true, SendLevel::startDb);
+                line->level.setTooltip ("How much of this sound goes to " + all[(size_t) k].name + ". Double-click for -12 dB.");
+                line->level.setAlpha (sl.on ? 1.0f : 0.45f);
                 auto send = [this, in, prog, k, l = line.get()]
                 {
                     SendLevel v; v.gainDb = (float) l->level.getValue(); v.on = l->on.getToggleState();
+                    l->level.setAlpha (v.on ? 1.0f : 0.45f);
                     panel.engine.setProgramSend (in, prog, k, v);
                     panel.owner.markDirty();
                 };
-                line->level.onValueChange = send;
                 line->on.onClick = send;
+                // Moving the bar of a send that is not ticked is asking for it: it is ticked too.
+                line->level.onValueChange = [send, never, l = line.get()]
+                {
+                    if (never && ! l->on.getToggleState()) l->on.setToggleState (true, dontSendNotification);
+                    send();
+                };
                 for (auto* c : std::initializer_list<Component*> { &line->on, &line->name, &line->level }) addAndMakeVisible (c);
                 line->name.setFont (FontOptions (13.0f));
                 lines.push_back (std::move (line));
@@ -4925,16 +4938,29 @@ static juce::String shownPath (const juce::File& f)
 
 void MainComponent::setAllWetOnceLoaded (int send, int effect, int input, int program)
 {
+    /* The sound sends from this moment, not from when the plugin has loaded:
+       a Windows plugin takes a while, one that fails never loads, and all that
+       time the sound's send read "none". */
+    const auto& setup = engine.getSetup();
+    if (input >= 0 && input < (int) setup.inputs.size()
+        && program >= 0 && program < (int) setup.inputs[(size_t) input].programs.size())
+    {
+        SendLevel heard;
+        heard.gainDb = SendLevel::startDb;
+        engine.setProgramSend (input, program, send, heard);
+        engine.sendsWereChanged();
+    }
     allWetWaiting.push_back ({ send, effect, input, program, Time::getMillisecondCounter() });
 }
 
 /** The plugins just put on a send, seen to as each finishes loading (a Windows
     one can take a while, and the Send effects window may be shut by then).
-    The plugin is set all wet; and where it is the send's first, the sound that
-    was in play sends to it, at a level that is heard: the plugin's own wet
-    level is left as it came, modest in most, so the send starts full; one
-    with a single mix knob, now all effect, starts lower; and so does one
-    whose dry part could not be found, which would only double the sound.
+    The plugin is set all wet. Its own wet level is left as it came, and in
+    most that is modest (a fifth, in the reverbs StageRig brings): with the
+    dry part gone, what came back was too quiet to notice, and the send looked
+    as if it did nothing. So where the send's first effect has its dry part
+    turned off and no wet level already set high, the send's return level
+    goes up to make the difference, once, and only if nobody has moved it.
     A plugin that has not loaded in two minutes is let be. */
 void MainComponent::setWaitingAllWet()
 {
@@ -4944,32 +4970,37 @@ void MainComponent::setWaitingAllWet()
         const auto& sends = setup.sends;
         const bool there = it->send < (int) sends.size() && it->effect < (int) sends[(size_t) it->send].chain.effects.size();
         auto* plugin = there ? engine.getPlugin (Engine::sendAddress (it->send), 0, -1, it->effect) : nullptr;
-        if (plugin != nullptr && plugin->isAlive() && ! plugin->getParameters().empty())
+        const bool alive = plugin != nullptr && plugin->isAlive();
+        if (alive && it->aliveSince == 0) it->aliveSince = Time::getMillisecondCounter();
+        // Its parameters arrive a moment after it does; one with none at all is not waited on for long.
+        if (alive && (! plugin->getParameters().empty() || Time::getMillisecondCounter() - it->aliveSince > 5000u))
         {
-            bool dryOff = false, mixFull = false;
+            bool dryOff = false, mixFull = false, wetHigh = false;
             for (auto& p : plugin->getParameters())
+            {
+                if (isWetLevel (p.name) && p.value >= 0.5f) wetHigh = true;
                 if (const auto move = wetMoveFor (p.name); move != WetMove::leave)
                     if (plugin->setParameterValue (p.index, move == WetMove::toFull ? 1.0f : 0.0f, 500))
                         (move == WetMove::toFull ? mixFull : dryOff) = true;
+            }
 
             StringArray said;
             const auto name = sends[(size_t) it->send].chain.effects[(size_t) it->effect].plugin.name;
             if (dryOff || mixFull) said.add (name + " is set all wet, as a send effect has to be.");
             else                   said.add (name + ": if it has a dry level or a mix, set it all wet in its window. The sound itself is already playing.");
 
+            if (it->effect == 0 && dryOff && ! mixFull && ! wetHigh && std::abs (sends[(size_t) it->send].returnDb) < 0.01f)
+                engine.setSendReturnDb (it->send, 12.0f);
+
             if (it->input >= 0 && it->input < (int) setup.inputs.size()
-                && it->program >= 0 && it->program < (int) setup.inputs[(size_t) it->input].programs.size()
-                && ! setup.inputs[(size_t) it->input].programs[(size_t) it->program].sendLevel (it->send).isUsed())
+                && it->program >= 0 && it->program < (int) setup.inputs[(size_t) it->input].programs.size())
             {
-                SendLevel heard;
-                heard.gainDb = dryOff && ! mixFull ? 0.0f : -12.0f;
-                engine.setProgramSend (it->input, it->program, it->send, heard);
                 const auto sound = setup.inputs[(size_t) it->input].programs[(size_t) it->program].name;
-                said.add ((sound.isNotEmpty() ? "\"" + sound + "\"" : String ("The sound")) + " now sends to " + sends[(size_t) it->send].name
-                          + ": SENDS, under the sound's effects, sets how much, for each sound.");
+                said.add ((sound.isNotEmpty() ? "\"" + sound + "\"" : String ("The sound")) + " sends to " + sends[(size_t) it->send].name
+                          + ". For any other sound, tick " + sends[(size_t) it->send].name + " in its SENDS row.");
             }
             showStatus (said.joinIntoString ("  "));
-            sendsChanged();
+            engine.sendsWereChanged();
             it = allWetWaiting.erase (it);
         }
         else if (! there || Time::getMillisecondCounter() - it->since > 120000u) it = allWetWaiting.erase (it);

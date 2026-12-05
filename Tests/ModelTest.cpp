@@ -1091,6 +1091,7 @@ int main()
     {
         using perf::WetMove; using perf::wetMoveFor;
         CHECK (wetMoveFor ("Dry Level") == WetMove::toZero && wetMoveFor ("Dry") == WetMove::toZero && wetMoveFor ("dry_amount") == WetMove::toZero);
+        { using perf::isWetLevel; CHECK (isWetLevel ("Wet Level") && isWetLevel ("Wet") && isWetLevel ("Wet gain") && ! isWetLevel ("Dry/Wet") && ! isWetLevel ("Wet Low Cut") && ! isWetLevel ("Late Level")); }
         CHECK (wetMoveFor ("Dry gain") == WetMove::toZero && wetMoveFor ("Dry Signal Level") == WetMove::toZero && wetMoveFor ("Dry Amount") == WetMove::toZero);   // LSP, Calf
         CHECK (wetMoveFor ("WET_DRY") == WetMove::toFull && wetMoveFor ("Dry gain Left") == WetMove::leave && wetMoveFor ("Mixer input 4") == WetMove::leave);   // Guitarix; a mixer's own
         CHECK (wetMoveFor ("Dry/Wet") == WetMove::toFull && wetMoveFor ("Mix") == WetMove::toFull && wetMoveFor ("Dry Wet Mix") == WetMove::toFull);

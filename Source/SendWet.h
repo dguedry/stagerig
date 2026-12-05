@@ -35,4 +35,16 @@ inline WetMove wetMoveFor (const juce::String& parameterName)
     return WetMove::leave;
 }
 
+/** "Wet", "Wet Level", "Wet Amount": how loud the effect itself is. */
+inline bool isWetLevel (const juce::String& parameterName)
+{
+    juce::StringArray words;
+    words.addTokens (parameterName.toLowerCase().replaceCharacters ("/-_:()[]", "        "), " ", "");
+    words.removeEmptyStrings();
+    if (! words.contains ("wet") || words.contains ("dry")) return false;
+    static const juce::StringArray plain { "wet", "level", "amount", "gain", "volume", "mix", "signal", "out", "output", "db" };
+    for (auto& w : words) if (! plain.contains (w)) return false;
+    return true;
+}
+
 } // namespace perf

@@ -1046,15 +1046,18 @@ whole setup: each sound says how much of itself goes there.
    passes it on only makes the sound louder. The line at the bottom of the
    window says so; where it says the plugin's dry level could not be found,
    set that in the plugin's **Window**. **Plays on** picks the output;
-   **Return level** is the effect's level for every sound.
+   **Return level** is the effect's level for every sound. Most reverbs
+   keep their own effect level low, so with the dry part off StageRig starts
+   **Return level** at 12 dB to make up for it; turn it down if the effect
+   is too much everywhere.
 3. The sound you were on sends to the new effect at once, so you hear it as
    soon as you play. Every other sound sends nothing until you say so: in each
-   sound, the **SENDS** row has a slider for each send effect, how much of
-   this sound goes there. All the way down is none. The tick switches the
-   send off and keeps the level for when it is on again.
+   sound, the **SENDS** row has a tick and a slider for each send effect.
+   Tick the box and this sound goes there; the slider is how much. The tick
+   switches the send off again and keeps the level.
 
-No reverb on a sound? Look at its **SENDS** slider first: *none* means this
-sound sends nothing there.
+No reverb on a sound? Look at its **SENDS** row first: an empty box means this
+sound sends nothing there. Tick it.
 
 Changing sounds loads nothing, and the reverb's tail rings on under the next
 sound. Up to eight send effects -- a hall, a plate, a tempo delay.

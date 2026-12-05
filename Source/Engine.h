@@ -303,6 +303,8 @@ public:
     void setSendReturnDb (int send, float dB);
     /** How much of this sound goes to send `send`, and whether that is on. */
     void setProgramSend (int inputIndex, int program, int send, SendLevel);
+    /** Tells every listener the sends have changed, for a change made from outside the engine. */
+    void sendsWereChanged() { listeners.call ([] (Listener& l) { l.sendsChanged(); }); }
 
     /** The tuner: listens to one audio input (-1: none). Muted, the input's
         sound is silent while it listens -- tails ring out. */

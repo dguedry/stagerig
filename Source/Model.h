@@ -252,6 +252,7 @@ struct MappingDef
 struct SendLevel
 {
     static constexpr float offDb = -60.0f;
+    static constexpr float startDb = -12.0f;   // where a sound's send starts when it is first switched on
     float gainDb = offDb;             // offDb and below: none
     bool on = true;                   // a pedal can switch it off and on, keeping the level
     bool isUsed() const { return gainDb > offDb; }
