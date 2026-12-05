@@ -1846,7 +1846,7 @@ public:
         for (int o = 0; o < (int) engine.getSetup().outputs.size(); ++o)
             outputBox.addItem (engine.getSetup().outputs[(size_t) o].name, o + 1);
         outputBox.setSelectedId (def.output + 1, dontSendNotification);
-        chainLabel.setText ("EFFECTS ON THE SEND  (put the reverb or delay here; it is set all wet for you)", dontSendNotification);
+        chainLabel.setText ("EFFECTS ON THE SEND  (put the reverb or delay here; StageRig sets it all wet where it can)", dontSendNotification);
         chain.rebuild (def.chain.effects, Engine::sendAddress (s), 0);
         resized();
     }

@@ -2285,8 +2285,13 @@ int main()
                         CHECK (m->movedToChannel == 0 && m->message.getChannel() == 10);      // channel 10 stays channel 10: not channel 2
                     std::printf ("     an extra controller's program change: keeps its own channel once Arrive on names one\n");
                     engine.setMidiMonitor (false);
+                    /* The program changes were sent until one was seen, so more are on
+                       their way: let them all arrive while they still change nothing, or
+                       a late one moves input 0 off its sound under every check after. */
+                    for (int k = 0; k < 25; ++k) { render (engine, 1); pump (20); }
                     engine.setInputProgramChangeChannel (0, InputDef::pcChannelSameAsNotes);
                     engine.setInputRespondToProgramChange (0, true);
+                    for (int k = 0; k < 10; ++k) { render (engine, 1); pump (20); }
                     CHECK (engine.getSetup().inputs[0].currentProgram == 0);
                 }
 
