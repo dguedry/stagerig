@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 # The version. CI and packagers pass -DSTAGERIG_VERSION= (the tag, v1.2.3 -> 1.2.3); a local build
 # uses this line, which the release workflow bumps. Not a cache entry, so a build folder never keeps an old one.
 if(NOT DEFINED STAGERIG_VERSION)
-set(STAGERIG_VERSION "0.1.144")
+set(STAGERIG_VERSION "0.1.145")
 endif()
 project(StageRig VERSION ${STAGERIG_VERSION} LANGUAGES C CXX)
 
