@@ -1016,12 +1016,20 @@ whole setup: each sound says how much of itself goes there.
    It makes one called *Reverb* and opens **Send effects** (also under
    **Options ▸ Audio and sync**).
 2. Under **EFFECTS ON THE SEND**, **+ Add effect...** and choose the reverb or
-   delay. Set it to all wet (mix 100%): the dry sound still comes from the
-   sound itself. **Plays on** picks the output; **Return level** is the
-   effect's level for every sound.
-3. Back in each sound, the **SENDS** row has a slider for each send effect:
-   how much of this sound goes there. All the way down is none. The tick
-   switches the send off and keeps the level for when it is on again.
+   delay. StageRig sets it all wet (its dry level off, or its mix at 100%):
+   the dry sound still comes from the sound itself, and a send effect that
+   passes it on only makes the sound louder. The line at the bottom of the
+   window says so; where it says the plugin's dry level could not be found,
+   set that in the plugin's **Window**. **Plays on** picks the output;
+   **Return level** is the effect's level for every sound.
+3. The sound you were on sends to the new effect at once, so you hear it as
+   soon as you play. Every other sound sends nothing until you say so: in each
+   sound, the **SENDS** row has a slider for each send effect, how much of
+   this sound goes there. All the way down is none. The tick switches the
+   send off and keeps the level for when it is on again.
+
+No reverb on a sound? Look at its **SENDS** slider first: *none* means this
+sound sends nothing there.
 
 Changing sounds loads nothing, and the reverb's tail rings on under the next
 sound. Up to eight send effects -- a hall, a plate, a tempo delay.

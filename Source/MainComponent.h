@@ -101,6 +101,9 @@ public:
     std::unique_ptr<PluginWatch> pluginWatch;
     /** Marks the setup as changed so the periodic autosave picks it up. */
     void markDirty()                        { dirty = true; }
+    /** A plugin has been put on a send: set it all wet when it has loaded,
+        and have this sound (input -1 for none) send to it. */
+    void setAllWetOnceLoaded (int send, int effect, int input, int program);
     /** After switching an instrument or effect, or setting a level: dirty, and in a song with
         parts, a word that the change is for the part being set up, not the sound itself. */
     void markSlotEdited (int inputIndex, int program);
@@ -137,6 +140,9 @@ private:
     void outputsChanged() override;
     void inputEffectsChanged (int input) override;
     void sendsChanged() override;
+    struct AllWetWaiting { int send, effect, input, program; juce::uint32 since; };
+    std::vector<AllWetWaiting> allWetWaiting;
+    void setWaitingAllWet();
     void tunerPedal (int input) override;
     juce::Component::SafePointer<juce::DialogWindow> tunerWindow;
     juce::Component::SafePointer<juce::DialogWindow> mixerWindow;

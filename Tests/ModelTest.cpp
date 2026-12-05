@@ -6,6 +6,7 @@
 #include <juce_events/juce_events.h>
 #include <cstdio>
 #include "ClockFollower.h"
+#include "SendWet.h"
 #include "ClapPluginFormat.h"
 #include <clap/clap.h>
 #include "ControlMaps.h"
@@ -1084,6 +1085,15 @@ int main()
             }
         }
         else std::printf ("     no Dragonfly Plate CLAP here; the live transport check skipped\n");
+    }
+
+    // --- a plugin put on a send is set all wet: which parameters, by their names ---
+    {
+        using perf::WetMove; using perf::wetMoveFor;
+        CHECK (wetMoveFor ("Dry Level") == WetMove::toZero && wetMoveFor ("Dry") == WetMove::toZero && wetMoveFor ("dry_amount") == WetMove::toZero);
+        CHECK (wetMoveFor ("Dry/Wet") == WetMove::toFull && wetMoveFor ("Mix") == WetMove::toFull && wetMoveFor ("Dry Wet Mix") == WetMove::toFull);
+        CHECK (wetMoveFor ("Wet Level") == WetMove::leave && wetMoveFor ("Dry Low Cut") == WetMove::leave && wetMoveFor ("Decay") == WetMove::leave
+                 && wetMoveFor ("Mix Mode") == WetMove::leave && wetMoveFor ("Hydrate") == WetMove::leave && wetMoveFor ("Early Level") == WetMove::leave);
     }
 
     // --- following a MIDI clock: the tempo off the ticks, steady though each tick is rough ---
