@@ -256,7 +256,8 @@ String Hotspot::firewallWarning (int port)
     return "Your firewall (ufw) is on and does not list port " + String (port) + ", so a tablet will "
            "not be able to connect. To allow it from your own networks only:\n\n"
            "    sudo ufw allow from 192.168.0.0/16 to any port " + String (port) + " proto tcp\n"
-           "    sudo ufw allow from 10.0.0.0/8 to any port " + String (port) + " proto tcp";
+           "    sudo ufw allow from 10.0.0.0/8 to any port " + String (port) + " proto tcp\n"
+           "    sudo ufw allow from 172.16.0.0/12 to any port " + String (port) + " proto tcp";
 }
 
 } // namespace perf

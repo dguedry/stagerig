@@ -2208,11 +2208,23 @@ private:
         const auto& songs = engine.getSongs();
         if (songIndex < 0 || songIndex >= (int) songs.size()) return;
         const auto& sg = songs[(size_t) songIndex];
+        // The longest in time, read off each file's header: by size on disk a short WAV beats a whole song in MP3.
         File best;
-        for (const auto& st : sg.stems)
-            if (! st.isMidi())
-                if (const File f = engine.getChartsFolder().getChildFile (st.file); f.getSize() > best.getSize())
-                    best = f;
+        double bestSeconds = -1.0;
+        {
+            AudioFormatManager fm;
+            fm.registerBasicFormats();
+            for (const auto& st : sg.stems)
+                if (! st.isMidi())
+                {
+                    const File f = engine.getChartsFolder().getChildFile (st.file);
+                    if (! f.existsAsFile()) continue;
+                    double seconds = 0.0;
+                    if (std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (f)); r != nullptr && r->sampleRate > 0.0)
+                        seconds = (double) r->lengthInSamples / r->sampleRate;
+                    if (seconds > bestSeconds) { bestSeconds = seconds; best = f; }
+                }
+        }
         if (best == File())
         {
             tempoText.setText ("Add an audio file first; MIDI files bring their own tempo.", dontSendNotification);

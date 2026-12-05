@@ -133,7 +133,7 @@ words onto these.
    or **Scan CLAP** -- these are the plugin formats Linux plugins come in; a
    plugin's download page says which it ships. **Scan folder...** looks in a
    folder of your own. The scan runs in the background; you can close the
-   window and keep working, and a plugin that crashes while being looked at
+   window and keep working (scans still waiting carry on too), and a plugin that crashes while being looked at
    cannot take the scan down with it. No plugins yet? See
    [Good free plugins to start with](#good-free-plugins-to-start-with).
 4. Select **Upper** on the left, choose its **MIDI device** and **Channel**.
@@ -147,18 +147,19 @@ words onto these.
 browser. The list on the left jumps to a section, and the search box narrows to
 whichever section answers what you typed. To copy from it, click a paragraph,
 a step or a command (drag or Shift-click for several) and press Ctrl+C, or
-right-click for **Copy** and **Copy this whole section**.
+right-click for **Copy**, **Copy this whole section** and **Select
+everything** (Ctrl+A).
 
 ## The main window
 
 | Area | What it does |
 |---|---|
-| **Toolbar** (top) | **New**, **Open...**, **Save**, **Save As...**, **Tablet**, **Help**, **Audio...**, **Plugins...**, **Options**, the tempo and **Tap**, **Tail** with its seconds box, the **Songs**, **Perform**, **Stage** and **Keys** toggles, **PANIC**. |
+| **Toolbar** (top) | **New**, **Open...**, **Save**, **Save As...**, **Tablet**, **Help**, **Audio...**, **Plugins...**, **Options**, the tempo and **Tap**, **Tail** with its seconds bar, the **Songs**, **Perform**, **Stage** and **Keys** toggles, **PANIC**. |
 | **Songs** (far left, on by default) | Every song on top, the running order of the chosen set list below, and the backing track's **Play**. |
 | **Inputs** (left) | Your keyboards and audio inputs. Select one to edit its sounds; its name, device, channel and Program Change settings are below the list. |
 | **Sounds** (middle) | The 128 sounds of the selected input. Clicking one activates it. The name box, the group box, **Copy**, **Paste** and **Clear** are below. |
-| **Instruments** (right, top) | The instruments of the current sound, each with its controls, MIDI chain and effects, then **SOUND EFFECTS**. |
-| **MIDI mappings** (right, bottom) | Knobs and pedals mapped to plugin parameters in this sound, with Learn and Suggest. |
+| **Instruments** (right, top) | The instruments of the current sound, each with its controls, MIDI chain and effects, then **EFFECTS ON THE WHOLE SOUND** and **SENDS**. |
+| **Controls** (right, bottom) | Two tabs. **This sound**: knobs and pedals mapped to plugin parameters in this sound, with Learn and Suggest. **Everywhere, and each keyboard**: every pedal and button job, and each keyboard's knobs. |
 | **Keys** (bottom, optional) | An on-screen keyboard for trying sounds without a controller. |
 | **Status bar** | Current file, CPU, sample rate, buffer size and latency, and warnings such as *N dropouts* (a plugin answered late), *N underruns* (the audio interface ran dry: a click or a gap) or *clock held by another app*. Either count climbing means the buffer is too small for the sound: raise it one step in **Audio...**. |
 
@@ -173,9 +174,16 @@ needs looking up; each is explained where it matters below.
 | --- | --- |
 | **Sounds and plugins** (it opens here) | **Download sounds and plugins...** (StageRig's free sounds and plugins), **Windows plugins...** (installs or opens VST Environment), **Open the demo**, **Tell me when StageRig Sounds has new sounds**; your own sample libraries (**Add a .zip file...**, **Add a folder...**, **Remove** each); **Plugins...**; the General MIDI player's soundfont (**Choose a soundfont...**) |
 | **Inputs** | **Your keyboards...**, **Pedals and buttons...**, **MIDI monitor...**, **Rescan MIDI devices**; how sounds change: **Let held notes ring through a program change**, what **Program changes pick** (a sound, the part or the song), **Free up memory** |
-| **Audio and sync** | **Audio interface...**, **Outputs and master effects...**, MIDI clock to each MIDI device, **Follow a MIDI clock**, **Ableton Link** |
+| **Audio and sync** | **Audio interface...**, **Outputs and master effects...**, **Mixer...**, **Send effects...**, MIDI clock to each MIDI device, **Follow a MIDI clock**, **Ableton Link** |
 | **The show** | **Pre-show check...**, **Print the sound list...**, **Record the gig** |
 | **StageRig** | **Start StageRig when the computer starts**, **Size**, **Colours**, **Check for updates once a day** |
+
+**Open the demo** opens a set list of songs made with the free sounds, to
+play and take apart; it needs the free plugins (**Download sounds and
+plugins...**) first. What you have open is saved before it goes: a setup
+with a file to its file, one never saved as *Before the demo <date>* beside
+StageRig's settings. The demo is a fresh copy each time, *StageRig Demo* in
+the same folder, and takes whatever keyboard is plugged in.
 
 Pressing **Options** again brings the window forward; Escape closes it, and
 it opens on the tab you last used.
@@ -260,15 +268,22 @@ turn on an instrument is its **Knobs** button. Which keyboards are
 connected and how StageRig talks to each is **Your keyboards**.
 
 **Tail** is how many seconds the previous sound keeps sounding after a
-program change, so releases and reverbs fade instead of being cut. Set it in
-the box beside the word; four seconds is a good default.
+program change, so releases and reverbs fade instead of being cut. Drag the
+bar beside the word, from 0 to 20 seconds in half-second steps; four seconds
+is a good default.
 
 **PANIC** sends all-notes-off to every instrument and MIDI device, and stops
 the backing track. Use it if a note hangs, or when a song has to stop now --
 the tablet's PANIC does the same.
 
+Under the toolbar a line says where the show is: the set list and how far
+through it, the song, its part, and the sound each input is on (or *No song
+in play*).
+
 The panes are separated by thin dividers (three dots in the gap). Drag one to
-give a pane more room, and the widths are remembered. A narrow window squeezes
+give a pane more room, and the widths are remembered. Dragging the Songs
+divider well past its narrowest hides the Songs panel; the **Songs** button
+in the toolbar brings it back. A narrow window squeezes
 the panes for the time being and spreads them out again as it grows.
 
 ## Inputs: keyboards, and audio
@@ -277,8 +292,7 @@ the panes for the time being and spreads them out again as it grows.
 footswitch to an input.
 
 An input is a keyboard, usually. **+ Add** under the list offers **Keyboard
-(MIDI)**, **Audio input (microphone, guitar, hardware synth)** and **Backing
-track (the songs' MIDI files)**.
+(MIDI)** and **Audio input (microphone, guitar, hardware synth)**.
 
 An audio input's sounds are effects -- there is no instrument to load, the
 signal is the instrument -- and in every other way it is an input like the
@@ -289,8 +303,8 @@ outgoing effects to ring out for the tail. See *Audio inputs* below.
 The songs' MIDI files play into an input of their own, the **Backing
 track**, made by StageRig when the first MIDI file is added to a song. It has
 no device or channel and nothing you need to set, so it has no row in the
-list: what plays each part of a file is chosen in the song's **Backing
-track...** window (see *MIDI files* under *Backing tracks*). **+ Add ▸ Show
+list: what plays each part of a file is chosen in the song's **Parts and
+backing track...** window (see *MIDI files* under *Backing tracks*). **+ Add ▸ Show
 the backing track's instruments here** gives it a row, for the few things
 that window does not have.
 
@@ -299,8 +313,9 @@ Each keyboard input has, below the list:
 - **Name** -- what the input is called everywhere: in the songs, on the
   tablet, on the printed list. Type in the box.
 - **MIDI device** -- any MIDI device the system can see (USB or DIN).
-  **Play a key...** beside it finds the keyboard for you: press it, then play
-  any key, and the device the note came from is chosen. Use it when a
+  **Find it: play a key...** under it finds the keyboard for you: press it,
+  then play any key within twenty seconds, and the device the note came from
+  is chosen (click the button again to stop listening). Use it when a
   keyboard shows up as several devices (a Studiologic SL as *SL CTRL*, *SL
   DAW* and *SL LINK*): only one of them carries the keys.
   A keyboard plugged in after starting is picked up by itself. A device is
@@ -435,7 +450,9 @@ brings it straight back. The tuner listens only while its window is open.
 The middle column is the 128 sounds, numbered the way your keyboard's
 Program Change messages are (000-127), and the same numbers appear everywhere
 StageRig names a sound. One in **bold with an instrument count** has
-something in it.
+something in it: the count is green when the sound is loaded, orange while a
+plugin of it is loading, and grey when it is not loaded. An audio input's
+sound says *straight through* or how many effects it has.
 
 - **Click** a sound to make it current and edit it.
 - **Name** it in the box below the list. Names appear in the list and make a
@@ -444,7 +461,8 @@ something in it.
   another number. This is the fast way to make a variation of a sound. To move
   a sound to another number: **Copy**, click the new number, **Paste**, then
   **Clear** the old one.
-- **Clear** empties a sound, and asks first.
+- **Clear** empties a sound, and asks first. **Paste** does not ask: it
+  replaces whatever was at that number.
 
 Every sound with something in it is loaded at start and kept loaded, so
 program changes are instant. That costs memory: each plugin is a full copy,
@@ -477,7 +495,7 @@ Keys, Strings, Organs...); choose one and it becomes the sound you are on,
 named after it. A sound with something in it is replaced, so StageRig asks
 first. From there it is an ordinary sound: change anything.
 
-[StageRig Sounds](#free-sampled-instruments) comes with 43, made from its
+[StageRig Sounds](#free-sampled-instruments) comes with 59, made from its
 instruments and all set to one loudness, so changing from one to the next
 does not jump in level -- *Concert Grand*, *String Section* (violins, violas,
 cellos and basses across the keyboard), *Rhodes with Bass Split*, *Brass
@@ -498,7 +516,7 @@ reverbs in StageRig Sounds' ready sounds are Dragonfly's, and Calf's where a
 Linux has no Dragonfly (Fedora): the `stagerig-sounds` package brings them.
 
 When something is missing and it is one of the free plugins the
-distributions package, the message offers to **install it**: the system asks
+distributions package, the message has an **Install them** button: the system asks
 for your password, StageRig installs the package, looks for the new plugin
 itself, and opens the sound again, whole. A plugin that is not packaged for
 your Linux (Surge XT on Debian, OB-Xf anywhere but Arch) is pointed to on its
@@ -545,10 +563,14 @@ account, in your browser, or with a six-digit code the library mails you,
 for which no account is needed (browsing needs no sign-in at all) -- then
 **Share this sound...** or **Share a sound file...**. Give it a name, a kind and a sentence, and tick the box:
 everything in the library is given to everyone, public domain (CC0), so
-anyone can use it, change it and pass it on. Your first name goes with it,
-nothing else. The settings of its plugins go with it; the plugins themselves
+anyone can use it, change it and pass it on. Your first name (and an initial, when you signed in by mailed code) goes
+with it, nothing else. The settings of its plugins go with it; the plugins themselves
 do not, so share sounds made with free plugins where you can. **Report...**
-tells the library's keepers about a sound that should not be there.
+tells the library's keepers about a sound that should not be there; it needs
+a sign-in, like sharing. The window's search box looks in names, kinds,
+plugins and who shared a sound, the box beside it narrows to one kind, and
+**Refresh** asks the library again. Signed in, the sign-in button reads
+**Sign out**. Stars are given on the library's web page.
 
 A sound you shared says *shared by you*. Pick it, signed in, and two buttons
 take Report's place: **Update with this sound...** puts the sound you
@@ -601,14 +623,14 @@ transpose, curve and channels decide which notes enter at all. Left to right:
 | **Checkbox** | Turns the instrument on. Off is silent but stays loaded. |
 | **Icon** | The plugin's own icon where it has one, otherwise a coloured badge with its initials. |
 | **Name** | Plugin name and format, and the sound it was given with **Presets...** (`Super 8: Moon Harp`). Red means it failed to load; hover for the reason. |
-| **Window** | Opens the plugin's own window. Shows **Reload** instead if the plugin crashed and was left off (see *When something fails on stage*); a MIDI device has **Device...** here, the General MIDI player **Presets...**. |
 | **Presets...** | The plugin's sounds, from wherever StageRig can find them, to try while you play and keep one in this sound (see *A plugin's own presets* below). Plugins only. |
 | **Knobs** | What the keyboard's eight knobs turn on this plugin, shown as the eight knobs, and how its keys light. The same on any keyboard and in every sound with the plugin (see *Keyboards: knobs, buttons, screens and lights*). Plugins only. |
+| **Window** | Opens the plugin's own window. Shows **Reload** instead if the plugin crashed and was left off (see *When something fails on stage*); a MIDI device has **Device...** here, the General MIDI player **Presets...**. |
 | **X** | Removes the instrument, and asks first. |
-| **GAIN** | Level of this instrument, applied after its effects. Double-click for 0 dB. |
+| **LEVEL** | Level of this instrument, applied after its effects, from -60 to +12 dB. Double-click for 0 dB. |
 | **PAN** | Stereo position, `centre`, `L 40`, `R 25`. Double-click for centre. |
-| **TRANSPOSE** | Shifts this instrument's incoming notes in semitones; `+12 st` is an octave up. (A song's **Transpose** is a different thing: it shifts every keyboard for that number. See *Making a song*.) |
-| **FROM CHANNEL** | Which MIDI channels this instrument takes notes from: *All channels*, normally, or any set of them. With the input on *All channels*, one sound can give each channel its own instruments -- see *Routing by channel* below. |
+| **TRANSPOSE** | Shifts this instrument's incoming notes in semitones, up to three octaves either way; `+12 st` is an octave up. (A song's **Transpose** is a different thing: it shifts every keyboard for that number. See *Making a song*.) |
+| **FROM CHANNEL** | Which MIDI channels this instrument takes notes from: *All channels*, normally, or any set of them: the first channel you pick means that one alone, each pick after it adds or removes one, and unticking the last goes back to all. With the input on *All channels*, one sound can give each channel its own instruments -- see *Routing by channel* below. |
 | **TO CHANNEL** | Which channel the instrument itself is on: *Same channel* as the notes came in on, normally. Set one for a hardware synth, or a multitimbral plugin such as Kontakt with a sound per channel. A shared instrument is always on a channel of its own. |
 | **KEY RANGE** | Two handles: the lowest and highest key that reach this instrument. The caption spells the range out. |
 | **VELOCITY** | Two handles: the softest and loudest note-on that reach this instrument. |
@@ -716,7 +738,7 @@ chosen per sound).
   **Presets...** on the instrument picks the one it plays -- a piano, strings, a
   kit on channel 10 -- or leaves it *as the notes say*, which lets sound
   changes in the notes choose: what a MIDI file's parts do (see *Backing
-  tracks*). A quick sound with nothing to install. **Sound... ▸ Soundfont**
+  tracks*). A quick sound with nothing to install. **Presets... ▸ Soundfont**
   chooses the file those sounds come from, for this player alone: the rig's
   usual one (**Options ▸ Sounds and plugins ▸ Choose a soundfont...**), any other soundfont on the
   computer, or a file you pick. So one sound can have FluidR3's piano and
@@ -728,8 +750,9 @@ chosen per sound).
   to install. The menu lists the sampled instruments on this computer by
   kind of sound -- Pianos & Keys, Organs, Strings, Woodwinds, Drums &
   Percussion and so on; pick one and it is added and plays. **Add a sample
-  library...** adds a folder of them you downloaded, and **Choose an SFZ
-  file...** takes a single one from anywhere. From there it is a plugin like any other: its controls are on
+  library** adds ones you downloaded, as a .zip file or as a folder, and
+  **Choose an instrument file** takes a single SFZ or Decent Sampler file
+  from anywhere. From there it is a plugin like any other: its controls are on
   **Knobs**, a pedal can be mapped to one, the tablet shows them as sliders,
   and **Presets...** keeps a setting of them under a name. It reads the
   start of every recording into memory and the rest from disk as you play,
@@ -762,19 +785,20 @@ chosen per sound).
   the notes climb the scale from it, in time, and the last one sits there
   while the key is held. A tap plays the whole run too: let go early and it
   still lands, the last note lifting a step later. Its settings are the key
-  and scale; **Length** (an
-  octave, two octaves, or any count of notes); **Takes**, how long the whole
+  and scale; **Length** (a
+  fifth, an octave, two octaves, or 3 to 16 notes); **Takes**, how long the whole
   run lasts at the song's tempo, from a quarter of a beat to a bar, with the
   last note landing exactly at the end, so *an octave in a beat* is two
   picks; **Starts on**, the key pressed or the 2nd to 7th above it in the
   scale, so pressing C can run from E; and whether it runs **up** or
-  **down**, or **to the key** (begins below and lands on the note you
-  pressed). A chord pressed is a run in every voice, harmonised in the
+  **down**, or **up to the key** or **down to the key** (begins below or above and
+  lands on the note you pressed; **Starts on** has no say then). **Hold the
+  last note while the key is held** can be switched off. A chord pressed is a run in every voice, harmonised in the
   scale. **Big band** makes each key the melody over the chord on that step
   of the key, as a sax section voices it: in C, the C plays C6, the D Dm7,
   the E Em7, the F F6, the G G7, the A Am7, the B Bm7b5, and a key between
   the steps a diminished 7th, so a chromatic passing note is harmonised too.
-  **Chords...** on its row sets the notes of each of the twelve. Write a
+  **Settings... ▸ Chords...** on its row sets the notes of each of the twelve. Write a
   chord as notes with their octaves, the key pressed being octave 4, and
   each note lands exactly where you put it: *G3 C4 E4 A4* puts the G under
   the key, *E3 G3 A3 C4* puts the key on top with the section below it, and
@@ -788,15 +812,15 @@ chosen per sound).
   instead. **Humanize** puts a player's unevenness back on notes that arrive
   too even -- from an arpeggiator, a chord, a run, or a keyboard with a hard
   action: each note lands a little late, by a different amount every time
-  (**Timing**: tight, relaxed, lazy or sloppy, up to 5, 12, 25 or 50 ms),
-  and a little louder or softer (**Velocity**, up to 5, 10, 20 or 40 either
-  way); a note's end moves with its start, so lengths are kept. Put it after
+  (**Timing**: on time, or tight, relaxed, lazy or sloppy, up to 5, 12, 25
+  or 50 ms), and a little louder or softer (**Velocity**: as played, or up
+  to 5, 10, 20 or 40 either way); a note's end moves with its start, so lengths are kept. Put it after
   the effect whose notes it should loosen. **Phrase** plays a short MIDI
   file from each key -- a lick, a fill, a riff, a drum pattern: **Load a MIDI
   file...** under **Settings...** reads the notes in (every track, from its
   first note), and the setup keeps them, so the file can go. The phrase
   **begins on the key pressed** -- its first note moves to the key, and the
-  rest follow -- or plays **as written** with the key C4 leaving it as it
+  rest follow -- or plays **as written** with the key C4 (or C3, or C5) leaving it as it
   is and the others moving it, or **fixed**, every key playing it as
   written (drums). It runs at the rig's tempo and at the key's velocity (a
   key at 100 plays the file as recorded). A tap plays the whole of it;
@@ -923,7 +947,8 @@ effects with a coloured line. Add them with the instrument's **+ Add...**:
   plays no MIDI simply passes nothing on.
 - **Send to a MIDI device too** -- a copy of the notes at that point goes
   out of a MIDI port, and they carry on unchanged. **Device...** chooses the
-  port, the channel it **sends on** (or *Same channel*), and a **patch
+  port, the channel it sends on (**On channel**, or *Same channel as it
+  arrives*), and a **patch
   recall** sent when the sound is selected. So one keyboard can play a
   plugin piano and double it on a hardware synth; with the send after an
   arpeggiator, the synth gets the arpeggio.
@@ -945,7 +970,7 @@ Key range and velocity range are how a live rig is built.
 **A layer** -- piano everywhere, strings on top:
 
 1. Add both with the full key range. Both sound together.
-2. Set the strings' **GAIN** lower so they sit under the piano.
+2. Set the strings' **LEVEL** lower so they sit under the piano.
 
 **A velocity switch** -- soft playing gives a pad, hard playing gives a horn:
 
@@ -1034,7 +1059,7 @@ sound sends nothing there.
 Changing sounds loads nothing, and the reverb's tail rings on under the next
 sound. Up to eight send effects -- a hall, a plate, a tempo delay.
 
-A pedal or knob works a sound's send from **MIDI MAPPINGS**: the targets list
+A pedal or knob works a sound's send from **CONTROLS ▸ This sound**: the targets list
 has **Send to Reverb**, with **On / off** for a pedal and **Level** for a knob.
 
 ## MIDI mappings: knobs and pedals
@@ -1078,8 +1103,15 @@ like, each with its own target and range: one knob that opens the filter on
 the pad while it closes the one on the bass (reverse Min and Max on the
 second row) is two rows with the same controller. That is a macro.
 
-To change a mapping, select it in the table, change the boxes and press
-**Update**; **Remove** deletes the selected one.
+To change a mapping, select it in the table: **Min**, **Max** and **Pass
+through** take effect as you change them; a different controller, target or
+parameter takes **Update**. **Remove** deletes the selected one.
+
+The line above the table, *Keyboard knobs 1-8: ...*, says what the
+keyboard's own eight knobs turn in this sound, with a **Knobs** button to
+change it. Those knobs follow the instrument's Knobs layout, so one of them
+cannot be learned as a mapping: StageRig says so, and the table marks a row
+*taken by keyboard knob N*.
 
 **Suggest...** proposes a whole set at once. If you saved a template for that
 plugin it offers that; otherwise it matches parameter names against the General
@@ -1147,9 +1179,10 @@ pages wins:
    chorus, tone, bright, mix, vibrato, tremolo, rate, depth -- made up to
    eight with the plugin's first continuous parameters; then *Parameters 2,
    3...*: every other parameter that can be automated, eight at a time, up
-   to sixteen pages. Switches, two-step parameters, anything called
-   *bypass* and the per-controller stand-in parameters a VST3 publishes are
-   left out, and so, from the search by name, are the knobs of a
+   to sixteen pages. Anything called *bypass* and the per-controller
+   stand-in parameters a VST3 publishes are left out of every page; switches
+   and two-step parameters are left off the front panel and come on the
+   pages after it, and so, from the search by name, are the knobs of a
    compressor, limiter, EQ or gate section: an effect's *attack* is not the
    envelope's, and turning it with the effect off changes nothing you hear.
 
@@ -1201,7 +1234,7 @@ go to it) is every pedal and button job in one list, each with **Learn**
 and **Forget**: the set list's **Next song** and
 **Previous song**; the song's **Next part, or end a vamp** and **Start / stop the
 backing track**; **Tap tempo**; the loop's **Record, play,
-stop** and **Clear**; each output's volume; and, for each keyboard, **Next
+stop** and **Clear the loop**; **Tuner on / off**; each output's volume; and, for each keyboard, **Next
 sound**, **Previous sound**, **Next knob page**, **Previous knob page**,
 **Next instrument**, **Next 8 sounds** and **Previous 8 sounds**. The
 jobs of the rig work from a pedal on any keyboard, in every sound; a
@@ -1218,7 +1251,7 @@ box of a knob you turn on the keyboard lights up. The layout belongs to the
 plugin, so every sound with that plugin uses it. It takes a keyboard
 StageRig can talk to: a Komplete Kontrol (S MK1, MK2, MK3, A or M), a
 Launchkey MK4, any MIDI 2.0 keyboard, or one whose eight knobs you taught
-in Options ▸ Inputs ▸ Your keyboards...; those with a screen show the names and values.
+in the Controls panel (**Everywhere, and each keyboard**); those with a screen show the names and values.
 
 - **Layout** says what the knobs follow. **Automatic** is the maker's
   pages, for a plugin that has them, or else StageRig's picks (the front
@@ -1253,9 +1286,12 @@ in Options ▸ Inputs ▸ Your keyboards...; those with a screen show the names 
   which pedals this sound maps to the plugin, so the two kinds of control
   are never a mystery to each other.
 
-**Sharing a layout.** **Share... ▸ Export** writes the layout to a file
+**Sharing a layout.** **Share... ▸ Export this layout, to share...** writes the layout to a file
 (`*.stagerig-controls`). Anyone with the same plugin can bring it in with
-**Share... ▸ Import**. The file names the plugin's parameters as well as
+**Share... ▸ Import a layout someone shared...**. The same menu has
+**Rename this layout...** and **Delete this layout**, which puts the knobs
+back to automatic and has no undo. **Remove page** takes a page of knobs
+away, and **+ Keys** on the key colours adds a range of keys. The file names the plugin's parameters as well as
 their ids, so it works on another computer. Your layouts are files in the
 `Knob layouts` folder beside StageRig's settings, and a file dropped in
 there is a layout within a couple of seconds, no restart needed; one edited
@@ -1301,8 +1337,9 @@ can be more:
   effects are not part of any sound, so a program change never restarts
   them.
 - A pedal or knob can move that volume -- a master fader without touching a
-  plugin -- taught where every pedal is: **Pedals...** opens **Pedals and
-  buttons**, whose **OUTPUT VOLUME** rows have **Learn** and **Forget** for
+  plugin -- taught where every pedal is: **Pedals...** shows the Controls panel's
+  **Everywhere, and each keyboard** tab in the main window (behind this
+  window, if it is in the way), whose **OUTPUT VOLUME** rows have **Learn** and **Forget** for
   each output. It works on any keyboard and channel, and any value counts
   (a fader is not a press). A fader taper: half way is -12 dB.
 
@@ -1433,12 +1470,12 @@ rather than looking up what it sends (**Cancel** stops waiting; **Forget**
 unlearns one). They work whatever is loaded and whatever input they arrive
 on, and they say where you are ("2/8 Green Onions") in the status bar,
 because a pedal gives no feedback of its own. Stepping stops at the end rather
-than wrapping round to the first number. The same window learns pedals for
+than wrapping round to the first number. The same list learns pedals for
 **Next part, or end a vamp**, **Start / stop the backing track**
 and **Tap tempo**. The next-part pedal is the one a player lives on: it steps
 the song's parts -- with a backing track, landing as the song sets (end of
-the part, next bar or next beat) -- and releases a vamp. One pedal is learned at a time, and closing the window
-stops any learn still waiting.
+the part, next bar or next beat) -- and releases a vamp. One pedal is learned at a time, and leaving the list (the panel's other
+tab, Perform) stops any learn still waiting.
 
 On the tablet, the Set list tab is the same thing from the stand -- see *The
 tablet*.
@@ -1470,7 +1507,8 @@ the part deciding. In the window each part has **Go** (go there now),
 **Capture** (make it what is playing now, keeping its other actions),
 **Actions...** (a backing-track part muted, a cue to a lighting desk
 or a hardware synth, or any instrument or effect by hand) and **^** to move
-it up; click a name to rename it. Entering the song enters its first part,
+it up (a part of a backing track has its time and a **Vamp** tick there
+instead); click a name to rename it. Entering the song enters its first part,
 and the part in play is lit.
 
 **Fades.** A part normally puts each instrument where it belongs at once.
@@ -1489,8 +1527,9 @@ as saved. The instrument rows, the effect rows, the Stage panel and the
 tablet show what plays now. Turning an instrument or an effect on or off, or
 a level, while a song with parts is up is for that part too: the status line
 says so, the sound as saved (and every other song that uses it) is
-unchanged, and the part keeps it once you press **+ Add part** or its
-**Capture**. With no song with parts up, the same switch changes the sound
+unchanged, and the part keeps it once you press its **Capture**, or **+ Add part** in
+a song played by hand (on a backing track **+ Add part** marks a new part
+where the track is, holding nothing until its **Capture** is pressed). With no song with parts up, the same switch changes the sound
 itself. A part keeps what it was captured with until you press its
 **Capture** again.
 
@@ -1514,8 +1553,8 @@ A MIDI Program Change is the number a keyboard sends when you press one of
 its patch or program buttons (or step through them with its +/- buttons).
 In StageRig it picks one of three things, and one choice decides which, for
 the whole setup: **Program changes pick a sound**, **Program changes pick the
-part** or **Program changes pick the song**. The choice is under **Options >
-Keyboards**, and the same one is under the parts in every song's window.
+part** or **Program changes pick the song**. The choice is under **Options ▸
+Inputs**, and the same one is under the parts in every song's window.
 Whatever it picks, the status line says what it did -- *Keys, program
 change 2 (3 on most devices): part 3, Chorus* -- so a device's own patch
 number never leaves you guessing.
@@ -1584,7 +1623,7 @@ A song can carry its sheet music -- a lead sheet, a scan, a typed chord
 chart -- and the tablet shows it. Press **Chart... ▸ Attach a file...** under
 the songs list, or drop a file onto a song. PDF, PNG, JPEG, GIF and WebP are
 accepted, plain text (`.txt`) is shown as it is in a monospace face, and a
-ChordPro file (`.cho`, `.crd`, `.chordpro`) has its chords set above the
+ChordPro file (`.cho`, `.crd`, `.chopro`, `.chordpro`) has its chords set above the
 words. A ChordPro chart that names its key (`{key: G}`) is shown in the
 song's key when the song has one (**Edit...** on the song): the chords are
 moved, the words are not, and the file is left as written, so one chart
@@ -1599,7 +1638,9 @@ song leaves the file in the folder.
 
 A PDF is turned into page images when it is attached, so every tablet turns
 it a page at a time: tap the right third of the page or swipe left for the
-next page, the left third or swipe right for the previous. This needs the
+next page, the left third or swipe right for the previous; **‹ Prev** and
+**Next ›** do the same, with the page count between them, and **← StageRig**
+goes back. This needs the
 `poppler-utils` package; without it the tablet scrolls the PDF instead.
 
 ### Charts on the laptop
@@ -1728,7 +1769,7 @@ go when the track stops or jumps, and starting from a part in the middle
 sets the General MIDI player to what the file had chosen by then. Your own
 instruments keep their patches whatever the file says.
 
-On the tablet, the same parts appear under **Parts of the track** on the Play
+On the tablet, the same parts appear under **Parts** on the Play
 bar, to mute one or open its plugin from the stand (see *The tablet*).
 
 ### The Backing track input's sound
@@ -1848,8 +1889,9 @@ own words:
   lighting desk or a hardware synth: part 5 when the bridge starts.
 
 They fire the moment the song enters the part: at Play, at a jump, or by
-playing into it. A vamp going round does not fire them again. **Go** on the
-part does them all now, to hear or see them; **Send** beside a MIDI cue sends
+playing into it. A vamp going round does not fire them again. In a song played by hand, **Go** on the
+part does them all now, to hear or see them; on a backing track Go goes to
+the part, and they fire when the track gets there; **Send** beside a MIDI cue sends
 that one to its device, to check it answers. The part shows how many it has.
 Removing a part removes its sheet.
 
@@ -1995,6 +2037,8 @@ done at the laptop) and **Mixer** (every level, with meters, and the tuner).
 The header's title is the setup's name. Tap it to **Save** the setup,
 **Save as...** under a new name, or **open another** of the setups saved in
 the same folder on the computer (the home folder for a setup never saved).
+The setup that is open is in the list too, marked *open now*: tapping it
+goes back to how it was last saved.
 The tablet names a setup, never a place: for another folder, use **Open...**
 on the computer. Opening stops the sound while the plugins load, so it asks
 first; it is off when editing from the tablet is switched off in the Tablet
@@ -2007,7 +2051,8 @@ StageRig shows the address and code to get here:
 ![The Tablet control dialog](images/tablet-control.png)
 
 The fast way in is the square code: point the tablet's camera at it and it
-opens StageRig directly. **Options ▸ The show ▸ Print the sound list...** puts the same code on the printed sheet. To type it instead, enter
+opens StageRig's page, with no address to type; a tablet that has not been
+here before then asks for the six-character code, once. **Options ▸ The show ▸ Print the sound list...** puts the same code on the printed sheet. To type it instead, enter
 the address once, then the six-character code. The tablet remembers the code,
 and it does not change when StageRig restarts, so a home-screen shortcut keeps
 working.
@@ -2015,16 +2060,19 @@ working.
 ![Entering the code on the tablet](images/tablet-code.png)
 
 Tablet control stays on across restarts, so a tablet on a stand keeps working
-without anyone going back to the laptop.
+without anyone going back to the laptop. The **Tablet** button is lit while
+it is on; pressing it again switches tablet control off, and pressing it
+once more brings this window back.
 
 A change from the tablet is a real change to the setup, exactly like the same
-change on the laptop, and it is saved to your setup straight away.
+change on the laptop, and it is saved like one: by the autosave within about a minute, or by
+**Save** on the tablet or the computer.
 
 Anyone on your network who has the code can change your sounds, which is the
 right level of care for a stage tool and no more: do not expect it to be safe on
 an untrusted network.
 
-`?tab=songs`, `?tab=programs` or `?tab=mixer` on the address opens the page on that tab,
+`?tab=songs`, `?tab=programs`, `?tab=controls` or `?tab=mixer` on the address opens the page on that tab,
 for a home-screen shortcut straight to it.
 
 ### Set list
@@ -2047,17 +2095,19 @@ lists gains **+ New set list**; the chosen one gets **Rename**, **Duplicate**
 (last gig's set with three changes) and **Delete** (the songs are kept).
 Every song in the set shows **▲ ▼ ✕** to move it or take it out, and every
 song below shows **+ Add** to put it on the end -- type in the find box to
-reach one in a long list. Each tap is saved at once and every other tablet
+reach one in a long list. Each tap takes effect at once and every other tablet
 follows. A row tapped in this mode never starts a song; **Done** goes back to
 playing. The song being played keeps its place when the list changes around
 it. In the same mode a song played by hand gains **+ Add part** and
-**Capture this part** on its part row, so a song is built from the keys
+**Capture this part** on its part row (a song with no parts yet has **+
+First part** beside Rename, Duplicate and Delete instead), so a song is built from the keys
 at rehearsal: set the sounds, add a part, set them again, add another.
 
 The computer decides whether the stand may edit at all: **Allow editing from
 the tablet** in the Tablet window, on by default. Off, the tablet still
 picks songs, sounds, keys and parts, but **Edit** is gone and set lists,
-parts and what a song loads cannot be changed -- for a gig where the tablet
+parts and which sounds a song calls up cannot be changed, nor another setup
+opened -- for a gig where the tablet
 sits unlocked on a stand and an elbow should not rearrange the night. Knobs,
 the song's key, the track and tempo are playing the show, not building it,
 and always work.
@@ -2066,8 +2116,9 @@ The **Find a song** box matches the name, the stage notes, and the sounds --
 so "piano" or "002" finds a song you cannot quite name.
 
 With a song selected, the Play bar at the top says in one word what the
-track is doing -- **STOPPED**, **COUNT-IN**, **PLAYING**, or **REPEATING**
-during a vamp -- in that state's colour, beside the song's name and where it
+track is doing -- **STOPPED**, **COUNT-IN**, **PLAYING**, **REPEATING**
+during a vamp, **LOADING** while the track is made ready (Play is grey until
+it is), or **PARTS** for a song played by hand -- in that state's colour, beside the song's name and where it
 is (*Verse · 1:12 / 3:40*). The big button says what a tap will do: **▶ Play**
 or **■ Stop**. Under it a bar fills as the song plays, with a mark where each
 part starts. The song's parts are buttons below, in song order, and the
@@ -2113,7 +2164,7 @@ slider moved on the stand moves the parameter at once; a parameter moved
 anywhere else moves the slider once a second, unless a thumb is on it.
 
 The button beside the instrument's name shows the sound it has now
-(`♪ Crispy Pop Piano`), or **Presets...** when none was chosen. Tap it for that plugin's sounds, the
+(`♪ Crispy Pop Piano`), or **♪ Sounds…** when none was chosen. Tap it for that plugin's sounds, the
 same list as **Presets...** on the computer: the ones you kept, the plugin's
 own sounds, VST3 presets and the maker's sounds, in the same groups. Tap a
 group to go into it, or type to search them all; tap a sound and the
@@ -2141,7 +2192,8 @@ The **Mixer** tab is the laptop's mixer on the stand: under each input's
 name, a slider and an **On** button for every instrument of the sound it is
 playing now, and for an audio input its **Input level**; under **Send
 effects**, how loud each one comes back; under **Outputs**, each output's
-volume. Every slider has a meter under it that turns amber near the top and
+volume. A slider runs from off (-60 dB) to +12 dB, and a double tap puts it
+at 0 dB. Every slider has a meter under it that turns amber near the top and
 red when it is about to clip. These are the same levels as on the laptop, so
 a move here is saved with the setup, and for the part when a song with parts
 is up.
@@ -2187,17 +2239,22 @@ One finger at a time, though: the mirror is a mouse, as far as the plugin
 knows, so a second finger is ignored. Chords come from the keyboard.
 
 **+** and **-** zoom a step at a time, and **Fit to screen** scales the whole
-window onto the screen. **Move view** hands the touches to the browser so you
-can pinch and drag the plugin around; press it again to play. **Full screen**
-hides the browser's address bar. iPhones and iPads do not offer that; on those,
+window onto the screen (the button then reads **Actual size**). **Move view**
+hands the touches to the browser so you can pinch and drag the plugin around;
+press it again (**Done moving**) to play. **Full screen** hides the browser's
+address bar, and **Exit full screen** brings it back. iPhones and iPads do not offer that; on those,
 add StageRig to the home screen (below) and open plugin windows from there.
 
 **The plugin window has to be uncovered on the computer.** The tablet's taps
 arrive on the computer's screen as real mouse clicks, and a click goes to
 whatever window is on top at that spot. StageRig brings the plugin's window to
-the front each time you press **GUI**; if something then covers it -- the
-computer's own browser is the classic case -- the clicks land on that window
-instead, which looks like the plugin ignoring you. Move it aside.
+the front when you press **GUI** and keeps it above the other windows for as
+long as a tablet is looking at it. If the clicks still seem to land elsewhere,
+something is covering it all the same: move that aside.
+
+The plugin's window is guarded by the same code as the rest: it opens from
+the **GUI** button on a tablet that has the code, and not for anyone else on
+the network.
 
 It is for setting up and adjusting rather than playing: a window built for a
 mouse, so expect to tap precisely and to miss sometimes.
@@ -2229,11 +2286,14 @@ and needs nothing from the venue.
 
 ![Serving our own wifi network](images/tablet-control-hotspot.png)
 
-The first time, StageRig asks which wifi adapter to use and remembers the
-answer, along with the network name and password. The tablet joins it like any
-other wifi, and still has internet through whatever this computer is connected
-to. Pick a name and password you are happy to reuse, because the tablet then
-reconnects on its own at the next gig.
+A computer with two or more wifi adapters is asked, the first time, which one
+to use, and for the network's name and password; pick ones you are happy to
+reuse. With one adapter nothing is asked: the network is called *StageRig*
+and StageRig makes up a password. Either way the Tablet window and the status
+line show the network's name and its password, and they stay the same from
+then on, so the tablet reconnects on its own at the next gig. The tablet joins
+it like any other wifi, and still has internet through whatever this computer
+is connected to.
 
 A computer with one wifi adapter leaves its current network while the hotspot
 runs, which is normally what you want on stage. A cheap USB wifi adapter gives
@@ -2292,7 +2352,7 @@ it may simply never ask the host for the tempo; set it in the plugin.
 and play; press it again and the passage goes round on its own, trimmed to
 whole bars at the rig's tempo (the nearest; at least one), while you play
 over it. Press again to stop it, again to start it from the top; right-click
-for **Clear**. The button reads *Rec...*, then *2 bars*, then *Loop >*.
+for **Stop the loop** and **Clear the loop**. The button reads *Rec...*, then *2 bars*, then *Loop >*.
 
 A footswitch is the way to do it with your hands on the keys: **Pedals...
 ▸ Record, play, stop**, and a second pedal for **Clear the loop**. The
@@ -2429,16 +2489,16 @@ LATENCY** section:
   interface to itself, and its buffer is **Audio buffer size** in the device
   chooser below.
 - **Make the whole system use this buffer size while StageRig runs** (JACK
-  only) -- holds the whole audio system at that buffer size while StageRig
-  runs, and puts the previous value back on quit or as soon as you untick it.
-  Turn it on when another app has forced a big buffer and StageRig cannot get
-  a small one.
+  only) -- on by default. Holds the whole audio system at that buffer size and
+  at 48 kHz while StageRig runs, every other program's sound included, and
+  puts the previous values back on quit or as soon as you untick it. Without
+  it another app can force a big buffer and StageRig cannot get a small one.
 - **Keep the processor at full speed while StageRig runs** -- on by default.
   Holds the computer in its performance power mode, so the processor does not
   slow down between notes and answer late, a common cause of crackle. The
   computer goes back to its usual mode when StageRig quits, or crashes. Needs
   the system's power-profiles service, which Ubuntu, Mint and Fedora have.
-- **Linux volume** -- Linux's own volume for the chosen interface: the same
+- **Linux volume** (JACK only) -- Linux's own volume for the chosen interface: the same
   setting as the desktop's volume slider for that device. It is applied after
   StageRig's levels, to every program playing on that interface, so it is not
   StageRig's output level (that is **Options ▸ Audio and sync ▸ Outputs and
@@ -2446,7 +2506,8 @@ LATENCY** section:
   full, which makes everything quiet. **100%** passes StageRig through
   untouched, which is best on stage: set loudness with StageRig and your
   amplifier. Turn your speakers down before you press it, as the jump can be
-  large. An interface without a Linux volume of its own says so.
+  large. An interface without a Linux volume of its own says so. On ALSA the row is
+  not shown.
 
   StageRig never changes it by itself. The first time it plays into an
   interface that Linux has below 100%, it asks once: **Move it to StageRig**
@@ -2597,10 +2658,15 @@ mapping, including each plugin's own state, and your songs and set lists.
 - Plugin state is captured whenever you leave a sound, close a plugin's
   window, unload a sound or save, so tweaks made inside a plugin's own window
   persist.
-- StageRig autosaves about once a minute and on quit, to
-  `~/.config/StageRig/autosave.stagerig.json`. If the autosave is newer than
-  the setup you open, the status bar says so. Press **Save** between songs,
-  not mid-song.
+- StageRig autosaves about once a minute after a change, and on quit. With a
+  setup file open, the autosave writes that file itself (the save before it
+  kept as `<name>.bak`), so closing StageRig never loses the last minutes --
+  and there is no quitting without saving: to keep a setup as it was, **Save
+  As...** under a new name before changing it. A setup never saved, or one
+  made by a newer StageRig, goes to
+  `~/.config/StageRig/autosave.stagerig.json` instead. If the autosave is
+  newer than the setup you open, the status bar says so. Press **Save**
+  between songs, not mid-song.
 
 - Every save keeps the save before it beside the file, as `<name>.bak`. A
   setup that cannot be read (a power cut or a full disk can cut a file short)
@@ -2633,10 +2699,10 @@ Fix the red ones, press **Check again**, and play. Then the rest of the
 checklist:
 
 - Leave **Options ▸ Inputs ▸ Free up memory** off and give StageRig time to load
-  everything before the first song. The status bar stops showing loading
-  activity when it is done.
-- Check that the status bar shows the buffer size you expect and no *late*
-  count.
+  everything before the first song. A sound's count in the SOUNDS list is orange
+  while it loads and green when it is ready.
+- Check that the status bar shows the buffer size you expect and no *dropouts*
+  or *underruns*.
 - Leave **Let held notes ring through a program change** on and set the
   **Tail** long enough that program changes do not cut your release.
 - Learn where **PANIC** is.
@@ -2650,9 +2716,8 @@ StageRig is built so that no one failure stops the sound.
 - **A plugin crashes.** Each plugin runs in its own process, so a crash
   takes only that plugin. It is started again by itself, with its saved
   state, on the sound it was in. The status bar names it
-  (*Diva stopped (...). Restarting it...*), and nothing else stops. One that
-  crashes three times in a minute is left off rather than restarted for
-  ever; **Reload** on it tries again.
+  (*Diva stopped (...). Restarting it...*), and nothing else stops. It is restarted up to three times in a minute; one that crashes again
+  after that is left off rather than restarted for ever; **Reload** on it tries again.
 - **A plugin hangs.** A plugin stuck inside its audio processing never
   crashes; it just goes silent. After five seconds without audio from it
   (twenty while its window is open) it is stopped and restarted the same
@@ -2685,7 +2750,7 @@ StageRig is built so that no one failure stops the sound.
   its device the same way. The status bar says when one goes and comes back.
 - **An audio device drops out.** An interface that loses power, or a
   keyboard with its own USB audio switched off and on: StageRig keeps your
-  choice in **Audio...** and reconnects to it within about two seconds of
+  choice in **Audio...** and reconnects to it within two or three seconds of
   its return, inputs included. Meanwhile it never saves a stand-in device
   over your choice. The same happens when the computer's sound system
   restarts. This works on both the ALSA and the JACK device type, and with
@@ -2699,7 +2764,8 @@ StageRig is built so that no one failure stops the sound.
   reopens it, trying again after 3, 3, 6, 6, 12 and 12 seconds and so on up
   to every 30. An input on a different device from the output that keeps
   stopping the sound is left out, so the output plays on; the status bar
-  names it, and **Reopen audio** in **Audio...** tries it again. On the JACK
+  names it, and **Reopen audio** in **Audio...** tries it again (so does
+  opening and closing that window). On the JACK
   type, if reopening three times has not helped, the computer's sound system
   itself has stopped running: StageRig restarts it (other sounds' sound
   blinks for a moment) and the sound is back in a few seconds. On the ALSA
@@ -2709,7 +2775,8 @@ StageRig is built so that no one failure stops the sound.
 - **StageRig freezes.** If both the screen and the sound stand still for
   twenty seconds, the watchman ends StageRig and starts it again, as after a
   crash. A frozen screen with the sound still playing is left alone: the show
-  goes on, and you can restart StageRig between songs.
+  goes on, and you can restart StageRig between songs. The watchman does not
+  act in the first minute after a start, while plugins load.
 
 The last line of defence is a second computer: the same setup on a second
 laptop, through the same audio interface or a second one, ready to take
@@ -2933,7 +3000,7 @@ Decent Sampler plugin itself runs on Linux too (free, from
 
 To use the SF2 version instead: put the `.sf2` file in
 `~/.config/StageRig/Soundfonts/`, add **General MIDI player (built in)**,
-and choose it under **Sound... ▸ Soundfont**.
+and choose it under **Presets... ▸ Soundfont**.
 
 **Its controls.** Every sampled instrument has **Volume**, **Pan** and
 **Expression**. Many have more that their maker named -- reverb, release,
@@ -3031,11 +3098,13 @@ Plugins installed there appear in StageRig by themselves, as any plugin
 does: StageRig watches every folder plugins are installed in, waits for an
 install to finish, looks at the new files, and the status line says *Ready to
 add: ...* when they are in **+ Add instrument...**. On a computer where
-StageRig has never scanned, it looks at everything once, a few minutes after
-the first start. Only files it has never looked at start this; a plugin
+StageRig has never scanned, it looks at everything once, starting a few seconds after
+the first start and taking a few minutes. Only files it has never looked at start this; a plugin
 rewritten in place, a bridge after an update, changes nothing, and **Scan** in
-**Plugins...** is still there for that. A plugin that fails to load is listed
-in **Plugins...** as switched off, and vstenv's Health tab usually knows why.
+**Plugins...** is still there for that. A plugin that hangs while being looked at is listed
+in **Plugins...** as switched off; one that will not load is named in the
+scan's last line as *Not loadable* and tried again at the next scan, and
+vstenv's Health tab usually knows why.
 
 Nothing in StageRig depends on vstenv: any [yabridge](https://github.com/robbert-vdh/yabridge)
 setup works, through the same folders, and other folders can be added with
@@ -3052,9 +3121,9 @@ switching the plugin off; scan again once the install has finished.
 | What you see | What it means | What to do |
 |---|---|---|
 | *... stopped (...). Restarting it...* in the status bar | A plugin crashed or hung. Only that plugin is affected, and it is coming back by itself. | Nothing. If one keeps doing it, use a different plugin for that sound. |
-| An instrument's row is red, with **Reload** instead of **Window** | That plugin crashed three times in a minute and was left off. | Press **Reload** to try again. |
+| An instrument's row is red, with **Reload** instead of **Window** | That plugin was restarted three times in a minute, crashed again and was left off. | Press **Reload** to try again. |
 | *StageRig stopped and restarted itself* | StageRig crashed and the watchman started it again, on the same song. | Press Play if a backing track was running. Note what you were doing and report it. |
-| A plugin shows *Deactivated* in the Plugins window | It hung or crashed twice while being scanned, or you removed it. | Select it and press **Remove selected** to give it another chance. |
+| A plugin shows *Deactivated* in the Plugins window | It hung twice while being scanned, or you removed it. | Select it and press **Remove selected** to give it another chance; **Clear list** forgets every plugin, the switched-off ones included, for a scan from nothing. |
 | A plugin puts up a dialog every time it is looked at (no licence, a demo that nags) | It is loaded whenever its folder is scanned. | Select it in **Plugins...** and press **Remove selected**: it is switched off and left alone by later scans, until you switch it back on the same way. |
 | *N dropouts* or *N underruns* climbing while playing | The plugins, or the computer, are not keeping up with the buffer. | Raise the buffer size in **Audio...**, or check realtime scheduling. |
 | *clock held by another app* | Another audio application forces the system's buffer size. | Close it, or set its buffer size to match. |
@@ -3142,7 +3211,7 @@ and latency*, go through each of these.
 
 **StageRig froze.** If the sound plays on, finish the song and restart
 StageRig between songs. If both picture and sound stopped, it restarts by
-itself within about twenty seconds.
+itself within about twenty seconds (not in the first minute after a start).
 
 ### The log
 
@@ -3184,7 +3253,10 @@ problem, include the log and say what you were doing and when.
 | `~/.config/StageRig/My sounds/` | Ready sounds you saved, one `.stagerig-sound` file each. |
 | `~/.config/StageRig/Sample libraries.txt` | The sample library folders added in **Options ▸ Sounds and plugins ▸ Your own sample libraries**, one a line. |
 | `~/.config/StageRig/Looks/` | Colours of your own, if you want them: see below. |
-| `~/.config/StageRig/RecentlyCrashedPluginsList` | Plugins that crashed while scanning. |
+| `~/.config/StageRig/RecentlyCrashedPluginsList` | The plugin being looked at, should StageRig itself stop during a scan. |
+| `~/.config/StageRig/Plugins seen.json` | The plugin files StageRig has already looked at, so only new ones start a scan. |
+| `~/.config/StageRig/Stand-ins.json` | The stand-in instruments you chose with **Remember these choices**. |
+| `~/.config/StageRig/StageRig.settings.unreadable-<date>` | A settings file that could not be read (a power cut can cut one short), set aside; StageRig starts with fresh settings. |
 | your `*.stagerig.json` | Your setup. Keep it wherever you like. |
 | `<your setup>.charts/` beside it | The songs' charts and backing-track files, copied in when you add them, so the setup and its files travel together. An edited MIDI file keeps its first version here as `<name>.orig.mid`. |
 
@@ -3211,21 +3283,27 @@ out, never an error.
 Advanced options can be set in `StageRig.settings`: `parallelLoads` (how many
 plugins load at once; default half the machine's threads, 4 to 12),
 `parallelBridgedLoads`, `bridgedColdStartSolo`, `pipewireQuantum` (the buffer
-size), `pipewireTakeover`, and `restartSoundSystem` (set to `0` to stop
-StageRig restarting a sound system that has stopped running; on by default).
+size), `pipewireTakeover`, `restartSoundSystem` (set to `0` to stop
+StageRig restarting a sound system that has stopped running; on by default),
+`parallelScans` (how many plugins are looked at at once in a scan) and
+`remotePort` (the tablet page's port, 7777 unless set).
+
+From a terminal, `StageRig path/to/setup.stagerig.json` opens that setup
+instead of the last one, and `StageRig --tempo song.mp3` prints a recording's
+tempo and first beat and quits.
 
 ## Keyboard and mouse reference
 
 | Action | Where |
 |---|---|
-| Double-click a gain, pan, transpose or curve bar | Resets it to its neutral value. |
+| Double-click a level, pan, transpose or curve bar | Resets it to its neutral value. So do a master volume, a return level and an input trim (0 dB), the on-screen pitch wheel (centre) and a sound's send (-12 dB). |
 | Drag a range slider's handles | Sets the low and high ends of a key or velocity range. |
-| Type in the parameter picker | Filters thousands of parameters; arrows and Page keys move, Return picks, Escape cancels. |
+| Type in the parameter picker | Filters thousands of parameters; arrows and Page keys move, Return picks, Escape cancels. Return, Space or Down opens it from the keyboard. |
 | `A S D F G H J K` / `W E T Y U` | White and black keys on the on-screen keyboard. |
 | `Z` / `X` | Shift the on-screen keyboard down or up an octave. |
 | Double-click a backing-track part's level in the song's window | Back to 0 dB: the part as the file has it. |
-| The piano roll (**Edit notes...**) | Double-click adds a note (on a note: deletes it); drag its right edge to resize; Delete removes the selection; arrows move it a step (Shift: an octave); Ctrl+wheel zooms; Space plays; `Ctrl+Z` / `Ctrl+Shift+Z` undo and redo. |
-| The chart window | Arrow keys or Page Up / Page Down turn a PDF's pages; Ctrl+wheel zooms; `Ctrl+S` saves a typed chart. |
+| The piano roll (**Edit notes...**) | Double-click adds a note (on a note: deletes it); drag its right edge to resize; Delete removes the selection; arrows move it a step (Shift: an octave); Shift-click adds to the selection and `Ctrl+A` selects all; Alt drags free of the grid; Ctrl+wheel zooms and Shift+wheel scrolls sideways; Space plays; `Ctrl+Z` and `Ctrl+Shift+Z` (or `Ctrl+Y`) undo and redo; `Ctrl+S` saves. |
+| The chart window | Arrow keys, Space or Page Up / Page Down turn a PDF's pages; Ctrl+wheel zooms; `Ctrl+S` saves a typed chart. |
 | The timeline in the song's window | Click sets the cue (Play starts there); double-click starts a part; drag a flag moves it (snaps to bars; Alt: free); double-click a part renames it; right-click: vamp, go, remove; Delete removes the selected one; arrows nudge it; Ctrl+wheel zooms; Space plays. |
 | Click a part's name or time in the list under the timeline | Edits it exactly. |
 | Escape | Closes a dialog. |

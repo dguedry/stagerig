@@ -69,12 +69,14 @@ public:
         statusLabel.setMinimumHorizontalScale (0.7f);
 
         host.getScanner().addChangeListener (this);
+        if (auto* left = RemainingScans::current()) { queue = std::move (left->queue); delete left; }
         updateScanState();
     }
 
     ~PluginManagerComponent() override
     {
         host.getScanner().removeChangeListener (this);
+        if (! queue.empty()) new RemainingScans (host, std::move (queue));      // deletes itself when they are done
     }
 
     void resized() override
@@ -99,6 +101,33 @@ public:
 
 private:
     struct QueuedScan { juce::AudioPluginFormat* format; juce::FileSearchPath paths; };
+
+    /** The scans still waiting when the window is shut: carried on without it
+        (Scan folder... is one scan for each format, and only the one in hand
+        belongs to the scanner). A window opened again takes them back, so its
+        Cancel stops them too. */
+    struct RemainingScans : public juce::ChangeListener
+    {
+        RemainingScans (perf::PluginHost& h, std::vector<QueuedScan> q) : host (h), queue (std::move (q))
+        {
+            current() = this;
+            host.getScanner().addChangeListener (this);
+            next();
+        }
+        ~RemainingScans() override { host.getScanner().removeChangeListener (this); if (current() == this) current() = nullptr; }
+        static RemainingScans*& current() { static RemainingScans* c = nullptr; return c; }
+        void changeListenerCallback (juce::ChangeBroadcaster*) override { next(); }
+        void next()
+        {
+            if (host.getScanner().isScanning()) return;
+            if (queue.empty()) { juce::MessageManager::callAsync ([this] { if (current() == this) delete this; }); return; }
+            auto n = queue.front();
+            queue.erase (queue.begin());
+            host.getScanner().startScan (*n.format, n.paths);
+        }
+        perf::PluginHost& host;
+        std::vector<QueuedScan> queue;
+    };
 
     void startNext()
     {

@@ -71,7 +71,7 @@ other plugin, and it plays sampled instruments itself.
   pedal keep sounding on the sound you left while the new one plays, and
   then ring out over a release tail you set (4 seconds unless you change it),
   so a pad held over the change carries on. On by default; Options can turn it off.
-- **Sampled instruments, built in.** Nothing to install: StageRig plays
+- **Sampled instruments, built in.** No plugin to install: StageRig plays
   these formats itself, and a library is added from the `.zip` it was
   downloaded as.
 
@@ -79,7 +79,7 @@ other plugin, and it plays sampled instruments itself.
   |---|---|---|
   | **SFZ** | a `.sfz` file and its recordings (WAV, FLAC, AIFF, Ogg) | the built-in sampler ([sfizz](https://github.com/sfztools/sfizz)), read from disk as you play |
   | **Decent Sampler** | a `.dspreset` file and its recordings, or a packed `.dslibrary` | the built-in sampler, turned into SFZ as it loads, its envelope and volume knobs kept |
-  | **SoundFont** | one `.sf2` or `.sf3` file | the built-in General MIDI player (FluidSynth) |
+  | **SoundFont** | one `.sf2` or `.sf3` file | the built-in General MIDI player (the system's FluidSynth library, which the apt and Arch packages bring; on Fedora `sudo dnf install fluidsynth-libs fluid-soundfont-gm`) |
 
   Instruments are sorted by kind of sound -- pianos, organs, strings,
   woodwinds -- from their names, the same way for every library, and an
@@ -109,7 +109,7 @@ other plugin, and it plays sampled instruments itself.
 - **Ready sounds.** A whole sound in a file -- instruments, splits and
   layers, effects, levels, knob mappings -- opened into any sound from
   **+ Add instrument ▸ Ready sound**, sorted by kind. StageRig Sounds comes
-  with 43 of them, set to one loudness: a concert grand in a hall, a string
+  with 59 of them, set to one loudness: a concert grand in a hall, a string
   section across the keyboard, a Rhodes with a bass split, a church organ.
   Save any sound as one of your own, and open it into another setup or
   give it to another player. A sound names the plugins it needs and says
@@ -120,11 +120,11 @@ other plugin, and it plays sampled instruments itself.
   same menu (**Ready sound ▸ Community library...**) or at
   [stagerig.org/library](https://stagerig.org/library), each saying what it
   plays through and what this computer lacks. Fetch one into the sound
-  you are on, or keep it for later; share your own with a Google sign-in.
+  you are on, or keep it for later; share your own after signing in, with Google or with a code the library mails you.
   Everything there is public domain (CC0). A Cloudflare Worker keeps the
   index and the files and answers a small JSON API; the client is
-  `Source/Library.cpp`, and the Worker, the page and the API's description
-  are in the stagerig.org repository under `library/`.
+  `Source/Library.cpp`, and the Worker and the API's description
+  are in the stagerig.org repository under `library/`, the page at its top.
 
   ![Add instrument, Sampled instrument (built in): the kinds of sound, the strings among them, and the choices to add a library from its .zip, from a folder, or one instrument file](docs/images/sampled-instruments.png)
 
@@ -162,7 +162,7 @@ other plugin, and it plays sampled instruments itself.
 - **Songs have parts**: verse, chorus, solo, each holding what every keyboard plays, down to which instruments of a sound are on, how loud, and which effects are in. One sound carries a song in ten parts, and one B3 serves every song with the amp in or out. Stepped from a footswitch, the panel, the tablet or the keyboard's own patch buttons; a backing track steps through them itself, and a part can also mute a part or cue the lights.
 - **Built-in MIDI effects**: an arpeggiator, a chord, a scale, a run and a big band (each key plays the chord on that step of the key, voiced as you set it), following the song's key; a humanizer; and a phrase player that plays a short MIDI file from each key. Nothing to install.
 - **A performance view**: each keyboard's sound in large type, with a front panel under it -- level, pan, and the page of eight knobs the keyboard's own knobs are on, the same names and values as on the keyboard's screens and the tablet, with the page arrows.
-- **The keyboard's knobs follow what you play**: eight knobs turn the instrument in play, in pages, with buttons for the next page, instrument and sound, taught by turning and pressing them. NKS-ready plugins (SWAM, Super 8, BBC Symphony Orchestra and the like) bring their makers' knob pages, read from their NKS presets, on any keyboard. **Knob layouts** name a plugin's knob pages and colour its keys (keyswitches, a kit's pads) and are files you can share. A Novation Launchkey MK4's screen shows the sound and the knobs; a Komplete Kontrol S MK2/MK3, A or M names the sounds on its screen and chooses them with its track buttons; a Komplete Kontrol S-series MK1's light guide shows each instrument's keys and its nine screens the sound and the knobs, on Linux, with nothing from Native Instruments installed.
+- **The keyboard's knobs follow what you play**: eight knobs turn the instrument in play, in pages, with buttons for the next page, instrument and sound, taught by turning and pressing them. NKS-ready plugins (SWAM, Super 8, BBC Symphony Orchestra and the like) bring their makers' knob pages, read from their NKS presets, on any keyboard. **Knob layouts** name a plugin's knob pages and colour its keys (keyswitches, a kit's pads) and are files you can share. A Novation Launchkey MK4's screen shows the sound and the knobs; a Komplete Kontrol S MK3 names the sounds on its screen and chooses them with its track buttons (an MK2, A or M needs NI's own software for that, which Linux does not have: those are taught like any keyboard); a Komplete Kontrol S-series MK1's light guide shows each instrument's keys and its nine screens the sound and the knobs, on Linux, with nothing from Native Instruments installed.
 - **MIDI 2.0 keyboards at full resolution**: a keyboard that speaks MIDI 2.0 is heard as MIDI 2.0, so mapped knobs and pedals move plugins smoothly rather than in 128 steps; the plugins still get MIDI 1.0. A keyboard that speaks MIDI-CI Property Exchange (a Korg Keystage, say) shows the sound and knob names on its screen.
 - **A pedal for a layer or an effect**: mappings can switch an instrument or an effect, or be its level; one knob can move several things.
 - **Backing tracks follow the song's tempo and key**: find the tempo in the audio, and the files stretch and transpose with the song.
@@ -219,7 +219,7 @@ start, and then tested by pulling the plugs:
 
 - **A plugin crashes:** it runs in its own process, so it takes only itself
   down, and is started again at once with its saved state on the sound it
-  was in. Three crashes in a minute and it is left off, with a Reload button.
+  was in. It is restarted up to three times in a minute; after that it is left off, with a Reload button.
 - **A plugin hangs or runs late:** five seconds without audio and it is
   restarted. One that misses its deadline is silent for that block while the
   rest of the rig plays on -- no click through the PA -- and the note-offs it
@@ -247,7 +247,7 @@ first, everything that can be known before the first song.
 | **Input** | A keyboard (a MIDI device plus an optional channel filter), an audio input (device channels, with a MIDI device for program changes and pedals), or the **Backing track** -- the songs' MIDI files, which play instruments as a keyboard would. Each input has its own current sound. Two inputs may share one device (e.g. channel 1 = Upper, channel 2 = Lower). |
 | **Sound** | One of 128 per input, selected by MIDI Program Change (on that keyboard only), a click, a song, a part, a footswitch or the tablet. Holds instruments and MIDI mappings. |
 | **Instrument** | One instrument inside a sound -- a plugin, a shared instrument (one plugin for many sounds, on a channel), a MIDI device (hardware synth, lights) on a port, the built-in General MIDI player, or another keyboard's sound -- with enable, gain, pan, transpose, key range, velocity range, velocity curve and the channels it takes notes from, plus its MIDI chain and effects. Key and velocity ranges make splits and touch-switched layers; the curve matches a controller's feel to a library. |
-| **Effects** | Ordered effects with bypass. Each instrument has its own (MIDI chain → instrument → effects → gain), the MIDI chain holding MIDI effects and sends to MIDI devices; the sound's **SOUND EFFECTS** work on the sum of all instruments. Effects receive the same MIDI as their instrument. |
+| **Effects** | Ordered effects with bypass. Each instrument has its own (MIDI chain → instrument → effects → gain), the MIDI chain holding MIDI effects and sends to MIDI devices; the sound's **EFFECTS ON THE WHOLE SOUND** work on the sum of all instruments. Effects receive the same MIDI as their instrument. |
 | **Mapping** | A CC / pitch-bend / aftertouch message → one parameter on any instrument or effect, scaled between min and max. Optionally also passed through to the plugin. |
 | **Output** | A pair of the interface's channels with a master effects chain and a volume. Every input lands on one; the default setup has one, "Main", on channels 1-2. |
 | **Song** | What to load for one number: a sound per input, a tempo, stage notes, charts, and its backing track -- audio and MIDI files. A MIDI file's **parts** (its channels) each play on an instrument of the song's sound on the Backing track input. |
@@ -258,7 +258,7 @@ first, everything that can be known before the first song.
 If you know Ableton Live: a Live *Set* is StageRig's setup file; a MIDI
 track with its device chain is an **input** with the **sound** it is on;
 a Rack's zones are a sound's instruments with their key and velocity
-ranges; a scene per song is a **song**; locators are **sections**. The manual
+ranges; a scene per song is a **song**; locators are **parts**. The manual
 has the full table (*If you know Ableton Live*).
 
 A program change leaves what you are holding to the previous sound: keys
@@ -346,9 +346,8 @@ sudo pacman -S surge-xt ob-xf-lv2 setbfree dexed zynaddsubfx avldrums.lv2 dragon
 The manual's *Good free plugins to start with* says what each is for, gives
 the Fedora line, and lists the ones worth fetching from their own sites.
 
-Every push also builds both packages as workflow artifacts under
-[Actions](https://github.com/dguedry/stagerig/actions), if you want a
-build from `main` rather than the last release.
+Every push to `main` is a release unless its commit says otherwise, so the
+latest release is the latest build.
 
 For plugins you will also want `calf-plugins` (or any LV2/VST3 instruments),
 `pipewire-jack` for the low-latency audio path, and
@@ -362,7 +361,8 @@ hand.
 
 Requirements (Ubuntu 24.04 names): `build-essential cmake ninja-build
 libasound2-dev libjack-jackd2-dev libx11-dev libxrandr-dev libxinerama-dev
-libxcursor-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev ladspa-sdk`.
+libxcursor-dev libxext-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev
+libcurl4-openssl-dev ladspa-sdk`.
 On Arch: `base-devel cmake ninja alsa-lib jack2 libx11 libxrandr libxinerama
 libxcursor freetype2 fontconfig mesa ladspa` (or `pipewire-jack` for `jack2`).
 
@@ -370,7 +370,7 @@ libxcursor freetype2 fontconfig mesa ladspa` (or `pipewire-jack` for `jack2`).
 git clone --recurse-submodules https://github.com/dguedry/stagerig.git
 cd stagerig
 # if you cloned without --recurse-submodules:
-git submodule update --init --depth 1 external/JUCE
+git submodule update --init --recursive --depth 1
 
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
@@ -439,7 +439,7 @@ keyboard, grouped, with a GUI button per input:
 
 Scan the square code with the tablet's camera, or type the address and the
 six-character code. The code survives a restart, so a home-screen shortcut keeps
-working, and **Options ▸ Print the sound list (for the stand)...** puts the same scannable code on the printed sound
+working, and **Options ▸ The show ▸ Print the sound list...** puts the same scannable code on the printed sound
 sheet.
 
 ### The plugin itself, on the stand
@@ -459,13 +459,13 @@ second screen and mouse for it rather than a remote with a fixed set of buttons.
 A laptop or phone on the same network does the same job -- it is a web page, so
 whatever you point at it is a full editor for every plugin in the rig.
 
-That matters most for plugins nothing else can reach. StageRig used to offer
-faders you picked and labelled per plugin; they are gone, because they could not
-tell the truth. Kontakt's host-visible parameters are MIDI controller inputs --
-values go in and nothing comes back -- so a fader on the tablet could drive an
-organ but never follow it when you moved a drawbar in the plugin itself.
-Mirroring the real editor sidesteps that, and needs no setting up per plugin:
-whatever the plugin shows is what you get.
+That matters most for plugins nothing else can reach. The tablet's front
+panel has sliders for the knob pages a plugin publishes, and they follow the
+plugin. But Kontakt's host-visible parameters are MIDI controller inputs --
+values go in and nothing comes back -- so a slider could drive an organ but
+never follow it when you moved a drawbar in the plugin itself. Mirroring the
+real editor sidesteps that, and needs no setting up per plugin: whatever the
+plugin shows is what you get. It opens only for a tablet that has the code.
 
 A touch holds for as long as your finger does, so the plugin's own keyboard
 plays properly -- one finger at a time, since the mirror is a single pointer. **+**/**-** and **Fit to screen** handle zoom, **Move view**
@@ -480,8 +480,8 @@ normally. A Wayland session with no XWayland is the one case that does not
 work, and StageRig says so rather than showing a black screen.
 
 With a song selected, the Set list tab carries **Play** / **Stop**, the track's
-sections (tap one to go there when the current one ends, or **End vamp ▸** to let a vamp go
-on), and **Parts of the track** -- the MIDI files' parts, each with what plays it, a
+parts (tap one to go there when the current one ends, or **End vamp ▸** to let a vamp go
+on), and **Parts** -- the MIDI files' parts, each with what plays it, a
 **Mute** for the one you will play yourself tonight, and **GUI** when a
 plugin in the song's own sound plays it.
 
@@ -553,8 +553,8 @@ real-time: loading, state, parameter lists, editor windows and notifications.
 - Plugin scanning also happens in helper processes (`stagerig-plugin-host --scan`),
   so a crashing plugin can't kill the scan.
 
-The helper is looked for next to the `StageRig` executable, then in the build
-tree, then via `$STAGERIG_PLUGIN_HOST`.
+The helper is looked for via `$STAGERIG_PLUGIN_HOST`, then next to the
+`StageRig` executable, then in the build tree.
 
 ## Layout of the code
 
@@ -600,7 +600,7 @@ StageRig is meant to be played live, so it goes for the smallest safe block:
 * **Audio...** has a **LEVEL AND LATENCY** section: the buffer size to ask
   for (default 128 samples = 2.7 ms at 48 kHz; 64 if the machine is quiet),
   **Make the whole system use this buffer size while StageRig runs**, and the
-  **Computer volume** of the chosen output (PipeWire's own volume for it, which
+  **Linux volume** of the chosen output (PipeWire's own volume for it, which
   a new USB device often starts well below 100%). With the whole-system box on,
   StageRig forces the PipeWire graph to that quantum (`clock.force-quantum`)
   and restores the previous value when it quits or the box is unticked, so
@@ -626,18 +626,17 @@ StageRig is meant to be played live, so it goes for the smallest safe block:
   concurrent Wine start-ups, `bridgedColdStartSolo=1` starts the first bridged
   plugin alone when no wineserver is running yet.
 * Every plugin runs in its own process; a plugin that does not finish its
-  block in time is silenced for that block and counted as *late* in the
+  block in time is silenced for that block and counted as a *dropout* in the
   status bar, so one slow plugin cannot stall the whole rig.
 
 ## Releasing
 
-Tag a version and push it; the *Packages* workflow builds the `.deb` and
-`.rpm` with that version, runs the tests, creates the GitHub release with
-generated notes and attaches both packages:
-
-```sh
-git tag v0.2.0 && git push origin v0.2.0
-```
+Every push to `main` is a release: the *Packages* workflow raises the patch
+version, tags it, builds the `.deb`, the `.rpm`, the Arch package and the
+source tarball, runs the tests, creates the GitHub release with generated
+notes, and puts the packages in the apt, dnf and pacman repositories. A
+commit whose subject ends in `[no-release]` is built and tested without a
+release.
 
 Local packages: `cmake --build build && (cd build && cpack -G DEB)` or `-G RPM`
 on a machine with `rpm-build`.

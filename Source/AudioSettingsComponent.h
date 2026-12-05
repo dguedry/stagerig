@@ -206,7 +206,7 @@ private:
         settings.saveIfNeeded();
         LowLatency::setRequestedQuantum (q, 48000);
         if (takeover.getToggleState()) LowLatency::forceClock (q, 48000);
-        engine.restartAudioDevice();
+        engine.reopenAudioAsChosen();
         refreshStatus();
         if (onStatus) onStatus ("Audio reopened, at " + juce::String (q) + " samples.");
     }

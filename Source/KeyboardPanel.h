@@ -148,6 +148,37 @@ private:
     const bool springsToCentre;
 };
 
+/** The on-screen keys, with Z and X moving the typing keys down and up an
+    octave. JUCE's keyboard plays from A S D F... and has the octave they
+    start on, but no key that changes it. */
+struct TypingKeyboard : public juce::MidiKeyboardComponent
+{
+    using juce::MidiKeyboardComponent::MidiKeyboardComponent;
+
+    bool keyPressed (const juce::KeyPress& key) override
+    {
+        const auto c = juce::CharacterFunctions::toLowerCase (key.getTextCharacter());
+        if ((c == 'z' || c == 'x') && ! key.getModifiers().isAnyModifierKeyDown())
+        {
+            const int to = juce::jlimit (2, 8, octave + (c == 'x' ? 1 : -1));
+            if (to != octave)
+            {
+                for (int ch = 1; ch <= 16; ++ch) state().allNotesOff (ch);      // a key held across the shift would never get its note-off
+                octave = to;
+                setKeyPressBaseOctave (octave);
+                setLowestVisibleKey (juce::jlimit (getRangeStart(), getRangeEnd(), 12 * octave - 12));
+                if (onOctave) onOctave (octave);
+            }
+            return true;
+        }
+        return juce::MidiKeyboardComponent::keyPressed (key);
+    }
+
+    std::function<juce::MidiKeyboardState&()> state;
+    std::function<void (int)> onOctave;
+    int octave = 6;            // JUCE's own starting octave: A plays the C above middle C
+};
+
 /**
     An on-screen keyboard and a few controllers for testing sounds and mappings
     without a MIDI controller. Everything it sends goes through Engine::injectMidi
@@ -177,6 +208,7 @@ public:
         keyboard.setOctaveForMiddleC (4);
         keyboard.setVelocity (0.8f, false);
         keyboard.setWantsKeyboardFocus (true);
+        keyboard.state = [this] () -> juce::MidiKeyboardState& { return state; };
 
         addAndMakeVisible (targetLabel);
         targetLabel.setFont (juce::FontOptions (13.0f, juce::Font::bold));
@@ -482,7 +514,7 @@ private:
     int omniChannel = 1;           // the channel the keys play on when the input takes every channel
     juce::TextButton chBtn;
     juce::MidiKeyboardState state;
-    juce::MidiKeyboardComponent keyboard;
+    TypingKeyboard keyboard;
     juce::Label targetLabel, hint;
     juce::Label velocityLabel { {}, "Velocity" }, modLabel { {}, "Mod" }, bendLabel { {}, "Bend" }, ccLabel { {}, "Controller" };
     juce::Slider velocity, modWheel, pitchBend, ccNumber, ccValue;

@@ -111,6 +111,8 @@ public:
 
     /** Closes and reopens the current audio device (picks up a new PIPEWIRE_LATENCY). */
     void restartAudioDevice();
+    /** Reopen audio in Audio...: the devices as chosen, an input that was left out or away included. */
+    void reopenAudioAsChosen();
     /** Audio... open or closed. While someone is choosing there (see
         noteAudioWindowTouched) the device chosen is the choice, and the audio
         watch keeps its hands off. */
@@ -1082,6 +1084,7 @@ private:
     int audioRetries = 0, audioPresentTicks = 0;
     bool audioSaidStuck = false;      // the sound system not answering has been said
     juce::String benchedInput;         // an input left out because it kept stalling the audio
+    juce::uint32 keepChosenInputUntil = 0;   // after Reopen audio: until then an open setup without the chosen input is not saved
     double preparedRate = 0.0;
     int preparedBlock = 0;
     juce::uint32 lastAudioWatch = 0;

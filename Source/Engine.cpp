@@ -563,6 +563,45 @@ void Engine::restartAudioDevice()
         deviceManager.restartLastAudioDevice();
 }
 
+/* Reopen audio, pressed in Audio...: the devices as they were chosen, not as
+   they happen to be open. An input left out because it kept stopping the
+   sound, or because it was unplugged, is not in the open setup any more;
+   reopening that setup would never try it again, and saving the result (a
+   click in the window is someone choosing) would forget it was ever chosen. */
+void Engine::reopenAudioAsChosen()
+{
+    auto setup = deviceManager.getAudioDeviceSetup();
+    std::unique_ptr<XmlElement> saved (settings.getXmlValue ("audioDeviceState"));
+    const auto chosenIn = saved != nullptr ? saved->getStringAttribute ("audioInputDeviceName") : String();
+    const bool chosen = chosenIn.isNotEmpty() && saved->getStringAttribute ("audioDeviceInChans", "11").containsChar ('1')
+                        && saved->getStringAttribute ("deviceType") == deviceManager.getCurrentAudioDeviceType();
+    if (chosen && setup.inputDeviceName.isEmpty())
+    {
+        for (auto* t : deviceManager.getAvailableDeviceTypes())
+            if (t->getTypeName() == deviceManager.getCurrentAudioDeviceType())
+            {
+                t->scanForDevices();
+                if (t->getDeviceNames (true).contains (chosenIn))
+                {
+                    setup.inputDeviceName = chosenIn;
+                    if (saved->hasAttribute ("audioDeviceInChans"))
+                    {
+                        setup.inputChannels.parseString (saved->getStringAttribute ("audioDeviceInChans"), 2);
+                        setup.useDefaultInputChannels = false;
+                    }
+                }
+            }
+    }
+    benchedInput = {};
+    awayInput = {};
+    // Whatever opens now, a missing input is not a choice of no input: not saved as one.
+    if (chosen) keepChosenInputUntil = Time::getMillisecondCounter() + 5000;
+    deviceManager.closeAudioDevice();
+    deviceManager.setAudioDeviceSetup (setup, true);
+    if (deviceManager.getCurrentAudioDevice() == nullptr)
+        deviceManager.restartLastAudioDevice();
+}
+
 #if JUCE_LINUX
 namespace
 {
@@ -1432,6 +1471,10 @@ void Engine::changeListenerCallback (ChangeBroadcaster*)
                         complete = false;
                 }
     }
+    // Just after Reopen audio: the chosen input not having opened is not a choice of none.
+    if (complete && keepChosenInputUntil != 0 && Time::getMillisecondCounter() < keepChosenInputUntil
+        && deviceManager.getAudioDeviceSetup().inputDeviceName.isEmpty())
+        complete = false;
     if (complete)
         if (auto xml = deviceManager.createStateXml())
         {
@@ -6396,6 +6439,11 @@ void Engine::handleAsyncUpdate()
                     break;
                 }
                 selectProgram (e.input, e.a);
+                if (e.input >= 0 && e.input < (int) setup.inputs.size() && e.a >= 0 && e.a < (int) setup.inputs[(size_t) e.input].programs.size())
+                {
+                    const auto name = setup.inputs[(size_t) e.input].programs[(size_t) e.a].name;
+                    say (from + ": sound " + String (e.a).paddedLeft ('0', 3) + (name.isNotEmpty() ? ", " + name : String()));
+                }
                 break;
             }
 
@@ -6542,6 +6590,11 @@ void Engine::handleAsyncUpdate()
                     {
                         const auto actions = song.markers[(size_t) mk].actions;      // a copy: an action may edit the setup
                         restorePartPresets (actions);
+                        // As for a song played by hand: a part without a tempo of its own goes back to the song's.
+                        const auto isTempo = [] (const ActionDef& a) { return a.kind == ActionDef::Kind::tempo; };
+                        if (song.tempoBpm > 0.0 && std::none_of (actions.begin(), actions.end(), isTempo)
+                            && std::any_of (song.markers.begin(), song.markers.end(), [&] (const MarkerDef& m) { return std::any_of (m.actions.begin(), m.actions.end(), isTempo); }))
+                            setTempoBpm (song.tempoBpm);
                         const float fade = (float) song.markers[(size_t) mk].fadeSeconds;
                         for (const auto& a : actions) performAction (trackSong, a, fade);
                     }
@@ -6638,8 +6691,8 @@ void Engine::handleAsyncUpdate()
                         }
                         else
                         {
-                            listeners.call ([&] (Listener& l) { l.statusMessage (name + " stopped again (" + why + "), " + String (maxAutoRestartsPerMinute)
-                                                                                 + " times in a minute, so it is left off. Use Reload on that plugin to try again."); });
+                            listeners.call ([&] (Listener& l) { l.statusMessage (name + " stopped again (" + why + ") after " + String (maxAutoRestartsPerMinute)
+                                                                                 + " restarts in a minute, so it is left off. Use Reload on that plugin to try again."); });
                             notifyContent (e.input, e.a);
                         }
                     }

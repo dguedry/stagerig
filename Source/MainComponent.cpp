@@ -1315,7 +1315,7 @@ private:
         auto* w = new AlertWindow ("Big band chords",
                                    "The chord each key plays, in " + key + (relative ? " (its chords are " + String (MidiFx::noteNames[major]) + " major's)" : String())
                                      + ". Write each chord as notes with their octaves, the key pressed being octave 4 -- G3 C4 E4 A4 puts the G under the key, "
-                                       "E4 G4 A4 C5 puts the key on top -- or as bare notes that climb from the key (C E G A), or as a name (C6, Dm7, G7, Bm7b5, C6/E). "
+                                       "E3 G3 A3 C4 puts the key on top -- or as bare notes that climb from the key (C E G A), or as a name (C6, Dm7, G7, Bm7b5, C6/E). "
                                        "A blank step plays the key alone. The same chords serve every key: change the song's key and they move with it.",
                                    MessageBoxIconType::NoIcon);
         for (int r = 0; r < 12; ++r)
@@ -1536,7 +1536,7 @@ public:
 
         // The pedal or knob that moves this volume is taught where every pedal is: one window, one way.
         addAndMakeVisible (pedalsBtn);
-        pedalsBtn.setTooltip ("Teach a pedal or knob to move this output's volume, in the window of every pedal and button job");
+        pedalsBtn.setTooltip ("Teach a pedal or knob to move this output's volume: it shows the Controls panel's list of every pedal and button job, in the main window");
         pedalsBtn.onClick = [this] { owner.showPedals(); };
 
         for (auto* l : { &nameLabel, &channelsLabel, &volumeLabel, &ccLabel, &chainLabel })
@@ -2125,7 +2125,7 @@ public:
                                   + (def.gmSoundfont.isNotEmpty() ? "  [" + File (def.gmSoundfont).getFileNameWithoutExtension() + "]" : String())
                                   + (loading ? "   loading..." : String()), dontSendNotification);
                 name.setColour (Label::textColourId, error.isNotEmpty() ? Colours::orangered : (loading ? textDim : Colours::white));
-                name.setTooltip (error.isNotEmpty() ? error : "The built-in General MIDI player: the standard 128 sounds and drum kits. Sound... picks the one this plays; "
+                name.setTooltip (error.isNotEmpty() ? error : "The built-in General MIDI player: the standard 128 sounds and drum kits. Presets... picks the one this plays; "
                                                              "\"As the notes say\" lets the program changes in the notes choose, which is how a MIDI file's parts work (each part's sound is then set in the song's window (Parts and backing track...)).");
             }
             else if (shared)
@@ -2949,7 +2949,7 @@ private:
                 const auto& chosen = sampled.getReference (result - 310000);
                 if (engine.addSlot (in, prog, SamplerPluginFormat::describe (chosen.file), error))
                     owner.showStatus ("Added " + chosen.family + (chosen.style.isNotEmpty() ? " (" + chosen.style + ")" : String())
-                                      + ", a sampled instrument" + (sampledStyles (sampled, chosen) > 1 ? ". Its other playing styles are in its Sounds list." : String()));
+                                      + ", a sampled instrument" + (sampledStyles (sampled, chosen) > 1 ? ". Its other playing styles are under its Presets... button." : String()));
                 else
                     owner.showStatus (error);
                 owner.markDirty();
@@ -2965,7 +2965,7 @@ private:
             if (result == 300000)
             {
                 engine.addGmSlot (in, prog);
-                owner.showStatus ("Added the General MIDI player: the standard 128 sounds, chosen by the program changes in the notes. Sound... picks one instead.");
+                owner.showStatus ("Added the General MIDI player: the standard 128 sounds, chosen by the program changes in the notes. Presets... picks one instead.");
                 owner.markDirty();
                 return;
             }
@@ -6121,7 +6121,7 @@ void MainComponent::startHotspot()
             showStatus ("The wifi network did not start.");
             return;
         }
-        showStatus ("Wifi network \"" + cfg.networkName + "\" is on.");
+        showStatus ("Wifi network \"" + cfg.networkName + "\" is on. Its password: " + cfg.password + "  (also in the Tablet window)");
         if (remoteBtn.getToggleState()) showRemote();
     });
 }
@@ -6370,7 +6370,7 @@ void MainComponent::showRemote()
             g.setFont (FontOptions (12.5f));
 
             const auto note = network.isNotEmpty()
-                ? "The tablet must join this computer's wifi network, \"" + network + "\". It remembers "
+                ? "The tablet must join this computer's wifi network, " + network + ". It remembers "
                   "the code, and the code does not change when StageRig restarts, so \"Add to Home "
                   "Screen\" gives you a one-tap sound selector.\n\n"
                   "Anyone on that network who has the code can change your sounds."
@@ -6386,7 +6386,13 @@ void MainComponent::showRemote()
     };
 
     const auto hs = Hotspot::state();
-    auto* panel = new RemotePanel (url, remote->getToken(), hs.active ? hs.networkName : String());
+    /* The network's password with its name: on a computer with one wifi adapter
+       nothing was asked, the password was made up, and this is the only place
+       a player can read it to type into the tablet. */
+    const auto wifiPassword = settings.getValue ("hotspotPassword");
+    auto* panel = new RemotePanel (url, remote->getToken(),
+                                   hs.active ? "\"" + hs.networkName + "\"" + (wifiPassword.isNotEmpty() ? " (password: " + wifiPassword + ")" : String())
+                                             : String());
     panel->setBounds (0, 0, 520, 300);
     content->addAndMakeVisible (panel);
 

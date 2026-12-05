@@ -386,7 +386,9 @@ set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 set(CPACK_DEBIAN_PACKAGE_SECTION "sound")
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
 set(CPACK_DEBIAN_PACKAGE_DEPENDS "libx11-6, libxext6, libxrandr2, libxinerama1, libxcursor1, libgl1, libcurl4t64 | libcurl4")
-set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "pipewire-jack | libjack0 | libjack-jackd2-0, pipewire-alsa | pulseaudio-utils")
+# What the tablet's plugin screen (x11vnc, websockify, novnc, xdotool), PDF charts (poppler-utils) and the
+# General MIDI player (libfluidsynth3, a soundfont) need: recommended, so apt brings them unless told not to.
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "pipewire-jack | libjack0 | libjack-jackd2-0, pipewire-alsa | pulseaudio-utils, x11vnc, websockify, novnc, xdotool, poppler-utils, libfluidsynth3, fluid-soundfont-gm")
 set(CPACK_DEBIAN_PACKAGE_SUGGESTS "calf-plugins, yabridge")
 
 set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
@@ -394,7 +396,7 @@ set(CPACK_RPM_PACKAGE_LICENSE "GPL-3.0-or-later")
 set(CPACK_RPM_PACKAGE_GROUP "Applications/Multimedia")
 set(CPACK_RPM_PACKAGE_URL "${CPACK_PACKAGE_HOMEPAGE_URL}")
 set(CPACK_RPM_PACKAGE_REQUIRES "libX11, libXext, libXrandr, libXinerama, libXcursor, mesa-libGL, libcurl")
-set(CPACK_RPM_PACKAGE_SUGGESTS "pipewire-jack-audio-connection-kit, lv2-calf-plugins")
+set(CPACK_RPM_PACKAGE_SUGGESTS "pipewire-jack-audio-connection-kit, lv2-calf-plugins, x11vnc, python3-websockify, novnc, xdotool, poppler-utils, fluidsynth-libs, fluid-soundfont-gm")
 # the icon and applications dirs belong to the filesystem/hicolor packages
 set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION
     "/usr/share/applications" "/usr/share/icons" "/usr/share/icons/hicolor"

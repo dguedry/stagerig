@@ -615,7 +615,7 @@ private:
         if (! shown.isEmpty()) text << "Shown on " << shown.joinIntoString (", ") << ". ";
         if (! turned.isEmpty()) text << "Turned by " << turned.joinIntoString (", ") << ", which " << (turned.size() == 1 ? "has" : "have") << " no screen for the names. ";
         if (! taught.isEmpty()) text << "Turned by the taught knobs of " << taught.joinIntoString (", ") << ". ";
-        if (! untaught.isEmpty()) text << untaught.joinIntoString (", ") << " plays this input as plain MIDI: teach its knobs in Options > Inputs > Your keyboards. ";
+        if (! untaught.isEmpty()) text << untaught.joinIntoString (", ") << " plays this input as plain MIDI: teach its knobs in the Controls panel (Everywhere, and each keyboard). ";
         if (! silent.isEmpty()) text << silent.joinIntoString (", ") << " plays this input as plain MIDI, and its knobs send no MIDI at all: "
                                         "untick Plain MIDI for it in Options > Inputs > Your keyboards and they turn these. ";
         if (text.isEmpty()) text = "No keyboard plays this input yet: choose its MIDI device in the Inputs list.";
@@ -1282,6 +1282,11 @@ public:
     }
 
     ~PedalsView() override { cancelAll(); }
+
+    /** Out of sight (the panel's other tab, Perform), nothing waits either: a
+        learn left armed takes the next pedal pressed in the middle of a song. */
+    void visibilityChanged() override { if (! isShowing()) cancelAll(); }
+    void parentHierarchyChanged() override { if (! isShowing()) cancelAll(); }
 
     /** Nothing waits once the window is closed, or when another row starts: the engine's pedal learns and the hub's. */
     void cancelAll()

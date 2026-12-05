@@ -1797,7 +1797,8 @@ async function openPluginWindow(i, slot, effect, fallbackName, btn, restore, bus
     const base = "/view/" + r.port;
     const url = base + "/plugin.html?path="
               + encodeURIComponent(base.slice(1) + "/websockify")
-              + "&title=" + encodeURIComponent(label);
+              + "&title=" + encodeURIComponent(label)
+              + "&t=" + encodeURIComponent(token);
 
     const tab = window.open(url, target);
     if (tab) tab.focus();
@@ -3276,6 +3277,8 @@ bool RemoteServer::isEditingRoute (const String& path)
     const auto route = path.upToFirstOccurrenceOf ("&", false, false);
     for (const char* e : editing)
         if (route.startsWith (e) || route == String (e).trimCharactersAtEnd ("?")) return true;
+    // Wherever in the address "do=open" comes: the page puts it first, a hand-made address need not.
+    if (path.startsWith ("/api/setup") && parseQuery (path)["do"] == "open") return true;
     return false;
 }
 
@@ -3362,10 +3365,28 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
            tablet that reloads it after the window closed should see the page
            say so, not a bare 404. The page asks for a file under the mirror
            to learn whether it is alive. Everything else goes to the bridge. */
+        /* The code guards the window as it guards everything else: a plugin's
+           window shown on a tablet can be clicked, so it is not for anyone on
+           the network who guesses the address. The page arrives with the code
+           in its address; what it then fetches (the viewer's scripts, the
+           stream) cannot carry it there, so the page's answer sets it as a
+           cookie for this path and those are let in by that. */
+        const bool hasCode = authorised (path) || (token.isNotEmpty() && request.containsIgnoreCase ("sr_view=" + token));
         if (rest.fromFirstOccurrenceOf ("/", false, false).startsWith ("plugin.html"))
         {
-            send (sock, "200 OK", "text/html; charset=utf-8",
-                       kPluginViewHtml, (int) strlen (kPluginViewHtml));
+            String head;
+            head << "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"
+                 << "Content-Length: " << (int) strlen (kPluginViewHtml) << "\r\n";
+            if (authorised (path)) head << "Set-Cookie: sr_view=" << token << "; Path=/view/; SameSite=Strict; HttpOnly\r\n";
+            head << "Cache-Control: no-store\r\nConnection: close\r\n\r\n";
+            const auto h = head.toRawUTF8();
+            sock.write (h, (int) strlen (h));
+            sock.write (kPluginViewHtml, (int) strlen (kPluginViewHtml));
+            return;
+        }
+        if (! hasCode)
+        {
+            sendText (sock, "403 Forbidden", "text/plain", "Open this plugin window from the StageRig page: press GUI there again.");
             return;
         }
 
