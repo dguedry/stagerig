@@ -36,7 +36,14 @@ public:
         StageRig knows it (an LV2 URI, a VST3 path, an SFZ file's name), so
         whether this computer has it can be told without a scan; empty in
         entries from before it was kept. */
-    struct Plugin { juce::String name, format, maker, id; bool bridged = false; juce::String stableId; };   // bridged: a Windows plugin, through yabridge (vstenv) on the sharer's computer; stableId: SoundFiles::stableId
+    struct Plugin
+    {
+        juce::String name, format, maker, id; bool bridged = false; juce::String stableId;
+        /** A sampled instrument's library, by its folder's name ("VSCO 2 CE"), and a
+            web address its sharer gave for getting it; both empty when not known. The
+            recordings never travel with a sound: a player needs the library itself. */
+        juce::String library, source;
+    };   // bridged: a Windows plugin, through yabridge (vstenv) on the sharer's computer; stableId: SoundFiles::stableId
 
     struct Entry
     {
@@ -97,8 +104,17 @@ public:
     void report (const juce::String& id, const juce::String& reason, Done done);
 
     /** The plugins a sound file plays through (stand-ins left out), for an
-        entry; the sound's own name/kind/about too. Reads the file only. */
+        entry; the sound's own name/kind/about too. Reads the file only: which
+        library a sampled instrument is from is for the caller to add. */
     static Entry describe (const juce::File& soundFile, juce::Result& error);
+
+    /** The web address this player last gave for getting a sample library, and keeping one. */
+    juce::String sourceFor (const juce::String& library) const;
+    void rememberSource (const juce::String& library, const juce::String& address);
+    /** An address as typed made one to open ("pianobook.co.uk/x" gets its https://), or empty when it is not one. */
+    static juce::String tidyAddress (const juce::String& typed);
+    /** Whether a library's folder is one of StageRig Sounds' packs. */
+    static bool isSoundsPack (const juce::String& library);
 
     /** What Google's browser came back with on the loopback page, "GET /?state=...&code=... HTTP/1.1":
         fills the code and state and returns nothing, or a sentence saying what was wrong. */
@@ -111,7 +127,9 @@ public:
     static juce::var shareBody (const Entry&, const juce::String& fileText, const juce::String& version);
     /** The file's text with the entry's name, kind and sentence written into it,
         and its plugins' paths cut to the files' names: a path is the sharer's
-        computer's (and names its user), and a plugin is found by its name elsewhere. */
+        computer's (and names its user), and a plugin is found by its name elsewhere.
+        A sampled instrument gets its place in its library instead (the entry's
+        `id` for it), which finds the same one where several share a name. */
     static juce::String fileTextFor (const juce::String& fileText, const Entry&);
 
 private:

@@ -115,6 +115,31 @@ int main()
             const auto back = Library::entryFromJson (JSON::parse (JSON::toString (bb)));
             CHECK (back.plugins[0].bridged && ! back.plugins[1].bridged && back.plugins[0].stableId == "vst3:5653544b6f6e74" && back.plugins[1].stableId.isEmpty());
         }
+        {
+            // A sampled instrument says which library it is from, where to get it, and its place in it
+            Library::Entry sampled;
+            sampled.name = "Felt"; sampled.kind = "Pianos & Keys";
+            sampled.plugins.add ({ "Felt Piano", "SFZ", "Sampled instrument", "Quiet Felt/Close/Felt Piano.dspreset", false, {}, "Quiet Felt", "https://example.org/quiet-felt" });
+            sampled.plugins.add ({ "Grand Piano", "SFZ", "Sampled instrument", "StageRig Pianos/Accurate-Salamander Grand Piano/sfz_live/Grand Piano.sfz", false, {}, "StageRig Pianos", {} });
+            const auto sb = Library::shareBody (sampled, "{}", "t");
+            const auto* sp = sb.getProperty ("plugins", var()).getArray();
+            CHECK (sp != nullptr && sp->size() == 2 && (*sp)[0].getProperty ("library", "").toString() == "Quiet Felt" && (*sp)[0].getProperty ("source", "").toString() == "https://example.org/quiet-felt"
+                   && (*sp)[1].getProperty ("library", "").toString() == "StageRig Pianos" && ! (*sp)[1].hasProperty ("source"));
+            const auto sback = Library::entryFromJson (JSON::parse (JSON::toString (sb)));
+            CHECK (sback.plugins[0].library == "Quiet Felt" && sback.plugins[0].source == "https://example.org/quiet-felt" && sback.plugins[1].source.isEmpty());
+            // An address that is not a web page is not kept: it is opened in a browser
+            CHECK (Library::entryFromJson (JSON::parse (R"x({"plugins":[{"name":"X","format":"SFZ","source":"javascript:alert(1)"},{"name":"Y","format":"SFZ","source":"file:///etc/passwd"}]})x")).plugins[0].source.isEmpty());
+            CHECK (Library::entryFromJson (JSON::parse (R"x({"plugins":[{"name":"X","format":"SFZ","source":"javascript:alert(1)"},{"name":"Y","format":"SFZ","source":"file:///etc/passwd"}]})x")).plugins[1].source.isEmpty());
+            CHECK (Library::tidyAddress ("  pianobook.co.uk/packs/felt  ") == "https://pianobook.co.uk/packs/felt" && Library::tidyAddress ("http://a.example/x") == "http://a.example/x");
+            CHECK (Library::tidyAddress ("not an address").isEmpty() && Library::tidyAddress ("felt").isEmpty() && Library::tidyAddress ("ftp://a.example/x").isEmpty() && Library::tidyAddress ("").isEmpty());
+            CHECK (Library::isSoundsPack ("StageRig Pianos") && Library::isSoundsPack ("stagerig orchestra") && ! Library::isSoundsPack ("Quiet Felt"));
+            // The file sent names the instrument's place in its library, never the sharer's path
+            const String withSample = "{\"stagerigSound\":1,\"program\":{\"slots\":[{\"plugin\":\"<PLUGIN name=\\\"Felt Piano\\\" format=\\\"SFZ\\\" file=\\\"/home/someone/Downloads/Quiet Felt/Close/Felt Piano.dspreset\\\"/>\"},"
+                                      "{\"plugin\":\"<PLUGIN name=\\\"Other\\\" format=\\\"SFZ\\\" file=\\\"/home/someone/x/Other.sfz\\\"/>\"}]}}";
+            const auto sent = JSON::parse (Library::fileTextFor (withSample, sampled)).getProperty ("program", var()).getProperty ("slots", var());
+            auto fileOf = [] (const var& holder) { auto xml = parseXML (holder.getProperty ("plugin", var()).toString()); return xml != nullptr ? xml->getStringAttribute ("file") : String(); };
+            CHECK (fileOf (sent[0]) == "Quiet Felt/Close/Felt Piano.dspreset" && fileOf (sent[1]) == "Other.sfz");
+        }
         CHECK (body.getProperty ("name", var()).toString() == "Rhodes with Bass");
         CHECK (body.getProperty ("file", var()).toString() == "{\"stagerigSound\":1}");
         CHECK (body.getProperty ("stagerigVersion", var()).toString() == "0.1.108");

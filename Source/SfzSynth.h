@@ -40,6 +40,10 @@ public:
         chosen in StageRig (libraries()), a few folders deep. A file reached
         twice (a library linked into Instruments and chosen as well) is listed once. */
     static juce::Array<Instrument> installedInstruments (const juce::File& settingsFolder);
+    /** Where an instrument is, said so that another computer can find the same
+        one: its library and its folders below it, "VSCO 2 CE/Strings/Violins.sfz".
+        Never this computer's own path. find() takes it as its `path`. */
+    static juce::String placeOf (const Instrument&);
 
     /** The kinds of sound instruments are sorted into, in the order menus list them. */
     static juce::StringArray categories();

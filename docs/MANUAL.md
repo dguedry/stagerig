@@ -554,6 +554,19 @@ the same as above for its missing free plugins; a sound made with a Windows
 plugin says so, and the button leads to VST Environment instead (see *Windows
 plugins*).
 
+**Sample libraries a sound needs.** A sound made with a sampled instrument
+carries its settings, never its recordings: you need the same sample library
+on your computer. The library says which one -- *Felt Piano (from the
+library "Quiet Felt": not installed)* -- and, when the sharer gave its web
+page, **Get what it needs from its maker...** opens it. Download the library
+there, then **Options ▸ Sounds and plugins ▸ Add a .zip file...** (or **Add a
+folder...**), and the sound finds its instrument: by its name, and where two
+of your libraries have an instrument of the same name, the one in the
+library the sound was made with. Nothing has to go in a particular place.
+An instrument from StageRig Sounds is found the same way and comes with
+**Download sounds and plugins...**. Where the library is not here but you
+have an instrument like it, the row says which will play instead.
+
 The rig is often offline. Browse the library at home on a phone or a laptop,
 download the sound file, carry it over, and open it with **Open a sound
 file...**; or fetch it on the rig while it is online, and it stays under Ready
@@ -566,7 +579,13 @@ for which no account is needed (browsing needs no sign-in at all) -- then
 everything in the library is given to everyone, public domain (CC0), so
 anyone can use it, change it and pass it on. Your first name (and an initial, when you signed in by mailed code) goes
 with it, nothing else. The settings of its plugins go with it; the plugins themselves
-do not, so share sounds made with free plugins where you can. **Report...**
+do not, so share sounds made with free plugins where you can. The same
+goes for a sampled instrument: its recordings stay on your computer, and
+only the sound is shared. When it comes from a library of your own, not from
+StageRig Sounds, the form names the library and asks **Where to get** it:
+give its web page, and players who lack it are sent there. (This is also why
+a sound made with a library you may not pass on, such as one from
+Pianobook, can be shared: nothing of the library leaves your computer.) **Report...**
 tells the library's keepers about a sound that should not be there; it needs
 a sign-in, like sharing. The window's search box looks in names, kinds,
 plugins and who shared a sound, the box beside it narrows to one kind, and
@@ -3038,7 +3057,11 @@ account) has hundreds of free instruments in it, many of them pianos,
 keys, pads and textures recorded by musicians. StageRig plays them itself,
 with nothing else to install: add the library's folder as above, and its
 instruments are in the same menu, sorted the same way. A library that comes
-both as SFZ and as Decent Sampler is listed once, as SFZ.
+both as SFZ and as Decent Sampler is listed once, as SFZ. Pianobook's
+libraries are free to play but not to pass on: each player downloads them
+from Pianobook, which is why they are not in StageRig Sounds. A sound you
+make with one can still be shared -- see
+[The community library](#the-community-library).
 
 What carries over: the recordings and where they sit on the keys and
 loudnesses, volumes, tuning, the attack and release, round robins, release

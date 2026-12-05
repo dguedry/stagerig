@@ -243,14 +243,39 @@ Array<SfzSynth::Instrument> SfzSynth::installedInstruments (const File& settings
     return found;
 }
 
+String SfzSynth::placeOf (const Instrument& i)
+{
+    const auto path = i.path.replaceCharacter ('\\', '/');
+    return path.startsWithIgnoreCase (i.library + "/") ? path : i.library + "/" + path;
+}
+
+/** How many folders two places share, counted back from the file: of two
+    instruments with one name, the one in the library the sound named. */
+static int foldersShared (const String& a, const String& b)
+{
+    auto folders = [] (const String& path) { auto parts = StringArray::fromTokens (path.replaceCharacter ('\\', '/'), "/", ""); parts.removeEmptyStrings(); if (parts.size() > 0) parts.remove (parts.size() - 1); return parts; };
+    const auto x = folders (a), y = folders (b);
+    int n = 0;
+    while (n < x.size() && n < y.size() && x[x.size() - 1 - n].equalsIgnoreCase (y[y.size() - 1 - n])) ++n;
+    return n;
+}
+
 File SfzSynth::find (const File& settingsFolder, const String& name, const String& path, String* standIn)
 {
     if (standIn != nullptr) standIn->clear();
     if (path.isNotEmpty() && File::isAbsolutePath (path) && File (path).existsAsFile()) return File (path);
     if (name.isEmpty()) return {};
     const auto installed = installedInstruments (settingsFolder);
+    /* By its name; and where several libraries have one of that name (a
+       "Grand Piano" in each), the one whose folders are the ones `path` names:
+       a shared sound says "Library/Folder/Grand Piano.sfz", and a library
+       moved on this computer still ends in its own folders. */
+    const Instrument* named = nullptr;
+    int most = -1;
     for (const auto& i : installed)
-        if (i.name.equalsIgnoreCase (name)) return i.file;
+        if (i.name.equalsIgnoreCase (name))
+            if (const int n = path.isNotEmpty() ? foldersShared (path, i.file.getFullPathName()) : 0; n > most) { most = n; named = &i; }
+    if (named != nullptr) return named->file;
     if (const auto* s = standInFor (name, installed))
     {
         if (standIn != nullptr) *standIn = s->name + " (" + whereOf (*s) + ")";

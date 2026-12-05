@@ -6060,6 +6060,28 @@ int main()
                     CHECK (order.size() == 4 && order[0].isEmpty() && order[3] == "Keyswitch");
                     SfzSynth::removeLibrary (settingsDir, lib);
                     CHECK (! SfzSynth::libraries (settingsDir).contains (lib));
+                    // Two libraries with an instrument of one name: the sound's own library is the one found
+                    {
+                        const auto felt = dir.getChildFile ("Quiet Felt"), hall = dir.getChildFile ("Concert Hall");
+                        CHECK (felt.getChildFile ("Close").createDirectory() && hall.getChildFile ("Mics").getChildFile ("Close").createDirectory());
+                        CHECK (felt.getChildFile ("Close/Piano.sfz").replaceWithText ("<region> sample=../../tone.wav\n"));
+                        CHECK (hall.getChildFile ("Mics/Close/Piano.sfz").replaceWithText ("<region> sample=../../../tone.wav\n"));
+                        CHECK (SfzSynth::addLibrary (settingsDir, felt) && SfzSynth::addLibrary (settingsDir, hall));
+                        String feltPlace, hallPlace;
+                        for (const auto& i : SfzSynth::installedInstruments (settingsDir))
+                            if (i.name == "Piano") (i.file.isAChildOf (felt) ? feltPlace : hallPlace) = SfzSynth::placeOf (i);
+                        CHECK (feltPlace == "Quiet Felt/Close/Piano.sfz" && hallPlace == "Concert Hall/Mics/Close/Piano.sfz");
+                        CHECK (SfzSynth::find (settingsDir, "Piano", feltPlace) == felt.getChildFile ("Close/Piano.sfz"));
+                        CHECK (SfzSynth::find (settingsDir, "Piano", hallPlace) == hall.getChildFile ("Mics/Close/Piano.sfz"));
+                        // As a downloaded sound names it (under the folder it was saved in), and as a library that was moved
+                        CHECK (SfzSynth::find (settingsDir, "Piano", "/home/x/.config/StageRig/My sounds/Community/" + hallPlace) == hall.getChildFile ("Mics/Close/Piano.sfz"));
+                        CHECK (SfzSynth::find (settingsDir, "Piano", "/old/place/Quiet Felt/Close/Piano.sfz") == felt.getChildFile ("Close/Piano.sfz"));
+                        // No place given, or one that fits neither: still found by its name
+                        CHECK (SfzSynth::find (settingsDir, "Piano", {}) != File() && SfzSynth::find (settingsDir, "Piano", "Elsewhere/Piano.sfz") != File());
+                        SfzSynth::removeLibrary (settingsDir, felt);
+                        SfzSynth::removeLibrary (settingsDir, hall);
+                        std::printf ("     two libraries with one instrument name: the one the sound names is found\n");
+                    }
                 }
             }
 

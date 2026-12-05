@@ -153,6 +153,7 @@ public:
             if (r.failed()) { self->status.setText ("Could not reach the library: " + r.getErrorMessage(), dontSendNotification); self->updateButtons(); return; }
             self->all = entries;
             self->haveCache.clear();
+            self->standInCache.clear();
             self->filter();
             int mine = 0;
             for (const auto& e : entries) mine += e.mine ? 1 : 0;
@@ -167,15 +168,21 @@ public:
 private:
     //==============================================================================
     // What a sound needs, and whether this computer has it
-    struct Need { Library::Plugin plugin; bool have = false; String package, site; bool vstenv = false; };   // vstenv: a Windows plugin, to get through VST Environment
+    struct Need { Library::Plugin plugin; bool have = false; String package, site; bool vstenv = false; String standIn; };   // vstenv: a Windows plugin, to get through VST Environment; standIn: what plays in place of a sampled instrument that is not here
 
     bool have (const Library::Plugin& p)
     {
-        const auto key = p.format + "|" + p.name;
+        const auto key = p.format + "|" + p.name + "|" + p.id;
         if (auto it = haveCache.find (key); it != haveCache.end()) return it->second;
         bool yes = false;
         if (p.format == SamplerPluginFormat::getFormatName())
-            yes = SfzSynth::find (ctx.settingsFolder, p.name, p.id) != File();
+        {
+            // The instrument itself: one like it that would stand in is not having it, and the player is told which library it is from
+            String standIn;
+            const auto f = SfzSynth::find (ctx.settingsFolder, p.name, p.id, &standIn);
+            yes = f != File() && standIn.isEmpty();
+            standInCache[key] = f != File() ? standIn : String();
+        }
         else if (ctx.host != nullptr)
         {
             bool known = false;
@@ -206,7 +213,14 @@ private:
             {
                 n.package = PluginInstall::packageFor (p.name, p.maker);
                 n.site = PluginInstall::siteFor (p.name, p.maker);
-                if (p.format == SamplerPluginFormat::getFormatName()) n.site = "https://github.com/dguedry/stagerig-sounds";
+                if (p.format == SamplerPluginFormat::getFormatName())
+                {
+                    /* Its sharer's address for the library; a StageRig Sounds pack's is known; one from before
+                       libraries were named is taken for a pack's, as it always was. */
+                    n.standIn = standInCache[p.format + "|" + p.name + "|" + p.id];
+                    n.site = p.source.isNotEmpty() ? p.source
+                           : p.library.isEmpty() || Library::isSoundsPack (p.library) ? String ("https://github.com/dguedry/stagerig-sounds") : String();
+                }
                 // A Windows plugin with no Linux package: VST Environment installs it from its maker's installer
                 if (p.bridged && n.package.isEmpty()) { n.vstenv = true; n.site = {}; }
             }
@@ -232,7 +246,7 @@ private:
             if (q.isNotEmpty())
             {
                 String hay = e.name + " " + e.kind + " " + e.about + " " + e.uploaderName;
-                for (const auto& p : e.plugins) hay << " " << p.name << " " << p.maker;
+                for (const auto& p : e.plugins) hay << " " << p.name << " " << p.maker << " " << p.library;
                 if (! hay.toLowerCase().contains (q)) continue;
             }
             shown.add (e);
@@ -349,7 +363,11 @@ private:
             for (int i = 0; i < needs.size(); ++i)
             {
                 const auto& n = needs.getReference (i);
-                piece (n.plugin.name + (n.have ? String() : n.vstenv ? " (a Windows plugin: not installed)" : " (not installed)"), n.have ? textDim : amber);
+                const bool sampled = n.plugin.format == SamplerPluginFormat::getFormatName();
+                const auto from = sampled && n.plugin.library.isNotEmpty() ? "from the library " + n.plugin.library.quoted() + ": " : String();
+                piece (n.plugin.name + (n.have ? String() : n.vstenv ? " (a Windows plugin: not installed)"
+                                                  : n.standIn.isNotEmpty() ? " (" + from + "not here, " + n.standIn.upToFirstOccurrenceOf (" (", false, false) + " will play instead)"
+                                                                           : " (" + from + "not installed)"), n.have ? textDim : amber);
                 if (i + 1 < needs.size()) piece (", ", textDim);
             }
         }
@@ -410,7 +428,15 @@ private:
         if (packages.isEmpty())
         {
             for (const auto& s : sites) URL (s).launchInDefaultBrowser();
-            status.setText ("Its maker's page is open in your browser. Install from there, then press Scan in Plugins... and come back.", dontSendNotification);
+            StringArray libraries;
+            for (const auto& n : needsOf (*e))
+                if (! n.have && n.plugin.format == SamplerPluginFormat::getFormatName() && n.plugin.library.isNotEmpty() && ! Library::isSoundsPack (n.plugin.library))
+                    libraries.addIfNotAlreadyThere (n.plugin.library.quoted());
+            status.setText (libraries.isEmpty() ? String ("Its maker's page is open in your browser. Install from there, then press Scan in Plugins... and come back.")
+                                                : "The page for " + libraries.joinIntoString (", ") + " is open in your browser. Download the library, then Options > Sounds and plugins > Add a .zip file... (or Add a folder...) and come back.",
+                            dontSendNotification);
+            haveCache.clear();
+            standInCache.clear();
             return;
         }
         busy = true;
@@ -421,6 +447,7 @@ private:
             if (self == nullptr) return;
             self->busy = false;
             self->haveCache.clear();
+            self->standInCache.clear();
             self->list.repaint();
             self->updateButtons();
             self->status.setText (ok ? "Installed " + names.joinIntoString (", ") + ". The sound will play."
@@ -636,6 +663,39 @@ private:
         }
         if (entry.name.isEmpty()) entry.name = file.getFileNameWithoutExtension();
         if (! SfzSynth::categories().contains (entry.kind)) entry.kind = SfzSynth::categoryOf (entry.name);
+        /* Each sampled instrument: which library it is from, and its place in it,
+           so another computer finds the same one. The recordings do not travel
+           with a sound, and for a library that is not a StageRig Sounds pack
+           the sharer can say where players get it. */
+        StringArray ownLibraries;
+        {
+            const auto instruments = SfzSynth::installedInstruments (ctx.settingsFolder);
+            const auto program = JSON::parse (file.loadFileAsString()).getProperty ("program", var());
+            for (auto& p : entry.plugins)
+            {
+                if (p.format != SamplerPluginFormat::getFormatName()) continue;
+                // The file the sound names, as written in it; failing that, the instrument of that name here
+                File named;
+                if (auto* slots = program.getProperty ("slots", var()).getArray())
+                    for (const auto& sv : *slots)
+                        if (const auto sd = SlotDef::fromVar (sv); sd.kind == SlotDef::Kind::plugin && sd.plugin.name == p.name && sd.plugin.pluginFormatName == p.format)
+                        {
+                            named = File::isAbsolutePath (sd.plugin.fileOrIdentifier) ? File (sd.plugin.fileOrIdentifier) : file.getParentDirectory().getChildFile (sd.plugin.fileOrIdentifier);
+                            break;
+                        }
+                const SfzSynth::Instrument* found = nullptr;
+                for (const auto& i : instruments) if (i.file == named) { found = &i; break; }
+                if (found == nullptr) for (const auto& i : instruments) if (i.name.equalsIgnoreCase (p.name)) { found = &i; break; }
+                if (found == nullptr) continue;
+                p.library = found->library;
+                p.id = SfzSynth::placeOf (*found);
+                if (! Library::isSoundsPack (p.library))
+                {
+                    p.source = ctx.library->sourceFor (p.library);
+                    ownLibraries.addIfNotAlreadyThere (p.library);
+                }
+            }
+        }
         String plays;
         for (const auto& p : entry.plugins) { if (plays.isNotEmpty()) plays << ", "; plays << p.name; }
 
@@ -643,11 +703,20 @@ private:
                                    (existing ? "The sound you are on takes the place of " + entry.name + " in the library, for everyone; its stars and downloads stay. They can play it"
                                              : "Every player with StageRig will see it and can play it")
                                    + (plays.isNotEmpty() ? " once they have " + plays + "." : ".")
-                                   + "\n\nIts settings go with it; nothing about you does but your first name.", MessageBoxIconType::NoIcon);
+                                   + "\n\nIts settings go with it; nothing about you does but your first name."
+                                   + (ownLibraries.isEmpty() ? String()
+                                        : String ("\n\nIt plays recordings from ") + (ownLibraries.size() == 1 ? "the sample library " : "the sample libraries ") + ownLibraries.joinIntoString (", ")
+                                          + ". The recordings are not shared, only the sound: other players need the library too. Say where they can get it, and they are sent there."),
+                                   MessageBoxIconType::NoIcon);
         w->addTextEditor ("name", entry.name, "Name");
         w->addComboBox ("kind", SfzSynth::categories(), "Kind of sound");
         w->getComboBoxComponent ("kind")->setSelectedId (SfzSynth::categories().indexOf (entry.kind) + 1, dontSendNotification);
         w->addTextEditor ("about", entry.about, "A sentence about it  (what it is for, how to play it)");
+        for (int i = 0; i < ownLibraries.size(); ++i)
+        {
+            w->addTextEditor ("source" + String (i), ctx.library->sourceFor (ownLibraries[i]), "Where to get " + ownLibraries[i] + "  (its web page; leave empty if you do not know)");
+            w->getTextEditor ("source" + String (i))->setTextToShowWhenEmpty ("https://...", textDim);
+        }
         auto* tick = new ToggleButton ("I made this sound, and I give it to everyone: public domain (CC0), no conditions.");
         tick->setName ({});              // or the window writes the same words above it, as the component's label
         tick->setSize (520, 24);
@@ -655,7 +724,7 @@ private:
         perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
         w->addButton (existing ? "Update" : "Share", 1, KeyPress (KeyPress::returnKey));
         w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
-        w->enterModalState (true, ModalCallbackFunction::create ([self = SafePointer<LibraryComponent> (this), w, tick, entry, file, deleteAfter] (int result) mutable
+        w->enterModalState (true, ModalCallbackFunction::create ([self = SafePointer<LibraryComponent> (this), w, tick, entry, file, deleteAfter, ownLibraries] (int result) mutable
         {
             std::unique_ptr<AlertWindow> owned (w);
             std::unique_ptr<ToggleButton> ownedTick (tick);
@@ -671,6 +740,19 @@ private:
             entry.kind = w->getComboBoxComponent ("kind")->getText();
             entry.about = w->getTextEditorContents ("about").trim().substring (0, 300);
             if (entry.name.isEmpty()) { self->status.setText ("Not shared: it needs a name.", dontSendNotification); if (deleteAfter) file.deleteFile(); return; }
+            for (int i = 0; i < ownLibraries.size(); ++i)
+            {
+                const auto typed = w->getTextEditorContents ("source" + String (i)).trim();
+                const auto address = Library::tidyAddress (typed);
+                if (typed.isNotEmpty() && address.isEmpty())
+                {
+                    self->status.setText ("Not shared: \"" + typed + "\" is not a web address. Give the page for " + ownLibraries[i] + " as https://..., or leave it empty.", dontSendNotification);
+                    if (deleteAfter) file.deleteFile();
+                    return;
+                }
+                self->ctx.library->rememberSource (ownLibraries[i], address);
+                for (auto& p : entry.plugins) if (p.library == ownLibraries[i]) p.source = address;
+            }
             self->busy = true;
             self->updateButtons();
             const bool replacing = entry.id.isNotEmpty();
@@ -693,6 +775,7 @@ private:
     LibraryWindow::Context ctx;
     Array<Library::Entry> all, shown;
     std::map<String, bool> haveCache;
+    std::map<String, String> standInCache;      // a sampled instrument that is not here: what would play in its place, or empty
     bool busy = false;
 
     Label title, status;

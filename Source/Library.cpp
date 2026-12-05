@@ -4,6 +4,9 @@
 #include "Model.h"
 
 #include <juce_cryptography/juce_cryptography.h>
+#include "SoundsPacks.h"
+
+static const char* const samplerFormat = "SFZ";      // SamplerPluginFormat::getFormatName(), which this file is built without
 
 namespace perf
 {
@@ -90,7 +93,8 @@ Library::Entry Library::entryFromJson (const var& v)
     e.createdAt = Time::fromISO8601 (str (v, "createdAt"));
     if (auto* ps = v.getProperty ("plugins", var()).getArray())
         for (const auto& p : *ps)
-            e.plugins.add ({ str (p, "name"), str (p, "format"), str (p, "maker"), str (p, "id"), (bool) p.getProperty ("bridged", false), str (p, "stableId") });
+            e.plugins.add ({ str (p, "name"), str (p, "format"), str (p, "maker"), str (p, "id"), (bool) p.getProperty ("bridged", false), str (p, "stableId"),
+                             str (p, "library"), tidyAddress (str (p, "source")) });
     return e;
 }
 
@@ -103,6 +107,8 @@ var Library::shareBody (const Entry& e, const String& fileText, const String& ve
         if (p.id.isNotEmpty()) m.getDynamicObject()->setProperty ("id", p.id.substring (0, 500));
         if (p.bridged) m.getDynamicObject()->setProperty ("bridged", true);
         if (p.stableId.isNotEmpty()) m.getDynamicObject()->setProperty ("stableId", p.stableId.substring (0, 200));
+        if (p.library.isNotEmpty()) m.getDynamicObject()->setProperty ("library", p.library.substring (0, 120));
+        if (p.source.isNotEmpty()) m.getDynamicObject()->setProperty ("source", p.source.substring (0, 300));
         plugins.add (m);
     }
     return obj ({ { "name", e.name.substring (0, 60) },
@@ -123,7 +129,7 @@ String Library::fileTextFor (const String& fileText, const Entry& e)
     if (e.about.isNotEmpty()) o->setProperty ("about", e.about.substring (0, 300)); else o->removeProperty ("about");
     const auto program = v.getProperty ("program", var());
     if (auto* po = program.getDynamicObject()) po->setProperty ("name", e.name.substring (0, 60));
-    auto strip = [] (var holder)
+    auto strip = [&e] (var holder)
     {
         auto* ho = holder.getDynamicObject();
         if (ho == nullptr) return;
@@ -132,6 +138,15 @@ String Library::fileTextFor (const String& fileText, const Entry& e)
         const auto id = xml->getStringAttribute ("file");
         const auto path = ClapPluginFormat::pathFromIdentifier (id);        // a CLAP's carries its plugin id after the path
         if (! File::isAbsolutePath (path)) return;
+        // A sampled instrument: its place in its library, which the entry holds, so the same one is found elsewhere
+        if (xml->getStringAttribute ("format") == samplerFormat)
+            for (const auto& p : e.plugins)
+                if (p.format == samplerFormat && p.name == xml->getStringAttribute ("name") && p.id.containsChar ('/') && ! File::isAbsolutePath (p.id))
+                {
+                    xml->setAttribute ("file", p.id);
+                    ho->setProperty ("plugin", xml->toString (XmlElement::TextFormat().singleLine()));
+                    return;
+                }
         xml->setAttribute ("file", File (path).getFileName() + id.substring (path.length()));
         ho->setProperty ("plugin", xml->toString (XmlElement::TextFormat().singleLine()));
     };
@@ -140,6 +155,36 @@ String Library::fileTextFor (const String& fileText, const Entry& e)
         for (const auto& sv : *slots) { strip (sv); chain (sv.getProperty ("effects", var())); }
     chain (program.getProperty ("effects", var()));
     return JSON::toString (v);
+}
+
+String Library::tidyAddress (const String& typed)
+{
+    auto a = typed.trim();
+    if (a.isEmpty() || a.containsAnyOf (" \t\r\n\"<>")) return {};
+    if (! a.startsWithIgnoreCase ("http://") && ! a.startsWithIgnoreCase ("https://"))
+    {
+        if (a.contains ("://") || ! a.upToFirstOccurrenceOf ("/", false, false).containsChar ('.')) return {};     // another scheme, or not a site's name
+        a = "https://" + a;
+    }
+    return a.substring (0, 300);
+}
+
+bool Library::isSoundsPack (const String& library)
+{
+    for (const auto& pack : SoundsPacks::packs()) if (pack.folder.equalsIgnoreCase (library)) return true;
+    return false;
+}
+
+String Library::sourceFor (const String& library) const
+{
+    return tidyAddress (settings.getValue ("librarySource." + library.toLowerCase().retainCharacters ("abcdefghijklmnopqrstuvwxyz0123456789")));
+}
+
+void Library::rememberSource (const String& library, const String& address)
+{
+    const auto key = "librarySource." + library.toLowerCase().retainCharacters ("abcdefghijklmnopqrstuvwxyz0123456789");
+    if (tidyAddress (address).isEmpty()) settings.removeValue (key); else settings.setValue (key, tidyAddress (address));
+    settings.saveIfNeeded();
 }
 
 Library::Entry Library::describe (const File& soundFile, Result& error)
@@ -164,7 +209,7 @@ Library::Entry Library::describe (const File& soundFile, Result& error)
         const auto id = File::isAbsolutePath (d.fileOrIdentifier) ? File (d.fileOrIdentifier).getFileName() : d.fileOrIdentifier;
         // Through yabridge (PluginHost::isWineBridged's rule): a Windows plugin, which the library says, so a player without it is pointed at vstenv
         const bool bridged = File::isAbsolutePath (d.fileOrIdentifier) && d.fileOrIdentifier.containsIgnoreCase ("/yabridge/");
-        e.plugins.add ({ d.name, d.pluginFormatName, d.manufacturerName, id, bridged, stablePluginId (d) });
+        e.plugins.add ({ d.name, d.pluginFormatName, d.manufacturerName, id, bridged, stablePluginId (d), {}, {} });
     };
     auto effects = [&] (const var& chain)
     {
