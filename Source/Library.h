@@ -49,7 +49,7 @@ public:
     {
         juce::String id, name, kind, about, uploaderName, stagerigVersion;
         juce::Array<Plugin> plugins;
-        int size = 0, downloads = 0, stars = 0;
+        int size = 0, downloads = 0, stars = 0, notes = 0;
         juce::Time createdAt;
         bool hidden = false, starred = false, mine = false;
     };
@@ -102,6 +102,25 @@ public:
 
     /** Reports a sound to the library's keepers. */
     void report (const juce::String& id, const juce::String& reason, Done done);
+
+    /** A note under a sound: a line or two from a player (how it plays, what
+        it wants), and the one answer whoever shared the sound may give it. */
+    struct Note
+    {
+        juce::String id, name, text;
+        juce::Time createdAt;
+        bool mine = false, bySharer = false;
+        juce::String answerId, answerName, answer;     // answerId empty: not answered
+        bool answerMine = false;
+    };
+    /** A sound's notes, oldest first; `canAnswer`: you shared the sound. Anyone may read them. */
+    void notes (const juce::String& soundId, std::function<void (juce::Result, juce::Array<Note>, bool canAnswer)> done);
+    /** Writes a note (500 letters at most); with `answerTo`, the sharer's answer to that note. */
+    void addNote (const juce::String& soundId, const juce::String& text, const juce::String& answerTo, Done done);
+    /** Takes back a note you wrote (its answer goes with it). */
+    void removeNote (const juce::String& noteId, Done done);
+    void reportNote (const juce::String& noteId, const juce::String& reason, Done done);
+    static juce::Array<Note> notesFromJson (const juce::var& answer, bool& canAnswer);
 
     /** The plugins a sound file plays through (stand-ins left out), for an
         entry; the sound's own name/kind/about too. Reads the file only: which

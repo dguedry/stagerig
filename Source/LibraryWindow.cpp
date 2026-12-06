@@ -16,6 +16,193 @@ using namespace juce;
 using namespace theme;
 
 //==============================================================================
+/** The notes under the chosen sound: what players wrote about it, the one
+    answer its sharer may give each, and a box to write one. */
+class NotesPanel : public Component
+{
+public:
+    std::function<void (const String& text)> onPost;
+    std::function<void (const Library::Note&)> onAnswer, onReport;
+    std::function<void (const String& noteId, bool isAnswer)> onRemove;
+
+    NotesPanel()
+    {
+        titleLabel.setFont (Font (FontOptions (14.0f, Font::bold)));
+        titleLabel.setColour (Label::textColourId, heading);
+        addAndMakeVisible (titleLabel);
+        messageLabel.setColour (Label::textColourId, textDim);
+        messageLabel.setJustificationType (Justification::topLeft);
+        messageLabel.setFont (Font (FontOptions (13.0f)));
+        addAndMakeVisible (messageLabel);
+        view.setViewedComponent (&holder, false);
+        view.setScrollBarsShown (true, false);
+        addAndMakeVisible (view);
+        box.setInputRestrictions (500);
+        box.onReturnKey = [this] { post(); };
+        box.onTextChange = [this] { postBtn.setEnabled (canWrite && box.getText().trim().isNotEmpty()); };
+        addAndMakeVisible (box);
+        postBtn.onClick = [this] { post(); };
+        postBtn.setTooltip ("Everyone who looks at this sound sees your note, with your first name");
+        addAndMakeVisible (postBtn);
+        clear ("Pick a sound to read what players say about it.");
+    }
+
+    /** Nothing chosen, or still asking: a sentence in place of the notes. */
+    void clear (const String& message, const String& title = "Notes")
+    {
+        items.clear();
+        titleLabel.setText (title, dontSendNotification);
+        messageLabel.setText (message, dontSendNotification);
+        messageLabel.setVisible (true);
+        canWrite = false;
+        setBox ({});
+        resized();
+    }
+
+    void show (const String& soundName, const Array<Library::Note>& notes, bool canAnswer, bool signedIn, bool mineToAnswer)
+    {
+        items.clear();
+        titleLabel.setText ("Notes on " + soundName, dontSendNotification);
+        for (const auto& n : notes)
+        {
+            auto* item = items.add (new Item (*this, n, canAnswer, signedIn));
+            holder.addAndMakeVisible (item);
+        }
+        messageLabel.setText (mineToAnswer ? "No notes yet. When a player writes one, you can answer it here."
+                                           : "No notes yet. Played it? Say how it went: what it suits, what it wants.", dontSendNotification);
+        messageLabel.setVisible (notes.isEmpty());
+        canWrite = signedIn;
+        setBox (signedIn ? "Write a note: how it plays, what it wants" : "Sign in to write a note");
+        resized();
+        view.setViewPosition (0, jmax (0, holder.getHeight() - view.getHeight()));     // the newest are at the bottom
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        titleLabel.setBounds (r.removeFromTop (22));
+        r.removeFromTop (4);
+        auto write = r.removeFromBottom (26);
+        postBtn.setBounds (write.removeFromRight (60));
+        write.removeFromRight (6);
+        box.setBounds (write);
+        r.removeFromBottom (6);
+        view.setBounds (r);
+        messageLabel.setBounds (r.reduced (2, 6));
+        const int w = jmax (80, r.getWidth() - view.getScrollBarThickness() - 2);
+        int y = 0;
+        for (auto* item : items)
+        {
+            const int h = item->layout (w);
+            item->setBounds (0, y, w, h);
+            y += h + 6;
+        }
+        holder.setSize (w, jmax (0, y - 6));
+    }
+
+    void paint (Graphics&) override {}
+
+private:
+    struct Item : public Component
+    {
+        Item (NotesPanel& o, const Library::Note& n, bool canAnswer, bool signedIn) : owner (o), note (n)
+        {
+            auto small = [this] (TextButton& b, bool wanted, std::function<void()> click)
+            {
+                b.setVisible (wanted);
+                addChildComponent (b);
+                b.setVisible (wanted);
+                b.onClick = std::move (click);
+            };
+            small (answerBtn, canAnswer && note.answerId.isEmpty() && ! note.mine, [this] { if (owner.onAnswer) owner.onAnswer (note); });
+            small (removeBtn, note.mine, [this] { if (owner.onRemove) owner.onRemove (note.id, false); });
+            small (reportBtn, signedIn && ! note.mine, [this] { if (owner.onReport) owner.onReport (note); });
+            small (removeAnswerBtn, note.answerId.isNotEmpty() && note.answerMine, [this] { if (owner.onRemove) owner.onRemove (note.answerId, true); });
+            answerBtn.setTooltip ("You shared this sound: one answer to each note is yours to give");
+            reportBtn.setTooltip ("Tell the library's keepers about a note that should not be here");
+        }
+
+        static AttributedString words (const String& who, const String& when, const String& what)
+        {
+            AttributedString s;
+            s.setWordWrap (AttributedString::byWord);
+            s.append (who, Font (FontOptions (13.0f, Font::bold)), text);
+            if (when.isNotEmpty()) s.append ("   " + when, Font (FontOptions (12.0f)), textDim);
+            s.append ("\n" + what, Font (FontOptions (13.0f)), text.withAlpha (0.9f));
+            return s;
+        }
+
+        int layout (int width)
+        {
+            const float inner = (float) jmax (40, width - 16);
+            body = words (note.name + (note.bySharer ? " (who shared it)" : ""), note.createdAt.toMilliseconds() > 0 ? note.createdAt.formatted ("%e %b %Y").trim() : String(), note.text);
+            TextLayout a; a.createLayout (body, inner);
+            bodyHeight = roundToInt (a.getHeight()) + 2;
+            answerHeight = 0;
+            if (note.answerId.isNotEmpty())
+            {
+                answer = words (note.answerName + ", who shared it", {}, note.answer);
+                TextLayout b; b.createLayout (answer, inner - 14.0f);
+                answerHeight = roundToInt (b.getHeight()) + 6;
+            }
+            const bool buttons = answerBtn.isVisible() || removeBtn.isVisible() || reportBtn.isVisible() || removeAnswerBtn.isVisible();
+            const int h = 6 + bodyHeight + answerHeight + (buttons ? 24 : 0) + 6;
+            auto row = Rectangle<int> (8, h - 26, width - 16, 20);
+            for (auto* b : { &answerBtn, &removeBtn, &removeAnswerBtn, &reportBtn })
+                if (b->isVisible()) { b->setBounds (row.removeFromLeft (b == &removeAnswerBtn ? 120 : 70)); row.removeFromLeft (6); }
+            return h;
+        }
+
+        void paint (Graphics& g) override
+        {
+            g.setColour (bgRow);
+            g.fillRoundedRectangle (getLocalBounds().toFloat(), 4.0f);
+            auto r = getLocalBounds().reduced (8, 6).toFloat();
+            body.draw (g, r.removeFromTop ((float) bodyHeight));
+            if (answerHeight > 0)
+            {
+                auto a = r.removeFromTop ((float) answerHeight).withTrimmedTop (4.0f);
+                g.setColour (accentDim);
+                g.fillRect (a.removeFromLeft (3.0f));
+                a.removeFromLeft (11.0f);
+                answer.draw (g, a);
+            }
+        }
+
+        NotesPanel& owner;
+        Library::Note note;
+        AttributedString body, answer;
+        int bodyHeight = 0, answerHeight = 0;
+        TextButton answerBtn { "Answer..." }, removeBtn { "Remove" }, reportBtn { "Report..." }, removeAnswerBtn { "Remove answer" };
+    };
+
+    void setBox (const String& hint)
+    {
+        box.setText ({}, dontSendNotification);
+        box.setTextToShowWhenEmpty (hint, textDim);
+        box.setEnabled (canWrite);
+        postBtn.setEnabled (false);
+        box.repaint();
+    }
+
+    void post()
+    {
+        const auto words = box.getText().trim();
+        if (! canWrite || words.isEmpty() || ! onPost) return;
+        postBtn.setEnabled (false);
+        onPost (words);
+    }
+
+    Label titleLabel, messageLabel;
+    Viewport view;
+    Component holder;
+    OwnedArray<Item> items;
+    TextEditor box;
+    TextButton postBtn { "Post" };
+    bool canWrite = false;
+};
+
+//==============================================================================
 class LibraryComponent : public Component,
                          private ListBoxModel,
                          private TextEditor::Listener,
@@ -70,9 +257,32 @@ public:
         status.setJustificationType (Justification::centredLeft);
         addAndMakeVisible (status);
 
+        addAndMakeVisible (notesPanel);
+        notesPanel.onPost = [this] (const String& words) { writeNote (words, {}); };
+        notesPanel.onAnswer = [this] (const Library::Note& n) { askFor ("Answer " + n.name, n.text.quoted() + "\n\nYour answer shows under the note, for everyone. One answer to a note.", "Answer", [this, id = n.id] (const String& words) { writeNote (words, id); }); };
+        notesPanel.onReport = [this] (const Library::Note& n)
+        {
+            askFor ("Report this note", n.text.quoted() + "\n\nWhat is wrong with it? The library's keepers read these and take down what should not be here.", "Send", [this, id = n.id] (const String& reason)
+            {
+                ctx.library->reportNote (id, reason, [self = SafePointer<LibraryComponent> (this)] (Result res)
+                {
+                    if (self != nullptr) self->status.setText (res.wasOk() ? "Thank you: reported." : res.getErrorMessage(), dontSendNotification);
+                });
+            });
+        };
+        notesPanel.onRemove = [this] (const String& noteId, bool isAnswer)
+        {
+            ctx.library->removeNote (noteId, [self = SafePointer<LibraryComponent> (this), isAnswer] (Result res)
+            {
+                if (self == nullptr) return;
+                self->status.setText (res.wasOk() ? String (isAnswer ? "Your answer is removed." : "Your note is removed.") : res.getErrorMessage(), dontSendNotification);
+                self->loadNotes (true);
+            });
+        };
+
         if (ctx.host != nullptr) ctx.host->getScanner().addChangeListener (this);
         setContext (ctx);
-        setSize (1080, 640);
+        setSize (1280, 640);
         refresh();
     }
 
@@ -130,6 +340,8 @@ public:
             updateBtn.setBounds (buttons.removeFromLeft (200));
         }
         r.removeFromBottom (8);
+        notesPanel.setBounds (r.removeFromRight (jlimit (240, 360, r.getWidth() / 3)));
+        r.removeFromRight (10);
         list.setBounds (r);
     }
 
@@ -309,6 +521,7 @@ private:
         shareBtn.setEnabled (! busy && in && ctx.writeProgramAsSound != nullptr);
         shareFileBtn.setEnabled (! busy && in);
         refreshBtn.setEnabled (! busy && Library::isConfigured());
+        if (in != notesSignedIn && ! notesFor.isEmpty()) loadNotes (false);      // signed in or out: what may be written and removed changes
     }
 
     //==============================================================================
@@ -327,6 +540,7 @@ private:
         String right = e.uploaderName.isNotEmpty() ? (e.mine ? "shared by you" : "shared by " + e.uploaderName) : String();
         if (e.downloads > 0) right << (right.isNotEmpty() ? "   " : "") << e.downloads << (e.downloads == 1 ? " download" : " downloads");
         if (e.stars > 0) right << (right.isNotEmpty() ? "   " : "") << e.stars << (e.stars == 1 ? " star" : " stars") << (e.starred ? " (yours among them)" : "");
+        if (e.notes > 0) right << (right.isNotEmpty() ? "   " : "") << e.notes << (e.notes == 1 ? " note" : " notes");
         g.setFont (Font (FontOptions (13.0f)));
         g.setColour (textDim);
         g.drawText (right, line.removeFromRight (jmin (300, w / 2)), Justification::centredRight, true);
@@ -373,7 +587,7 @@ private:
         }
     }
 
-    void selectedRowsChanged (int) override { updateButtons(); }
+    void selectedRowsChanged (int) override { updateButtons(); loadNotes (false); }
     void listBoxItemDoubleClicked (int, const MouseEvent&) override { if (useBtn.isEnabled()) useSelected (true); }
     void textEditorTextChanged (TextEditor&) override { filter(); }
 
@@ -459,6 +673,60 @@ private:
     void changeListenerCallback (ChangeBroadcaster*) override
     {
         if (ctx.host != nullptr && ! ctx.host->getScanner().isScanning()) { haveCache.clear(); list.repaint(); updateButtons(); }
+    }
+
+    //==============================================================================
+    // Notes on the chosen sound
+    /** Asks the library for the chosen sound's notes. `again`: the same sound, after a change to them. */
+    void loadNotes (bool again)
+    {
+        auto* e = chosen();
+        if (e == nullptr || ctx.library == nullptr) { notesFor = {}; notesSignedIn = false; notesPanel.clear ("Pick a sound to read what players say about it."); return; }
+        const bool in = ctx.library->isSignedIn();
+        if (! again && e->id == notesFor && in == notesSignedIn) return;
+        if (e->id != notesFor) notesPanel.clear ("Looking...", "Notes on " + e->name);
+        notesFor = e->id;
+        notesSignedIn = in;
+        ctx.library->notes (e->id, [self = SafePointer<LibraryComponent> (this), id = e->id, name = e->name, mine = e->mine] (Result r, Array<Library::Note> notes, bool canAnswer)
+        {
+            if (self == nullptr || self->notesFor != id) return;      // another sound was chosen meanwhile
+            if (r.failed()) { self->notesPanel.clear ("Could not read the notes: " + r.getErrorMessage(), "Notes on " + name); return; }
+            self->notesPanel.show (name, notes, canAnswer, self->ctx.library->isSignedIn(), mine);
+            // The row's count follows what is there now
+            int count = 0;
+            for (const auto& n : notes) count += n.answerId.isNotEmpty() ? 2 : 1;
+            for (auto* entries : { &self->all, &self->shown })
+                for (auto& entry : *entries) if (entry.id == id) entry.notes = count;
+            self->list.repaint();
+        });
+    }
+
+    void writeNote (const String& words, const String& answerTo)
+    {
+        if (notesFor.isEmpty() || ctx.library == nullptr) return;
+        ctx.library->addNote (notesFor, words, answerTo, [self = SafePointer<LibraryComponent> (this), answerTo] (Result res)
+        {
+            if (self == nullptr) return;
+            self->status.setText (res.wasOk() ? String (answerTo.isNotEmpty() ? "Your answer is there for everyone." : "Thank you: your note is there for everyone.") : res.getErrorMessage(), dontSendNotification);
+            self->loadNotes (true);
+        });
+    }
+
+    /** A window with one box to type in: `then` gets what was typed, if anything was. */
+    void askFor (const String& heading, const String& message, const String& go, std::function<void (const String&)> then)
+    {
+        auto* w = new AlertWindow (heading, message, MessageBoxIconType::NoIcon);
+        w->addTextEditor ("words", {});
+        w->getTextEditor ("words")->setInputRestrictions (500);
+        perf::theme::focusTypingBox (*w);
+        w->addButton (go, 1, KeyPress (KeyPress::returnKey));
+        w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+        w->enterModalState (true, ModalCallbackFunction::create ([self = SafePointer<LibraryComponent> (this), w, then] (int r)
+        {
+            std::unique_ptr<AlertWindow> owned (w);
+            const auto words = w->getTextEditorContents ("words").trim();
+            if (r == 1 && words.isNotEmpty() && self != nullptr) then (words);
+        }), false);
     }
 
     void reportSelected()
@@ -778,6 +1046,10 @@ private:
     std::map<String, String> standInCache;      // a sampled instrument that is not here: what would play in its place, or empty
     bool busy = false;
 
+    NotesPanel notesPanel;
+    String notesFor;             // the sound whose notes are shown
+    bool notesSignedIn = false;  // ...and whether they were read signed in
+
     Label title, status;
     TextEditor search;
     ComboBox kinds;
@@ -797,7 +1069,7 @@ public:
         setUsingNativeTitleBar (true);
         setContentOwned (new LibraryComponent (ctx), true);
         setResizable (true, false);
-        centreWithSize (1080, 640);
+        centreWithSize (1280, 640);
         setVisible (true);
     }
     void closeButtonPressed() override { LibraryWindow::close(); }

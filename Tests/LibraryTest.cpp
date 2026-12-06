@@ -127,6 +127,11 @@ int main()
                    && (*sp)[1].getProperty ("library", "").toString() == "StageRig Pianos" && ! (*sp)[1].hasProperty ("source"));
             const auto sback = Library::entryFromJson (JSON::parse (JSON::toString (sb)));
             CHECK (sback.plugins[0].library == "Quiet Felt" && sback.plugins[0].source == "https://example.org/quiet-felt" && sback.plugins[1].source.isEmpty());
+            {
+                bool can = false;
+                const auto ns = Library::notesFromJson (JSON::parse (R"x({"canReply":true,"notes":[{"id":"n1","name":"Bob","text":"Nice","createdAt":"2026-12-05T10:00:00.000Z","mine":true,"bySharer":false,"reply":{"id":"n2","name":"Alice B.","text":"Thanks","mine":false,"bySharer":true}},{"id":"n3","name":"Carol D.","text":"Loud"},{"name":"no id"}]})x"), can);
+                CHECK (can && ns.size() == 2 && ns[0].mine && ns[0].answerId == "n2" && ns[0].answer == "Thanks" && ns[0].answerName == "Alice B." && ! ns[0].answerMine && ns[1].answerId.isEmpty() && ns[1].text == "Loud");
+            }
             // An address that is not a web page is not kept: it is opened in a browser
             CHECK (Library::entryFromJson (JSON::parse (R"x({"plugins":[{"name":"X","format":"SFZ","source":"javascript:alert(1)"},{"name":"Y","format":"SFZ","source":"file:///etc/passwd"}]})x")).plugins[0].source.isEmpty());
             CHECK (Library::entryFromJson (JSON::parse (R"x({"plugins":[{"name":"X","format":"SFZ","source":"javascript:alert(1)"},{"name":"Y","format":"SFZ","source":"file:///etc/passwd"}]})x")).plugins[1].source.isEmpty());
@@ -277,6 +282,43 @@ int main()
             pumpUntil ([&] { return done; }, 15000);
             CHECK (done && got.wasOk());
             if (got.failed()) std::printf ("  report: %s\n", got.getErrorMessage().toRawUTF8());
+
+            // Notes: one written, read back as mine; the sharer (the same account here) answers it; removed, its answer goes too
+            {
+                Array<Library::Note> notes;
+                bool canAnswer = false;
+                auto read = [&] { done = false; lib.notes (id, [&] (Result r, Array<Library::Note> n, bool c) { got = r; notes = n; canAnswer = c; done = true; }); pumpUntil ([&] { return done; }, 15000); };
+                read();
+                CHECK (done && got.wasOk() && notes.isEmpty() && canAnswer);
+                done = false;
+                lib.addNote (id, "Lovely with the mod wheel up", {}, [&] (Result r) { got = r; done = true; });
+                pumpUntil ([&] { return done; }, 15000);
+                CHECK (done && got.wasOk());
+                if (got.failed()) std::printf ("  note: %s\n", got.getErrorMessage().toRawUTF8());
+                read();
+                CHECK (notes.size() == 1 && notes[0].text == "Lovely with the mod wheel up" && notes[0].mine && notes[0].bySharer && notes[0].answerId.isEmpty() && notes[0].createdAt.toMilliseconds() > 0);
+                const auto noteId = notes.size() == 1 ? notes[0].id : String();
+                done = false;
+                lib.addNote (id, "Thank you", noteId, [&] (Result r) { got = r; done = true; });
+                pumpUntil ([&] { return done; }, 15000);
+                CHECK (done && got.wasOk());
+                read();
+                CHECK (notes.size() == 1 && notes[0].answer == "Thank you" && notes[0].answerMine && notes[0].answerId.isNotEmpty());
+                done = false;
+                lib.list ([&] (Result r, Array<Library::Entry> es) { got = r; entries = es; done = true; });
+                pumpUntil ([&] { return done; }, 15000);
+                CHECK (entries.size() > 0 && entries[0].id == id && entries[0].notes == 2);
+                done = false;
+                lib.reportNote (noteId, "testing", [&] (Result r) { got = r; done = true; });
+                pumpUntil ([&] { return done; }, 15000);
+                CHECK (done && got.wasOk());
+                done = false;
+                lib.removeNote (noteId, [&] (Result r) { got = r; done = true; });
+                pumpUntil ([&] { return done; }, 15000);
+                CHECK (done && got.wasOk());
+                read();
+                CHECK (notes.isEmpty());
+            }
 
             // A newer version in its place: the entry changes, its id, star and download stay
             auto newer = entry;

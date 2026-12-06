@@ -559,6 +559,16 @@ the same as above for its missing free plugins; a sound made with a Windows
 plugin says so, and the button leads to VST Environment instead (see *Windows
 plugins*).
 
+**Notes on a sound.** Choose a sound in the library and what players wrote
+about it shows on the right: how it plays, what it suits, what it wants
+turned up. Anyone can read them. Signed in, type a line in the box under them
+and press **Post**; a note is 500 letters at most, and shows with your first
+name. Whoever shared the sound can **Answer** each note once -- it is not a
+conversation, only a word back. **Remove** takes back a note of yours, and
+**Report** tells the library's keepers about one that should not be there.
+For talk about anything else -- requests, help, your own setups -- the
+library's web page links to StageRig's discussions.
+
 **Sample libraries a sound needs.** A sound made with a sampled instrument
 carries its settings, never its recordings: you need the same sample library
 on your computer. The library says which one -- *Felt Piano (from the

@@ -87,6 +87,7 @@ Library::Entry Library::entryFromJson (const var& v)
     e.size = (int) v.getProperty ("size", 0);
     e.downloads = (int) v.getProperty ("downloads", 0);
     e.stars = (int) v.getProperty ("stars", 0);
+    e.notes = (int) v.getProperty ("notes", 0);
     e.hidden = (bool) v.getProperty ("hidden", false);
     e.starred = (bool) v.getProperty ("starred", false);
     e.mine = (bool) v.getProperty ("mine", false);
@@ -605,6 +606,89 @@ void Library::report (const String& id, const String& reason, Done done)
     {
         String response;
         const int status = call ("/sounds/" + id + "/report", "POST", JSON::toString (obj ({ { "reason", reason.substring (0, 300) } }), true), response);
+        const auto r = status == 201 ? Result::ok() : Result::fail (status == 401 ? String ("Sign in first") : "Could not send the report: " + errorText (status, response));
+        onMessageThread ([done, r] { done (r); });
+    });
+}
+
+//==============================================================================
+// Notes on a sound
+//==============================================================================
+Array<Library::Note> Library::notesFromJson (const var& answer, bool& canAnswer)
+{
+    Array<Note> notes;
+    canAnswer = (bool) answer.getProperty ("canReply", false);
+    if (auto* rows = answer.getProperty ("notes", var()).getArray())
+        for (const auto& v : *rows)
+        {
+            Note n;
+            n.id = str (v, "id");
+            n.name = str (v, "name");
+            n.text = str (v, "text");
+            n.createdAt = Time::fromISO8601 (str (v, "createdAt"));
+            n.mine = (bool) v.getProperty ("mine", false);
+            n.bySharer = (bool) v.getProperty ("bySharer", false);
+            if (const auto r = v.getProperty ("reply", var()); r.isObject())
+            {
+                n.answerId = str (r, "id");
+                n.answerName = str (r, "name");
+                n.answer = str (r, "text");
+                n.answerMine = (bool) r.getProperty ("mine", false);
+            }
+            if (n.id.isNotEmpty()) notes.add (n);
+        }
+    return notes;
+}
+
+void Library::notes (const String& soundId, std::function<void (Result, Array<Note>, bool)> done)
+{
+    post ([this, soundId, done]
+    {
+        String response;
+        int status = call ("/sounds/" + soundId + "/notes", "GET", {}, response);
+        if (status == 401)      // the sign-in has run out: read as anyone
+        {
+            StringArray none;
+            status = request (config().base + "/sounds/" + soundId + "/notes", "GET", {}, {}, none, response);
+        }
+        bool canAnswer = false;
+        Array<Note> got;
+        if (status == 200) got = notesFromJson (JSON::parse (response), canAnswer);
+        const auto r = status == 200 ? Result::ok() : Result::fail (errorText (status, response));
+        onMessageThread ([done, r, got, canAnswer] { done (r, got, canAnswer); });
+    });
+}
+
+void Library::addNote (const String& soundId, const String& text, const String& answerTo, Done done)
+{
+    post ([this, soundId, text, answerTo, done]
+    {
+        String response;
+        auto body = obj ({ { "text", text.substring (0, 500) } });
+        if (answerTo.isNotEmpty()) body.getDynamicObject()->setProperty ("replyTo", answerTo);
+        const int status = call ("/sounds/" + soundId + "/notes", "POST", JSON::toString (body, true), response);
+        const auto r = status == 201 ? Result::ok() : Result::fail (status == 401 ? String ("Sign in first") : errorText (status, response));
+        onMessageThread ([done, r] { done (r); });
+    });
+}
+
+void Library::removeNote (const String& noteId, Done done)
+{
+    post ([this, noteId, done]
+    {
+        String response;
+        const int status = call ("/notes/" + noteId, "DELETE", {}, response);
+        const auto r = status == 200 ? Result::ok() : Result::fail (status == 401 ? String ("Sign in first") : errorText (status, response));
+        onMessageThread ([done, r] { done (r); });
+    });
+}
+
+void Library::reportNote (const String& noteId, const String& reason, Done done)
+{
+    post ([this, noteId, reason, done]
+    {
+        String response;
+        const int status = call ("/notes/" + noteId + "/report", "POST", JSON::toString (obj ({ { "reason", reason.substring (0, 300) } }), true), response);
         const auto r = status == 201 ? Result::ok() : Result::fail (status == 401 ? String ("Sign in first") : "Could not send the report: " + errorText (status, response));
         onMessageThread ([done, r] { done (r); });
     });
