@@ -31,7 +31,9 @@ open source, with no licence, no dongle and no account.
   <b>More:</b> <a href="https://youtu.be/HX7nikxUgh8">Backing Tracks and Vamps</a> · <a href="https://youtu.be/Hr49B8ll1YY">Program Changes: a Sound, the Part, or the Song</a> · <a href="https://youtu.be/ZqcZiUOXNwM">More Inputs, Footswitches, Knobs and MIDI Out</a> · <a href="https://youtu.be/avoNLoR18ag">One Kontakt, Many Sounds</a> · <a href="https://youtu.be/_ie8HaUfN8E">Guitar and Vocals</a>
 </p>
 
-StageRig exists because keyboard players had no live host on Linux. It hosts **VST3**,
+A live host is the program a player uses on stage to change sounds from song
+to song; it is not a DAW, and StageRig does not record. Linux has good DAWs and
+plugin hosts, but I could not find a live host for it, so I wrote one. It hosts **VST3**,
 **CLAP**, **LV2** and **LADSPA** plugins natively, Windows VST3s and CLAPs
 bridged with [yabridge](https://github.com/robbert-vdh/yabridge) work like any
 other plugin, and it plays sampled instruments itself.
@@ -655,6 +657,33 @@ and nothing may block the message thread on a plugin (loading happens on the
 loader pool, and every plugin call from the UI has a timeout). `Tests/EngineTest.cpp`
 runs real plugins through real helper processes and is the place to add
 coverage.
+
+## Who makes it, and how
+
+I'm Donnie Guedry. I have played keyboards and written software for a living
+for almost forty years, and I built StageRig because I wanted this rig for my
+own playing.
+
+- **Written with an AI assistant.** Most of the code and much of the
+  documentation, this file included, were written with Claude, Anthropic's
+  coding assistant. I design the program, decide what it does and test it.
+  Every commit the assistant helped with carries a `Co-Authored-By: Claude`
+  line, so the history shows how much. The program itself has no AI in it.
+- **How it is tested.** On my rig, with real keyboards, pedals and commercial
+  plugins, and by `Tests/EngineTest.cpp`, which runs real plugins through the
+  engine before each release. It has not yet been tested on many other
+  people's hardware.
+- **Not ours.** Windows plugins run under [Wine](https://www.winehq.org/) and
+  are bridged by [yabridge](https://github.com/robbert-vdh/yabridge). SFZ
+  playback is [sfizz](https://github.com/sfztools/sfizz). The application is
+  built on [JUCE](https://juce.com/).
+- **Status.** Version 0.1, released often, by one developer. Try it at
+  rehearsal before you rely on it at a show.
+- **Known limits.** Linux only, on 64-bit Intel and AMD. It does not record
+  or edit audio. Some Windows plugins with strict copy protection do not work.
+- **Missing something?** Say so in
+  [Discussions](https://github.com/dguedry/stagerig/discussions) or open an
+  [issue](https://github.com/dguedry/stagerig/issues).
 
 ## License
 
