@@ -501,7 +501,16 @@ static int probeLevels (const String& path)
         const std::vector<int> notes = ! asked.empty() ? asked : drums ? std::vector<int> { 36, 38, 42 } : std::vector<int> { 48, 60, 64, 67 };
         const int longer = asked.empty() ? 0 : (int) std::lround (3000.0 / blockMs);
         kept.clear();
-        for (int n : notes) engine.injectMidi (0, MidiMessage::noteOn (1, n, (uint8) 90));
+        // STAGERIG_TEST_LEVELS_CC="1:127": that controller at that value first (the mod wheel up, say)
+        if (const char* k = std::getenv ("STAGERIG_TEST_LEVELS_CC"); k != nullptr && *k != 0)
+        {
+            engine.injectMidi (0, MidiMessage::controllerEvent (1, jlimit (0, 127, String (k).upToFirstOccurrenceOf (":", false, false).getIntValue()),
+                                                                jlimit (0, 127, String (k).fromFirstOccurrenceOf (":", false, false).getIntValue())));
+            play (8);
+            kept.clear();
+        }
+        const char* vel = std::getenv ("STAGERIG_TEST_LEVELS_VEL");      // how hard, in place of 90
+        for (int n : notes) engine.injectMidi (0, MidiMessage::noteOn (1, n, (uint8) (vel != nullptr && *vel != 0 ? jlimit (1, 127, String (vel).getIntValue()) : 90)));
         const double power = play (longer > 0 ? longer : 128);         // about a second and a half
         for (int n : notes) engine.injectMidi (0, MidiMessage::noteOff (1, n));
         play (longer > 0 ? longer : 120);
