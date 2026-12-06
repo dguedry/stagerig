@@ -221,6 +221,8 @@ private:
     double lastSoundsCheck = -1.0e12;
     const double startedAt = juce::Time::getMillisecondCounterHiRes();
     bool updateChecking = false;
+    bool updateInstalling = false, updateInstalled = false;     // the package manager is at it; the new version is on disk, waiting for a restart
+    void updatePressed();
     double lastUpdateAttempt = -1.0e12;
 
     Engine& engine;

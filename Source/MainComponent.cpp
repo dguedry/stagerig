@@ -28,6 +28,7 @@
 #include "ControllerWindows.h"
 #include "SoundBrowser.h"
 #include "UpdateCheck.h"
+#include "Liveness.h"
 #include "Autostart.h"
 #include "SendWet.h"
 #include "SoundsDownload.h"
@@ -4245,13 +4246,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     /* Updates: asked once, the first time; after that the timer looks once a day. */
     addChildComponent (updateBtn);
     updateBtn.setColour (TextButton::buttonColourId, accentDim);
-    updateBtn.setTooltip ("Opens the download page in your browser. Your setups and settings stay as they are when you install it -- best done after the show.");
-    updateBtn.onClick = [this]
-    {
-        auto url = settings.getValue ("updateUrl");
-        if (! url.startsWith ("https://")) url = "https://github.com/dguedry/stagerig/releases/latest";
-        URL (url).launchInDefaultBrowser();
-    };
+    updateBtn.onClick = [this] { updatePressed(); };
     showUpdateButton();     // on unless turned off under Options: the status line says so once
 
     addAndMakeVisible (whereLabel);
@@ -4475,12 +4470,93 @@ void MainComponent::showUpdateButton()
 {
     const auto latest = settings.getValue ("updateLatest");
     const bool show = UpdateCheck::isOn (settings) && UpdateCheck::isNewer (latest, runningVersion());
-    if (show) updateBtn.setButtonText ("StageRig " + latest + " is out: download");
+    const bool here = ! PluginInstall::updateCommand().isEmpty();
+    if (show)
+    {
+        updateBtn.setButtonText (updateInstalled ? "StageRig " + latest + " is installed: restart"
+                                                 : "StageRig " + latest + " is out: " + (here ? "install" : "download"));
+        updateBtn.setTooltip (updateInstalled ? "The new version is installed; StageRig is still the old one until it is started again."
+                              : here ? "Installs it with this computer's own software installer, which asks for your password. Your setups and settings stay as they are -- best done after the show."
+                                     : "Opens the download page in your browser. Your setups and settings stay as they are when you install it -- best done after the show.");
+        updateBtn.setEnabled (! updateInstalling);
+    }
     if (show != updateBtn.isVisible())
     {
         updateBtn.setVisible (show);
         resized();
     }
+}
+
+void MainComponent::updatePressed()
+{
+    const auto latest = settings.getValue ("updateLatest");
+    auto openPage = [this]
+    {
+        auto url = settings.getValue ("updateUrl");
+        if (! url.startsWith ("https://")) url = "https://github.com/dguedry/stagerig/releases/latest";
+        URL (url).launchInDefaultBrowser();
+    };
+    auto askRestart = [this, latest]
+    {
+        if (perf::liveness == nullptr)
+        {
+            AlertWindow::showAsync (MessageBoxOptions().withIconType (MessageBoxIconType::InfoIcon).withTitle ("StageRig " + latest + " is installed")
+                                        .withMessage ("Close StageRig and open it again to use it. Your setup comes back as it is.")
+                                        .withButton ("OK").withAssociatedComponent (this), nullptr);
+            return;
+        }
+        AlertWindow::showAsync (MessageBoxOptions().withIconType (MessageBoxIconType::QuestionIcon).withTitle ("StageRig " + latest + " is installed")
+                                    .withMessage ("Restart StageRig now to use it? The sound stops while it starts again, and your setup comes back as it is.\n\n"
+                                                  "Later is fine: this StageRig plays on as it is until then.")
+                                    .withButton ("Restart now").withButton ("Later").withAssociatedComponent (this),
+                                [] (int r)
+                                {
+                                    if (r != 1) return;
+                                    if (auto* l = perf::liveness) l->restart.store (1);
+                                    if (auto* app = JUCEApplication::getInstance()) app->systemRequestedQuit();
+                                });
+    };
+    if (updateInstalled) { askRestart(); return; }
+    if (updateInstalling) return;
+    if (PluginInstall::updateCommand().isEmpty()) { openPage(); return; }
+
+    AlertWindow::showAsync (MessageBoxOptions().withIconType (MessageBoxIconType::QuestionIcon).withTitle ("Install StageRig " + latest + "?")
+                                .withMessage ("This computer's own software installer brings it in, and asks for your password first. "
+                                              "StageRig plays on while it installs; the new version is used once StageRig is started again.\n\n"
+                                              "Your setups, sounds and settings stay as they are. Best done after the show, not before one.")
+                                .withButton ("Install now").withButton ("Open the download page").withButton ("Not now").withAssociatedComponent (this),
+        [self = SafePointer<MainComponent> (this), latest, openPage, askRestart] (int r)
+        {
+            if (self == nullptr || r == 0) return;
+            if (r == 2) { openPage(); return; }
+            self->updateInstalling = true;
+            self->showUpdateButton();
+            self->showStatus ("Installing StageRig " + latest + "... the system asks for your password.");
+            PluginInstall::updateStageRig ([self, latest, openPage, askRestart] (bool ok, String output)
+            {
+                if (self == nullptr) return;
+                self->updateInstalling = false;
+                /* The package manager can end well with nothing new (its list not caught up yet): the
+                   version on disk is what says it worked. */
+                const auto onDisk = ok ? PluginInstall::installedStageRigVersion() : String();
+                const bool there = ok && (onDisk.isEmpty() || ! UpdateCheck::isNewer (latest, onDisk));
+                self->updateInstalled = there;
+                self->showUpdateButton();
+                if (there)
+                {
+                    self->showStatus ("StageRig " + latest + " is installed. It is used once StageRig is started again.");
+                    askRestart();
+                    return;
+                }
+                self->showStatus ("StageRig " + latest + " was not installed.");
+                AlertWindow::showAsync (MessageBoxOptions().withIconType (MessageBoxIconType::WarningIcon).withTitle ("StageRig " + latest + " was not installed")
+                                            .withMessage ((ok ? String ("The installer finished, but the new version is not there yet. Try again in a little while, or get it from the download page.")
+                                                              : output.trim().substring (jmax (0, output.trim().length() - 600)))
+                                                          + "\n\nNothing has changed: this StageRig plays on as it is.")
+                                            .withButton ("Open the download page").withButton ("OK").withAssociatedComponent (self.getComponent()),
+                                        [openPage] (int again) { if (again == 1) openPage(); });
+            });
+        });
 }
 
 MainComponent::~MainComponent()

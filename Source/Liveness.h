@@ -17,6 +17,7 @@ struct Liveness
     std::atomic<int64_t>  heartbeatMs { 0 };    // the message thread, every housekeeping tick
     std::atomic<uint32_t> audioCalls { 0 };     // the audio thread, every callback
     std::atomic<int>      quitting { 0 };       // a quit is under way: a slow one is not a hang
+    std::atomic<int>      restart { 0 };        // this quit is to come back: the version just installed is started
 };
 
 inline Liveness* liveness = nullptr;

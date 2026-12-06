@@ -54,6 +54,19 @@ struct PluginInstall
     static void installAndScan (PluginHost&, const juce::StringArray& packages, const juce::StringArray& formats,
                                 std::function<void (bool ok, juce::String output)> done);
 
+    // --- StageRig itself ---------------------------------------------------------------
+    /** pkexec and the line that brings StageRig up to date from its own package
+        repository. Empty when this StageRig did not come from the repository
+        (run from a build folder, a package installed by hand, Arch, where one
+        package is never upgraded alone): the download page is the way then. */
+    static juce::StringArray updateCommand();
+    /** Runs it; `done` as for install(). StageRig plays on meanwhile, and is the
+        new version once started again. */
+    static void updateStageRig (std::function<void (bool ok, juce::String output)> done);
+    /** The version of the stagerig package installed now, as the package manager
+        has it ("0.1.146"); empty when it cannot say. */
+    static juce::String installedStageRigVersion();
+
     // --- Windows plugins: VST Environment (vstenv), a separate free app ---------------
     /** vstenv installs Windows plugins (from their makers' installers and apps)
         and bridges them into ~/.vst3/yabridge and ~/.clap/yabridge, where

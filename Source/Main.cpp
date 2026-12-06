@@ -543,6 +543,13 @@ namespace
             }
             watchedChild = -1;
 
+            /* Quit to come back (an update was installed): the program on disk now is started, and it is no crash. */
+            if (! watchQuit && perf::liveness != nullptr && perf::liveness->restart.exchange (0) != 0)
+            {
+                std::fprintf (stderr, "[watch] StageRig asked to be started again.\n");
+                continue;
+            }
+
             if (watchQuit) return WIFEXITED (status) ? WEXITSTATUS (status) : 0;
             /* It was quitting: closed is closed, even if it fell over on the
                way out (it used to come back, a closed rig reappearing). */

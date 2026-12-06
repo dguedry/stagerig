@@ -218,8 +218,13 @@ that copy even where the distribution has its own.
 
 **Options ▸ StageRig ▸ Check for updates once a day** is on unless you turn
 it off; the status line says so once, before the first check. StageRig looks once a day, and when a newer release
-is out a button at the bottom of the window opens its download page; it never
-installs anything itself, so updating stays something you do after the show.
+is out a button at the bottom of the window says so. Press it and StageRig offers
+to install the new version with the computer's own software installer, which
+asks for your password; StageRig plays on meanwhile, and when it is in, asks
+whether to restart now or later (your setup comes back as it is). Nothing is
+installed until you press that button, so updating stays something you do
+after the show. Where StageRig did not come from its package repository (see
+*Install*), and on Arch, the button opens the download page instead.
 It sends the version, "linux", the distribution's name (*ubuntu*, *fedora*)
 and a random number made once for this computer, nothing else: no name, no
 setups, no plugins. The library's server keeps a scrambled copy of that
@@ -899,9 +904,13 @@ What to expect as you play:
 - Press another key while holding a chord and the horns are shared out
   again: one whose note has not changed plays on, the others move to their
   new note with a new attack.
-- Let go of a key and the horn that was on it stops; the others hold. If
-  you keep the rest down, that horn joins them again a moment later, on its
-  note of what is left.
+- Let go of a key and the horn that was on it stops; the others hold. Lift
+  the whole hand and each horn simply stops with its key, however unevenly
+  the fingers come up. Keep the rest down for longer than a fifth of a
+  second and that horn joins them again, on its note of what is left.
+- The sustain pedal works as it does on any sound: what a horn was playing
+  rings on until the pedal comes up. While it is down, a horn that has let
+  go does not join the keys still held.
 
 Each instrument's **KEY RANGE** still applies, and comes first: a horn
 hears only the keys in its range, and takes its note from those. For a

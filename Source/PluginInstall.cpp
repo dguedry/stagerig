@@ -102,14 +102,10 @@ StringArray PluginInstall::installCommand (const StringArray& packages)
     return cmd;
 }
 
-void PluginInstall::install (const StringArray& packages, std::function<void (bool, String)> done)
+namespace
 {
-    const auto cmd = installCommand (packages);
-    if (cmd.isEmpty())
-    {
-        done (false, "This computer has no package manager StageRig knows how to drive");
-        return;
-    }
+void runAsAdmin (const StringArray& cmd, std::function<void (bool, String)> done)
+{
     std::thread ([cmd, done]
     {
         ChildProcess p;
@@ -126,6 +122,75 @@ void PluginInstall::install (const StringArray& packages, std::function<void (bo
         else output = "Could not start " + cmd.joinIntoString (" ");
         MessageManager::callAsync ([done, ok, output] { done (ok, output); });
     }).detach();
+}
+} // namespace
+
+void PluginInstall::install (const StringArray& packages, std::function<void (bool, String)> done)
+{
+    const auto cmd = installCommand (packages);
+    if (cmd.isEmpty())
+    {
+        done (false, "This computer has no package manager StageRig knows how to drive");
+        return;
+    }
+    runAsAdmin (cmd, std::move (done));
+}
+
+StringArray PluginInstall::updateCommand()
+{
+    // For the tests: a line to run in place of the package manager, as the player (never through pkexec).
+    if (const auto test = SystemStats::getEnvironmentVariable ("STAGERIG_UPDATE_TEST_COMMAND", {}); test.isNotEmpty())
+        return { "/bin/sh", "-c", test };
+    if (! File ("/usr/bin/pkexec").existsAsFile()) return {};
+    // Only a StageRig the package put there: one run from a build folder is not the package's to replace.
+    if (File::getSpecialLocation (File::currentExecutableFile).getFullPathName() != "/usr/bin/StageRig") return {};
+    switch (manager())
+    {
+        case Manager::apt:
+            if (! File ("/etc/apt/sources.list.d/stagerig.list").existsAsFile()) return {};
+            // StageRig's own list is read again, and no other: quick, and nothing else on the computer is touched.
+            return { "/usr/bin/pkexec", "/bin/sh", "-c",
+                     "export DEBIAN_FRONTEND=noninteractive; "
+                     "apt-get update -o Dir::Etc::sourcelist=sources.list.d/stagerig.list -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 "
+                     "&& apt-get install -y --only-upgrade stagerig" };
+        case Manager::dnf:
+            if (! File ("/etc/yum.repos.d/stagerig.repo").existsAsFile()) return {};
+            return { "/usr/bin/pkexec", "dnf", "upgrade", "-y", "--refresh", "stagerig" };
+        case Manager::pacman:
+        case Manager::none:
+            break;
+    }
+    return {};
+}
+
+String PluginInstall::installedStageRigVersion()
+{
+    StringArray cmd;
+    switch (manager())
+    {
+        case Manager::apt:    cmd = { "dpkg-query", "-W", "-f=${Version}", "stagerig" }; break;
+        case Manager::dnf:    cmd = { "rpm", "-q", "--qf", "%{VERSION}", "stagerig" }; break;
+        case Manager::pacman:
+        case Manager::none:   return {};
+    }
+    ChildProcess p;
+    if (! p.start (cmd, ChildProcess::wantStdOut)) return {};
+    const auto said = p.readAllProcessOutput().trim();
+    p.waitForProcessToFinish (5000);
+    if (p.getExitCode() != 0) return {};
+    // "0.1.146-1": the version, without the packaging's own count after it.
+    return said.upToFirstOccurrenceOf ("-", false, false).retainCharacters ("0123456789.");
+}
+
+void PluginInstall::updateStageRig (std::function<void (bool, String)> done)
+{
+    const auto cmd = updateCommand();
+    if (cmd.isEmpty())
+    {
+        done (false, "This StageRig did not come from its package repository");
+        return;
+    }
+    runAsAdmin (cmd, std::move (done));
 }
 
 //==============================================================================
