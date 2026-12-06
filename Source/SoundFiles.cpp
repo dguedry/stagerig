@@ -296,7 +296,15 @@ Array<SoundFiles::Info> SoundFiles::installed (const File& settingsFolder, Plugi
     {
         const auto key = d.pluginFormatName + "|" + d.fileOrIdentifier + "|" + d.name;
         auto it = exists.find (key);
-        if (it == exists.end()) it = exists.emplace (key, pluginExists (d, settingsFolder, host)).first;
+        /* Found the way opening the sound finds it (findPlugin): a pack's sound
+           names its plugin by file name alone, and a shared one by another
+           computer's path, and both play here. A sampled instrument is asked
+           for itself: a stand-in for it is offered when the sound is opened. */
+        if (it == exists.end())
+        {
+            auto c = d;
+            it = exists.emplace (key, isSampler (d) ? pluginExists (d, settingsFolder, host) : findPlugin (c, settingsFolder, host, nullptr)).first;
+        }
         return it->second;
     };
 

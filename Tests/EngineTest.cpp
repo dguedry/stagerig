@@ -527,6 +527,26 @@ static int probeLevels (const String& path)
     std::_Exit (0);
 }
 
+/** STAGERIG_TEST_READY_NEEDS=/folder holding a StageRig.settings (a copy of
+    the real one): the ready sounds as the Add menu lists them, with this
+    computer's plugin list, and which of them it would grey out:
+    "NEEDS <sound> (<library>): <plugins>", then a count. Run by hand. */
+static int probeReadyNeeds (const String& path)
+{
+    PropertiesFile::Options opts;
+    opts.applicationName = "StageRig";
+    opts.filenameSuffix = "settings";
+    PropertiesFile settings (File (path).getChildFile ("StageRig.settings"), opts);
+    PluginHost host (settings);
+    const auto found = SoundFiles::installed (File (path), host);
+    int grey = 0;
+    for (const auto& f : found)
+        if (! f.needs.isEmpty()) { ++grey; std::printf ("NEEDS %s (%s): %s\n", f.name.toRawUTF8(), f.library.toRawUTF8(), f.needs.joinIntoString (", ").toRawUTF8()); }
+    std::printf ("READY %d sounds, %d greyed out, %d plugins known\n", found.size(), grey, host.getKnownPlugins().getNumTypes());
+    std::fflush (stdout);
+    std::_Exit (0);
+}
+
 /** STAGERIG_TEST_SAMPLER=/path/Instrument.sfz: a real sampled instrument in
     the built-in sampler, through the engine: how long it takes to be ready,
     what it costs in memory, how long a block takes to render with many notes
@@ -1529,6 +1549,8 @@ int main()
         return openSetup (String (n));
     if (const char* n = std::getenv ("STAGERIG_TEST_LEVELS"); n != nullptr && *n != 0)
         return probeLevels (String (n));
+    if (const char* n = std::getenv ("STAGERIG_TEST_READY_NEEDS"); n != nullptr && *n != 0)
+        return probeReadyNeeds (String (n));
     if (const char* n = std::getenv ("STAGERIG_TEST_SAMPLER"); n != nullptr && *n != 0)
         return probeSampler (String (n));
 
