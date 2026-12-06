@@ -206,6 +206,10 @@ target_link_libraries(StageRig PRIVATE
     juce::juce_recommended_lto_flags
     juce::juce_recommended_warning_flags)
 
+# The link-time optimisation on every core: GCC does it on one unless told,
+# and StageRig's link took two and a half minutes that way. The same result.
+target_link_options(StageRig PRIVATE $<$<AND:$<CONFIG:Release>,$<CXX_COMPILER_ID:GNU>>:-flto=auto>)
+
 #------------------------------------------------------------------------------
 # stagerig-plugin-host: one plugin per process
 juce_add_gui_app(StageRigPluginHost
@@ -253,6 +257,7 @@ target_link_libraries(StageRigPluginHost PRIVATE
     juce::juce_recommended_config_flags
     juce::juce_recommended_lto_flags
     juce::juce_recommended_warning_flags)
+target_link_options(StageRigPluginHost PRIVATE $<$<AND:$<CONFIG:Release>,$<CXX_COMPILER_ID:GNU>>:-flto=auto>)
 
 add_dependencies(StageRig StageRigPluginHost)
 

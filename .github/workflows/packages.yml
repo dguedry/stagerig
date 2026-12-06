@@ -6,6 +6,9 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+  # Once a week, the distribution packaging checks alone (see packaging-changed).
+  schedule:
+    - cron: '17 6 * * 1'
 
 permissions:
   contents: write
@@ -67,7 +70,7 @@ jobs:
   deb:
     name: Debian/Ubuntu package
     needs: [auto-tag]
-    if: always() && (needs.auto-tag.result == 'success' || needs.auto-tag.result == 'skipped')
+    if: always() && github.event_name != 'schedule' && (needs.auto-tag.result == 'success' || needs.auto-tag.result == 'skipped')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -114,7 +117,7 @@ jobs:
   rpm:
     name: Fedora package
     needs: [auto-tag]
-    if: always() && (needs.auto-tag.result == 'success' || needs.auto-tag.result == 'skipped')
+    if: always() && github.event_name != 'schedule' && (needs.auto-tag.result == 'success' || needs.auto-tag.result == 'skipped')
     runs-on: ubuntu-latest
     container: fedora:41
     steps:
@@ -189,14 +192,43 @@ jobs:
           name: stagerig-source
           path: stagerig-*.tar.xz
 
+  # The two checks below build everything from the source tarball with no
+  # compiler cache, half an hour each, and nothing a user downloads waits for
+  # them. So on a push to main they run only when something they check has
+  # changed: the packaging, the build files, the scripts, the submodules or
+  # this workflow. Every week, on a pull request, a tag and a run by hand
+  # they run regardless.
+  packaging-changed:
+    name: Did the distribution packaging change?
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.d.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - id: d
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          run=true
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main && "$BEFORE" =~ ^[0-9a-f]{40}$ ]] \
+             && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            if ! git diff --name-only "$BEFORE" "$GITHUB_SHA" \
+                 | grep -qE '^(debian/|packaging/|scripts/|cmake/|external|CMakeLists\.txt$|\.gitmodules$|\.github/workflows/)'; then
+              run=false
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "distribution packaging checks: $run"
+
   # The packaging a distribution would use -- debian/ and the Fedora spec --
   # built from the source tarball, as a buildd or Koji would. Not attached to
   # releases (the CPack packages above are what users download); this keeps
   # the distro packaging building and its tests passing.
   distro-deb:
     name: Debian packaging (dpkg-buildpackage)
-    needs: [source]
-    if: always() && needs.source.result == 'success'
+    needs: [source, packaging-changed]
+    if: always() && needs.source.result == 'success' && needs.packaging-changed.outputs.run == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
@@ -224,8 +256,8 @@ jobs:
 
   distro-rpm:
     name: Fedora packaging (rpmbuild)
-    needs: [source]
-    if: always() && needs.source.result == 'success'
+    needs: [source, packaging-changed]
+    if: always() && needs.source.result == 'success' && needs.packaging-changed.outputs.run == 'true'
     runs-on: ubuntu-latest
     container: fedora:41
     steps:
