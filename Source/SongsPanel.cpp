@@ -1613,6 +1613,7 @@ private:
 
                 addAndMakeVisible (gain);
                 gain.setRange (-60.0, 12.0, 0.5);
+                gain.setScrollWheelEnabled (false);
                 gain.setSliderStyle (Slider::LinearBar);
                 gain.setTextValueSuffix (" dB");
                 gain.setDoubleClickReturnValue (true, 0.0);
@@ -1685,6 +1686,7 @@ private:
             p->plays.onClick = [this, ch] { choosePlays (ch); };
             p->level.setSliderStyle (Slider::LinearBar);
             p->level.setRange (-60.0, 12.0, 0.5);
+            p->level.setScrollWheelEnabled (false);
             p->level.setTextValueSuffix (" dB");
             p->level.setTooltip ("This part's level. 0 dB is as the file has it; double-click to go back there");
             p->level.onValueChange = [this, ch] { setLevel (ch, (float) partFor (ch)->level.getValue()); };

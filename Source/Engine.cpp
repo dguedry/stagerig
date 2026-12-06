@@ -161,6 +161,11 @@ struct Engine::SlotRuntime : public PluginNode
     std::atomic<bool> enabled { true };
     std::atomic<float> gain { 1.0f }, velocityCurve { 0.0f }, pan { 0.0f };
     std::atomic<int> transpose { 0 }, lowKey { 0 }, highKey { 127 }, lowVelocity { 1 }, highVelocity { 127 }, outChannel { 0 }, listensTo { SlotDef::kAllChannels };
+    /* What each key held down was sent on as (channel and note, plus one;
+       0 = not held), so its release lets go of that very note: a transpose,
+       key range or channel moved while a key is down must not strand it.
+       Audio thread only. */
+    uint16_t sentAs[16][128] = {};
     std::vector<std::unique_ptr<EffectRuntime>> midiEffects;   // before the sound: processors and sends
     std::vector<std::unique_ptr<EffectRuntime>> effects;
     AudioBuffer<float> stereo;     // the slot's signal as it travels down the chain
@@ -7868,7 +7873,10 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
         prog.holding = false;
         prog.clearHeld();
         for (auto& slot : prog.slots)
+        {
+            std::memset (slot->sentAs, 0, sizeof (slot->sentAs));
             addNotesOff (slot->midi, panicNow);
+        }
         addNotesOff (prog.programMidi, panicNow);
     }
 
@@ -7894,13 +7902,27 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
                 continue;
 
             MidiMessage mm (m);
+            const int oc = slot->outChannel.load();
             if (mm.isNoteOnOrOff())
             {
-                int note = mm.getNoteNumber();
+                const int key = mm.getNoteNumber();
+                auto& sent = slot->sentAs[jlimit (1, 16, mm.getChannel()) - 1][key];
+                if (mm.isNoteOff() && sent != 0)
+                {
+                    // The release of a key this slot played: the note it was given, wherever the settings are now.
+                    const int was = sent - 1;
+                    sent = 0;
+                    mm.setNoteNumber (was & 127);
+                    mm.setChannel (jlimit (1, 16, was >> 7));
+                    slot->midi.addEvent (mm, pos);
+                    continue;
+                }
+                int note = key;
                 if (note < slot->lowKey.load() || note > slot->highKey.load()) continue;
                 note += slot->transpose.load();
                 if (note < 0 || note > 127) continue;
                 mm.setNoteNumber (note);
+                if (oc > 0) mm.setChannel (oc);
                 if (mm.isNoteOn())
                 {
                     // Velocity layer: note-ons outside the range never reach this slot.
@@ -7909,9 +7931,17 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
                     if (v < slot->lowVelocity.load() || v > slot->highVelocity.load()) continue;
                     const float curve = slot->velocityCurve.load();
                     if (curve != 0.0f) mm.setVelocity ((float) curveVelocity (v, curve) / 127.0f);
+                    if (sent != 0 && sent - 1 != ((mm.getChannel() << 7) | note))
+                    {
+                        // The key again before its release got here, and the settings moved between: the first note is let go.
+                        const int was = sent - 1;
+                        slot->midi.addEvent (MidiMessage::noteOff (jlimit (1, 16, was >> 7), was & 127), pos);
+                    }
+                    sent = (uint16_t) (((mm.getChannel() << 7) | note) + 1);
                 }
+                slot->midi.addEvent (mm, pos);
+                continue;
             }
-            const int oc = slot->outChannel.load();
             if (oc > 0) mm.setChannel (oc);
             slot->midi.addEvent (mm, pos);
         }

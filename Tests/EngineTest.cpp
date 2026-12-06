@@ -1619,6 +1619,22 @@ int main()
     engine.injectMidi (0, MidiMessage::noteOff (1, 48));
     engine.setSlotKeyRange (0, 0, 0, 0, 127);
 
+    // A transpose or key range moved while a key is down: the release still lets go of the note that was played.
+    {
+        engine.injectMidi (0, MidiMessage::noteOn (1, 60, (uint8) 100));
+        const float held = render (engine, 20);
+        engine.setSlotTranspose (0, 0, 0, -6);
+        engine.setSlotKeyRange (0, 0, 0, 80, 90);
+        render (engine, 5);
+        engine.injectMidi (0, MidiMessage::noteOff (1, 60));
+        render (engine, 400);
+        const float after = render (engine, 20);
+        CHECK (held > 0.01f && after < held * 0.01f);
+        std::printf ("     transpose and key range moved under a held key: let go all the same (%.4f -> %.6f)\n", held, after);
+        engine.setSlotTranspose (0, 0, 0, 0);
+        engine.setSlotKeyRange (0, 0, 0, 0, 127);
+    }
+
     // --- Program Change channel ---------------------------------------------------------
     // Input 0 plays on channel 1. A keyboard may send Program Change somewhere else
     // entirely (a Jupiter-50 sends registrations on 16 while playing on 1/3/4).
@@ -4850,7 +4866,7 @@ int main()
             const std::vector<Ev> line { { 0, true, 60 }, { 300, true, 62 }, { 330, false, 60 }, { 600, false, 62 } };
             CHECK (notesOn (play (1, 0, 10, line, 900)) == (std::vector<int> { 60, 62 }) && letGo (play (1, 0, 10, line, 900)));
             const auto third = play (3, 0, 10, line, 900);
-            CHECK (notesOn (third) == (std::vector<int> { 60, 62 }) && letGo (third) && third.size() == 4 && third[2].at == (int) (390 * 48.0));
+            CHECK (notesOn (third) == (std::vector<int> { 60, 62 }) && letGo (third) && third.size() == 4 && third[2].at == (int) (530 * 48.0));
 
             // The top of a held chord let go: only its horn stops; the rest play on without a new attack.
             const std::vector<Ev> topOff { { 0, true, 60 }, { 0, true, 64 }, { 0, true, 67 }, { 200, false, 67 }, { 220, true, 67 }, { 600, false, 60 }, { 600, false, 64 }, { 600, false, 67 } };
@@ -4859,7 +4875,7 @@ int main()
 
             // A key tapped shorter than the gather time still plays; a note given twice (a chord effect ahead) holds until both let go.
             const auto tap = play (1, 0, 25, { { 0, true, 60 }, { 3, false, 60 } }, 300);
-            CHECK (tap.size() == 2 && tap[0].on && tap[0].note == 60 && ! tap[1].on);
+            CHECK (tap.size() == 2 && tap[0].on && tap[0].note == 60 && ! tap[1].on && tap[1].at - tap[0].at == 480);     // and lasts 10 ms, never no time at all
             const auto twice = play (1, 0, 10, { { 0, true, 60 }, { 50, true, 60 }, { 100, false, 60 }, { 300, false, 60 } }, 600);
             CHECK (twice.size() == 2 && ! twice[1].on && twice[1].at == (int) (300 * 48.0));
 
@@ -4867,9 +4883,73 @@ int main()
             const auto together = play (2, 0, 0, { { 5, true, 60 }, { 5, true, 64 }, { 5, true, 67 }, { 5, true, 71 }, { 200, false, 60 }, { 200, false, 64 }, { 200, false, 67 }, { 200, false, 71 } }, 400);
             CHECK (together.size() == 2 && together[0].at == 240 && together[0].note == 67 && letGo (together));
 
+            // A hand coming off a chord slowly, a finger every 50 ms: no horn chases the keys still down. One attack each.
+            const std::vector<Ev> slowLift { { 0, true, 60 }, { 2, true, 64 }, { 4, true, 67 }, { 6, true, 71 }, { 500, false, 71 }, { 550, false, 67 }, { 600, false, 64 }, { 650, false, 60 } };
+            for (int v = 0; v <= 5; ++v)
+                for (int s = 0; s <= 1; ++s)
+                    CHECK (notesOn (play (v, s, 10, slowLift, 1100)).size() == 1 && letGo (play (v, s, 10, slowLift, 1100)));
+
+            // Played at random, every setting: never two notes at once from one horn, every note let go by its own
+            // note-off, and silence once the hands are off.
+            {
+                Random rnd (20261205);
+                bool sound = true;
+                for (int round = 0; round < 400 && sound; ++round)
+                {
+                    std::vector<Ev> evs;
+                    bool down[8] = {};
+                    const int keys[8] = { 48, 52, 55, 60, 62, 64, 67, 72 };
+                    double ms = 0;
+                    for (int i = 0; i < 60; ++i)
+                    {
+                        const int k = rnd.nextInt (8);
+                        down[k] = ! down[k];
+                        evs.push_back ({ ms, down[k], keys[k] });
+                        const int gaps[] = { 0, 0, 1, 3, 9, 11, 24, 26, 59, 61, 150, 199, 201, 400 };
+                        ms += gaps[rnd.nextInt (14)];
+                    }
+                    for (int k = 0; k < 8; ++k) if (down[k]) { evs.push_back ({ ms, false, keys[k] }); ms += rnd.nextInt (3); }
+                    const int gathers[] = { 0, 10, 25 };
+                    const int fp = rnd.nextInt (9), fs = rnd.nextInt (3), fg = gathers[rnd.nextInt (3)];
+                    const auto got = play (fp, fs, fg, evs, ms + 600);
+                    // (A tapped note finishing its 10 ms may overlap the next: two at most, never the same note twice.)
+                    int startedAt[128]; for (auto& s : startedAt) s = -1;
+                    int playing = 0;
+                    for (const auto& o : got)
+                    {
+                        if (o.on) { if (startedAt[o.note] >= 0 || ++playing > 2) sound = false; startedAt[o.note] = o.at; }
+                        else      { if (startedAt[o.note] < 0 || o.at <= startedAt[o.note]) sound = false; startedAt[o.note] = -1; --playing; }
+                    }
+                    if (playing != 0) sound = false;
+                }
+                CHECK (sound);
+            }
+
+            // The pedal down: what a horn let go rings on in the instrument, so it is not sent to a key still held as well.
+            {
+                EffectDef d; d.kind = EffectDef::Kind::voice; d.voicePick = 1;
+                auto fx = MidiFx::create (d);
+                int ons = 0, pedals = 0;
+                for (int block = 0; block < 200; ++block)
+                {
+                    MidiBuffer in, out;
+                    if (block == 0)  { in.addEvent (MidiMessage::noteOn (1, 60, (uint8) 90), 0); in.addEvent (MidiMessage::noteOn (1, 67, (uint8) 90), 0); }
+                    if (block == 20) in.addEvent (MidiMessage::controllerEvent (1, 64, 127), 0);
+                    if (block == 30) in.addEvent (MidiMessage::noteOff (1, 67), 0);
+                    if (block == 150) { in.addEvent (MidiMessage::noteOff (1, 60), 0); in.addEvent (MidiMessage::controllerEvent (1, 64, 0), 5); }
+                    fx->process (in, out, 256, 48000.0, 120.0);
+                    for (const auto meta : out)
+                    {
+                        if (meta.getMessage().isNoteOn()) ++ons;
+                        if (meta.getMessage().isController()) ++pedals;
+                    }
+                }
+                CHECK (ons == 1 && pedals == 2);      // the pedal itself goes through to the instrument
+            }
+
             EffectDef dv; dv.kind = EffectDef::Kind::voice; dv.voicePick = 4; dv.voiceShort = 1;
             CHECK (MidiFx::describe (dv) == "the 4th from the top, or the top note an octave down when fewer are held" && dv.displayName() == "Voice");
-            std::printf ("     voice: a chord shared out a note apiece, one attack each; fewer keys, overlaps and taps handled\n");
+            std::printf ("     voice: a chord shared out a note apiece, one attack each; fewer keys, overlaps, taps, slow lifts, the pedal and random playing handled\n");
         }
         // Humanize: every note lands within the window, never early; its off follows by the note's own length; velocity stays within the band.
         {

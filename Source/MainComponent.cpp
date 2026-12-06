@@ -1569,6 +1569,7 @@ public:
 
         addAndMakeVisible (volume);
         volume.setRange (-60.0, 12.0, 0.5);
+        volume.setScrollWheelEnabled (false);
         volume.setSliderStyle (Slider::LinearBar);
         volume.setTextValueSuffix (" dB");
         volume.setDoubleClickReturnValue (true, 0.0);
@@ -1832,6 +1833,7 @@ public:
 
         addAndMakeVisible (level);
         level.setRange (-60.0, 12.0, 0.5);
+        level.setScrollWheelEnabled (false);
         level.setSliderStyle (Slider::LinearBar);
         level.setTextValueSuffix (" dB");
         level.setDoubleClickReturnValue (true, 0.0);
@@ -2022,6 +2024,7 @@ public:
             curveCap.setText ("VELOCITY CURVE", dontSendNotification);
 
             pan.setRange (-1.0, 1.0, 0.01);
+            pan.setScrollWheelEnabled (false);
             pan.setSliderStyle (Slider::LinearBar);
             pan.textFromValueFunction = [] (double v) { const int n = (int) std::lround (std::abs (v) * 100.0); return n == 0 ? String ("centre") : (v < 0 ? "L " : "R ") + String (n); };
             pan.valueFromTextFunction = [] (const String& t) { const double n = t.retainCharacters ("0123456789").getDoubleValue() / 100.0; return t.containsIgnoreCase ("L") ? -n : (t.containsIgnoreCase ("R") ? n : 0.0); };
@@ -2030,11 +2033,13 @@ public:
             pan.setTooltip ("Where this instrument sits left to right. Double-click for centre.");
 
             velRange.setRange (1, 127, 1);
+            velRange.setScrollWheelEnabled (false);
             velRange.setMinAndMaxValues (1, 127, dontSendNotification);
             velRange.setPopupDisplayEnabled (true, false, this);
             velRange.setTooltip ("Only notes played within this velocity range reach this instrument. Two instruments whose ranges meet switch sounds by how hard you play.");
 
             velCurve.setRange (-1.0, 1.0, 0.05);
+            velCurve.setScrollWheelEnabled (false);
             velCurve.setSliderStyle (Slider::LinearBar);
             velCurve.textFromValueFunction = [] (double v) { const int n = (int) std::lround (std::abs (v) * 100.0); return n == 0 ? String ("linear") : (v > 0 ? "+" + String (n) + " % louder" : String (n) + " % softer"); };
             velCurve.valueFromTextFunction = [] (const String& t) { const double n = t.retainCharacters ("0123456789").getDoubleValue() / 100.0; return t.containsIgnoreCase ("soft") || t.startsWith ("-") ? -n : n; };
@@ -2057,12 +2062,14 @@ public:
             name.setColour (Label::textColourId, Colours::white);
 
             gain.setRange (-60.0, 12.0, 0.1);
+            gain.setScrollWheelEnabled (false);
             gain.setSliderStyle (Slider::LinearBar);
             gain.setTextValueSuffix (" dB");
             gain.setDoubleClickReturnValue (true, 0.0);
             gain.setTooltip ("Level of this instrument, after its effects. Drag, or double-click for 0 dB.");
 
             transpose.setRange (-36, 36, 1);
+            transpose.setScrollWheelEnabled (false);     // every bar: the wheel scrolls the list, and never moves a value by accident
             transpose.setSliderStyle (Slider::LinearBar);
             transpose.textFromValueFunction = [] (double v) { const int st = (int) v; return (st > 0 ? "+" : "") + String (st) + " st"; };
             transpose.valueFromTextFunction = [] (const String& t) { return (double) t.retainCharacters ("-0123456789").getIntValue(); };
@@ -2071,6 +2078,7 @@ public:
             transpose.setTooltip ("Shift incoming notes by this many semitones (+12 = one octave up). Double-click for none.");
 
             keyRange.setRange (0, 127, 1);
+            keyRange.setScrollWheelEnabled (false);
             keyRange.setMinAndMaxValues (0, 127, dontSendNotification);
             keyRange.textFromValueFunction = [] (double v) { return noteName ((int) v); };
             keyRange.setPopupDisplayEnabled (true, false, this);
@@ -2559,6 +2567,7 @@ public:
                 line->on.setTooltip (never ? "Tick to send this sound to " + all[(size_t) k].name
                                            : String ("On (off = this sound sends nothing there, and keeps its level for when it is on again)"));
                 line->level.setRange (SendLevel::offDb, 12.0, 0.5);
+                line->level.setScrollWheelEnabled (false);
                 line->level.setSliderStyle (Slider::LinearBar);
                 line->level.textFromValueFunction = [] (double v) { return v <= SendLevel::offDb ? String ("none") : String (v, 1) + " dB"; };
                 line->level.setValue (sl.gainDb, dontSendNotification);
@@ -2646,6 +2655,7 @@ public:
         trimCap.setJustificationType (Justification::centredRight);
         addChildComponent (trim);
         trim.setRange (-60.0, 24.0, 0.5);
+        trim.setScrollWheelEnabled (false);
         trim.setSliderStyle (Slider::LinearBar);
         trim.setTextValueSuffix (" dB");
         trim.setDoubleClickReturnValue (true, 0.0);
@@ -3234,6 +3244,7 @@ public:
         for (auto* s : { &minSlider, &maxSlider })
         {
             s->setRange (0.0, 1.0, 0.01);
+            s->setScrollWheelEnabled (false);
             s->setSliderStyle (Slider::LinearBar);
         }
         minSlider.setValue (0.0, dontSendNotification);
@@ -4070,6 +4081,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     tailLabel.setTooltip ("How long the previous sound keeps sounding after a program change");
     addAndMakeVisible (tailSlider);
     tailSlider.setRange (0.0, 20.0, 0.5);
+    tailSlider.setScrollWheelEnabled (false);
     tailSlider.setSliderStyle (Slider::LinearBar);
     tailSlider.setTextValueSuffix (" s");
     tailSlider.setTooltip ("How long the previous sound keeps sounding after a program change");
@@ -5793,6 +5805,7 @@ private:
             fader.setSliderStyle (Slider::LinearVertical);
             fader.setTextBoxStyle (Slider::TextBoxBelow, false, 70, 20);
             fader.setRange (-60.0, 12.0, 0.1);
+            fader.setScrollWheelEnabled (false);
             fader.setSkewFactorFromMidPoint (-12.0);
             fader.setDoubleClickReturnValue (true, 0.0);
             fader.textFromValueFunction = [] (double v) { return v <= -59.95 ? String ("Off") : String (v, 1) + " dB"; };

@@ -429,13 +429,22 @@ void SfzSynth::renderAdding (const MidiBuffer& midi, float* left, float* right, 
     for (int done = 0; done < numSamples;)
     {
         const int n = jmin (maxBlock, numSamples - done);
+        for (auto& s : startedAt) s = -1;
+        for (int i = 0; i < numLateOff; ++i) synth->noteOff (0, lateOff[i], 0);
+        numLateOff = 0;
         for (; event != midi.end() && (*event).samplePosition < done + n; ++event)
         {
             const auto m = (*event).getMessage();
             const int at = jlimit (0, n - 1, (*event).samplePosition - done);
-            if (m.isNoteOn())                 synth->noteOn (at, m.getNoteNumber(), m.getVelocity());
-            else if (m.isNoteOff())           synth->noteOff (at, m.getNoteNumber(), m.getVelocity());
-            else if (m.isAllNotesOff() || m.isAllSoundOff()) synth->allSoundOff();
+            if (m.isNoteOn())                 { synth->noteOn (at, m.getNoteNumber(), m.getVelocity()); startedAt[m.getNoteNumber()] = (int16_t) jmin (at, 32767); }
+            else if (m.isNoteOff())
+            {
+                const int note = m.getNoteNumber();
+                if (startedAt[note] < 0 || at > startedAt[note])   synth->noteOff (at, note, m.getVelocity());
+                else if (startedAt[note] + 1 < n)                   synth->noteOff (startedAt[note] + 1, note, m.getVelocity());
+                else if (numLateOff < 128)                          lateOff[numLateOff++] = (uint8_t) note;
+            }
+            else if (m.isAllNotesOff() || m.isAllSoundOff()) { synth->allSoundOff(); numLateOff = 0; }
             else if (m.isController())        synth->cc (at, m.getControllerNumber(), m.getControllerValue());
             else if (m.isPitchWheel())        synth->pitchWheel (at, m.getPitchWheelValue() - 8192);
             else if (m.isChannelPressure())   synth->channelAftertouch (at, m.getChannelPressureValue());

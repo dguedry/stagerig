@@ -969,13 +969,19 @@ namespace
             {
                 for (auto& n : c.count) n = 0;
                 for (auto& v : c.velocity) v = 0;
-                c.held = 0; c.sounding = -1; c.source = -1; c.gatherDue = -1; c.rejoinDue = -1;
+                c.held = 0; c.sounding = -1; c.source = -1; c.gatherDue = -1; c.rejoinDue = -1; c.pedal = false;
+                c.offNote = -1; c.offDue = -1; c.onAt = -1000000;
             }
         }
         void process (const MidiBuffer& in, MidiBuffer& out, int numSamples, double sampleRate, double) override
         {
             const int gather = (int) (sampleRate * gatherMs.load() / 1000.0);
-            const int rejoin = (int) (sampleRate * 0.06);
+            /* Long enough for a hand to come off a chord, finger by finger,
+               without the horns chasing the keys that are left on the way up. */
+            const int rejoin = (int) (sampleRate * 0.2);
+            /* No note shorter than this: a key tapped inside the gather time
+               would start and end on one sample, and samplers hang on that. */
+            const int shortest = jmax (1, (int) (sampleRate * 0.01));
             for (const auto meta : in)
             {
                 const auto m = meta.getMessage();
@@ -1002,7 +1008,13 @@ namespace
                     --c.held;
                     if (c.sounding >= 0 && c.source == key)
                     {
-                        out.addEvent (MidiMessage::noteOff (ch, c.sounding), at);
+                        if (at - c.onAt >= shortest)
+                            out.addEvent (MidiMessage::noteOff (ch, c.sounding), at);
+                        else
+                        {
+                            if (c.offNote >= 0) out.addEvent (MidiMessage::noteOff (ch, c.offNote), at);
+                            c.offNote = c.sounding; c.offDue = c.onAt + shortest;
+                        }
                         c.sounding = -1; c.source = -1;
                     }
                     c.rejoinDue = c.held > 0 ? at + rejoin : -1;
@@ -1012,18 +1024,25 @@ namespace
                     const int ch = jlimit (1, 16, m.getChannel());
                     auto& c = chans[ch - 1];
                     if (c.sounding >= 0) out.addEvent (MidiMessage::noteOff (ch, c.sounding), at);
+                    if (c.offNote >= 0) out.addEvent (MidiMessage::noteOff (ch, c.offNote), at);
                     for (auto& n : c.count) n = 0;
-                    c.held = 0; c.sounding = -1; c.source = -1; c.gatherDue = -1; c.rejoinDue = -1;
+                    c.held = 0; c.sounding = -1; c.source = -1; c.gatherDue = -1; c.rejoinDue = -1; c.offNote = -1; c.offDue = -1;
                     out.addEvent (m, at);
                 }
                 else
+                {
+                    if (m.isController() && m.getControllerNumber() == 64)
+                        chans[jlimit (1, 16, m.getChannel()) - 1].pedal = m.getControllerValue() >= 64;
                     out.addEvent (m, at);
+                }
             }
             fireDue (out, numSamples);
             for (auto& c : chans)
             {
                 if (c.gatherDue >= 0) c.gatherDue -= numSamples;
                 if (c.rejoinDue >= 0) c.rejoinDue -= numSamples;
+                if (c.offNote >= 0)   c.offDue -= numSamples;
+                c.onAt = jmax (-1000000, c.onAt - numSamples);
             }
         }
     private:
@@ -1034,6 +1053,9 @@ namespace
             int held;                // notes with a count
             int sounding, source;    // the note this voice plays, and the held note it comes from (not the same an octave down)
             int gatherDue, rejoinDue;  // block positions; -1 = not waiting
+            int offNote, offDue;     // a note let go sooner than the shortest note there is: its note-off, waiting
+            int onAt;                // where this voice's last note began (block position, going negative as blocks pass)
+            bool pedal;              // the sustain pedal is down: what was let go rings on, and nothing is added to it
         };
 
         /** Everything due before `before`, in this block. */
@@ -1042,8 +1064,18 @@ namespace
             for (int ch = 1; ch <= 16; ++ch)
             {
                 auto& c = chans[ch - 1];
-                if (c.gatherDue >= 0 && c.gatherDue < before) { const int at = jmax (0, c.gatherDue); c.gatherDue = -1; share (out, ch, at, true); }
-                if (c.rejoinDue >= 0 && c.rejoinDue < before) { const int at = jmax (0, c.rejoinDue); c.rejoinDue = -1; share (out, ch, at, false); }
+                for (;;)        // in the order they fall due: one may set off another
+                {
+                    const int off    = c.offNote >= 0 && c.offDue < before ? c.offDue : std::numeric_limits<int>::max();
+                    const int gather = c.gatherDue >= 0 && c.gatherDue < before ? c.gatherDue : std::numeric_limits<int>::max();
+                    const int rejoin = c.rejoinDue >= 0 && c.rejoinDue < before ? c.rejoinDue : std::numeric_limits<int>::max();
+                    const int first = jmin (off, gather, rejoin);
+                    if (first == std::numeric_limits<int>::max()) break;
+                    const int at = jmax (0, first);
+                    if (gather == first)       { c.gatherDue = -1; share (out, ch, at, true); }
+                    else if (off == first)     { out.addEvent (MidiMessage::noteOff (ch, c.offNote), at); c.offNote = -1; }
+                    else                       { c.rejoinDue = -1; if (! c.pedal) share (out, ch, at, false); }
+                }
             }
         }
 
@@ -1075,9 +1107,27 @@ namespace
                 }
             }
             if (note == c.sounding) { c.source = from; return; }
-            if (c.sounding >= 0) out.addEvent (MidiMessage::noteOff (ch, c.sounding), at);
+            const bool resumes = note >= 0 && note == c.offNote;      // struck again before its short note was over: it plays on
+            if (note >= 0 && ! resumes && at <= c.onAt)
+            {
+                // This voice began a note on this very sample: the next begins a sample later, so no note has no length.
+                (move ? c.gatherDue : c.rejoinDue) = c.onAt + 1;
+                return;
+            }
+            if (resumes) c.offNote = -1;
+            if (c.sounding >= 0)
+            {
+                if (at > c.onAt) out.addEvent (MidiMessage::noteOff (ch, c.sounding), at);
+                else
+                {
+                    if (c.offNote >= 0) out.addEvent (MidiMessage::noteOff (ch, c.offNote), at);
+                    c.offNote = c.sounding; c.offDue = c.onAt + 1;
+                }
+            }
             c.sounding = note; c.source = from;
-            if (note >= 0) out.addEvent (MidiMessage::noteOn (ch, note, (uint8) jlimit (1, 127, (int) c.velocity[from])), at);
+            if (note < 0 || resumes) return;
+            out.addEvent (MidiMessage::noteOn (ch, note, (uint8) jlimit (1, 127, (int) c.velocity[from])), at);
+            c.onAt = at;
         }
 
         std::atomic<int> pick { 1 }, whenShort { 0 }, gatherMs { 10 };

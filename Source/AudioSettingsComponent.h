@@ -51,6 +51,7 @@ public:
         addAndMakeVisible (volumeLabel);
         addAndMakeVisible (volumeSlider);
         volumeSlider.setRange (0.0, 100.0, 1.0);
+        volumeSlider.setScrollWheelEnabled (false);
         volumeSlider.setTextValueSuffix ("%");
         volumeSlider.setSliderStyle (juce::Slider::LinearHorizontal);
         volumeSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 56, 22);

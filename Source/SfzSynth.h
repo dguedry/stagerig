@@ -120,6 +120,12 @@ private:
     std::unique_ptr<sfz::Sfizz> synth;
     juce::AudioBuffer<float> scratch;
     int maxBlock = 0;
+    /* A note let go at the very sample it began (a key tapped through a note
+       effect) hangs in some libraries: the release is given a sample later,
+       in the next piece if this one has no room left. */
+    int16_t startedAt[128] = {};
+    uint8_t lateOff[128] = {};
+    int numLateOff = 0;
 };
 
 } // namespace perf
