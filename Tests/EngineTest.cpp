@@ -881,7 +881,8 @@ static int probeSounds (const String& wanted)
         <format>|<bundle path, or LV2 URI>|<sound>|<out file>
     `sound` is a program of the plugin's own by name (or "#<n>", 1-based), a
     preset file (.fxp for Surge XT, .nksf, a DX7 .syx for Dexed with ":<voice>"
-    after it, 1-based), or empty for the plugin's default. The out file gets
+    after it, 1-based), "set:<parameter name>=<0..1>;..." for the default with
+    those parameters moved, or empty for the plugin's default. The out file gets
     JSON: { "slot": <SlotDef as a setup writes it>, "stableId", "plugin",
     "format", "soundName", "peak" } -- `peak` is what a held chord came to,
     so a sound that is silent is caught. Prints a line per sound; the exit
@@ -933,6 +934,19 @@ static int exportSounds (const String& spec)
         const File presetFile (sound.upToLastOccurrenceOf (":", false, false).isNotEmpty() && File (sound.upToLastOccurrenceOf (":", false, false)).existsAsFile()
                                    ? sound.upToLastOccurrenceOf (":", false, false) : sound);
         if (sound.isEmpty()) {}
+        else if (sound.startsWith ("set:"))
+        {
+            // set:<parameter name>=<0..1>;<name>=<0..1>: the plugin's default with these parameters moved (an effect's settings)
+            for (const auto& pair : StringArray::fromTokens (sound.substring (4), ";", {}))
+            {
+                const auto name = pair.upToFirstOccurrenceOf ("=", false, false).trim();
+                int index = -1;
+                for (const auto& p : plugin->getParameters()) if (index < 0 && (p.name.trim().equalsIgnoreCase (name) || p.id == name)) index = p.index;
+                if (index < 0) { problem = "no parameter called " + name; break; }
+                if (! plugin->setParameterValue (index, jlimit (0.0f, 1.0f, pair.fromFirstOccurrenceOf ("=", false, false).getFloatValue()))) { problem = "could not set " + name; break; }
+            }
+            pump (200);
+        }
         else if (presetFile.existsAsFile() && presetFile.hasFileExtension (".fxp;.odin"))
         {
             MemoryBlock now, made;
