@@ -417,7 +417,11 @@ static int probeNks (const String& wanted)
     for drums) held for a second and a half, in time -- and how loud it is:
     "LEVEL <dB> <file>", its loudest 0.4 s, so sounds can be set to one
     loudness. What did not come with a sound is said as "LEFT". Run by
-    hand, on this computer's plugins. */
+    hand, on this computer's plugins.
+    STAGERIG_TEST_LEVELS_AUDIO=/folder also keeps what each sound played, as
+    "<sound>.f32" (stereo float samples), to compare a sound with a
+    reference; STAGERIG_TEST_LEVELS_NOTES="60 64" plays those keys instead,
+    for three seconds, with three seconds after. */
 static int probeLevels (const String& path)
 {
     const File scratch = File::getSpecialLocation (File::tempDirectory).getChildFile ("StageRigLevelsTest-" + String (Time::currentTimeMillis()));
@@ -436,6 +440,12 @@ static int probeLevels (const String& path)
     /* In time, as a device would: the sampler streams from disk. The level
        is the loudest 0.4 s (a meter's "momentary"): fair to a held organ
        and to a drum hit that dies away alike. */
+    std::vector<float> kept;
+    const char* audioDir = std::getenv ("STAGERIG_TEST_LEVELS_AUDIO");
+    const bool keep = audioDir != nullptr && *audioDir != 0;
+    std::vector<int> asked;
+    if (const char* k = std::getenv ("STAGERIG_TEST_LEVELS_NOTES"); k != nullptr)
+        for (const auto& s : StringArray::fromTokens (String (k), " ,", {})) if (s.isNotEmpty()) asked.push_back (jlimit (0, 127, s.getIntValue()));
     auto play = [&] (int blocks)
     {
         std::vector<double> powers;
@@ -444,6 +454,8 @@ static int probeLevels (const String& path)
             const auto t = Time::getMillisecondCounterHiRes();
             buf.clear();
             engine.renderBlockForTesting (buf.getArrayOfWritePointers(), 2, kBlock);
+            if (keep)
+                for (int i = 0; i < kBlock; ++i) { kept.push_back (buf.getSample (0, i)); kept.push_back (buf.getSample (1, i)); }
             double pw = 0.0;
             for (int c = 0; c < 2; ++c) pw += std::pow ((double) buf.getRMSLevel (c, 0, kBlock), 2.0) / 2.0;
             powers.push_back (pw);
@@ -486,11 +498,19 @@ static int probeLevels (const String& path)
         if (! alive) continue;
         play (20);
         const bool drums = f.getFileNameWithoutExtension().containsIgnoreCase ("drum");
-        const std::vector<int> notes = drums ? std::vector<int> { 36, 38, 42 } : std::vector<int> { 48, 60, 64, 67 };
+        const std::vector<int> notes = ! asked.empty() ? asked : drums ? std::vector<int> { 36, 38, 42 } : std::vector<int> { 48, 60, 64, 67 };
+        const int longer = asked.empty() ? 0 : (int) std::lround (3000.0 / blockMs);
+        kept.clear();
         for (int n : notes) engine.injectMidi (0, MidiMessage::noteOn (1, n, (uint8) 90));
-        const double power = play (128);                               // about a second and a half
+        const double power = play (longer > 0 ? longer : 128);         // about a second and a half
         for (int n : notes) engine.injectMidi (0, MidiMessage::noteOff (1, n));
-        play (120);
+        play (longer > 0 ? longer : 120);
+        if (keep)
+        {
+            const File out = File (String (audioDir)).getChildFile (f.getFileNameWithoutExtension() + ".f32");
+            out.getParentDirectory().createDirectory();
+            out.replaceWithData (kept.data(), kept.size() * sizeof (float));
+        }
         engine.clearProgram (0, p);
         std::printf ("LEVEL %.1f %s\n", power > 0.0 ? 10.0 * std::log10 (power) : -200.0, f.getFullPathName().toRawUTF8());
         std::fflush (stdout);
