@@ -2799,6 +2799,59 @@ int main()
                         CHECK (std::abs (got - 0.3f) < 0.02f);
                     }
                     else CHECK (false);
+                    /* Its panel: one knob of the player's own turning the level between two
+                       ends, and a switch that is the effect on or off; kept with the chain,
+                       and following the effect when another is put in front of it. */
+                    {
+                        PanelKnob knob, sw;
+                        knob.name = "Drive"; knob.cc = 21;
+                        PanelKnob::Target lt; lt.effect = 0; lt.paramId = levelId; lt.paramName = "Level"; lt.minValue = 0.2f; lt.maxValue = 0.6f;
+                        knob.targets = { lt };
+                        sw.name = "In"; sw.isSwitch = true; sw.value = 1.0f;
+                        PanelKnob::Target ot; ot.effect = 0; ot.paramId = "#on";
+                        sw.targets = { ot };
+                        engine.setPanel (0, 0, 0, { knob, sw });
+                        CHECK (engine.getPanel (0, 0, 0).size() == 2 && engine.getPanel (0, 0, -1).empty());
+                        auto* pFx = engine.getPlugin (0, 0, 0, 0);
+                        const int pl = pFx != nullptr ? pFx->findParameterIndex (levelId) : -1;
+                        auto levelNow = [&] { float v = -1.0f; if (pFx != nullptr) pFx->fetchParameterValue (pl, v); return v; };
+                        engine.setPanelKnob (0, 0, 0, 0, 1.0f);
+                        CHECK (std::abs (levelNow() - 0.6f) < 0.02f);
+                        engine.setPanelKnob (0, 0, 0, 0, 0.0f);
+                        CHECK (std::abs (levelNow() - 0.2f) < 0.02f);
+                        engine.setPanelKnob (0, 0, 0, 1, 0.0f);
+                        CHECK (engine.getSetup().inputs[0].programs[0].slots[0].effects[0].bypassed);
+                        engine.setPanelKnob (0, 0, 0, 1, 1.0f);
+                        CHECK (! engine.getSetup().inputs[0].programs[0].slots[0].effects[0].bypassed);
+                        // The keyboard's knob it was given: CC 21 at the top is the knob at the top
+                        engine.injectMidi (0, MidiMessage::controllerEvent (1, 21, 127));
+                        render (engine, 5);
+                        std::printf ("     panel knob from CC 21: level %f\n", levelNow());
+                        CHECK (std::abs (levelNow() - 0.6f) < 0.02f);
+                        // Kept and read back, the panel comes too; added after another effect, it points at its own
+                        std::vector<EffectDef> pe; std::vector<MappingDef> pm; std::vector<PanelKnob> pp;
+                        CHECK (engine.captureEffects (0, 0, 0, pe, pm, &pp));
+                        CHECK (pp.size() == 2);
+                        const auto panelFile = fxFile.getSiblingFile (String ("Panel") + EffectChains::extension);
+                        CHECK (EffectChains::write (panelFile, "Panel", "Dynamics", "", pe, pm, keepErr, pp));
+                        std::vector<PanelKnob> gp;
+                        StringArray pLeft;
+                        CHECK (EffectChains::read (panelFile, fxDir, engine.getPluginHost(), gotName, pe, pm, pLeft, keepErr, nullptr, nullptr, &gp));
+                        CHECK (gp.size() == 2 && gp[0].name == "Drive" && gp[0].cc == 21 && gp[0].targets.size() == 1 && gp[1].isSwitch && gp[1].targets[0].isOnOff());
+                        CHECK (engine.addEffects (0, 0, 0, pe, {}, gp) == 1);
+                        settle();
+                        const auto all = engine.getPanel (0, 0, 0);
+                        CHECK (all.size() == 4 && all[2].targets.size() == 1 && all[2].targets[0].effect == 1 && all[3].targets[0].effect == 1);
+                        // The first effect goes: its knobs stay, turning nothing, and the second's follow it down
+                        engine.removeEffect (0, 0, 0, 0);
+                        const auto after = engine.getPanel (0, 0, 0);
+                        CHECK (after.size() == 4 && after[0].targets.empty() && after[2].targets.size() == 1 && after[2].targets[0].effect == 0);
+                        // A setup written and read holds the panel
+                        const auto round = ProgramDef::fromVar (engine.getSetup().inputs[0].programs[0].toVar());
+                        CHECK (round.panel.size() == 4 && round.panel[2].name == "Drive" && round.panel[2].targets[0].maxValue == 0.6f);
+                        engine.setPanel (0, 0, 0, {});
+                        CHECK (engine.getPanel (0, 0, 0).empty());
+                    }
                     // One whose plugin is nowhere: nothing to add, and it says what is missing
                     auto gone = keptEffects;
                     gone[0].plugin.name = "Nowhere Comp"; gone[0].plugin.fileOrIdentifier = "urn:nowhere:comp"; gone[0].plugin.pluginFormatName = "LV2";

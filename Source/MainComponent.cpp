@@ -990,16 +990,41 @@ public:
             addAndMakeVisible (row.get());
             rows.push_back (std::move (row));
         }
+        /* The chain's own panel: its knobs and switches, under its effects.
+           Made again only when they are not the ones already drawn, so one
+           being turned (which tells the listeners, who call this) stays in hand. */
+        const auto knobs = isMidi() ? std::vector<PanelKnob>() : engine.getPanel (inputIndex, program, slot);
+        bool same = knobs.size() == controls.size();
+        for (size_t i = 0; same && i < knobs.size(); ++i)
+            same = controls[i]->isSwitch == knobs[i].isSwitch && controls[i]->label.getText() == knobs[i].name;
+        if (! same)
+        {
+            controls.clear();
+            for (int i = 0; i < (int) knobs.size(); ++i)
+            {
+                controls.push_back (std::make_unique<PanelControl> (*this, i, knobs[(size_t) i]));
+                addAndMakeVisible (controls.back().get());
+            }
+        }
+        for (size_t i = 0; i < knobs.size(); ++i) controls[i]->show (knobs[i]);
         resized();
     }
 
-    int preferredHeight() const { return (int) rows.size() * rowHeight + (addBtn.isVisible() ? rowHeight : 0); }
+    static constexpr int panelHeight = 62;
+    int preferredHeight() const { return (int) rows.size() * rowHeight + (controls.empty() ? 0 : panelHeight) + (addBtn.isVisible() ? rowHeight : 0); }
 
     void resized() override
     {
         auto r = getLocalBounds();
         for (auto& row : rows)
             row->setBounds (r.removeFromTop (rowHeight));
+        if (! controls.empty())
+        {
+            auto strip = r.removeFromTop (panelHeight).reduced (0, 2);
+            strip.removeFromLeft (18);
+            const int each = jlimit (44, 76, strip.getWidth() / jmax (1, (int) controls.size()));
+            for (auto& c : controls) c->setBounds (strip.removeFromLeft (each));
+        }
         auto last = r.removeFromTop (rowHeight).reduced (0, 2);
         addBtn.setBounds (last.removeFromRight (110));
     }
@@ -1012,6 +1037,65 @@ public:
     }
 
 private:
+    /** One knob or switch of the chain's panel (PanelKnob). */
+    struct PanelControl : public Component
+    {
+        PanelControl (EffectChainComponent& c, int idx, const PanelKnob& k) : chain (c), index (idx), isSwitch (k.isSwitch)
+        {
+            label.setText (k.name, dontSendNotification);
+            label.setJustificationType (Justification::centred);
+            label.setFont (FontOptions (11.0f));
+            label.setMinimumHorizontalScale (0.7f);
+            label.setInterceptsMouseClicks (false, false);
+            addAndMakeVisible (label);
+            if (isSwitch)
+            {
+                addAndMakeVisible (toggle);
+                toggle.onClick = [this] { turn (toggle.getToggleState() ? 1.0f : 0.0f); };
+            }
+            else
+            {
+                slider.setSliderStyle (Slider::RotaryHorizontalVerticalDrag);
+                slider.setTextBoxStyle (Slider::NoTextBox, true, 0, 0);
+                slider.setRange (0.0, 1.0);
+                addAndMakeVisible (slider);
+                slider.onValueChange = [this] { turn ((float) slider.getValue()); };
+            }
+        }
+
+        void show (const PanelKnob& k)
+        {
+            StringArray what;
+            for (const auto& t : k.targets) what.add (t.isOnOff() ? String ("on / off") : t.paramName);
+            const auto tip = k.name + (what.isEmpty() ? String (": turns nothing yet (+ Add effect... > Knobs for these effects...)") : ": " + what.joinIntoString (", "))
+                             + (k.cc > 0 ? "   [CC " + String (k.cc) + "]" : String());
+            if (isSwitch) { toggle.setToggleState (k.value >= 0.5f, dontSendNotification); toggle.setTooltip (tip); }
+            else          { if (! slider.isMouseButtonDown()) slider.setValue (k.value, dontSendNotification); slider.setTooltip (tip); }
+        }
+
+        void turn (float v)
+        {
+            const auto a = chain.address();
+            chain.engine.setPanelKnob (a.first, a.second, chain.slot, index, v);
+            chain.owner.markDirty();
+        }
+
+        void resized() override
+        {
+            auto r = getLocalBounds();
+            label.setBounds (r.removeFromBottom (14));
+            if (isSwitch) toggle.setBounds (r.withSizeKeepingCentre (24, 24));
+            else          slider.setBounds (r);
+        }
+
+        EffectChainComponent& chain;
+        int index;
+        bool isSwitch;
+        Label label;
+        Slider slider;
+        ToggleButton toggle;
+    };
+
     struct Row : public Component
     {
         Row (EffectChainComponent& c, int idx) : chain (c), index (idx)
@@ -1409,7 +1493,7 @@ private:
             owner.showStatus ("No effect plugins known yet. Use Plugins... to scan for VST3, LV2 or CLAP plugins.");
             return;
         }
-        constexpr int midiBase = 100000, sendBase = 200000, readyBase = 400000, keepId = 399999;
+        constexpr int midiBase = 100000, sendBase = 200000, readyBase = 400000, keepId = 399999, knobsId = 399998;
         PopupMenu menu;
         const auto ports = midiOutputPorts();
         /* Ready effects: sets of effects kept from any chain, each plugin as it
@@ -1417,6 +1501,7 @@ private:
         const auto a0 = address();
         const auto ready = EffectChains::installed (owner.settingsFolder(), engine.getPluginHost());
         PopupMenu readyMenu;
+        bool anyHere = false;
         {
             for (const auto& kind : EffectChains::kinds())
             {
@@ -1434,10 +1519,13 @@ private:
                     for (const auto& e : *chain) any = any || e.kind == EffectDef::Kind::plugin;
             readyMenu.addSeparator();
             readyMenu.addItem (keepId, slotChain ? "Keep this instrument's effects..." : "Keep these effects...", any);
+            anyHere = any;
         }
+        const String knobsItem ("Knobs for these effects...  (one knob or switch of your own turning several settings)");
         if (! slotChain)
         {
             menu.addSubMenu ("Ready effects", readyMenu);
+            menu.addItem (knobsId, knobsItem, anyHere);
             menu.addSeparator();
             addPluginsToMenu (menu, effects, engine.getPluginHost().getIcons());
         }
@@ -1468,6 +1556,7 @@ private:
             menu.addSubMenu ("Send to a MIDI device too (hardware synth, lights)", sendMenu);
             menu.addSeparator();
             menu.addSubMenu ("Ready effects (a set of effects, kept as it was set)", readyMenu);
+            menu.addItem (knobsId, knobsItem, anyHere);
         }
 
         menu.showMenuAsync (PopupMenu::Options().withTargetComponent (&addBtn), [self = SafePointer<EffectChainComponent> (this), effects, all, ports, ready] (int result)
@@ -1478,6 +1567,7 @@ private:
             const int slot = self->slot;
             const auto a = self->address();
             if (result == keepId) { owner.keepEffects (a.first, a.second, slot); return; }
+            if (result == knobsId) { owner.editPanel (a.first, a.second, slot); return; }
             if (result >= readyBase && result < readyBase + ready.size()) { owner.addReadyEffects (a.first, a.second, slot, ready[result - readyBase].file); return; }
             if (result >= 300001 && result <= 300008)
             {
@@ -1539,6 +1629,7 @@ private:
     int slot;
     TextButton addBtn { "+ Add effect..." };
     std::vector<std::unique_ptr<Row>> rows;
+    std::vector<std::unique_ptr<PanelControl>> controls;
     std::unique_ptr<FileChooser> chooser;
     std::vector<File> libraryFiles;      // the built-in phrases, as the Settings menu last listed them
 
@@ -6977,6 +7068,336 @@ void MainComponent::saveProgramAsSound (int inputIndex, int program)
     }), false);
 }
 
+/** A chain's panel, being made: its knobs and switches, each one's name, the
+    keyboard knob or pedal that turns it too, and what it turns -- one or more
+    settings of the chain's effects, each between two ends of its own. Every
+    change is in place at once, so it is set by ear. */
+class PanelEditor : public Component
+{
+public:
+    PanelEditor (Engine& e, MainComponent& o, int a, int p, int s) : engine (e), owner (o), address (a), program (p), slot (s)
+    {
+        for (auto* c : std::initializer_list<Component*> { &knobBox, &newKnobBtn, &newSwitchBtn, &removeBtn, &nameLabel, &nameEd, &ccLabel, &ccBox, &turnsLabel, &view, &addBtn, &windowsBtn, &hint, &tryLabel, &trySlider })
+            addAndMakeVisible (c);
+        windowsBtn.setTooltip ("Opens each effect's own window, to set it where an end of the knob should put it");
+        windowsBtn.onClick = [this]
+        {
+            if (const auto* def = engine.programAt (address, program))
+                if (const auto* chain = def->chainFor (slot))
+                    for (int e = 0; e < (int) chain->size(); ++e)
+                        if ((*chain)[(size_t) e].kind == EffectDef::Kind::plugin && engine.isPluginAlive (address, program, slot, e))
+                            owner.openPluginEditor (address, program, slot, e);
+        };
+        view.setViewedComponent (&list, false);
+        view.setScrollBarsShown (true, false);
+        nameLabel.setText ("Name", dontSendNotification);
+        ccLabel.setText ("Keyboard knob or pedal", dontSendNotification);
+        turnsLabel.setText ("WHAT IT TURNS", dontSendNotification);
+        turnsLabel.setFont (FontOptions (12.0f, Font::bold));
+        tryLabel.setText ("Try it", dontSendNotification);
+        hint.setFont (FontOptions (12.0f));
+        hint.setColour (Label::textColourId, textDim);
+        hint.setJustificationType (Justification::topLeft);
+        hint.setText ("For each setting: put the plugin where the knob's bottom should leave it and click Low = now, then where its top should, "
+                      "and click High = now. Or drag the two bars.", dontSendNotification);
+        trySlider.setSliderStyle (Slider::LinearHorizontal);
+        trySlider.setTextBoxStyle (Slider::NoTextBox, true, 0, 0);
+        trySlider.setRange (0.0, 1.0);
+        ccBox.addItem ("None", 1);
+        for (int i = 1; i <= 127; ++i) ccBox.addItem ("CC " + String (i), 1 + i);
+        ccBox.setTooltip ("A controller on this input that turns it too: a keyboard's knob, a fader, a pedal");
+
+        knobBox.onChange      = [this] { current = knobBox.getSelectedItemIndex(); showCurrent(); };
+        newKnobBtn.onClick    = [this] { addKnob (false); };
+        newSwitchBtn.onClick  = [this] { addKnob (true); };
+        removeBtn.onClick     = [this] { if (auto* k = now()) { knobs.erase (knobs.begin() + current); current = jmin (current, (int) knobs.size() - 1); commit(); ignoreUnused (k); } };
+        nameEd.onTextChange   = [this] { if (auto* k = now()) { k->name = nameEd.getText().trim(); commit (false); } };
+        nameEd.onFocusLost    = [this] { fillKnobBox(); };
+        nameEd.onReturnKey    = [this] { fillKnobBox(); };
+        ccBox.onChange        = [this] { if (auto* k = now()) { k->cc = jmax (0, ccBox.getSelectedId() - 1); commit (false); } };
+        trySlider.onValueChange = [this] { if (auto* k = now()) { k->value = (float) trySlider.getValue(); engine.setPanelKnob (address, program, slot, current, k->value); owner.markDirty(); } };
+        addBtn.onClick        = [this] { showAddMenu(); };
+
+        knobs = engine.getPanel (address, program, slot);
+        current = knobs.empty() ? -1 : 0;
+        fillKnobBox();
+        showCurrent();
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (12);
+        auto top = r.removeFromTop (26);
+        removeBtn.setBounds (top.removeFromRight (80));     top.removeFromRight (6);
+        newSwitchBtn.setBounds (top.removeFromRight (100)); top.removeFromRight (6);
+        newKnobBtn.setBounds (top.removeFromRight (90));    top.removeFromRight (10);
+        knobBox.setBounds (top);
+        r.removeFromTop (10);
+        auto row = r.removeFromTop (24);
+        nameLabel.setBounds (row.removeFromLeft (150)); nameEd.setBounds (row.removeFromLeft (220));
+        r.removeFromTop (6);
+        row = r.removeFromTop (24);
+        ccLabel.setBounds (row.removeFromLeft (150)); ccBox.setBounds (row.removeFromLeft (120));
+        r.removeFromTop (6);
+        row = r.removeFromTop (24);
+        tryLabel.setBounds (row.removeFromLeft (150)); trySlider.setBounds (row.removeFromLeft (220));
+        r.removeFromTop (12);
+        turnsLabel.setBounds (r.removeFromTop (18));
+        auto bottom = r.removeFromBottom (26);
+        addBtn.setBounds (bottom.removeFromLeft (200)); bottom.removeFromLeft (8);
+        windowsBtn.setBounds (bottom.removeFromLeft (200));
+        hint.setBounds (r.removeFromBottom (40).withTrimmedTop (6));
+        view.setBounds (r);
+        layoutList();
+    }
+
+private:
+    struct TargetRow : public Component
+    {
+        TargetRow (PanelEditor& ed, int i, const PanelKnob::Target& t, const String& effectName) : editor (ed), index (i), onOff (t.isOnOff())
+        {
+            name.setText (effectName + ": " + (onOff ? String ("on / off") : t.paramName), dontSendNotification);
+            name.setFont (FontOptions (13.0f));
+            name.setMinimumHorizontalScale (0.7f);
+            addAndMakeVisible (name);
+            addAndMakeVisible (removeBtn);
+            removeBtn.onClick = [this] { editor.removeTarget (index); };
+            if (onOff)
+            {
+                reversed.setButtonText ("Off when the switch is on");
+                reversed.setToggleState (t.maxValue < t.minValue, dontSendNotification);
+                reversed.onClick = [this] { editor.setEnds (index, reversed.getToggleState() ? 1.0f : 0.0f, reversed.getToggleState() ? 0.0f : 1.0f, -1.0f); };
+                addAndMakeVisible (reversed);
+                return;
+            }
+            for (auto* sl : { &low, &high })
+            {
+                sl->setSliderStyle (Slider::LinearBar);
+                sl->setRange (0.0, 100.0, 0.1);
+                sl->setTextValueSuffix (" %");
+                addAndMakeVisible (sl);
+            }
+            low.setValue (t.minValue * 100.0, dontSendNotification);
+            high.setValue (t.maxValue * 100.0, dontSendNotification);
+            low.setTooltip ("Where the knob's bottom puts it");
+            high.setTooltip ("Where the knob's top puts it (below the other, and the knob turns it the other way)");
+            low.onValueChange  = [this] { editor.setEnds (index, (float) low.getValue() / 100.0f, (float) high.getValue() / 100.0f, -1.0f); };
+            high.onValueChange = [this] { editor.setEnds (index, (float) low.getValue() / 100.0f, (float) high.getValue() / 100.0f, -1.0f); };
+            lowNow.onClick  = [this] { float v = 0.0f; if (editor.valueNow (index, v)) { low.setValue (v * 100.0, dontSendNotification);  editor.setEnds (index, v, (float) high.getValue() / 100.0f, 0.0f); } };
+            highNow.onClick = [this] { float v = 0.0f; if (editor.valueNow (index, v)) { high.setValue (v * 100.0, dontSendNotification); editor.setEnds (index, (float) low.getValue() / 100.0f, v, 1.0f); } };
+            lowNow.setTooltip ("The knob's bottom is where the plugin has this now");
+            highNow.setTooltip ("The knob's top is where the plugin has this now");
+            addAndMakeVisible (lowNow);
+            addAndMakeVisible (highNow);
+        }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (0, 2);
+            removeBtn.setBounds (r.removeFromRight (26)); r.removeFromRight (6);
+            if (onOff) { reversed.setBounds (r.removeFromRight (200)); name.setBounds (r); return; }
+            highNow.setBounds (r.removeFromRight (84)); r.removeFromRight (4);
+            high.setBounds (r.removeFromRight (70));    r.removeFromRight (10);
+            lowNow.setBounds (r.removeFromRight (80));  r.removeFromRight (4);
+            low.setBounds (r.removeFromRight (70));     r.removeFromRight (8);
+            name.setBounds (r);
+        }
+
+        PanelEditor& editor;
+        int index;
+        bool onOff;
+        Label name;
+        Slider low, high;
+        TextButton lowNow { "Low = now" }, highNow { "High = now" }, removeBtn { "X" };
+        ToggleButton reversed;
+    };
+
+    PanelKnob* now() { return current >= 0 && current < (int) knobs.size() ? &knobs[(size_t) current] : nullptr; }
+
+    String effectName (int effect) const
+    {
+        if (const auto* def = engine.programAt (address, program))
+            if (const auto* chain = def->chainFor (slot); chain != nullptr && effect >= 0 && effect < (int) chain->size())
+                return (*chain)[(size_t) effect].plugin.name;
+        return "?";
+    }
+
+    /** Puts the knobs as they are here in place, and each thing the current one turns where the knob now stands. */
+    void commit (bool redraw = true)
+    {
+        engine.setPanel (address, program, slot, knobs);
+        knobs = engine.getPanel (address, program, slot);      // as the engine took them
+        if (auto* k = now()) engine.setPanelKnob (address, program, slot, current, k->value);
+        owner.markDirty();
+        if (redraw) { fillKnobBox(); showCurrent(); }
+    }
+
+    void addKnob (bool isSwitch)
+    {
+        PanelKnob k;
+        k.isSwitch = isSwitch;
+        k.value = isSwitch ? 1.0f : 0.5f;
+        int n = 1;
+        for (const auto& have : knobs) n += have.isSwitch == isSwitch ? 1 : 0;
+        k.name = (isSwitch ? "Switch " : "Knob ") + String (n);
+        knobs.push_back (k);
+        current = (int) knobs.size() - 1;
+        commit();
+        nameEd.grabKeyboardFocus();
+        nameEd.selectAll();
+    }
+
+    void fillKnobBox()
+    {
+        knobBox.clear (dontSendNotification);
+        for (int i = 0; i < (int) knobs.size(); ++i)
+            knobBox.addItem ((knobs[(size_t) i].name.isNotEmpty() ? knobs[(size_t) i].name : String ("(no name)")) + (knobs[(size_t) i].isSwitch ? "   (switch)" : ""), i + 1);
+        knobBox.setSelectedItemIndex (current, dontSendNotification);
+        knobBox.setTextWhenNothingSelected ("No knobs yet: New knob or New switch");
+    }
+
+    void showCurrent()
+    {
+        auto* k = now();
+        for (auto* c : std::initializer_list<Component*> { &nameEd, &ccBox, &trySlider, &addBtn, &removeBtn }) c->setEnabled (k != nullptr);
+        // No keyboard plays into an output or a send, so no controller reaches a knob there: it is turned on the screen.
+        if (Engine::isOutputAddress (address) || Engine::isSendAddress (address))
+        {
+            ccBox.setEnabled (false);
+            ccBox.setTooltip ("An output's or a send's knobs are turned on the screen: no keyboard plays into them");
+        }
+        targetRows.clear();
+        if (k != nullptr)
+        {
+            if (! nameEd.hasKeyboardFocus (true)) nameEd.setText (k->name, dontSendNotification);
+            ccBox.setSelectedId (1 + k->cc, dontSendNotification);
+            trySlider.setValue (k->value, dontSendNotification);
+            for (int i = 0; i < (int) k->targets.size(); ++i)
+            {
+                targetRows.push_back (std::make_unique<TargetRow> (*this, i, k->targets[(size_t) i], effectName (k->targets[(size_t) i].effect)));
+                list.addAndMakeVisible (targetRows.back().get());
+            }
+        }
+        else
+            nameEd.setText ({}, dontSendNotification);
+        layoutList();
+    }
+
+    void layoutList()
+    {
+        const int w = jmax (100, view.getWidth() - view.getScrollBarThickness());
+        list.setSize (w, jmax (1, (int) targetRows.size() * 30));
+        for (int i = 0; i < (int) targetRows.size(); ++i) targetRows[(size_t) i]->setBounds (0, i * 30, w, 30);
+    }
+
+    void removeTarget (int index)
+    {
+        // after the click that asked: the row is in its own callback
+        MessageManager::callAsync ([self = SafePointer<PanelEditor> (this), index]
+        {
+            if (self == nullptr) return;
+            if (auto* k = self->now(); k != nullptr && index >= 0 && index < (int) k->targets.size())
+            {
+                k->targets.erase (k->targets.begin() + index);
+                self->commit();
+            }
+        });
+    }
+
+    /** A setting's two ends; `knobAt` >= 0 puts the knob there too (an end taken from the plugin as it is: the knob is at that end). */
+    void setEnds (int index, float low, float high, float knobAt)
+    {
+        auto* k = now();
+        if (k == nullptr || index < 0 || index >= (int) k->targets.size()) return;
+        k->targets[(size_t) index].minValue = jlimit (0.0f, 1.0f, low);
+        k->targets[(size_t) index].maxValue = jlimit (0.0f, 1.0f, high);
+        if (knobAt >= 0.0f) { k->value = knobAt; trySlider.setValue (knobAt, dontSendNotification); }
+        commit (false);
+    }
+
+    bool valueNow (int index, float& v)
+    {
+        auto* k = now();
+        if (k == nullptr || index < 0 || index >= (int) k->targets.size()) return false;
+        const auto& t = k->targets[(size_t) index];
+        if (auto* plugin = engine.getPlugin (address, program, slot, t.effect))
+            if (const int i = engine.panelTargetParam (address, program, slot, t); i >= 0)
+                return plugin->fetchParameterValue (i, v);
+        owner.showStatus ("That plugin is not answering: Reload on its row.");
+        return false;
+    }
+
+    void showAddMenu()
+    {
+        const auto* def = engine.programAt (address, program);
+        const auto* chain = def != nullptr ? def->chainFor (slot) : nullptr;
+        if (chain == nullptr || now() == nullptr) return;
+        constexpr int perEffect = 100000;
+        PopupMenu m;
+        for (int e = 0; e < (int) chain->size(); ++e)
+        {
+            if ((*chain)[(size_t) e].kind != EffectDef::Kind::plugin) continue;
+            PopupMenu sub;
+            sub.addItem (1 + e * perEffect, "On / off  (the effect itself)");
+            sub.addSeparator();
+            if (auto* plugin = engine.getPlugin (address, program, slot, e))
+                for (const auto& p : plugin->getParameters())
+                    if (p.index + 2 < perEffect) sub.addItem (2 + p.index + e * perEffect, p.name.isNotEmpty() ? p.name : p.id);
+            m.addSubMenu ((*chain)[(size_t) e].plugin.name, sub);
+        }
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (&addBtn), [self = SafePointer<PanelEditor> (this)] (int r)
+        {
+            if (self == nullptr || r <= 0) return;
+            auto* k = self->now();
+            if (k == nullptr) return;
+            PanelKnob::Target t;
+            t.effect = (r - 1) / perEffect;
+            const int which = (r - 1) % perEffect;
+            if (which == 0) { t.paramId = "#on"; t.paramName = "on / off"; t.minValue = 0.0f; t.maxValue = 1.0f; }
+            else if (auto* plugin = self->engine.getPlugin (self->address, self->program, self->slot, t.effect))
+            {
+                for (const auto& p : plugin->getParameters())
+                    if (p.index == which - 1) { t.paramId = p.id; t.paramName = p.name.isNotEmpty() ? p.name : p.id; }
+                if (t.paramId.isEmpty()) return;
+                /* It starts doing nothing, at where the plugin has it: nothing
+                   jumps, and the two ends are then set by ear. A switch has two
+                   places to be, so its ends start as the setting's own. */
+                float v = 0.5f;
+                plugin->fetchParameterValue (which - 1, v);
+                t.minValue = k->isSwitch ? 0.0f : v;
+                t.maxValue = k->isSwitch ? 1.0f : v;
+            }
+            else return;
+            k->targets.push_back (t);
+            self->commit();
+        });
+    }
+
+    Engine& engine;
+    MainComponent& owner;
+    int address, program, slot;
+    std::vector<PanelKnob> knobs;
+    int current = -1;
+    ComboBox knobBox, ccBox;
+    TextButton newKnobBtn { "New knob" }, newSwitchBtn { "New switch" }, removeBtn { "Remove" }, addBtn { "+ Add a setting it turns..." }, windowsBtn { "Open the effects' windows" };
+    Label nameLabel, ccLabel, turnsLabel, hint, tryLabel;
+    TextEditor nameEd;
+    Slider trySlider;
+    Viewport view;
+    Component list;
+    std::vector<std::unique_ptr<TargetRow>> targetRows;
+};
+
+void MainComponent::editPanel (int address, int program, int slot)
+{
+    const auto* def = engine.programAt (address, program);
+    const auto* chain = def != nullptr ? def->chainFor (slot) : nullptr;
+    if (chain == nullptr || chain->empty()) { showStatus ("Add an effect first: the knobs are for the effects here."); return; }
+    auto* content = new PanelEditor (engine, *this, address, program, slot);
+    content->setSize (640, 430);
+    perf::theme::launchDialog (content, "Knobs for these effects", 0, 0);
+}
+
 void MainComponent::keepEffects (int address, int program, int slot)
 {
     std::vector<EffectDef> now;
@@ -7010,9 +7431,10 @@ void MainComponent::keepEffects (int address, int program, int slot)
         {
             std::vector<EffectDef> effects;
             std::vector<MappingDef> mappings;
+            std::vector<PanelKnob> panel;
             String error;
-            if (! engine.captureEffects (address, program, slot, effects, mappings)) { showStatus ("Those effects are no longer there."); return; }
-            if (EffectChains::write (file, name, kind, {}, effects, mappings, error))
+            if (! engine.captureEffects (address, program, slot, effects, mappings, &panel)) { showStatus ("Those effects are no longer there."); return; }
+            if (EffectChains::write (file, name, kind, {}, effects, mappings, error, panel))
                 showStatus ("Kept " + name + ": it is under Add effect > Ready effects > " + kind + ".");
             else
                 showStatus (error);
@@ -7030,7 +7452,8 @@ void MainComponent::addReadyEffects (int address, int program, int slot, const F
     std::vector<EffectDef> effects;
     std::vector<MappingDef> mappings;
     StringArray left, standIns;
-    if (! EffectChains::read (file, settingsFolder(), engine.getPluginHost(), name, effects, mappings, left, error, nullptr, &standIns))
+    std::vector<PanelKnob> panel;
+    if (! EffectChains::read (file, settingsFolder(), engine.getPluginHost(), name, effects, mappings, left, error, nullptr, &standIns, &panel))
     {
         showStatus (error);
         return;
@@ -7045,11 +7468,22 @@ void MainComponent::addReadyEffects (int address, int program, int slot, const F
                 if (have.source == m.source && (m.source != MappingDef::Source::CC || have.number == m.number)) { ++taken; return true; }
             return false;
         }), mappings.end());
-    const int added = engine.addEffects (address, program, slot, effects, mappings);
+    /* The same for its panel's knobs: one whose controller is already at work
+       here comes without it, and can be given another. */
+    if (const auto* def = engine.programAt (address, program))
+        for (auto& k : panel)
+        {
+            if (k.cc <= 0) continue;
+            bool used = false;
+            for (const auto& have : def->mappings) used = used || (have.source == MappingDef::Source::CC && have.number == k.cc);
+            for (const auto& have : def->panel) used = used || have.cc == k.cc;
+            if (used) { k.cc = 0; ++taken; }
+        }
+    const int added = engine.addEffects (address, program, slot, effects, mappings, panel);
     if (added == 0) { showStatus ("Could not add " + name + " here."); return; }
     markDirty();
     String said = "Added " + name + " (" + String (added) + (added == 1 ? " effect" : " effects") + ")";
-    if (! mappings.empty()) said << ", with " << (mappings.size() == 1 ? String ("its knob") : "its " + String ((int) mappings.size()) + " knobs");
+    if (const int n = (int) (mappings.size() + panel.size()); n > 0) said << ", with " << (n == 1 ? String ("its knob") : "its " + String (n) + " knobs");
     said << ".";
     if (taken > 0) said << " " << (taken == 1 ? String ("One knob it uses is") : String (taken) + " knobs it uses are") << " already in use here and left as they were.";
     if (! left.isEmpty()) said << " Left out: " << left.joinIntoString (", ") << ".";

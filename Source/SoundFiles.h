@@ -105,7 +105,8 @@ struct SoundFiles
 
     The file is JSON: { "stagerigEffects": 1, "name", "kind", "about",
     "effects": as a program holds them, "mappings": those on these effects,
-    each one's "effect" its place in this file }. An effect may carry "orElse"
+    each one's "effect" its place in this file, "panel": the chain's own
+    knobs and switches (PanelKnob) }. An effect may carry "orElse"
     as a sound's does. Its extension and its key are its own, so a StageRig
     from before these never takes one for a sound. */
 struct EffectChains
@@ -133,14 +134,16 @@ struct EffectChains
         kept) and the mappings on them; `mappings` are the chain's own, each
         one's `effect` an index into `effects`. */
     static bool write (const juce::File&, const juce::String& name, const juce::String& kind, const juce::String& about,
-                       const std::vector<EffectDef>& effects, const std::vector<MappingDef>& mappings, juce::String& error);
+                       const std::vector<EffectDef>& effects, const std::vector<MappingDef>& mappings, juce::String& error,
+                       const std::vector<PanelKnob>& panel = {});
 
     /** Reads one, ready to add: stand-ins chosen, what is missing left out and
         listed in `left`. Each mapping's `effect` is an index into `effects`;
         its slot is for the caller to set. False when nothing in it can play here. */
     static bool read (const juce::File&, const juce::File& settingsFolder, PluginHost&, juce::String& name,
                       std::vector<EffectDef>& effects, std::vector<MappingDef>& mappings, juce::StringArray& left, juce::String& error,
-                      juce::Array<juce::PluginDescription>* missing = nullptr, juce::StringArray* standIns = nullptr);
+                      juce::Array<juce::PluginDescription>* missing = nullptr, juce::StringArray* standIns = nullptr,
+                      std::vector<PanelKnob>* panel = nullptr);
 };
 
 } // namespace perf

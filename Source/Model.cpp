@@ -436,6 +436,52 @@ MappingDef MappingDef::fromVar (const var& v)
 }
 
 //==============================================================================
+var PanelKnob::toVar() const
+{
+    auto* o = new DynamicObject();
+    o->setProperty ("name", name);
+    if (isSwitch) o->setProperty ("switch", true);
+    o->setProperty ("value", value);
+    o->setProperty ("slot", slot);
+    if (cc > 0) o->setProperty ("cc", cc);
+    Array<var> arr;
+    for (const auto& t : targets)
+    {
+        auto* to = new DynamicObject();
+        to->setProperty ("effect", t.effect);
+        to->setProperty ("paramId", t.paramId);
+        to->setProperty ("paramName", t.paramName);
+        to->setProperty ("min", t.minValue);
+        to->setProperty ("max", t.maxValue);
+        arr.add (var (to));
+    }
+    o->setProperty ("targets", arr);
+    return var (o);
+}
+
+PanelKnob PanelKnob::fromVar (const var& v)
+{
+    PanelKnob k;
+    k.name     = propStr (v, "name");
+    k.isSwitch = prop<bool>  (v, "switch", false);
+    k.value    = jlimit (0.0f, 1.0f, prop<float> (v, "value", 0.5f));
+    k.slot     = prop<int>   (v, "slot", -1);
+    k.cc       = jlimit (0, 127, prop<int> (v, "cc", 0));
+    if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("targets").getArray() : nullptr)
+        for (auto& tv : *arr)
+        {
+            Target t;
+            t.effect    = prop<int>   (tv, "effect", 0);
+            t.paramId   = propStr (tv, "paramId");
+            t.paramName = propStr (tv, "paramName");
+            t.minValue  = prop<float> (tv, "min", 0.0f);
+            t.maxValue  = prop<float> (tv, "max", 1.0f);
+            k.targets.push_back (t);
+        }
+    return k;
+}
+
+//==============================================================================
 var ProgramDef::toVar() const
 {
     auto* o = new DynamicObject();
@@ -452,6 +498,12 @@ var ProgramDef::toVar() const
     Array<var> mapArr;
     for (auto& m : mappings) mapArr.add (m.toVar());
     o->setProperty ("mappings", mapArr);
+    if (! panel.empty())        // only written when there is one, so setups without stay as they were
+    {
+        Array<var> panelArr;
+        for (auto& k : panel) panelArr.add (k.toVar());
+        o->setProperty ("panel", panelArr);
+    }
     bool anySend = false;
     for (auto& sl : sends) anySend = anySend || sl.isUsed() || ! sl.on;
     if (anySend)
@@ -480,6 +532,8 @@ ProgramDef ProgramDef::fromVar (const var& v)
     p.inputGainDb = (float) prop<double> (v, "inputGainDb", 0.0);
     if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("mappings").getArray() : nullptr)
         for (auto& m : *arr) p.mappings.push_back (MappingDef::fromVar (m));
+    if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("panel").getArray() : nullptr)
+        for (auto& k : *arr) p.panel.push_back (PanelKnob::fromVar (k));
     if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("sends").getArray() : nullptr)
         for (auto& sv : *arr)
         {

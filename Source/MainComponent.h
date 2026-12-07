@@ -98,6 +98,8 @@ public:
         knobs on them, under a name (My effects); and adds a kept set to a chain.
         (address, program, slot) as the engine's effect calls take them. */
     void keepEffects (int address, int program, int slot);
+    /** The window where a chain's own knobs and switches are made (PanelKnob). */
+    void editPanel (int address, int program, int slot);
     void addReadyEffects (int address, int program, int slot, const juce::File&);
     /** The community library, for that program (LibraryWindow). */
     void showLibrary (int inputIndex, int program);

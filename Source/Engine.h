@@ -755,10 +755,21 @@ public:
     /** Ready effects (EffectChains): puts each plugin effect after what the chain
         holds, set as it was kept, and the mappings on them with it -- each one's
         `effect` an index into `effects`. Returns how many were added. */
-    int addEffects (int inputIndex, int program, int slot, const std::vector<EffectDef>& effects, const std::vector<MappingDef>& mappings);
+    int addEffects (int inputIndex, int program, int slot, const std::vector<EffectDef>& effects, const std::vector<MappingDef>& mappings,
+                    const std::vector<PanelKnob>& panel = {});
     /** A chain as it sounds now, its plugins' state pulled in, and the mappings
         on its effects (each one's `effect` an index into `effects`): to keep it. */
-    bool captureEffects (int inputIndex, int program, int slot, std::vector<EffectDef>& effects, std::vector<MappingDef>& mappings);
+    bool captureEffects (int inputIndex, int program, int slot, std::vector<EffectDef>& effects, std::vector<MappingDef>& mappings,
+                         std::vector<PanelKnob>* panel = nullptr);
+
+    /** A chain's own panel (PanelKnob): its knobs and switches, in order.
+        setPanel puts `knobs` in place of the chain's; setPanelKnob turns one,
+        by its place among the chain's, moving everything it turns. */
+    std::vector<PanelKnob> getPanel (int inputIndex, int program, int slot) const;
+    void setPanel (int inputIndex, int program, int slot, const std::vector<PanelKnob>& knobs);
+    void setPanelKnob (int inputIndex, int program, int slot, int knob, float value);
+    /** Which of its plugin's parameters a panel knob's target is, found by id then by name; -1: not there (or not loaded). */
+    int panelTargetParam (int inputIndex, int program, int slot, const PanelKnob::Target&) const;
     /** What an address holds, as the setup has it: a sound, or the one program
         that is an output's, an input's or a send's chain. Null: no such place. */
     const ProgramDef* programAt (int address, int program) const { return defFor (address, program); }

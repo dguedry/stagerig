@@ -253,6 +253,35 @@ struct MappingDef
     static MappingDef fromVar (const juce::var&);
 };
 
+/** A knob or a switch of a chain's own panel: one control, named by the
+    player, that turns one or more settings of the chain's effects at once,
+    each over its own range -- "Process" raising an EQ's high shelf and an
+    exciter's amount together; "In/Out" switching both off. It is drawn under
+    the chain, travels with the chain when it is kept as ready effects, and a
+    keyboard's knob or pedal can be given to it. */
+struct PanelKnob
+{
+    struct Target
+    {
+        int effect = 0;                   // index into the chain
+        juce::String paramId;             // the plugin's parameter; "#on" is the effect itself, on from half way up
+        juce::String paramName;           // for display, and to find it when the id does not
+        float minValue = 0.0f, maxValue = 1.0f;   // where the control's two ends put it (max below min turns it the other way)
+        bool isOnOff() const { return paramId == "#on"; }
+        float at (float v) const { return minValue + (maxValue - minValue) * juce::jlimit (0.0f, 1.0f, v); }
+    };
+
+    juce::String name;
+    bool isSwitch = false;
+    float value = 0.5f;                   // where it stands, 0..1
+    int slot = -1;                        // the chain it belongs to, as ProgramDef addresses chains
+    int cc = 0;                           // the controller that turns it too; 0 = none
+    std::vector<Target> targets;
+
+    juce::var toVar() const;
+    static PanelKnob fromVar (const juce::var&);
+};
+
 /** How much of a sound goes to one of the setup's send effects. */
 struct SendLevel
 {
@@ -279,6 +308,8 @@ struct ProgramDef
     std::vector<EffectDef> effects;   // program-level chain, applied to the summed slots
     float inputGainDb = 0.0f;         // audio inputs: trim on the signal before the chain
     std::vector<MappingDef> mappings;
+    /** The chains' own knobs and switches (PanelKnob), each on the chain its slot names. */
+    std::vector<PanelKnob> panel;
     /** How much goes to each of the setup's send effects (Setup::sends), by
         index; missing ones send nothing. */
     std::vector<SendLevel> sends;

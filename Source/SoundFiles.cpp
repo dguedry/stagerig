@@ -270,6 +270,13 @@ void SoundFiles::resolveProgram (const var& asWritten, const File& here, const F
         maps.erase (std::remove_if (maps.begin(), maps.end(), [&] (const MappingDef& m) { return m.slot == d->chain && m.effect == d->index; }), maps.end());
         for (auto& m : maps)
             if (m.slot == d->chain && m.effect > d->index) --m.effect;
+        for (auto& k : program.panel)       // a panel knob loses what it turned on the effect left out
+            if (k.slot == d->chain)
+            {
+                auto& ts = k.targets;
+                ts.erase (std::remove_if (ts.begin(), ts.end(), [&] (const PanelKnob::Target& t) { return t.effect == d->index; }), ts.end());
+                for (auto& t : ts) if (t.effect > d->index) --t.effect;
+            }
     }
 
     for (auto& s : program.slots)
@@ -413,7 +420,8 @@ File EffectChains::myEffectsFolder (const File& settingsFolder)
 }
 
 bool EffectChains::write (const File& file, const String& name, const String& kind, const String& about,
-                          const std::vector<EffectDef>& effects, const std::vector<MappingDef>& mappings, String& error)
+                          const std::vector<EffectDef>& effects, const std::vector<MappingDef>& mappings, String& error,
+                          const std::vector<PanelKnob>& panel)
 {
     /* Written as a program with no instruments holds its effects, so the two
        files are read by the same code; under a key of its own, so a StageRig
@@ -427,18 +435,31 @@ bool EffectChains::write (const File& file, const String& name, const String& ki
         error = "There are no effects here to keep";
         return false;
     }
+    // an effect's place among the plugin effects kept, or -1
+    auto keptAt = [&effects] (int effect)
+    {
+        if (effect < 0 || effect >= (int) effects.size() || effects[(size_t) effect].kind != EffectDef::Kind::plugin) return -1;
+        int kept = -1;
+        for (int i = 0; i <= effect; ++i)
+            if (effects[(size_t) i].kind == EffectDef::Kind::plugin) ++kept;
+        return kept;
+    };
     for (auto m : mappings)
-        if (m.effect >= 0 && m.effect < (int) effects.size())
+        if (const int at = keptAt (m.effect); at >= 0)
         {
-            // its place among the plugin effects kept
-            int kept = -1;
-            for (int i = 0; i <= m.effect; ++i)
-                if (effects[(size_t) i].kind == EffectDef::Kind::plugin) ++kept;
-            if (effects[(size_t) m.effect].kind != EffectDef::Kind::plugin) continue;
             m.slot = -1;
-            m.effect = kept;
+            m.effect = at;
             p.mappings.push_back (m);
         }
+    for (auto k : panel)
+    {
+        k.slot = -1;
+        std::vector<PanelKnob::Target> ts;
+        for (auto t : k.targets)
+            if (const int at = keptAt (t.effect); at >= 0) { t.effect = at; ts.push_back (t); }
+        k.targets = std::move (ts);
+        p.panel.push_back (k);
+    }
     const auto asProgram = p.toVar();
 
     auto* o = new DynamicObject();
@@ -448,6 +469,7 @@ bool EffectChains::write (const File& file, const String& name, const String& ki
     if (about.isNotEmpty()) o->setProperty ("about", about);
     o->setProperty ("effects", asProgram.getProperty ("effects", var()));
     o->setProperty ("mappings", asProgram.getProperty ("mappings", var()));
+    if (! p.panel.empty()) o->setProperty ("panel", asProgram.getProperty ("panel", var()));
     if (! file.getParentDirectory().createDirectory())
     {
         error = "Could not make the folder " + file.getParentDirectory().getFullPathName();
@@ -463,7 +485,7 @@ bool EffectChains::write (const File& file, const String& name, const String& ki
 
 bool EffectChains::read (const File& file, const File& settingsFolder, PluginHost& host, String& name,
                          std::vector<EffectDef>& effects, std::vector<MappingDef>& mappings, StringArray& left, String& error,
-                         Array<PluginDescription>* missing, StringArray* standIns)
+                         Array<PluginDescription>* missing, StringArray* standIns, std::vector<PanelKnob>* panel)
 {
     const auto v = JSON::parse (file.loadFileAsString());
     if (! v.isObject() || (int) v.getProperty ("stagerigEffects", 0) < 1 || ! v.getProperty ("effects", var()).isArray())
@@ -479,6 +501,7 @@ bool EffectChains::read (const File& file, const File& settingsFolder, PluginHos
     auto* asProgram = new DynamicObject();
     asProgram->setProperty ("effects", v.getProperty ("effects", var()));
     asProgram->setProperty ("mappings", v.getProperty ("mappings", var()));
+    asProgram->setProperty ("panel", v.getProperty ("panel", var()));
     ProgramDef p;
     SoundFiles::resolveProgram (var (asProgram), file.getParentDirectory(), settingsFolder, host, p, left, missing, standIns);
     name = v.getProperty ("name", file.getFileNameWithoutExtension()).toString();
@@ -489,6 +512,13 @@ bool EffectChains::read (const File& file, const File& settingsFolder, PluginHos
     if (effects.size() == p.effects.size())
         for (const auto& m : p.mappings)
             if (m.slot == -1 && m.effect >= 0 && m.effect < (int) effects.size()) mappings.push_back (m);
+    if (panel != nullptr)
+    {
+        panel->clear();
+        if (effects.size() == p.effects.size())
+            for (const auto& k : p.panel)
+                if (k.slot == -1) panel->push_back (k);
+    }
     if (effects.empty())
     {
         error = left.isEmpty() ? file.getFileName() + " has no effects in it"

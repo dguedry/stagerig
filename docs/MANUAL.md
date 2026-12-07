@@ -1118,6 +1118,35 @@ They are files, one each, in `~/.config/StageRig/My effects/`
 (`*.stagerig-effects`). Copy one to another computer's folder and it is
 there too.
 
+### Knobs of your own for a set of effects
+
+A set of effects can have its own small panel: knobs and switches that you
+name, each turning one or more settings of the effects at once. One knob
+called *Process* can raise an EQ's high shelf and an exciter's amount
+together; one switch can turn both effects off.
+
+**+ Add effect... ▸ Knobs for these effects...** opens the window where they
+are made:
+
+1. **New knob** or **New switch**, and give it a name.
+2. **+ Add a setting it turns...** and choose an effect and one of its
+   settings, or the effect's own **On / off**. Add as many as the knob should
+   turn.
+3. Set each setting's two ends. **Open the effects' windows**, put the plugin
+   where the bottom of the knob should leave it and click **Low = now**; then
+   where the top should, and click **High = now**. Or drag the two bars. A
+   high end below the low one turns that setting the other way.
+4. **Keyboard knob or pedal** gives it a controller, so a real knob turns it
+   too. (Not for an output's or a send's effects: no keyboard plays into
+   those, and their knobs are turned on the screen.)
+
+The knobs then sit in a row under the effects. They are saved with your
+setup, and **Keep these effects...** keeps them with the effects, so a set
+you add somewhere else arrives with its panel.
+
+A knob on the screen does not move when the keyboard's knob turns it; the
+sound does.
+
 ### Input effects: the same whatever the sound
 
 Some effects belong to what you plug in rather than to a sound: the noise gate

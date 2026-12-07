@@ -171,6 +171,18 @@ struct Engine::SlotRuntime : public PluginNode
     AudioBuffer<float> stereo;     // the slot's signal as it travels down the chain
 };
 
+/* A panel knob's setting in its plugin: by its id, and by its name when the
+   id is not there -- a panel written by hand, or kept from another version
+   of the plugin, names it as the plugin's window does. */
+static int panelParamIndex (RemotePlugin& plugin, const PanelKnob::Target& t)
+{
+    if (t.paramId.isNotEmpty())
+        if (const int i = plugin.findParameterIndex (t.paramId); i >= 0) return i;
+    for (const auto& p : plugin.getParameters())
+        if (p.name.trim().equalsIgnoreCase (t.paramName.trim())) return p.index;
+    return -1;
+}
+
 struct Engine::MappingRuntime
 {
     MappingDef def;
@@ -5013,11 +5025,12 @@ void Engine::attachLoaded (LoadResult& r)
 
     const int inputIndex = node->inputIndex.load();
     const int program = node->program;
-    if (validInput (inputIndex) && validProgram (program))
+    // Wherever it is -- a sound, or an input's, a send's or an output's chain: what turns its settings finds them now
+    if (auto* def = defFor (inputIndex, program))
         if (auto* rt = getLoaded (inputIndex, program))
         {
             const ScopedLock sl (lock);
-            resolveMappings (*rt, setup.inputs[(size_t) inputIndex].programs[(size_t) program]);
+            resolveMappings (*rt, *def);
         }
     notifyContent (inputIndex, program);
 }
@@ -5153,6 +5166,11 @@ void Engine::removeSlot (int inputIndex, int program, int slotIndex)
         const int owner = ProgramDef::slotOfChain (it->slot);    // its MIDI chain goes with it
         if (owner == slotIndex)          it = def.mappings.erase (it);
         else { if (owner > slotIndex) --it->slot; ++it; }
+    }
+    for (auto it = def.panel.begin(); it != def.panel.end();)      // its panel goes with it
+    {
+        if (it->slot == slotIndex)       it = def.panel.erase (it);
+        else { if (it->slot > slotIndex) --it->slot; ++it; }
     }
     def.slots.erase (def.slots.begin() + slotIndex);
 
@@ -5756,7 +5774,8 @@ bool Engine::addEffect (int inputIndex, int program, int slot, const PluginDescr
     return ok;
 }
 
-int Engine::addEffects (int inputIndex, int program, int slot, const std::vector<EffectDef>& effects, const std::vector<MappingDef>& mappings)
+int Engine::addEffects (int inputIndex, int program, int slot, const std::vector<EffectDef>& effects, const std::vector<MappingDef>& mappings,
+                        const std::vector<PanelKnob>& panel)
 {
     auto* defPtr = defFor (inputIndex, program);
     if (defPtr == nullptr || ProgramDef::isMidiChain (slot)) return 0;
@@ -5788,12 +5807,22 @@ int Engine::addEffects (int inputIndex, int program, int slot, const std::vector
             m.effect += base;
             def.mappings.push_back (m);
         }
+    if (added == (int) effects.size())
+        for (auto k : panel)
+        {
+            k.slot = slot;
+            auto& ts = k.targets;
+            ts.erase (std::remove_if (ts.begin(), ts.end(), [added] (const PanelKnob::Target& t) { return t.effect < 0 || t.effect >= added; }), ts.end());
+            for (auto& t : ts) t.effect += base;
+            def.panel.push_back (k);
+        }
     if (auto* rt = getLoaded (inputIndex, program)) { const ScopedLock sl (lock); resolveMappings (*rt, def); }
     notifyContent (inputIndex, program);
     return added;
 }
 
-bool Engine::captureEffects (int inputIndex, int program, int slot, std::vector<EffectDef>& effects, std::vector<MappingDef>& mappings)
+bool Engine::captureEffects (int inputIndex, int program, int slot, std::vector<EffectDef>& effects, std::vector<MappingDef>& mappings,
+                             std::vector<PanelKnob>* panel)
 {
     auto* defPtr = defFor (inputIndex, program);
     if (defPtr == nullptr || ProgramDef::isMidiChain (slot)) return false;
@@ -5805,6 +5834,7 @@ bool Engine::captureEffects (int inputIndex, int program, int slot, std::vector<
     mappings.clear();
     for (const auto& m : defPtr->mappings)
         if (m.slot == slot && m.effect >= 0 && m.effect < (int) effects.size()) mappings.push_back (m);
+    if (panel != nullptr) *panel = getPanel (inputIndex, program, slot);
     return true;
 }
 
@@ -5821,7 +5851,16 @@ void Engine::removeEffect (int inputIndex, int program, int slot, int effect)
         if (it->slot == slot && it->effect == effect)       it = def.mappings.erase (it);
         else { if (it->slot == slot && it->effect > effect) --it->effect; ++it; }
     }
+    for (auto& k : def.panel)       // a panel knob keeps its name and place, and loses what it turned on this effect
+        if (k.slot == slot)
+        {
+            auto& ts = k.targets;
+            ts.erase (std::remove_if (ts.begin(), ts.end(), [effect] (const PanelKnob::Target& t) { return t.effect == effect; }), ts.end());
+            for (auto& t : ts) if (t.effect > effect) --t.effect;
+        }
     chainDef->erase (chainDef->begin() + effect);
+    if (chainDef->empty())
+        def.panel.erase (std::remove_if (def.panel.begin(), def.panel.end(), [slot] (const PanelKnob& k) { return k.slot == slot; }), def.panel.end());
 
     if (auto* rt = getLoaded (inputIndex, program))
     {
@@ -5867,6 +5906,14 @@ void Engine::moveEffect (int inputIndex, int program, int slot, int from, int to
             else if (from < to && m.effect > from && m.effect <= to) --m.effect;
             else if (to < from && m.effect >= to && m.effect < from) ++m.effect;
         }
+    for (auto& k : def.panel)
+        if (k.slot == slot)
+            for (auto& t : k.targets)
+            {
+                if (t.effect == from)                       t.effect = to;
+                else if (from < to && t.effect > from && t.effect <= to) --t.effect;
+                else if (to < from && t.effect >= to && t.effect < from) ++t.effect;
+            }
 
     if (auto* rt = getLoaded (inputIndex, program))
     {
@@ -6348,7 +6395,112 @@ void Engine::resolveMappings (ProgramRuntime& rt, const ProgramDef& def)
         }
         resolved.push_back (mr);
     }
+    /* A panel knob with a controller of its own: that controller turns each
+       thing the knob turns, over the same range, on the audio thread as any
+       mapping does. They come after the sound's own mappings, whose places in
+       the list are the definition's. */
+    for (const auto& k : def.panel)
+    {
+        if (k.cc <= 0 || ProgramDef::isMidiChain (k.slot)) continue;
+        auto* chain = runtimeChainFor (rt, k.slot);
+        if (chain == nullptr) continue;
+        for (const auto& t : k.targets)
+        {
+            if (t.effect < 0 || t.effect >= (int) chain->size()) continue;
+            auto* node = (*chain)[(size_t) t.effect].get();
+            MappingRuntime mr;
+            mr.def.source = MappingDef::Source::CC;
+            mr.def.number = k.cc;
+            mr.def.slot = k.slot;
+            mr.def.effect = t.effect;
+            mr.def.paramId = t.paramId;
+            mr.def.paramName = t.paramName;
+            mr.def.minValue = t.minValue;
+            mr.def.maxValue = t.maxValue;
+            if (t.isOnOff())
+            {
+                mr.builtIn = MappingRuntime::onOff;
+                mr.effectNode = node;
+            }
+            else if (node->plugin != nullptr)
+            {
+                mr.plugin = node->plugin.get();
+                mr.paramIndex = panelParamIndex (*node->plugin, t);
+            }
+            resolved.push_back (mr);
+        }
+    }
     rt.mappings = std::move (resolved);
+}
+
+int Engine::panelTargetParam (int inputIndex, int program, int slot, const PanelKnob::Target& t) const
+{
+    if (auto* plugin = getPlugin (inputIndex, program, slot, t.effect)) return panelParamIndex (*plugin, t);
+    return -1;
+}
+
+void Engine::setPanel (int inputIndex, int program, int slot, const std::vector<PanelKnob>& knobs)
+{
+    auto* defPtr = defFor (inputIndex, program);
+    if (defPtr == nullptr || ProgramDef::isMidiChain (slot)) return;
+    auto& def = *defPtr;
+    const auto* chain = def.chainFor (slot);
+    if (chain == nullptr) return;
+    auto& all = def.panel;
+    // In the place the chain's knobs had among the others, so nothing else's order changes
+    auto at = std::find_if (all.begin(), all.end(), [slot] (const PanelKnob& k) { return k.slot == slot; });
+    const auto where = at - all.begin();
+    all.erase (std::remove_if (all.begin(), all.end(), [slot] (const PanelKnob& k) { return k.slot == slot; }), all.end());
+    auto put = all.begin() + jmin ((ptrdiff_t) where, (ptrdiff_t) all.size());
+    for (auto k : knobs)
+    {
+        k.slot = slot;
+        k.value = jlimit (0.0f, 1.0f, k.value);
+        auto& ts = k.targets;
+        ts.erase (std::remove_if (ts.begin(), ts.end(), [&] (const PanelKnob::Target& t) { return t.effect < 0 || t.effect >= (int) chain->size(); }), ts.end());
+        put = all.insert (put, k) + 1;
+    }
+    if (auto* rt = getLoaded (inputIndex, program)) { const ScopedLock sl (lock); resolveMappings (*rt, def); }
+    notifyContent (inputIndex, program);
+}
+
+std::vector<PanelKnob> Engine::getPanel (int inputIndex, int program, int slot) const
+{
+    std::vector<PanelKnob> out;
+    if (const auto* def = defFor (inputIndex, program))
+        for (const auto& k : def->panel)
+            if (k.slot == slot) out.push_back (k);
+    return out;
+}
+
+void Engine::setPanelKnob (int inputIndex, int program, int slot, int knob, float value)
+{
+    auto* defPtr = defFor (inputIndex, program);
+    if (defPtr == nullptr) return;
+    PanelKnob* k = nullptr;
+    int n = 0;
+    for (auto& candidate : defPtr->panel)
+        if (candidate.slot == slot && n++ == knob) { k = &candidate; break; }
+    if (k == nullptr) return;
+    k->value = jlimit (0.0f, 1.0f, value);
+    if (k->isSwitch) k->value = k->value >= 0.5f ? 1.0f : 0.0f;
+    const auto targets = k->targets;        // a copy: switching an effect on or off tells the listeners, who may change the panel
+    const float v = k->value;
+    for (const auto& t : targets)
+    {
+        if (t.isOnOff())
+        {
+            const bool off = t.at (v) < 0.5f;
+            if (const auto* chain = defPtr->chainFor (slot); chain != nullptr && t.effect >= 0 && t.effect < (int) chain->size() && (*chain)[(size_t) t.effect].bypassed != off)
+                setEffectBypassed (inputIndex, program, slot, t.effect, off);
+            continue;
+        }
+        if (auto* plugin = getPlugin (inputIndex, program, slot, t.effect))
+        {
+            const int index = panelParamIndex (*plugin, t);
+            if (index >= 0) plugin->setParameterValue (index, jlimit (0.0f, 1.0f, t.at (v)), 100);
+        }
+    }
 }
 
 void Engine::addMapping (int inputIndex, int program, const MappingDef& m)
