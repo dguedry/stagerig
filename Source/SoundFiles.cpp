@@ -204,9 +204,17 @@ bool SoundFiles::read (const File& file, const File& settingsFolder, PluginHost&
         return false;
     }
 
+    resolveProgram (v.getProperty ("program", var()), file.getParentDirectory(), settingsFolder, host, program, left, missing, standIns);
+    if (program.name.isEmpty()) program.name = v.getProperty ("name", file.getFileNameWithoutExtension()).toString();
+    return true;
+}
+
+void SoundFiles::resolveProgram (const var& asWritten, const File& here, const File& settingsFolder, PluginHost& host,
+                                 ProgramDef& program, StringArray& left, Array<PluginDescription>* missing, StringArray* standIns)
+{
     /* Each effect whose plugin is missing: its first stand-in that is here,
        else it is left out (and the mappings that pointed at it with it). */
-    auto prog = JSON::parse (JSON::toString (v.getProperty ("program", var())));     // a copy to change
+    auto prog = JSON::parse (JSON::toString (asWritten));     // a copy to change
     std::vector<Drop> drops;
     auto choose = [&] (var chain, int address)
     {
@@ -264,7 +272,6 @@ bool SoundFiles::read (const File& file, const File& settingsFolder, PluginHost&
             if (m.slot == d->chain && m.effect > d->index) --m.effect;
     }
 
-    const auto here = file.getParentDirectory();
     for (auto& s : program.slots)
     {
         if (s.kind != SlotDef::Kind::plugin) continue;
@@ -284,8 +291,6 @@ bool SoundFiles::read (const File& file, const File& settingsFolder, PluginHost&
             if (standIn.isNotEmpty() && standIns != nullptr) standIns->add (standIn);
         }
     }
-    if (program.name.isEmpty()) program.name = v.getProperty ("name", file.getFileNameWithoutExtension()).toString();
-    return true;
 }
 
 Array<SoundFiles::Info> SoundFiles::installed (const File& settingsFolder, PluginHost& host)
@@ -374,6 +379,187 @@ Array<SoundFiles::Info> SoundFiles::installed (const File& settingsFolder, Plugi
     {
         if (a.kind != b.kind) return kinds.indexOf (a.kind) < kinds.indexOf (b.kind);
         return a.name.compareNatural (b.name, false) < 0;
+    });
+    return found;
+}
+
+//==============================================================================
+const StringArray& EffectChains::kinds()
+{
+    static const StringArray k { "EQ and tone", "Dynamics", "Reverb and delay", "Chorus and movement", "Guitar and bass", "Vocal", "Other" };
+    return k;
+}
+
+String EffectChains::kindOf (const std::vector<EffectDef>& effects)
+{
+    /* What its plugins say they are, the last word going to the first that says
+       anything: an EQ into an exciter is tone, a compressor into a reverb is
+       filed under the compressor. */
+    for (const auto& e : effects)
+    {
+        const auto c = (e.plugin.category + " " + e.plugin.name).toLowerCase();
+        if (c.contains ("amp") || c.contains ("distort") || c.contains ("cabinet") || c.contains ("overdrive")) return "Guitar and bass";
+        if (c.contains ("eq") || c.contains ("filter") || c.contains ("excit") || c.contains ("saturat")) return "EQ and tone";
+        if (c.contains ("compress") || c.contains ("dynamic") || c.contains ("limit") || c.contains ("gate")) return "Dynamics";
+        if (c.contains ("reverb") || c.contains ("delay") || c.contains ("echo")) return "Reverb and delay";
+        if (c.contains ("chorus") || c.contains ("phaser") || c.contains ("flang") || c.contains ("modulat") || c.contains ("tremolo") || c.contains ("rotary")) return "Chorus and movement";
+    }
+    return "Other";
+}
+
+File EffectChains::myEffectsFolder (const File& settingsFolder)
+{
+    return settingsFolder.getChildFile ("My effects");
+}
+
+bool EffectChains::write (const File& file, const String& name, const String& kind, const String& about,
+                          const std::vector<EffectDef>& effects, const std::vector<MappingDef>& mappings, String& error)
+{
+    /* Written as a program with no instruments holds its effects, so the two
+       files are read by the same code; under a key of its own, so a StageRig
+       from before effects could be kept says "not a StageRig sound" and no more. */
+    ProgramDef p;
+    p.name = name;
+    for (const auto& e : effects)
+        if (e.kind == EffectDef::Kind::plugin) p.effects.push_back (e);
+    if (p.effects.empty())
+    {
+        error = "There are no effects here to keep";
+        return false;
+    }
+    for (auto m : mappings)
+        if (m.effect >= 0 && m.effect < (int) effects.size())
+        {
+            // its place among the plugin effects kept
+            int kept = -1;
+            for (int i = 0; i <= m.effect; ++i)
+                if (effects[(size_t) i].kind == EffectDef::Kind::plugin) ++kept;
+            if (effects[(size_t) m.effect].kind != EffectDef::Kind::plugin) continue;
+            m.slot = -1;
+            m.effect = kept;
+            p.mappings.push_back (m);
+        }
+    const auto asProgram = p.toVar();
+
+    auto* o = new DynamicObject();
+    o->setProperty ("stagerigEffects", 1);
+    o->setProperty ("name", name);
+    o->setProperty ("kind", kind);
+    if (about.isNotEmpty()) o->setProperty ("about", about);
+    o->setProperty ("effects", asProgram.getProperty ("effects", var()));
+    o->setProperty ("mappings", asProgram.getProperty ("mappings", var()));
+    if (! file.getParentDirectory().createDirectory())
+    {
+        error = "Could not make the folder " + file.getParentDirectory().getFullPathName();
+        return false;
+    }
+    if (! file.replaceWithText (JSON::toString (var (o))))
+    {
+        error = "Could not write " + file.getFullPathName() + " (is the disk full?)";
+        return false;
+    }
+    return true;
+}
+
+bool EffectChains::read (const File& file, const File& settingsFolder, PluginHost& host, String& name,
+                         std::vector<EffectDef>& effects, std::vector<MappingDef>& mappings, StringArray& left, String& error,
+                         Array<PluginDescription>* missing, StringArray* standIns)
+{
+    const auto v = JSON::parse (file.loadFileAsString());
+    if (! v.isObject() || (int) v.getProperty ("stagerigEffects", 0) < 1 || ! v.getProperty ("effects", var()).isArray())
+    {
+        error = file.getFileName() + " is not a set of StageRig effects";
+        return false;
+    }
+    if ((int) v.getProperty ("stagerigEffects", 0) > 1)
+    {
+        error = file.getFileName() + " was made by a newer StageRig: update StageRig to open it";
+        return false;
+    }
+    auto* asProgram = new DynamicObject();
+    asProgram->setProperty ("effects", v.getProperty ("effects", var()));
+    asProgram->setProperty ("mappings", v.getProperty ("mappings", var()));
+    ProgramDef p;
+    SoundFiles::resolveProgram (var (asProgram), file.getParentDirectory(), settingsFolder, host, p, left, missing, standIns);
+    name = v.getProperty ("name", file.getFileNameWithoutExtension()).toString();
+    effects.clear();
+    for (const auto& e : p.effects)
+        if (e.kind == EffectDef::Kind::plugin) effects.push_back (e);
+    mappings.clear();
+    if (effects.size() == p.effects.size())
+        for (const auto& m : p.mappings)
+            if (m.slot == -1 && m.effect >= 0 && m.effect < (int) effects.size()) mappings.push_back (m);
+    if (effects.empty())
+    {
+        error = left.isEmpty() ? file.getFileName() + " has no effects in it"
+                               : "None of the plugins " + name + " uses are on this computer: " + left.joinIntoString (", ");
+        return false;
+    }
+    return true;
+}
+
+Array<EffectChains::Info> EffectChains::installed (const File& settingsFolder, PluginHost& host)
+{
+    Array<Info> found;
+    std::vector<std::pair<File, String>> roots { { myEffectsFolder (settingsFolder), String() } };
+    for (const auto& r : SoundsPacks::pluginRoots()) roots.push_back ({ r, "StageRig Plugins" });
+
+    /* What each file says is kept between calls, as SoundFiles::installed keeps
+       it: the Add menu asks every time it opens. */
+    struct Parsed { Time modified; int64 size = 0; bool ok = false; Info info; std::vector<std::vector<PluginDescription>> plugins; };
+    static std::map<String, Parsed> cache;
+    static std::mutex cacheLock;
+    const std::lock_guard<std::mutex> hold (cacheLock);
+    std::set<String> seen;
+
+    for (const auto& [root, library] : roots)
+        for (const auto& f : root.findChildFiles (File::findFiles, true, String ("*") + extension))
+        {
+            if (! seen.insert (f.getFullPathName()).second) continue;
+            auto& c = cache[f.getFullPathName()];
+            if (c.modified != f.getLastModificationTime() || c.size != f.getSize())
+            {
+                c = {};
+                c.modified = f.getLastModificationTime();
+                c.size = f.getSize();
+                const auto v = JSON::parse (f.loadFileAsString());
+                auto* arr = v.getProperty ("effects", var()).getArray();
+                c.ok = v.isObject() && (int) v.getProperty ("stagerigEffects", 0) == 1 && arr != nullptr;
+                if (c.ok)
+                {
+                    c.info.file = f;
+                    c.info.name = v.getProperty ("name", f.getFileNameWithoutExtension()).toString();
+                    c.info.kind = v.getProperty ("kind", "Other").toString();
+                    if (! kinds().contains (c.info.kind)) c.info.kind = "Other";
+                    c.info.about = v.getProperty ("about", var()).toString();
+                    c.info.library = library;
+                    for (const auto& e : *arr)
+                    {
+                        if (! isPluginEffect (e)) continue;
+                        std::vector<PluginDescription> choices { EffectDef::fromVar (e).plugin };      // itself, then its stand-ins
+                        if (auto* alts = e.getProperty ("orElse", var()).getArray())
+                            for (const auto& alt : *alts)
+                                if (isPluginEffect (alt)) choices.push_back (EffectDef::fromVar (alt).plugin);
+                        c.plugins.push_back (std::move (choices));
+                    }
+                }
+            }
+            if (! c.ok) continue;
+            auto info = c.info;
+            for (const auto& choices : c.plugins)
+            {
+                bool here = false;
+                for (auto d : choices)
+                    if (SoundFiles::findPlugin (d, settingsFolder, host, nullptr)) { here = true; break; }
+                if (! here) info.needs.addIfNotAlreadyThere (choices.front().name);
+            }
+            found.add (info);
+        }
+
+    std::sort (found.begin(), found.end(), [] (const Info& a, const Info& b)
+    {
+        const int ka = kinds().indexOf (a.kind), kb = kinds().indexOf (b.kind);
+        return ka != kb ? ka < kb : a.name.compareIgnoreCase (b.name) < 0;
     });
     return found;
 }

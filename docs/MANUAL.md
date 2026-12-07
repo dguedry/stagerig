@@ -1096,6 +1096,28 @@ Each effect has a checkbox to bypass it, **^** and **v** to reorder, **Window**
 and **X**. Effects receive the same MIDI as their instrument, so tempo-synced
 and MIDI-controlled effects work.
 
+### Ready effects: a set of effects, kept as it was set
+
+When some effects sound right together -- an EQ into an exciter, a compressor
+into a reverb -- keep them, and they can go anywhere else in one step.
+
+- **To keep them:** the chain's **+ Add effect...** button (an instrument's
+  **+ Add...**), then **Ready effects ▸ Keep these effects...**. Give them a
+  name and a kind. What is kept is every effect plugin in that chain, in
+  order, each as it is set now, and the knobs and pedals that are on them.
+- **To use them:** **+ Add effect... ▸ Ready effects**, under the kind you
+  chose. They are added after whatever the chain already holds; nothing is
+  replaced. It works the same in all five places: an instrument, a whole
+  sound, an input, a send and an output.
+
+A knob or pedal that already has a job in that place keeps it; the status
+line says so, and you can set another under **MIDI mappings**. A set whose
+plugin is not on this computer is greyed out and names what it needs.
+
+They are files, one each, in `~/.config/StageRig/My effects/`
+(`*.stagerig-effects`). Copy one to another computer's folder and it is
+there too.
+
 ### Input effects: the same whatever the sound
 
 Some effects belong to what you plug in rather than to a sound: the noise gate
@@ -3349,6 +3371,7 @@ problem, include the log and say what you were doing and when.
 | `~/.config/StageRig/icons/` | Cached plugin icons. |
 | `~/.config/StageRig/Instruments/` | Sampled instruments for the built-in sampler: a folder each, with its `.sfz` file and recordings. |
 | `~/.config/StageRig/My sounds/` | Ready sounds you saved, one `.stagerig-sound` file each. |
+| `~/.config/StageRig/My effects/` | Ready effects you kept, one `.stagerig-effects` file each. |
 | `~/.config/StageRig/Sample libraries.txt` | The sample library folders added in **Options ▸ Sounds and plugins ▸ Your own sample libraries**, one a line. |
 | `~/.config/StageRig/Looks/` | Colours of your own, if you want them: see below. |
 | `~/.config/StageRig/RecentlyCrashedPluginsList` | The plugin being looked at, should StageRig itself stop during a scan. |

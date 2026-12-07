@@ -54,6 +54,13 @@ struct SoundFiles
                       ProgramDef& program, juce::StringArray& left, juce::String& error,
                       juce::Array<juce::PluginDescription>* missing = nullptr, juce::StringArray* standIns = nullptr);
 
+    /** read()'s work on the program itself, as a file holds it: stand-ins chosen
+        for effects whose plugin is missing (and those with none left out, their
+        mappings with them), sampled instruments found from `here`, the file's folder. */
+    static void resolveProgram (const juce::var& asWritten, const juce::File& here, const juce::File& settingsFolder, PluginHost&,
+                                ProgramDef& program, juce::StringArray& left,
+                                juce::Array<juce::PluginDescription>* missing = nullptr, juce::StringArray* standIns = nullptr);
+
     /** Whether the plugin a description names is on this computer (a sampled
         instrument: or one that stands in for it, SfzSynth::find). */
     static bool pluginExists (const juce::PluginDescription&, const juce::File& settingsFolder, PluginHost&);
@@ -88,6 +95,52 @@ struct SoundFiles
     static juce::File standInsFile (const juce::File& settingsFolder);
     static void rememberStandIn (const juce::File& settingsFolder, const juce::PluginDescription& wanted, const juce::PluginDescription& chosen);
     static bool rememberedStandIn (const juce::File& settingsFolder, const juce::PluginDescription& wanted, juce::PluginDescription& chosen);
+};
+
+/** Ready effects: a chain of effects in a file of its own -- the plugins in
+    order, each as it was set, and the knobs and pedals that were on them -- to
+    add to any chain: an instrument's, a sound's, an input's, a send's or an
+    output's. A player keeps their own from any chain (into "My effects" beside
+    the settings); the free-plugins pack may bring some.
+
+    The file is JSON: { "stagerigEffects": 1, "name", "kind", "about",
+    "effects": as a program holds them, "mappings": those on these effects,
+    each one's "effect" its place in this file }. An effect may carry "orElse"
+    as a sound's does. Its extension and its key are its own, so a StageRig
+    from before these never takes one for a sound. */
+struct EffectChains
+{
+    static constexpr const char* extension = ".stagerig-effects";
+
+    struct Info
+    {
+        juce::File file;
+        juce::String name, kind, about, library;
+        /** The plugins it uses that this computer does not have, by name. */
+        juce::StringArray needs;
+    };
+
+    /** What they are filed under, in menu order. */
+    static const juce::StringArray& kinds();
+    /** A guess at the kind from what the plugins call themselves. */
+    static juce::String kindOf (const std::vector<EffectDef>&);
+
+    static juce::File myEffectsFolder (const juce::File& settingsFolder);
+    /** Every set of ready effects on this computer, by kind then name. */
+    static juce::Array<Info> installed (const juce::File& settingsFolder, PluginHost&);
+
+    /** Writes the plugin effects of a chain (MIDI blocks and sends are not
+        kept) and the mappings on them; `mappings` are the chain's own, each
+        one's `effect` an index into `effects`. */
+    static bool write (const juce::File&, const juce::String& name, const juce::String& kind, const juce::String& about,
+                       const std::vector<EffectDef>& effects, const std::vector<MappingDef>& mappings, juce::String& error);
+
+    /** Reads one, ready to add: stand-ins chosen, what is missing left out and
+        listed in `left`. Each mapping's `effect` is an index into `effects`;
+        its slot is for the caller to set. False when nothing in it can play here. */
+    static bool read (const juce::File&, const juce::File& settingsFolder, PluginHost&, juce::String& name,
+                      std::vector<EffectDef>& effects, std::vector<MappingDef>& mappings, juce::StringArray& left, juce::String& error,
+                      juce::Array<juce::PluginDescription>* missing = nullptr, juce::StringArray* standIns = nullptr);
 };
 
 } // namespace perf

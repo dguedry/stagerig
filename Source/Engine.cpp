@@ -5756,6 +5756,58 @@ bool Engine::addEffect (int inputIndex, int program, int slot, const PluginDescr
     return ok;
 }
 
+int Engine::addEffects (int inputIndex, int program, int slot, const std::vector<EffectDef>& effects, const std::vector<MappingDef>& mappings)
+{
+    auto* defPtr = defFor (inputIndex, program);
+    if (defPtr == nullptr || ProgramDef::isMidiChain (slot)) return 0;
+    auto& def = *defPtr;
+    auto* chainDef = defChainFor (def, slot);
+    if (chainDef == nullptr) return 0;
+
+    const int base = (int) chainDef->size();
+    int added = 0;
+    for (const auto& ed : effects)
+    {
+        if (ed.kind != EffectDef::Kind::plugin) continue;
+        chainDef->push_back (ed);
+        const int effectIndex = (int) chainDef->size() - 1;
+        if (auto* rt = getLoaded (inputIndex, program))
+            if (auto* chain = runtimeChainFor (*rt, slot))
+            {
+                auto fx = buildEffect (inputIndex, program, slot, effectIndex, ed);
+                const ScopedLock sl (lock);
+                chain->push_back (std::move (fx));
+            }
+        ++added;
+    }
+    if (added == (int) effects.size())      // each mapping's place holds only when nothing was skipped
+        for (auto m : mappings)
+        {
+            if (m.effect < 0 || m.effect >= added) continue;
+            m.slot = slot;
+            m.effect += base;
+            def.mappings.push_back (m);
+        }
+    if (auto* rt = getLoaded (inputIndex, program)) { const ScopedLock sl (lock); resolveMappings (*rt, def); }
+    notifyContent (inputIndex, program);
+    return added;
+}
+
+bool Engine::captureEffects (int inputIndex, int program, int slot, std::vector<EffectDef>& effects, std::vector<MappingDef>& mappings)
+{
+    auto* defPtr = defFor (inputIndex, program);
+    if (defPtr == nullptr || ProgramDef::isMidiChain (slot)) return false;
+    if (auto* rt = getLoaded (inputIndex, program))
+        captureProgramState (inputIndex, *rt);
+    auto* chainDef = defChainFor (*defPtr, slot);
+    if (chainDef == nullptr) return false;
+    effects = *chainDef;
+    mappings.clear();
+    for (const auto& m : defPtr->mappings)
+        if (m.slot == slot && m.effect >= 0 && m.effect < (int) effects.size()) mappings.push_back (m);
+    return true;
+}
+
 void Engine::removeEffect (int inputIndex, int program, int slot, int effect)
 {
     auto* defPtr = defFor (inputIndex, program);

@@ -94,6 +94,11 @@ public:
     void openSound (int inputIndex, int program, const juce::File&);
     void chooseSoundFile (int inputIndex, int program);
     void saveProgramAsSound (int inputIndex, int program);
+    /** Ready effects: keeps a chain's effects, as they are set and with the
+        knobs on them, under a name (My effects); and adds a kept set to a chain.
+        (address, program, slot) as the engine's effect calls take them. */
+    void keepEffects (int address, int program, int slot);
+    void addReadyEffects (int address, int program, int slot, const juce::File&);
     /** The community library, for that program (LibraryWindow). */
     void showLibrary (int inputIndex, int program);
     std::unique_ptr<Library> library;
@@ -119,6 +124,7 @@ public:
     void showKnobsFor (int input, int program, int slot);
     /** Sounds...: an instrument's sounds, from wherever they can be found, to try and keep (SoundBrowser). */
     juce::PropertiesFile& getSettings() { return settings; }
+    juce::File settingsFolder() { return settings.getFile().getParentDirectory(); }
     void showSoundsFor (int slot);
     /** Every sound StageRig can find for the plugin there: yours, its own programs, VST3 presets, the maker's. */
     /** Options > Sample libraries > Add a folder: a folder of SFZ instruments, read where it is. */

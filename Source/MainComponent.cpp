@@ -1409,11 +1409,38 @@ private:
             owner.showStatus ("No effect plugins known yet. Use Plugins... to scan for VST3, LV2 or CLAP plugins.");
             return;
         }
-        constexpr int midiBase = 100000, sendBase = 200000;
+        constexpr int midiBase = 100000, sendBase = 200000, readyBase = 400000, keepId = 399999;
         PopupMenu menu;
         const auto ports = midiOutputPorts();
+        /* Ready effects: sets of effects kept from any chain, each plugin as it
+           was set and the knobs on them, added after what is here. */
+        const auto a0 = address();
+        const auto ready = EffectChains::installed (owner.settingsFolder(), engine.getPluginHost());
+        PopupMenu readyMenu;
+        {
+            for (const auto& kind : EffectChains::kinds())
+            {
+                PopupMenu sub;
+                for (int i = 0; i < ready.size(); ++i)
+                    if (ready[i].kind == kind)
+                        sub.addItem (readyBase + i, ready[i].needs.isEmpty() ? ready[i].name : ready[i].name + "  (needs " + ready[i].needs.joinIntoString (", ") + ")",
+                                     ready[i].needs.isEmpty());
+                if (sub.getNumItems() > 0) readyMenu.addSubMenu (kind, sub);
+            }
+            if (ready.isEmpty()) readyMenu.addItem (-1, "None yet: set some effects up, then Keep these effects... below", false);
+            bool any = false;
+            if (const auto* def = engine.programAt (a0.first, a0.second))
+                if (const auto* chain = def->chainFor (slot))
+                    for (const auto& e : *chain) any = any || e.kind == EffectDef::Kind::plugin;
+            readyMenu.addSeparator();
+            readyMenu.addItem (keepId, slotChain ? "Keep this instrument's effects..." : "Keep these effects...", any);
+        }
         if (! slotChain)
+        {
+            menu.addSubMenu ("Ready effects", readyMenu);
+            menu.addSeparator();
             addPluginsToMenu (menu, effects, engine.getPluginHost().getIcons());
+        }
         else
         {
             /* Three things, said plainly: what they do, not what they are. */
@@ -1439,15 +1466,19 @@ private:
             menu.addSubMenu ("Effect on the sound (reverb, EQ, amp...)", fxMenu);
             menu.addSubMenu ("MIDI effect on the notes (arpeggiator, chords...)", procMenu);
             menu.addSubMenu ("Send to a MIDI device too (hardware synth, lights)", sendMenu);
+            menu.addSeparator();
+            menu.addSubMenu ("Ready effects (a set of effects, kept as it was set)", readyMenu);
         }
 
-        menu.showMenuAsync (PopupMenu::Options().withTargetComponent (&addBtn), [self = SafePointer<EffectChainComponent> (this), effects, all, ports] (int result)
+        menu.showMenuAsync (PopupMenu::Options().withTargetComponent (&addBtn), [self = SafePointer<EffectChainComponent> (this), effects, all, ports, ready] (int result)
         {
             if (self == nullptr) return;        // the rows were rebuilt under the open menu
             auto& engine = self->engine;
             auto& owner = self->owner;
             const int slot = self->slot;
             const auto a = self->address();
+            if (result == keepId) { owner.keepEffects (a.first, a.second, slot); return; }
+            if (result >= readyBase && result < readyBase + ready.size()) { owner.addReadyEffects (a.first, a.second, slot, ready[result - readyBase].file); return; }
             if (result >= 300001 && result <= 300008)
             {
                 const auto kind = result == 300001 ? EffectDef::Kind::arpeggio : result == 300002 ? EffectDef::Kind::chord
@@ -6944,6 +6975,86 @@ void MainComponent::saveProgramAsSound (int inputIndex, int program)
         else
             save();
     }), false);
+}
+
+void MainComponent::keepEffects (int address, int program, int slot)
+{
+    std::vector<EffectDef> now;
+    std::vector<MappingDef> maps;
+    if (const auto* def = engine.programAt (address, program))
+        if (const auto* chain = def->chainFor (slot)) now = *chain;
+    StringArray names;
+    for (const auto& e : now)
+        if (e.kind == EffectDef::Kind::plugin) names.add (e.plugin.name);
+    if (names.isEmpty()) { showStatus ("There are no effects here to keep yet."); return; }
+
+    auto* w = new AlertWindow ("Keep these effects", names.joinIntoString (", ") + (names.size() == 1 ? ", as it is set now" : ", in this order and as they are set now")
+                                   + ", with the knobs and pedals on " + (names.size() == 1 ? "it" : "them")
+                                   + ". Add effect > Ready effects then puts " + (names.size() == 1 ? "it" : "them") + " on any instrument, sound, input, send or output.",
+                               MessageBoxIconType::NoIcon);
+    w->addTextEditor ("name", names.size() == 1 ? names[0] : String ("My effects"), "Name");
+    w->addComboBox ("kind", EffectChains::kinds(), "Kind");
+    if (auto* box = w->getComboBoxComponent ("kind")) box->setSelectedItemIndex (jmax (0, EffectChains::kinds().indexOf (EffectChains::kindOf (now))), dontSendNotification);
+    perf::theme::focusTypingBox (*w);
+    w->addButton ("Keep", 1, KeyPress (KeyPress::returnKey));
+    w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+    w->enterModalState (true, ModalCallbackFunction::create ([this, w, address, program, slot] (int r)
+    {
+        std::unique_ptr<AlertWindow> owned (w);
+        const auto name = w->getTextEditorContents ("name").trim();
+        if (r != 1 || name.isEmpty()) return;
+        auto* box = w->getComboBoxComponent ("kind");
+        const auto kind = box != nullptr && box->getSelectedItemIndex() >= 0 ? EffectChains::kinds()[box->getSelectedItemIndex()] : String ("Other");
+        const auto file = EffectChains::myEffectsFolder (settingsFolder()).getChildFile (File::createLegalFileName (name) + EffectChains::extension);
+        auto save = [this, address, program, slot, name, kind, file]
+        {
+            std::vector<EffectDef> effects;
+            std::vector<MappingDef> mappings;
+            String error;
+            if (! engine.captureEffects (address, program, slot, effects, mappings)) { showStatus ("Those effects are no longer there."); return; }
+            if (EffectChains::write (file, name, kind, {}, effects, mappings, error))
+                showStatus ("Kept " + name + ": it is under Add effect > Ready effects > " + kind + ".");
+            else
+                showStatus (error);
+        };
+        if (file.existsAsFile())
+            confirm ("Replace the kept effects", "There are effects kept as " + name + " already. Replace them with these?", "Replace", save);
+        else
+            save();
+    }), false);
+}
+
+void MainComponent::addReadyEffects (int address, int program, int slot, const File& file)
+{
+    String name, error;
+    std::vector<EffectDef> effects;
+    std::vector<MappingDef> mappings;
+    StringArray left, standIns;
+    if (! EffectChains::read (file, settingsFolder(), engine.getPluginHost(), name, effects, mappings, left, error, nullptr, &standIns))
+    {
+        showStatus (error);
+        return;
+    }
+    /* A knob or pedal already at work here keeps its job: the set's own use of
+       it is left out and said, as a second job on one knob is a surprise on stage. */
+    int taken = 0;
+    if (const auto* def = engine.programAt (address, program))
+        mappings.erase (std::remove_if (mappings.begin(), mappings.end(), [&] (const MappingDef& m)
+        {
+            for (const auto& have : def->mappings)
+                if (have.source == m.source && (m.source != MappingDef::Source::CC || have.number == m.number)) { ++taken; return true; }
+            return false;
+        }), mappings.end());
+    const int added = engine.addEffects (address, program, slot, effects, mappings);
+    if (added == 0) { showStatus ("Could not add " + name + " here."); return; }
+    markDirty();
+    String said = "Added " + name + " (" + String (added) + (added == 1 ? " effect" : " effects") + ")";
+    if (! mappings.empty()) said << ", with " << (mappings.size() == 1 ? String ("its knob") : "its " + String ((int) mappings.size()) + " knobs");
+    said << ".";
+    if (taken > 0) said << " " << (taken == 1 ? String ("One knob it uses is") : String (taken) + " knobs it uses are") << " already in use here and left as they were.";
+    if (! left.isEmpty()) said << " Left out: " << left.joinIntoString (", ") << ".";
+    if (! standIns.isEmpty()) said << " " << standIns.joinIntoString ("; ") << ".";
+    showStatus (said);
 }
 
 void MainComponent::showLibrary (int inputIndex, int program)

@@ -2754,6 +2754,69 @@ int main()
                 CHECK (engine.getSetup().inputs[0].programs[0].mappings[0].effect == 1);   // the mapped one moved to index 1
                 engine.removeEffect (0, 0, -1, 0);
                 CHECK (engine.getSetup().inputs[0].programs[0].mappings[0].effect == 0);
+
+                /* Ready effects: the chain kept as it is set, with the knob on it,
+                   then added to another chain -- here the instrument's own. */
+                if (auto* keptFx = engine.getPlugin (0, 0, -1, 0))
+                {
+                    const int kLevel = keptFx->findParameterIndex (levelId);
+                    float before = 0.0f;
+                    keptFx->fetchParameterValue (kLevel, before);
+                    keptFx->setParameterValue (kLevel, 0.3f);
+                    settle();
+                    render (engine, 5);     // the plugin takes a setting in as it plays
+                    std::vector<EffectDef> keptEffects;
+                    std::vector<MappingDef> keptMaps;
+                    CHECK (engine.captureEffects (0, 0, -1, keptEffects, keptMaps));
+                    CHECK (keptEffects.size() == 1 && keptEffects[0].state.getSize() > 0 && keptMaps.size() == 1 && keptMaps[0].effect == 0);
+                    const auto fxDir = File::getSpecialLocation (File::tempDirectory).getChildFile ("stagerig-effects-test-" + String (Time::currentTimeMillis()));
+                    const auto fxFile = EffectChains::myEffectsFolder (fxDir).getChildFile (String ("Kept") + EffectChains::extension);
+                    String keepErr;
+                    CHECK (EffectChains::write (fxFile, "Kept", "Dynamics", "", keptEffects, keptMaps, keepErr));
+                    const auto listed = EffectChains::installed (fxDir, engine.getPluginHost());
+                    bool found = false;
+                    for (const auto& i : listed) found = found || (i.file == fxFile && i.name == "Kept" && i.kind == "Dynamics" && i.needs.isEmpty());
+                    CHECK (found);
+                    ProgramDef notASound;       // a sound it is not: an older StageRig, and this one's sound reader, turn it away
+                    StringArray l0;
+                    CHECK (! SoundFiles::read (fxFile, fxDir, engine.getPluginHost(), notASound, l0, keepErr));
+                    String gotName;
+                    std::vector<EffectDef> gotEffects;
+                    std::vector<MappingDef> gotMaps;
+                    StringArray fxLeft;
+                    CHECK (EffectChains::read (fxFile, fxDir, engine.getPluginHost(), gotName, gotEffects, gotMaps, fxLeft, keepErr));
+                    CHECK (gotName == "Kept" && gotEffects.size() == 1 && gotMaps.size() == 1 && fxLeft.isEmpty());
+                    CHECK (engine.addEffects (0, 0, 0, gotEffects, gotMaps) == 1);
+                    settle();
+                    const auto& prog = engine.getSetup().inputs[0].programs[0];
+                    CHECK (prog.slots[0].effects.size() == 1 && prog.mappings.size() == 2);
+                    CHECK (prog.mappings.back().slot == 0 && prog.mappings.back().effect == 0 && prog.mappings.back().number == 8);
+                    if (auto* addedFx = engine.getPlugin (0, 0, 0, 0))
+                    {
+                        float got = -1.0f;
+                        addedFx->fetchParameterValue (addedFx->findParameterIndex (levelId), got);
+                        std::printf ("     ready effects: level kept at 0.3 came back as %f\n", got);
+                        CHECK (std::abs (got - 0.3f) < 0.02f);
+                    }
+                    else CHECK (false);
+                    // One whose plugin is nowhere: nothing to add, and it says what is missing
+                    auto gone = keptEffects;
+                    gone[0].plugin.name = "Nowhere Comp"; gone[0].plugin.fileOrIdentifier = "urn:nowhere:comp"; gone[0].plugin.pluginFormatName = "LV2";
+                    gone[0].plugin.uniqueId = gone[0].plugin.deprecatedUid = 0;
+                    const auto goneFile = fxFile.getSiblingFile (String ("Gone") + EffectChains::extension);
+                    CHECK (EffectChains::write (goneFile, "Gone", "Dynamics", "", gone, keptMaps, keepErr));
+                    fxLeft.clear();
+                    CHECK (! EffectChains::read (goneFile, fxDir, engine.getPluginHost(), gotName, gotEffects, gotMaps, fxLeft, keepErr));
+                    CHECK (fxLeft.size() == 1 && keepErr.contains ("Nowhere Comp"));
+                    for (const auto& i : EffectChains::installed (fxDir, engine.getPluginHost()))
+                        if (i.file == goneFile) CHECK (i.needs.size() == 1 && i.needs[0] == "Nowhere Comp");
+                    fxDir.deleteRecursively();
+                    engine.removeEffect (0, 0, 0, 0);
+                    CHECK (engine.getSetup().inputs[0].programs[0].mappings.size() == 1);
+                    keptFx->setParameterValue (kLevel, before);
+                    settle();
+                }
+                else CHECK (false);
             }
 
             engine.injectMidi (0, MidiMessage::noteOff (1, 60));

@@ -752,6 +752,16 @@ public:
     // Effects. slot == -1 addresses the program-level chain.
     bool addEffect (int inputIndex, int program, int slot, const juce::PluginDescription&, juce::String& error);
     void removeEffect (int inputIndex, int program, int slot, int effect);
+    /** Ready effects (EffectChains): puts each plugin effect after what the chain
+        holds, set as it was kept, and the mappings on them with it -- each one's
+        `effect` an index into `effects`. Returns how many were added. */
+    int addEffects (int inputIndex, int program, int slot, const std::vector<EffectDef>& effects, const std::vector<MappingDef>& mappings);
+    /** A chain as it sounds now, its plugins' state pulled in, and the mappings
+        on its effects (each one's `effect` an index into `effects`): to keep it. */
+    bool captureEffects (int inputIndex, int program, int slot, std::vector<EffectDef>& effects, std::vector<MappingDef>& mappings);
+    /** What an address holds, as the setup has it: a sound, or the one program
+        that is an output's, an input's or a send's chain. Null: no such place. */
+    const ProgramDef* programAt (int address, int program) const { return defFor (address, program); }
     /** Moves an effect within its chain. */
     void moveEffect (int inputIndex, int program, int slot, int from, int to);
     void setEffectBypassed (int inputIndex, int program, int slot, int effect, bool);
