@@ -1104,6 +1104,9 @@ and MIDI-controlled effects work.
 When some effects sound right together -- an EQ into an exciter, a compressor
 into a reverb -- keep them, and they can go anywhere else in one step.
 
+*On video:* [Your Own Effects Rack](https://youtu.be/WzA_kTp8t1I) gives an EQ and an
+exciter knobs of their own, keeps them, puts them on the main output and shares them.
+
 - **To keep them:** **Keep...** beside the chain's **+ Add effect...** button,
   or **+ Add effect... ▸ Ready effects ▸ Keep these effects...** (an
   instrument's **+ Add... ▸ Ready effects**). Give them a

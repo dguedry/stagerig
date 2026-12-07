@@ -2313,7 +2313,13 @@ int main()
             CHECK (engine.getSetup().inputs[1].midiDeviceIdentifier != engine.getSetup().inputs[0].midiDeviceIdentifier);
         }
         else std::printf ("     no virtual MIDI devices here; twins skipped\n");
-        t1.reset(); t2.reset();
+        /* The twins stay plugged in to the end of this block, and so do the pads below:
+           a port this program makes under a number another of its ports just freed is
+           not heard, because JUCE joins a program's own ports up without ALSA and keeps
+           the old one. Keyboards that are other programs are fine (checked below with
+           STAGERIG_TEST_PYTHON_MIDO), so this is the test's own ports, not StageRig. */
+        std::vector<std::unique_ptr<MidiOutput>> keptPlugged;
+        keptPlugged.push_back (std::move (t1)); keptPlugged.push_back (std::move (t2));
 
         /* A keyboard's extra controller (a pad box, a footswitch): what it
            sends arrives on the keyboard's input, on the keyboard's channel,
@@ -2334,7 +2340,7 @@ int main()
                                       pads->sendMessageNow (MidiMessage::controllerEvent (10, 64, 127));
                                       render (engine, 1); return engine.isHoldingNotes (0); });
                 CHECK (delivers);
-                std::printf ("     an extra controller on channel 10, heard on the keyboard's channel 3\n");
+                std::printf ("     an extra controller on channel 10, heard on the keyboard's channel 3 (port %s)\n", idsOf ("StageRig Test Pads")[0].toRawUTF8());
                 pads->sendMessageNow (MidiMessage::controllerEvent (10, 64, 0));
                 pads->sendMessageNow (MidiMessage::noteOff (10, 60));
                 CHECK (waitLong ([&] { render (engine, 1); return ! engine.isHoldingNotes (0); }));
@@ -2393,12 +2399,14 @@ int main()
                 engine.setInputChannel (0, 0);
             }
             else std::printf ("     no virtual MIDI devices here; extra controllers skipped\n");
+            keptPlugged.push_back (std::move (pads));
         }
 
         auto held = MidiOutput::createNewDevice ("StageRig Held Keys");
         String idH;
         if (held != nullptr && waitFor ([&] { idH = idsOf ("StageRig Held Keys")[0]; return idH.isNotEmpty(); }))
         {
+            std::printf ("     held keys on port %s\n", idH.toRawUTF8());
             engine.setInputMidiDevice (0, MidiDeviceInfo ("StageRig Held Keys", idH));
             engine.setInputChannel (0, 0);
             // Sent until held: the port may still be opening when the first one goes.
@@ -2411,6 +2419,42 @@ int main()
             CHECK (released);
         }
         else std::printf ("     no virtual MIDI devices here; held-note release skipped\n");
+
+        /* Keyboards that are other programs, as real ones are: one goes, another
+           arrives under the port number it had, and is heard. (The virtual ports
+           above live in this program, which JUCE joins up without ALSA.)
+           STAGERIG_TEST_PYTHON_MIDO: a python with mido and python-rtmidi. */
+        if (const char* py = std::getenv ("STAGERIG_TEST_PYTHON_MIDO"); py != nullptr && *py != 0)
+        {
+            auto playing = [py] (const String& name)
+            {
+                auto cp = std::make_unique<ChildProcess>();
+                const String code = "import mido,time\np=mido.open_output('" + name + "',virtual=True)\n"
+                                    "while True:\n p.send(mido.Message('note_on',note=60,velocity=100)); "
+                                    "p.send(mido.Message('control_change',control=64,value=127)); time.sleep(0.05)\n";
+                cp->start (StringArray { py, "-c", code });
+                return cp;
+            };
+            auto idOf = [&idsOf] (const String& name) { const auto ids = idsOf (name); return ids.isEmpty() ? String() : ids[0]; };
+            auto waitLong = [] (std::function<bool()> done) { for (int i = 0; i < 200 && ! done(); ++i) MessageManager::getInstance()->runDispatchLoopUntil (50); return done(); };
+            engine.setInputChannel (0, 0);
+            engine.setInputExtraDevices (0, {});
+            String idA, idB;
+            auto a = playing ("StageRig Other A");
+            CHECK (waitLong ([&] { idA = idOf ("StageRig Other A"); return idA.isNotEmpty(); }));
+            engine.setInputMidiDevice (0, MidiDeviceInfo ("StageRig Other A", idA));
+            CHECK (waitLong ([&] { render (engine, 1); return engine.isHoldingNotes (0); }));
+            a->kill(); a.reset();
+            CHECK (waitLong ([&] { render (engine, 1); return idOf ("StageRig Other A").isEmpty() && ! engine.isHoldingNotes (0); }));
+            auto b = playing ("StageRig Other B");
+            CHECK (waitLong ([&] { idB = idOf ("StageRig Other B"); return idB.isNotEmpty(); }));
+            engine.setInputMidiDevice (0, MidiDeviceInfo ("StageRig Other B", idB));
+            const bool heardB = waitLong ([&] { render (engine, 1); return engine.isHoldingNotes (0); });
+            std::printf ("     another program's keyboard on %s, then one on %s: %s\n", idA.toRawUTF8(), idB.toRawUTF8(), heardB ? "heard" : "NOT HEARD");
+            CHECK (heardB);
+            b->kill(); b.reset();
+            waitLong ([&] { render (engine, 1); return ! engine.isHoldingNotes (0); });
+        }
 
         engine.setInputMidiDevice (0, MidiDeviceInfo (before0.midiDeviceName, before0.midiDeviceIdentifier));
         engine.setInputMidiDevice (1, MidiDeviceInfo (before1.midiDeviceName, before1.midiDeviceIdentifier));
