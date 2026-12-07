@@ -25,6 +25,12 @@ public:
         PluginHost* host = nullptr;
         juce::File settingsFolder;
 
+        /** Opened for sets of effects (.stagerig-effects) rather than sounds: the same
+            window lists those, programLabel names the chain they would go on,
+            openIntoProgram adds a fetched set to it and writeProgramAsSound
+            writes that chain as a set to share. */
+        bool effects = false;
+
         /** The program the library was opened for: Upper 003 "Stage Rhodes". */
         juce::String programLabel;
         bool programHasSomething = false;

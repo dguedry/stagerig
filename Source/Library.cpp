@@ -92,6 +92,7 @@ Library::Entry Library::entryFromJson (const var& v)
     e.starred = (bool) v.getProperty ("starred", false);
     e.mine = (bool) v.getProperty ("mine", false);
     e.createdAt = Time::fromISO8601 (str (v, "createdAt"));
+    e.effects = str (v, "what") == "effects";
     if (auto* ps = v.getProperty ("plugins", var()).getArray())
         for (const auto& p : *ps)
             e.plugins.add ({ str (p, "name"), str (p, "format"), str (p, "maker"), str (p, "id"), (bool) p.getProperty ("bridged", false), str (p, "stableId"),
@@ -155,6 +156,7 @@ String Library::fileTextFor (const String& fileText, const Entry& e)
     if (auto* slots = program.getProperty ("slots", var()).getArray())
         for (const auto& sv : *slots) { strip (sv); chain (sv.getProperty ("effects", var())); }
     chain (program.getProperty ("effects", var()));
+    if ((int) v.getProperty ("stagerigEffects", 0) >= 1) chain (v.getProperty ("effects", var()));
     return JSON::toString (v);
 }
 
@@ -192,9 +194,10 @@ Library::Entry Library::describe (const File& soundFile, Result& error)
 {
     Entry e;
     const auto v = JSON::parse (soundFile.loadFileAsString());
-    if (! v.isObject() || (int) v.getProperty ("stagerigSound", 0) < 1)
+    e.effects = v.isObject() && (int) v.getProperty ("stagerigEffects", 0) >= 1;
+    if (! v.isObject() || (! e.effects && (int) v.getProperty ("stagerigSound", 0) < 1))
     {
-        error = Result::fail (soundFile.getFileName() + " is not a StageRig sound");
+        error = Result::fail (soundFile.getFileName() + " is not a StageRig sound or set of effects");
         return e;
     }
     error = Result::ok();
@@ -228,6 +231,7 @@ Library::Entry Library::describe (const File& soundFile, Result& error)
             effects (sv.getProperty ("effects", var()));
         }
     effects (program.getProperty ("effects", var()));
+    if (e.effects) effects (v.getProperty ("effects", var()));      // a set of effects: the file is the chain
     return e;
 }
 
@@ -320,18 +324,19 @@ void Library::onMessageThread (std::function<void()> f)
 //==============================================================================
 // Reading
 //==============================================================================
-void Library::list (std::function<void (Result, Array<Entry>)> done)
+void Library::list (std::function<void (Result, Array<Entry>)> done, bool effects)
 {
-    post ([this, done]
+    post ([this, done, effects]
     {
+        const String path = effects ? "/sounds?what=effects" : "/sounds";
         String response;
-        const int status = call ("/sounds", "GET", {}, response);
+        const int status = call (path, "GET", {}, response);
         if (status == 401)
         {
             // The session has run out: listed as anyone, and the next share asks for a sign-in
             onMessageThread ([this] { remember ({}, {}, {}); });
             StringArray none;
-            request (config().base + "/sounds", "GET", {}, {}, none, response);
+            request (config().base + path, "GET", {}, {}, none, response);
         }
         Array<Entry> entries;
         const auto parsed = JSON::parse (response);           // owns the rows for as long as they are read

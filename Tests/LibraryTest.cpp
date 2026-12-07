@@ -413,6 +413,50 @@ int main()
         bool still = false;
         for (const auto& e : entries) still = still || e.id == id;
         CHECK (got.wasOk() && ! still);
+
+        // A set of effects: shared beside the sounds, listed apart from them, fetched as it went
+        {
+            const auto fxFile = File::getSpecialLocation (File::tempDirectory).getChildFile ("librarytest-" + String (Time::currentTimeMillis()) + ".stagerig-effects");
+            fxFile.replaceWithText ("{\"stagerigEffects\":1,\"name\":\"Bright\",\"kind\":\"EQ and tone\",\"effects\":[{\"plugin\":\"<PLUGIN name=\\\"Calf Exciter\\\" format=\\\"LV2\\\" file=\\\"/home/someone/lv2/calf.lv2\\\"/>\"}],\"mappings\":[],\"panel\":[]}");
+            Result fr = Result::ok();
+            auto fx = Library::describe (fxFile, fr);
+            CHECK (fr.wasOk() && fx.effects && fx.kind == "EQ and tone" && fx.plugins.size() == 1 && fx.plugins[0].name == "Calf Exciter" && fx.plugins[0].id == "calf.lv2");
+            CHECK (! Library::fileTextFor (fxFile.loadFileAsString(), fx).contains ("/home/someone"));
+            fx.name = "Bright " + String (Time::currentTimeMillis() % 100000);
+            done = false; String fxId;
+            lib.share (fxFile, fx, [&] (Result r, String newId) { got = r; fxId = newId; done = true; });
+            pumpUntil ([&] { return done; }, 20000);
+            CHECK (done && got.wasOk() && fxId.length() == 20);
+            if (got.failed()) std::printf ("  share effects: %s\n", got.getErrorMessage().toRawUTF8());
+            done = false;
+            lib.list ([&] (Result r, Array<Library::Entry> es) { got = r; entries = es; done = true; });
+            pumpUntil ([&] { return done; }, 15000);
+            bool amongSounds = false;
+            for (const auto& e : entries) amongSounds = amongSounds || e.id == fxId || e.effects;
+            CHECK (got.wasOk() && ! amongSounds);
+            done = false;
+            lib.list ([&] (Result r, Array<Library::Entry> es) { got = r; entries = es; done = true; }, true);
+            pumpUntil ([&] { return done; }, 15000);
+            const Library::Entry* mineFx = nullptr;
+            bool allFx = true;
+            for (const auto& e : entries) { allFx = allFx && e.effects; if (e.id == fxId) mineFx = &e; }
+            CHECK (got.wasOk() && allFx && mineFx != nullptr && mineFx->name == fx.name && mineFx->mine);
+            if (mineFx != nullptr)
+            {
+                const auto back = fxFile.getSiblingFile ("librarytest-back.stagerig-effects");
+                done = false;
+                lib.download (*mineFx, back, [&] (Result r) { got = r; done = true; });
+                pumpUntil ([&] { return done; }, 15000);
+                const auto v = JSON::parse (back.loadFileAsString());
+                CHECK (got.wasOk() && (int) v.getProperty ("stagerigEffects", 0) == 1 && v.getProperty ("name", var()).toString() == fx.name);
+                back.deleteFile();
+            }
+            done = false;
+            lib.remove (fxId, [&] (Result r) { got = r; done = true; });
+            pumpUntil ([&] { return done; }, 15000);
+            CHECK (done && got.wasOk());
+            fxFile.deleteFile();
+        }
         lib.signOut();
     }
     else std::printf ("LibraryTest: no STAGERIG_LIBRARY_EMULATOR; the live round was not run\n");

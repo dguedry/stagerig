@@ -1118,6 +1118,24 @@ They are files, one each, in `~/.config/StageRig/My effects/`
 (`*.stagerig-effects`). Copy one to another computer's folder and it is
 there too.
 
+**Sharing them, and using other players' sets.** **+ Add effect... ▸ Ready
+effects ▸ Community library...** opens the community library on its sets of
+effects, the same window the sounds have:
+
+- **Add to these effects** fetches the chosen set and adds it where you
+  opened the menu; **Keep for later** only files it under Ready effects.
+- Each set lists the effects it uses. One you do not have is marked, and
+  **Install what it needs** fetches the free ones.
+- **Share these effects...** shares the effects you opened the menu on, as
+  they are set and with their knobs. It needs a sign-in, a name, a kind and
+  a tick that you give the set to everyone. **Share an effects file...**
+  shares one you kept earlier.
+- A set of yours can be updated or removed there later.
+
+**Open an effects file...**, in the same menu, adds a `.stagerig-effects`
+file from anywhere, such as one downloaded from the library's web page, and
+files it under Ready effects.
+
 ### Knobs of your own for a set of effects
 
 A set of effects can have its own small panel: knobs and switches that you

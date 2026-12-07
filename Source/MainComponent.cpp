@@ -1546,7 +1546,7 @@ private:
             owner.showStatus ("No effect plugins known yet. Use Plugins... to scan for VST3, LV2 or CLAP plugins.");
             return;
         }
-        constexpr int midiBase = 100000, sendBase = 200000, readyBase = 400000, keepId = 399999, knobsId = 399998;
+        constexpr int midiBase = 100000, sendBase = 200000, readyBase = 400000, keepId = 399999, knobsId = 399998, libraryId = 399997, openFileId = 399996;
         PopupMenu menu;
         const auto ports = midiOutputPorts();
         /* Ready effects: sets of effects kept from any chain, each plugin as it
@@ -1572,6 +1572,8 @@ private:
                     for (const auto& e : *chain) any = any || e.kind == EffectDef::Kind::plugin;
             readyMenu.addSeparator();
             readyMenu.addItem (keepId, slotChain ? "Keep this instrument's effects..." : "Keep these effects...", any);
+            readyMenu.addItem (openFileId, "Open an effects file...");
+            readyMenu.addItem (libraryId, "Community library...  (effects other players shared, and sharing yours)");
             anyHere = any;
         }
         const String knobsItem ("Knobs for these effects...  (one knob or switch of your own turning several settings)");
@@ -1620,6 +1622,8 @@ private:
             const int slot = self->slot;
             const auto a = self->address();
             if (result == keepId) { owner.keepEffects (a.first, a.second, slot); return; }
+            if (result == libraryId) { owner.showEffectsLibrary (a.first, a.second, slot); return; }
+            if (result == openFileId) { owner.openEffectsFile (a.first, a.second, slot); return; }
             if (result == knobsId) { owner.editPanel (a.first, a.second, slot); return; }
             if (result >= readyBase && result < readyBase + ready.size()) { owner.addReadyEffects (a.first, a.second, slot, ready[result - readyBase].file); return; }
             if (result >= 300001 && result <= 300008)
@@ -7551,6 +7555,47 @@ void MainComponent::keepEffects (int address, int program, int slot)
         else
             save();
     }), false);
+}
+
+void MainComponent::openEffectsFile (int address, int program, int slot)
+{
+    gmChooser = std::make_unique<FileChooser> ("A set of effects (a .stagerig-effects file)", File::getSpecialLocation (File::userHomeDirectory),
+                                               String ("*") + EffectChains::extension);
+    gmChooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this, address, program, slot] (const FileChooser& fc)
+    {
+        const auto f = fc.getResult();
+        if (! f.existsAsFile()) return;
+        // Kept as well, so it is under Ready effects from now on
+        const auto kept = EffectChains::myEffectsFolder (settingsFolder()).getChildFile (f.getFileName());
+        if (kept != f && ! kept.existsAsFile()) { kept.getParentDirectory().createDirectory(); f.copyFileTo (kept); }
+        addReadyEffects (address, program, slot, f);
+    });
+}
+
+void MainComponent::showEffectsLibrary (int address, int program, int slot)
+{
+    if (library == nullptr) library = std::make_unique<Library> (settings);
+    LibraryWindow::Context ctx;
+    ctx.effects = true;
+    ctx.library = library.get();
+    ctx.host = &engine.getPluginHost();
+    ctx.settingsFolder = settingsFolder();
+    ctx.openIntoProgram = [this, address, program, slot] (const File& f) { addReadyEffects (address, program, slot, f); };
+    ctx.writeProgramAsSound = [this, address, program, slot] (const File& f, String& error)
+    {
+        std::vector<EffectDef> effects;
+        std::vector<MappingDef> mappings;
+        std::vector<PanelKnob> panel;
+        if (! engine.captureEffects (address, program, slot, effects, mappings, &panel) || effects.empty())
+        {
+            error = "There are no effects here to share yet: add some, set them, then share.";
+            return false;
+        }
+        String name;
+        for (const auto& e : effects) name << (name.isEmpty() ? "" : " + ") << e.plugin.name;
+        return EffectChains::write (f, name.substring (0, 60), EffectChains::kindOf (effects), {}, effects, mappings, error, panel);
+    };
+    LibraryWindow::show (ctx);
 }
 
 void MainComponent::addReadyEffects (int address, int program, int slot, const File& file)

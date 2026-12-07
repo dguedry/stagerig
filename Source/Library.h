@@ -52,13 +52,15 @@ public:
         int size = 0, downloads = 0, stars = 0, notes = 0;
         juce::Time createdAt;
         bool hidden = false, starred = false, mine = false;
+        bool effects = false;      // a set of effects (a .stagerig-effects), not a sound
     };
 
     using Done = std::function<void (juce::Result)>;
 
     /** Every sound anyone may see, newest first (and, signed in, which are
-        yours and which you starred). */
-    void list (std::function<void (juce::Result, juce::Array<Entry>)> done);
+        yours and which you starred). With `effects`, the sets of effects
+        players shared instead. */
+    void list (std::function<void (juce::Result, juce::Array<Entry>)> done, bool effects = false);
 
     /** Saves the sound's file to `dest` (made or replaced); the library counts the download. */
     void download (const Entry&, const juce::File& dest, Done done);

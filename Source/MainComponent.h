@@ -101,6 +101,9 @@ public:
     /** The window where a chain's own knobs and switches are made (PanelKnob). */
     void editPanel (int address, int program, int slot);
     void addReadyEffects (int address, int program, int slot, const juce::File&);
+    /** The community library's sets of effects, for that chain (LibraryWindow, Context::effects). */
+    void showEffectsLibrary (int address, int program, int slot);
+    void openEffectsFile (int address, int program, int slot);
     /** The community library, for that program (LibraryWindow). */
     void showLibrary (int inputIndex, int program);
     std::unique_ptr<Library> library;
