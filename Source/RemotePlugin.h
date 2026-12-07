@@ -80,6 +80,8 @@ public:
     /** What the plugin's own window would show for the parameter at `value`
         (0..1): "+5.0 dB", "2500 Hz". Empty when it will not say. */
     juce::String parameterText (int index, float value);
+    /** The value (0..1) the plugin reads a typed text as: "2.5", "+5 dB". */
+    bool parameterValueForText (int index, const juce::String& text, float& value);
 
     /** The same, but gives up almost immediately. For polling on the message
         thread, where a plugin that has stopped answering must cost a frame

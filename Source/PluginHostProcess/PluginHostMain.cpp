@@ -292,6 +292,16 @@ private:
                 return ok (out);
             }
 
+            case ipc::Msg::getParameterValueForText:
+            {
+                auto* p = paramAt (in.readInt());
+                const auto text = in.readString();
+                if (p == nullptr) return fail ("bad parameter");
+                MemoryOutputStream out;
+                out.writeFloat (jlimit (0.0f, 1.0f, p->getValueForText (text)));
+                return ok (out);
+            }
+
             case ipc::Msg::setParameterValue:
             {
                 auto* p = paramAt (in.readInt());

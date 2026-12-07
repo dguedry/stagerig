@@ -1006,11 +1006,12 @@ public:
                 addAndMakeVisible (controls.back().get());
             }
         }
-        for (size_t i = 0; i < knobs.size(); ++i) controls[i]->show (knobs[i]);
+        for (size_t i = 0; i < knobs.size(); ++i) controls[i]->show (knobs[i], effects);
+        lit.clear();
         resized();
     }
 
-    static constexpr int panelHeight = 80;
+    static constexpr int panelHeight = 108;
     int preferredHeight() const { return (int) rows.size() * rowHeight + (controls.empty() ? 0 : panelHeight) + (addBtn.isVisible() ? rowHeight : 0); }
 
     void resized() override
@@ -1020,9 +1021,11 @@ public:
             row->setBounds (r.removeFromTop (rowHeight));
         if (! controls.empty())
         {
-            auto strip = r.removeFromTop (panelHeight).reduced (0, 2);
+            auto strip = r.removeFromTop (panelHeight).reduced (0, 3);
             strip.removeFromLeft (18);
-            const int each = jlimit (48, 92, strip.getWidth() / jmax (1, (int) controls.size()));
+            const int each = jlimit (60, 150, (strip.getWidth() - 8) / jmax (1, (int) controls.size()));
+            panelBox = strip.withWidth (jmin (strip.getWidth(), each * (int) controls.size() + 8));
+            strip = panelBox.reduced (4, 2);
             for (auto& c : controls) c->setBounds (strip.removeFromLeft (each));
         }
         auto last = r.removeFromTop (rowHeight).reduced (0, 2);
@@ -1034,7 +1037,25 @@ public:
         if (rows.empty()) return;
         g.setColour (isMidi() ? accent.withAlpha (0.55f) : textDim.withAlpha (0.35f));
         g.drawVerticalLine (10, 0.0f, (float) rows.size() * rowHeight);
+        if (controls.empty()) return;
+        /* The panel hangs off the same line as the effects it turns, in a box of its own. */
+        const float mid = (float) panelBox.getCentreY();
+        g.drawVerticalLine (10, (float) rows.size() * rowHeight, mid);
+        g.drawHorizontalLine ((int) mid, 10.0f, (float) panelBox.getX());
+        g.setColour (Colours::black.withAlpha (0.18f));
+        g.fillRoundedRectangle (panelBox.toFloat(), 6.0f);
+        g.setColour (textDim.withAlpha (0.35f));
+        g.drawRoundedRectangle (panelBox.toFloat().reduced (0.5f), 6.0f, 1.0f);
     }
+
+    /** The effects a panel knob under the mouse turns: their rows light up. */
+    void light (std::vector<int> effects)
+    {
+        if (effects == lit) return;
+        lit = std::move (effects);
+        for (auto& row : rows) row->repaint();
+    }
+    bool isLit (int effect) const { return std::find (lit.begin(), lit.end(), effect) != lit.end(); }
 
 private:
     /** One knob or switch of the chain's panel (PanelKnob). */
@@ -1048,6 +1069,13 @@ private:
             label.setMinimumHorizontalScale (0.7f);
             label.setInterceptsMouseClicks (false, false);
             addAndMakeVisible (label);
+            caption.setJustificationType (Justification::centredTop);
+            caption.setFont (FontOptions (10.5f));
+            caption.setColour (Label::textColourId, textDim);
+            caption.setMinimumHorizontalScale (0.6f);
+            caption.setInterceptsMouseClicks (false, false);
+            addAndMakeVisible (caption);
+            addMouseListener (this, true);
             if (isSwitch)
             {
                 addAndMakeVisible (toggle);
@@ -1063,11 +1091,21 @@ private:
             }
         }
 
-        void show (const PanelKnob& k)
+        void show (const PanelKnob& k, const std::vector<EffectDef>& effects)
         {
+            /* What it turns, said under it: the effect by name and the setting, one a line. */
             StringArray what;
-            for (const auto& t : k.targets) what.add (t.isOnOff() ? String ("on / off") : t.paramName);
-            const auto tip = k.name + (what.isEmpty() ? String (": turns nothing yet (+ Add effect... > Knobs for these effects...)") : ": " + what.joinIntoString (", "))
+            turns.clear();
+            for (const auto& t : k.targets)
+            {
+                const auto effect = isPositiveAndBelow (t.effect, (int) effects.size()) ? effects[(size_t) t.effect].displayName() : String ("?");
+                what.add (effect + ": " + (t.isOnOff() ? String ("on / off") : t.paramName));
+                if (std::find (turns.begin(), turns.end(), t.effect) == turns.end()) turns.push_back (t.effect);
+            }
+            caption.setText (what.isEmpty() ? String ("turns nothing yet")
+                             : what.size() <= 2 ? what.joinIntoString ("\n")
+                             : what[0] + "\nand " + String (what.size() - 1) + " more", dontSendNotification);
+            const auto tip = k.name + (what.isEmpty() ? String (": turns nothing yet (+ Add effect... > Knobs for these effects...)") : " turns  " + what.joinIntoString (",  "))
                              + (k.cc > 0 ? "   [CC " + String (k.cc) + "]" : String());
             if (isSwitch) { toggle.setToggleState (k.value >= 0.5f, dontSendNotification); toggle.setTooltip (tip); }
             else          { if (! slider.isMouseButtonDown()) slider.setValue (k.value, dontSendNotification); slider.setTooltip (tip); }
@@ -1083,10 +1121,17 @@ private:
         void resized() override
         {
             auto r = getLocalBounds();
-            label.setBounds (r.removeFromBottom (14));
+            caption.setBounds (r.removeFromBottom (26));
+            label.setBounds (r.removeFromBottom (15));
             if (isSwitch) toggle.setBounds (r.withSizeKeepingCentre (24, 24));
             else          slider.setBounds (r);
         }
+
+        void mouseEnter (const MouseEvent&) override { chain.light (turns); }
+        void mouseExit (const MouseEvent& e) override { if (! getScreenBounds().contains (e.getScreenPosition())) chain.light ({}); }
+
+        std::vector<int> turns;
+        Label caption;
 
         EffectChainComponent& chain;
         int index;
@@ -1181,6 +1226,14 @@ private:
             name.setColour (Label::textColourId, error.isNotEmpty() ? Colours::orangered : (def.bypassed || loading ? textDim : Colours::white));
             upBtn.setEnabled (canUp);
             downBtn.setEnabled (canDown);
+        }
+
+        void paint (Graphics& g) override
+        {
+            if (! chain.isLit (index)) return;
+            auto r = getLocalBounds().toFloat().reduced (14.0f, 1.0f);
+            g.setColour (accent.withAlpha (0.22f)); g.fillRoundedRectangle (r, 4.0f);
+            g.setColour (accent.withAlpha (0.8f));  g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
         }
 
         void resized() override
@@ -1630,6 +1683,8 @@ private:
     TextButton addBtn { "+ Add effect..." };
     std::vector<std::unique_ptr<Row>> rows;
     std::vector<std::unique_ptr<PanelControl>> controls;
+    Rectangle<int> panelBox;
+    std::vector<int> lit;
     std::unique_ptr<FileChooser> chooser;
     std::vector<File> libraryFiles;      // the built-in phrases, as the Settings menu last listed them
 
@@ -7103,8 +7158,8 @@ public:
         hint.setFont (FontOptions (13.0f));
         hint.setColour (Label::textColourId, textDim);
         hint.setJustificationType (Justification::topLeft);
-        hint.setText ("For each setting: put the plugin where the knob's bottom should leave it and click Low = now, then where its top should, "
-                      "and click High = now. Or drag the two bars.", dontSendNotification);
+        hint.setText ("Each setting has two ends: where the knob's bottom leaves it, and where its top does. Drag a bar, or double-click it and type. "
+                      "Or set the plugin in its own window and click Low = now or High = now.", dontSendNotification);
         trySlider.setSliderStyle (Slider::LinearHorizontal);
         trySlider.setTextBoxStyle (Slider::NoTextBox, true, 0, 0);
         trySlider.setRange (0.0, 1.0);
@@ -7178,24 +7233,28 @@ private:
             for (auto* sl : { &low, &high })
             {
                 sl->setSliderStyle (Slider::LinearBar);
-                sl->setRange (0.0, 100.0, 0.01);
+                sl->setRange (0.0, 100.0);
                 // As the plugin's own window words it ("+5.0 dB"); a plugin that will not say gets a percentage
                 sl->textFromValueFunction = [this] (double v)
                 {
                     const auto text = editor.textAt (index, (float) v / 100.0f);
                     return text.isNotEmpty() ? text : String (v, 1) + " %";
                 };
-                sl->setTextBoxIsEditable (false);
-                /* Dragged finely, from where it is: a level's useful travel is often a
-                   few hundredths of the whole (a gain that runs to +36 dB). */
-                sl->setVelocityBasedMode (true);
-                sl->setVelocityModeParameters (1.0, 1, 0.0, false);
+                // Typed in the plugin's own terms too: double-click, then "2.5" or "+5 dB"
+                sl->valueFromTextFunction = [this] (const String& text)
+                {
+                    float v = 0.0f;
+                    if (editor.valueFor (index, text, v)) return (double) v * 100.0;
+                    return jlimit (0.0, 100.0, text.retainCharacters ("0123456789.-").getDoubleValue());
+                };
+                sl->setTextBoxIsEditable (true);
+                sl->setSliderSnapsToMousePosition (false);
                 addAndMakeVisible (sl);
             }
             low.setValue (t.minValue * 100.0, dontSendNotification);
             high.setValue (t.maxValue * 100.0, dontSendNotification);
-            low.setTooltip ("Where the knob's bottom puts it");
-            high.setTooltip ("Where the knob's top puts it (below the other, and the knob turns it the other way)");
+            low.setTooltip ("Where the knob's bottom puts it. Drag, or double-click and type it as the plugin shows it.");
+            high.setTooltip ("Where the knob's top puts it (below the other, and the knob turns it the other way). Drag, or double-click and type.");
             low.onValueChange  = [this] { editor.setEnds (index, (float) low.getValue() / 100.0f, (float) high.getValue() / 100.0f, -1.0f); };
             high.onValueChange = [this] { editor.setEnds (index, (float) low.getValue() / 100.0f, (float) high.getValue() / 100.0f, -1.0f); };
             lowNow.onClick  = [this] { float v = 0.0f; if (editor.valueNow (index, v)) { low.setValue (v * 100.0, dontSendNotification);  editor.setEnds (index, v, (float) high.getValue() / 100.0f, 0.0f); } };
@@ -7222,7 +7281,22 @@ private:
         int index;
         bool onOff;
         Label name;
-        Slider low, high;
+        /** A bar dragged from where it stands: the whole range in 500 pixels (Shift: ten
+            times finer), the pointer left where it is. A level's useful travel is often
+            a few hundredths of the whole, and a pointer hidden and held still, as the
+            toolkit's own fine drag has it, does not move at all on some screens. */
+        struct FineBar : public Slider
+        {
+            void mouseDown (const MouseEvent& e) override { from = getValue(); Slider::mouseDown (e); }
+            void mouseDrag (const MouseEvent& e) override
+            {
+                if (! isEnabled() || e.mouseWasClicked()) return;
+                const double per = (getMaximum() - getMinimum()) / (e.mods.isShiftDown() ? 5000.0 : 500.0);
+                setValue (from + e.getDistanceFromDragStartX() * per, sendNotificationSync);
+            }
+            double from = 0.0;
+        };
+        FineBar low, high;
         TextButton lowNow { "Low = now" }, highNow { "High = now" }, removeBtn { "X" };
         ToggleButton reversed;
     };
@@ -7335,6 +7409,17 @@ private:
             if (const int i = engine.panelTargetParam (address, program, slot, t); i >= 0)
                 return plugin->parameterText (i, v);
         return {};
+    }
+
+    bool valueFor (int index, const String& text, float& v)
+    {
+        auto* k = now();
+        if (k == nullptr || index < 0 || index >= (int) k->targets.size()) return false;
+        const auto& t = k->targets[(size_t) index];
+        if (auto* plugin = engine.getPlugin (address, program, slot, t.effect))
+            if (const int i = engine.panelTargetParam (address, program, slot, t); i >= 0)
+                return plugin->parameterValueForText (i, text, v);
+        return false;
     }
 
     bool valueNow (int index, float& v)

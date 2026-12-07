@@ -360,6 +360,18 @@ String RemotePlugin::parameterText (int index, float value)
     return in.readString();
 }
 
+bool RemotePlugin::parameterValueForText (int index, const String& text, float& value)
+{
+    MemoryOutputStream out;
+    out.writeInt (index);
+    out.writeString (text);
+    MemoryBlock resp;
+    if (! request (ipc::Msg::getParameterValueForText, out.getMemoryBlock(), 300, &resp) || resp.getSize() < sizeof (float)) return false;
+    MemoryInputStream in (resp, false);
+    value = in.readFloat();
+    return true;
+}
+
 bool RemotePlugin::pollParameterValue (int index, float& value)
 {
     MemoryOutputStream out;

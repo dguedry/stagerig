@@ -6516,8 +6516,13 @@ void Engine::setPanelKnob (int inputIndex, int program, int slot, int knob, floa
         if (t.isOnOff())
         {
             const bool off = t.at (v) < 0.5f;
-            if (const auto* chain = defPtr->chainFor (slot); chain != nullptr && t.effect >= 0 && t.effect < (int) chain->size() && (*chain)[(size_t) t.effect].bypassed != off)
-                setEffectBypassed (inputIndex, program, slot, t.effect, off);
+            /* As it is now, not as the sound has it written: a song's part may
+               have the effect on or off for itself, and the switch works on that. */
+            if (const auto* chain = defPtr->chainFor (slot); chain != nullptr && t.effect >= 0 && t.effect < (int) chain->size())
+            {
+                const bool offNow = validInput (inputIndex) ? effectBypassedNow (inputIndex, program, slot, t.effect) : (*chain)[(size_t) t.effect].bypassed;
+                if (offNow != off) setEffectBypassed (inputIndex, program, slot, t.effect, off);
+            }
             continue;
         }
         if (auto* plugin = getPlugin (inputIndex, program, slot, t.effect))

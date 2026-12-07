@@ -1132,17 +1132,19 @@ are made:
 2. **+ Add a setting it turns...** and choose an effect and one of its
    settings, or the effect's own **On / off**. Add as many as the knob should
    turn.
-3. Set each setting's two ends. **Open the effects' windows**, put the plugin
-   where the bottom of the knob should leave it and click **Low = now**; then
-   where the top should, and click **High = now**. Or drag the two bars. A
-   high end below the low one turns that setting the other way.
+3. Set each setting's two ends: where the bottom of the knob leaves it, and
+   where the top does. Drag a bar, or double-click it and type the value as
+   the plugin shows it. Or **Open the effects' windows**, put the plugin
+   where an end should be and click **Low = now** or **High = now**. A high
+   end below the low one turns that setting the other way.
 4. **Keyboard knob or pedal** gives it a controller, so a real knob turns it
    too. On a sound's or an input's effects it is that input's controller; on
    an output's or a send's effects it works from any keyboard, as an output's
    volume does.
 
-The knobs then sit in a row under the effects. They are saved with your
-setup, and **Keep these effects...** keeps them with the effects, so a set
+The knobs then sit in a box under the effects. Under each is what it turns,
+the effect and the setting, and pointing at one lights up the effects it
+turns. They are saved with your setup, and **Keep these effects...** keeps them with the effects, so a set
 you add somewhere else arrives with its panel.
 
 
