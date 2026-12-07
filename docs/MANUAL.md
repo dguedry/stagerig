@@ -1137,15 +1137,16 @@ are made:
    where the top should, and click **High = now**. Or drag the two bars. A
    high end below the low one turns that setting the other way.
 4. **Keyboard knob or pedal** gives it a controller, so a real knob turns it
-   too. (Not for an output's or a send's effects: no keyboard plays into
-   those, and their knobs are turned on the screen.)
+   too. On a sound's or an input's effects it is that input's controller; on
+   an output's or a send's effects it works from any keyboard, as an output's
+   volume does.
 
 The knobs then sit in a row under the effects. They are saved with your
 setup, and **Keep these effects...** keeps them with the effects, so a set
 you add somewhere else arrives with its panel.
 
-A knob on the screen does not move when the keyboard's knob turns it; the
-sound does.
+On a sound's or an input's effects, a knob on the screen does not move when
+the keyboard's knob turns it; the sound does.
 
 ### Input effects: the same whatever the sound
 

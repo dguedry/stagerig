@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+
 #include "Tuner.h"
 #include "Model.h"
 #include "PluginHost.h"
@@ -943,7 +945,7 @@ private:
     struct Event
     {
         enum Type { programChange, learn, touched, pluginDied, pluginLoaded, tapTempo, pedalLearn,
-                    songStep, editorClosed, outputVolume, outputLearn,
+                    songStep, editorClosed, outputVolume, outputLearn, rigPanelCC,
                     transport, trackFinished, sectionPedal, sectionEntered, mappedSwitch,
                     linkTempo, linkStartStop, clockTempo, clockStartStop, surfaceKnob, surfaceButton, surfaceLearn, tunerPedal };
         Type type; int input = 0, a = 0, b = 0, c = 0, d = 0;
@@ -1077,6 +1079,13 @@ private:
     std::atomic<uint32_t> tunerWritten { 0 };
     int tunerInput = -1;
     bool tunerMute = true;
+    /* The controllers given to panel knobs on an output's or a send's effects:
+       like an output's volume they belong to the rig, and are heard on any
+       input and channel. The MIDI thread leaves the newest value of each and
+       asks the message thread, once, to turn the knobs. */
+    std::array<std::atomic<bool>, 128> rigPanelCC {}, rigPanelPending {};
+    std::array<std::atomic<int>, 128> rigPanelValue {};
+    void refreshRigPanelCCs();
     std::atomic<int> outputLearn { -1 };                        // which output is waiting for its volume controller
     juce::StringArray lastDeviceWarnings;
     pthread_t callbackThread {};

@@ -7260,12 +7260,8 @@ private:
     {
         auto* k = now();
         for (auto* c : std::initializer_list<Component*> { &nameEd, &ccBox, &trySlider, &addBtn, &removeBtn }) c->setEnabled (k != nullptr);
-        // No keyboard plays into an output or a send, so no controller reaches a knob there: it is turned on the screen.
         if (Engine::isOutputAddress (address) || Engine::isSendAddress (address))
-        {
-            ccBox.setEnabled (false);
-            ccBox.setTooltip ("An output's or a send's knobs are turned on the screen: no keyboard plays into them");
-        }
+            ccBox.setTooltip ("A controller that turns it too, from any keyboard: an output's and a send's knobs belong to the rig, as an output's volume does");
         targetRows.clear();
         if (k != nullptr)
         {

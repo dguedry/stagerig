@@ -1559,6 +1559,8 @@ StringArray Engine::deviceWarnings() const
 
 void Engine::notifyContent (int inputIndex, int program)
 {
+    if (isOutputAddress (inputIndex) || isSendAddress (inputIndex)) refreshRigPanelCCs();      // their knobs' controllers, as they now are
+
     if (isOutputAddress (inputIndex))
         listeners.call ([] (Listener& l) { l.outputsChanged(); });
     else if (isInputRackAddress (inputIndex))
@@ -2121,6 +2123,8 @@ ProgramDef* Engine::defFor (int inputIndex, int program)
 //==============================================================================
 void Engine::buildOutputs()
 {
+    refreshRigPanelCCs();
+
     std::vector<std::unique_ptr<OutputRuntime>> built;
     for (int o = 0; o < (int) setup.outputs.size(); ++o)
     {
@@ -2147,6 +2151,8 @@ void Engine::buildOutputs()
 //==============================================================================
 void Engine::buildSends()
 {
+    refreshRigPanelCCs();
+
     std::vector<std::unique_ptr<SendRuntime>> built;
     for (int k = 0; k < (int) setup.sends.size() && k < Setup::maxSends; ++k)
     {
@@ -6433,6 +6439,19 @@ void Engine::resolveMappings (ProgramRuntime& rt, const ProgramDef& def)
     rt.mappings = std::move (resolved);
 }
 
+void Engine::refreshRigPanelCCs()
+{
+    std::array<bool, 128> used {};
+    auto look = [&used] (const ProgramDef& chain)
+    {
+        for (const auto& k : chain.panel)
+            if (k.cc > 0 && k.cc < 128) used[(size_t) k.cc] = true;
+    };
+    for (const auto& o : setup.outputs) look (o.chain);
+    for (const auto& sd : setup.sends)  look (sd.chain);
+    for (size_t c = 0; c < used.size(); ++c) rigPanelCC[c].store (used[c]);
+}
+
 int Engine::panelTargetParam (int inputIndex, int program, int slot, const PanelKnob::Target& t) const
 {
     if (auto* plugin = getPlugin (inputIndex, program, slot, t.effect)) return panelParamIndex (*plugin, t);
@@ -6677,6 +6696,25 @@ void Engine::handleAsyncUpdate()
                 setOutputVolumeCC (e.input, e.a);
                 listeners.call ([o = e.input, cc = e.a] (Listener& l) { l.outputVolumeLearned (o, cc); });
                 break;
+
+            case Event::rigPanelCC:
+            {
+                const int cc = e.a;
+                if (cc <= 0 || cc > 127) break;
+                rigPanelPending[(size_t) cc].store (false);
+                const float v = (float) rigPanelValue[(size_t) cc].load() / 127.0f;
+                auto turn = [&] (int address, const ProgramDef& chain)
+                {
+                    bool any = false;
+                    int n = 0;
+                    for (const auto& k : chain.panel)
+                        if (k.slot == -1) { if (k.cc == cc) { setPanelKnob (address, 0, -1, n, v); any = true; } ++n; }
+                    if (any) notifyContent (address, 0);       // the knob on the screen goes with it
+                };
+                for (int o = 0; o < (int) setup.outputs.size(); ++o) turn (outputAddress (o), setup.outputs[(size_t) o].chain);
+                for (int k = 0; k < (int) setup.sends.size(); ++k)   turn (sendAddress (k), setup.sends[(size_t) k].chain);
+                break;
+            }
 
             case Event::outputVolume:
                 // The audio thread already moved the gain; this keeps the model and the fader with it.
@@ -7241,6 +7279,13 @@ void Engine::routeMidi (InputRuntime& in, int i, const MidiMessage& m, int64 exa
             return;
         }
         const int cc = m.getControllerNumber();
+        if (cc > 0 && cc < 128 && rigPanelCC[(size_t) cc].load (std::memory_order_relaxed))
+        {
+            // A panel knob on an output's or a send's effects: turned on the message thread, the newest value only
+            rigPanelValue[(size_t) cc].store (m.getControllerValue(), std::memory_order_relaxed);
+            if (! rigPanelPending[(size_t) cc].exchange (true)) postEvent ({ Event::rigPanelCC, i, cc, 0, 0, 0 });
+            return;
+        }
         for (int o = 0; o < (int) outputs.size(); ++o)
             if (cc > 0 && outputs[(size_t) o]->volumeCC.load (std::memory_order_relaxed) == cc)
             {

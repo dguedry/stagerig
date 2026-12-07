@@ -4682,6 +4682,42 @@ int main()
             std::printf ("     through the master chain: ch3 %.3f\n", r[2]);
             CHECK (r[2] > 0.01f);
             CHECK (engine.getSetup().outputs[(size_t) mon].chain.effects.size() == 1);
+
+            /* A panel knob on the master effects, given a controller: any input's
+               knob turns it, as an output's volume is turned; and the switch it
+               also has is the effect off and on. */
+            const int oa = Engine::outputAddress (mon);
+            if (auto* mfx = engine.getPlugin (oa, 0, -1, 0); mfx != nullptr && ! mfx->getParameters().empty())
+            {
+                const auto& par = mfx->getParameters().front();
+                PanelKnob k;
+                k.name = "Width"; k.cc = 22;
+                PanelKnob::Target t; t.effect = 0; t.paramId = par.id; t.paramName = par.name; t.minValue = 0.25f; t.maxValue = 0.75f;
+                k.targets = { t };
+                PanelKnob sw;
+                sw.name = "In"; sw.isSwitch = true; sw.value = 1.0f; sw.cc = 23;
+                PanelKnob::Target on; on.effect = 0; on.paramId = "#on";
+                sw.targets = { on };
+                engine.setPanel (oa, 0, -1, { k, sw });
+                auto parNow = [&] { float v = -1.0f; mfx->fetchParameterValue (par.index, v); return v; };
+                const float parWas = parNow();
+                engine.injectMidi (1, MidiMessage::controllerEvent (3, 22, 127));
+                pump (120);
+                std::printf ("     master panel knob from CC 22: %s at %f\n", par.name.toRawUTF8(), parNow());
+                CHECK (std::abs (parNow() - 0.75f) < 0.02f);
+                CHECK (std::abs (engine.getPanel (oa, 0, -1)[0].value - 1.0f) < 0.01f);      // the knob on the screen went with it
+                engine.injectMidi (1, MidiMessage::controllerEvent (3, 22, 0));
+                pump (120);
+                CHECK (std::abs (parNow() - 0.25f) < 0.02f);
+                engine.injectMidi (1, MidiMessage::controllerEvent (3, 23, 0));
+                pump (120);
+                CHECK (engine.getSetup().outputs[(size_t) mon].chain.effects[0].bypassed);
+                engine.injectMidi (1, MidiMessage::controllerEvent (3, 23, 127));
+                pump (120);
+                CHECK (! engine.getSetup().outputs[(size_t) mon].chain.effects[0].bypassed);
+                engine.setPanel (oa, 0, -1, {});
+                mfx->setParameterValue (par.index, parWas);
+            }
         }
 
         // A volume controller, on any input: CC 7 at 0 is silence, at 127 full.
