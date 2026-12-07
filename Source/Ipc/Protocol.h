@@ -96,6 +96,7 @@ enum class Msg : uint32_t
     quit,
     getPrograms,          // -> count, then each program's name
     setProgram,           // index
+    getParameterText,     // index, value -> what the plugin's own window would show there ("+5.0 dB")
 
     // plugin -> host
     response = 100,       // requestId matches; payload: ok(bool), then request-specific data

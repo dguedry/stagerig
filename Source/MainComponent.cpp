@@ -1010,7 +1010,7 @@ public:
         resized();
     }
 
-    static constexpr int panelHeight = 62;
+    static constexpr int panelHeight = 80;
     int preferredHeight() const { return (int) rows.size() * rowHeight + (controls.empty() ? 0 : panelHeight) + (addBtn.isVisible() ? rowHeight : 0); }
 
     void resized() override
@@ -1022,7 +1022,7 @@ public:
         {
             auto strip = r.removeFromTop (panelHeight).reduced (0, 2);
             strip.removeFromLeft (18);
-            const int each = jlimit (44, 76, strip.getWidth() / jmax (1, (int) controls.size()));
+            const int each = jlimit (48, 92, strip.getWidth() / jmax (1, (int) controls.size()));
             for (auto& c : controls) c->setBounds (strip.removeFromLeft (each));
         }
         auto last = r.removeFromTop (rowHeight).reduced (0, 2);
@@ -1044,7 +1044,7 @@ private:
         {
             label.setText (k.name, dontSendNotification);
             label.setJustificationType (Justification::centred);
-            label.setFont (FontOptions (11.0f));
+            label.setFont (FontOptions (12.0f));
             label.setMinimumHorizontalScale (0.7f);
             label.setInterceptsMouseClicks (false, false);
             addAndMakeVisible (label);
@@ -7079,13 +7079,18 @@ public:
     {
         for (auto* c : std::initializer_list<Component*> { &knobBox, &newKnobBtn, &newSwitchBtn, &removeBtn, &nameLabel, &nameEd, &ccLabel, &ccBox, &turnsLabel, &view, &addBtn, &windowsBtn, &hint, &tryLabel, &trySlider })
             addAndMakeVisible (c);
-        windowsBtn.setTooltip ("Opens each effect's own window, to set it where an end of the knob should put it");
+        windowsBtn.setTooltip ("Opens the windows of the effects this knob turns, to set each where an end of the knob should put it");
         windowsBtn.onClick = [this]
         {
+            // Those this knob turns; every effect's when it turns nothing yet
+            std::set<int> wanted;
+            if (auto* k = now())
+                for (const auto& t : k->targets) wanted.insert (t.effect);
             if (const auto* def = engine.programAt (address, program))
                 if (const auto* chain = def->chainFor (slot))
                     for (int e = 0; e < (int) chain->size(); ++e)
-                        if ((*chain)[(size_t) e].kind == EffectDef::Kind::plugin && engine.isPluginAlive (address, program, slot, e))
+                        if ((*chain)[(size_t) e].kind == EffectDef::Kind::plugin && engine.isPluginAlive (address, program, slot, e)
+                            && (wanted.empty() || wanted.count (e) > 0))
                             owner.openPluginEditor (address, program, slot, e);
         };
         view.setViewedComponent (&list, false);
@@ -7095,7 +7100,7 @@ public:
         turnsLabel.setText ("WHAT IT TURNS", dontSendNotification);
         turnsLabel.setFont (FontOptions (12.0f, Font::bold));
         tryLabel.setText ("Try it", dontSendNotification);
-        hint.setFont (FontOptions (12.0f));
+        hint.setFont (FontOptions (13.0f));
         hint.setColour (Label::textColourId, textDim);
         hint.setJustificationType (Justification::topLeft);
         hint.setText ("For each setting: put the plugin where the knob's bottom should leave it and click Low = now, then where its top should, "
@@ -7173,8 +7178,18 @@ private:
             for (auto* sl : { &low, &high })
             {
                 sl->setSliderStyle (Slider::LinearBar);
-                sl->setRange (0.0, 100.0, 0.1);
-                sl->setTextValueSuffix (" %");
+                sl->setRange (0.0, 100.0, 0.01);
+                // As the plugin's own window words it ("+5.0 dB"); a plugin that will not say gets a percentage
+                sl->textFromValueFunction = [this] (double v)
+                {
+                    const auto text = editor.textAt (index, (float) v / 100.0f);
+                    return text.isNotEmpty() ? text : String (v, 1) + " %";
+                };
+                sl->setTextBoxIsEditable (false);
+                /* Dragged finely, from where it is: a level's useful travel is often a
+                   few hundredths of the whole (a gain that runs to +36 dB). */
+                sl->setVelocityBasedMode (true);
+                sl->setVelocityModeParameters (1.0, 1, 0.0, false);
                 addAndMakeVisible (sl);
             }
             low.setValue (t.minValue * 100.0, dontSendNotification);
@@ -7197,9 +7212,9 @@ private:
             removeBtn.setBounds (r.removeFromRight (26)); r.removeFromRight (6);
             if (onOff) { reversed.setBounds (r.removeFromRight (200)); name.setBounds (r); return; }
             highNow.setBounds (r.removeFromRight (84)); r.removeFromRight (4);
-            high.setBounds (r.removeFromRight (70));    r.removeFromRight (10);
+            high.setBounds (r.removeFromRight (90));    r.removeFromRight (10);
             lowNow.setBounds (r.removeFromRight (80));  r.removeFromRight (4);
-            low.setBounds (r.removeFromRight (70));     r.removeFromRight (8);
+            low.setBounds (r.removeFromRight (90));     r.removeFromRight (8);
             name.setBounds (r);
         }
 
@@ -7311,6 +7326,17 @@ private:
         commit (false);
     }
 
+    String textAt (int index, float v)
+    {
+        auto* k = now();
+        if (k == nullptr || index < 0 || index >= (int) k->targets.size()) return {};
+        const auto& t = k->targets[(size_t) index];
+        if (auto* plugin = engine.getPlugin (address, program, slot, t.effect))
+            if (const int i = engine.panelTargetParam (address, program, slot, t); i >= 0)
+                return plugin->parameterText (i, v);
+        return {};
+    }
+
     bool valueNow (int index, float& v)
     {
         auto* k = now();
@@ -7390,7 +7416,7 @@ void MainComponent::editPanel (int address, int program, int slot)
     const auto* chain = def != nullptr ? def->chainFor (slot) : nullptr;
     if (chain == nullptr || chain->empty()) { showStatus ("Add an effect first: the knobs are for the effects here."); return; }
     auto* content = new PanelEditor (engine, *this, address, program, slot);
-    content->setSize (640, 430);
+    content->setSize (700, 430);
     perf::theme::launchDialog (content, "Knobs for these effects", 0, 0);
 }
 

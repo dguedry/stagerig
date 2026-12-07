@@ -2828,6 +2828,8 @@ int main()
                         render (engine, 5);
                         std::printf ("     panel knob from CC 21: level %f\n", levelNow());
                         CHECK (std::abs (levelNow() - 0.6f) < 0.02f);
+                        pump (150);
+                        CHECK (std::abs (engine.getPanel (0, 0, 0)[0].value - 1.0f) < 0.01f);       // the knob on the screen went with it
                         // Kept and read back, the panel comes too; added after another effect, it points at its own
                         std::vector<EffectDef> pe; std::vector<MappingDef> pm; std::vector<PanelKnob> pp;
                         CHECK (engine.captureEffects (0, 0, 0, pe, pm, &pp));

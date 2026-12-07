@@ -198,6 +198,7 @@ struct Engine::MappingRuntime
     EffectRuntime* effectNode = nullptr;
     int sendIndex = -1;            // the sound's send to Setup::sends[sendIndex] instead
     bool wasHigh = false;          // audio thread: for the toggle's edge
+    int panelKnob = -1;            // a panel knob's controller: which of its chain's knobs, on the first thing it turns
 };
 
 /* A keyboard speaking MIDI 2.0 sends each controller, channel pressure and
@@ -539,6 +540,7 @@ Engine::Engine (PluginHost& h, PropertiesFile& s, bool startAudioDevice) : host 
 
 Engine::~Engine()
 {
+    *stillHere = false;
     stopTimer();
     cancelPendingUpdate();
     midiDeviceList.reset();
@@ -6405,16 +6407,20 @@ void Engine::resolveMappings (ProgramRuntime& rt, const ProgramDef& def)
        thing the knob turns, over the same range, on the audio thread as any
        mapping does. They come after the sound's own mappings, whose places in
        the list are the definition's. */
+    std::map<int, int> knobsSeen;       // per chain: a knob's place among its chain's
     for (const auto& k : def.panel)
     {
+        const int place = knobsSeen[k.slot]++;
         if (k.cc <= 0 || ProgramDef::isMidiChain (k.slot)) continue;
         auto* chain = runtimeChainFor (rt, k.slot);
         if (chain == nullptr) continue;
+        bool first = true;
         for (const auto& t : k.targets)
         {
             if (t.effect < 0 || t.effect >= (int) chain->size()) continue;
             auto* node = (*chain)[(size_t) t.effect].get();
             MappingRuntime mr;
+            if (first) { mr.panelKnob = place; first = false; }
             mr.def.source = MappingDef::Source::CC;
             mr.def.number = k.cc;
             mr.def.slot = k.slot;
@@ -6696,6 +6702,35 @@ void Engine::handleAsyncUpdate()
                 setOutputVolumeCC (e.input, e.a);
                 listeners.call ([o = e.input, cc = e.a] (Listener& l) { l.outputVolumeLearned (o, cc); });
                 break;
+
+            case Event::panelMoved:
+            {
+                // a = program, b = the chain, c = which of its knobs, d = where, in 14 bits
+                auto* def = defFor (e.input, e.a);
+                if (def == nullptr) break;
+                int n = 0;
+                for (auto& k : def->panel)
+                    if (k.slot == e.b && n++ == e.c)
+                    {
+                        k.value = jlimit (0.0f, 1.0f, (float) e.d / 16383.0f);
+                        if (k.isSwitch) k.value = k.value >= 0.5f ? 1.0f : 0.0f;
+                        break;
+                    }
+                panelMovedAt.insert ({ e.input, e.a });
+                if (! panelNotifyQueued)
+                {
+                    panelNotifyQueued = true;
+                    Timer::callAfterDelay (60, [this, here = stillHere]
+                    {
+                        if (! *here) return;
+                        panelNotifyQueued = false;
+                        const auto at = std::move (panelMovedAt);
+                        panelMovedAt.clear();
+                        for (const auto& [address, program] : at) notifyContent (address, program);
+                    });
+                }
+                break;
+            }
 
             case Event::rigPanelCC:
             {
@@ -8038,6 +8073,9 @@ bool Engine::applyMappings (ProgramRuntime& prog, const MidiMessage& m)
     for (auto& map : prog.mappings)
     {
         if (! mappingMatches (map.def, m)) continue;
+        if (map.panelKnob >= 0)         // the knob on the screen goes where the controller put it
+            postEvent ({ Event::panelMoved, prog.address.load (std::memory_order_relaxed), prog.program, map.def.slot, map.panelKnob,
+                         roundToInt (normalisedValueOf (m, map.def.source, prog.exact) * 16383.0f) });
         if (map.builtIn != MappingRuntime::none)
         {
             /* The instrument or effect itself. Changed here, at once, and

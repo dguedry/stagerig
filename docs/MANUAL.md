@@ -1145,8 +1145,6 @@ The knobs then sit in a row under the effects. They are saved with your
 setup, and **Keep these effects...** keeps them with the effects, so a set
 you add somewhere else arrives with its panel.
 
-On a sound's or an input's effects, a knob on the screen does not move when
-the keyboard's knob turns it; the sound does.
 
 ### Input effects: the same whatever the sound
 

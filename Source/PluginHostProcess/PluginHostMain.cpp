@@ -280,6 +280,18 @@ private:
                 return ok (out);
             }
 
+            case ipc::Msg::getParameterText:
+            {
+                auto* p = paramAt (in.readInt());
+                const float v = in.readFloat();
+                if (p == nullptr) return fail ("bad parameter");
+                auto text = p->getText (jlimit (0.0f, 1.0f, v), 32).trim();
+                if (const auto unit = p->getLabel().trim(); unit.isNotEmpty() && ! text.endsWithIgnoreCase (unit)) text << " " << unit;
+                MemoryOutputStream out;
+                out.writeString (text);
+                return ok (out);
+            }
+
             case ipc::Msg::setParameterValue:
             {
                 auto* p = paramAt (in.readInt());

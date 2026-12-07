@@ -349,6 +349,17 @@ bool RemotePlugin::fetchParameterValue (int index, float& value)
     return true;
 }
 
+String RemotePlugin::parameterText (int index, float value)
+{
+    MemoryOutputStream out;
+    out.writeInt (index);
+    out.writeFloat (value);
+    MemoryBlock resp;
+    if (! request (ipc::Msg::getParameterText, out.getMemoryBlock(), 300, &resp)) return {};
+    MemoryInputStream in (resp, false);
+    return in.readString();
+}
+
 bool RemotePlugin::pollParameterValue (int index, float& value)
 {
     MemoryOutputStream out;

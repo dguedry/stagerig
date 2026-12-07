@@ -77,6 +77,9 @@ public:
     float getCachedParameterValue (int index) const;
     /** Round trip to the plugin for the current value. */
     bool fetchParameterValue (int index, float& value);
+    /** What the plugin's own window would show for the parameter at `value`
+        (0..1): "+5.0 dB", "2500 Hz". Empty when it will not say. */
+    juce::String parameterText (int index, float value);
 
     /** The same, but gives up almost immediately. For polling on the message
         thread, where a plugin that has stopped answering must cost a frame

@@ -945,7 +945,7 @@ private:
     struct Event
     {
         enum Type { programChange, learn, touched, pluginDied, pluginLoaded, tapTempo, pedalLearn,
-                    songStep, editorClosed, outputVolume, outputLearn, rigPanelCC,
+                    songStep, editorClosed, outputVolume, outputLearn, rigPanelCC, panelMoved,
                     transport, trackFinished, sectionPedal, sectionEntered, mappedSwitch,
                     linkTempo, linkStartStop, clockTempo, clockStartStop, surfaceKnob, surfaceButton, surfaceLearn, tunerPedal };
         Type type; int input = 0, a = 0, b = 0, c = 0, d = 0;
@@ -1086,6 +1086,12 @@ private:
     std::array<std::atomic<bool>, 128> rigPanelCC {}, rigPanelPending {};
     std::array<std::atomic<int>, 128> rigPanelValue {};
     void refreshRigPanelCCs();
+    /* A panel knob turned by its controller, on the audio thread: where it now
+       stands is put in the setup, and the screen is told a moment later, once
+       for a whole sweep. */
+    std::set<std::pair<int, int>> panelMovedAt;
+    bool panelNotifyQueued = false;
+    std::shared_ptr<bool> stillHere = std::make_shared<bool> (true);
     std::atomic<int> outputLearn { -1 };                        // which output is waiting for its volume controller
     juce::StringArray lastDeviceWarnings;
     pthread_t callbackThread {};
