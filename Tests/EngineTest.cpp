@@ -4717,6 +4717,29 @@ int main()
                 engine.injectMidi (1, MidiMessage::controllerEvent (3, 23, 127));
                 pump (120);
                 CHECK (! engine.getSetup().outputs[(size_t) mon].chain.effects[0].bypassed);
+
+                /* A rig knob's controller is not used up: the same CC still
+                   reaches everything else on it (here, the output's volume). */
+                engine.setOutputVolumeCC (mon, 22);
+                engine.injectMidi (1, MidiMessage::controllerEvent (3, 22, 0));
+                pump (120);
+                std::printf ("     CC 22 also turns the volume: %.1f dB, knob at %f\n",
+                             engine.getSetup().outputs[(size_t) mon].gainDb, parNow());
+                CHECK (engine.getSetup().outputs[(size_t) mon].gainDb < -40.0f);
+                CHECK (std::abs (parNow() - 0.25f) < 0.02f);
+                engine.injectMidi (1, MidiMessage::controllerEvent (3, 22, 127));
+                pump (120);
+                CHECK (std::abs (engine.getSetup().outputs[(size_t) mon].gainDb) < 0.01f);
+                CHECK (std::abs (parNow() - 0.75f) < 0.02f);
+                engine.setOutputVolumeCC (mon, 0);
+
+                // The knobs are saved with the output, and come back with it
+                {
+                    const auto saved = Setup::fromVar (engine.captureSetup().toVar());
+                    const auto& p = saved.outputs[(size_t) mon].chain.panel;
+                    CHECK (p.size() == 2 && p[0].name == "Width" && p[0].cc == 22 && p[1].isSwitch && p[1].cc == 23);
+                    CHECK (p.size() == 2 && p[0].targets.size() == 1 && p[0].targets[0].paramId == par.id);
+                }
                 engine.setPanel (oa, 0, -1, {});
                 mfx->setParameterValue (par.index, parWas);
             }

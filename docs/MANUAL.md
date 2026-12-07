@@ -543,6 +543,9 @@ sound made with Dexed's VST3, played here by its LV2 -- plays the same sound,
 carried over when the plugin keeps it the same way in each version, which
 those made with JUCE do (Surge XT, Dexed, Vital and many more); one that does
 not keeps its own default sound and the status line says so.
+
+Sets of effects are shared in the same library: see
+[Ready effects](#ready-effects-a-set-of-effects-kept-as-it-was-set).
 Where nothing near enough is here, the sound still opens and asks: for each
 instrument it named that this computer lacks, pick one of yours to play it
 with -- your sampled instruments of its kind first, then every instrument
@@ -1101,8 +1104,9 @@ and MIDI-controlled effects work.
 When some effects sound right together -- an EQ into an exciter, a compressor
 into a reverb -- keep them, and they can go anywhere else in one step.
 
-- **To keep them:** the chain's **+ Add effect...** button (an instrument's
-  **+ Add...**), then **Ready effects ▸ Keep these effects...**. Give them a
+- **To keep them:** **Keep...** beside the chain's **+ Add effect...** button,
+  or **+ Add effect... ▸ Ready effects ▸ Keep these effects...** (an
+  instrument's **+ Add... ▸ Ready effects**). Give them a
   name and a kind. What is kept is every effect plugin in that chain, in
   order, each as it is set now, and the knobs and pedals that are on them.
 - **To use them:** **+ Add effect... ▸ Ready effects**, under the kind you
@@ -1117,6 +1121,10 @@ plugin is not on this computer is greyed out and names what it needs.
 They are files, one each, in `~/.config/StageRig/My effects/`
 (`*.stagerig-effects`). Copy one to another computer's folder and it is
 there too.
+
+**The quick way:** once a chain holds an effect, **Keep...** and **Share...**
+sit beside **+ Add effect...**. Share signs you in if needed and opens the
+share form for the effects in front of you.
 
 **Sharing them, and using other players' sets.** **+ Add effect... ▸ Ready
 effects ▸ Community library...** opens the community library on its sets of

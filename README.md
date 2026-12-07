@@ -145,6 +145,12 @@ other plugin, and it plays sampled instruments itself.
   for the solo -- and a level meter on the laptop and on the tablet. Effects
   get MIDI too, so a vocoder or harmoniser plays from the keyboard.
 - **Insert effects** per instrument and per sound.
+- **Your own effects rack.** Give a set of effects a panel of knobs and
+  switches you name, each turning one or more settings at once (one
+  *Process* knob raising an EQ's highs and an exciter together), turned on
+  screen or from a keyboard knob, wheel or pedal. Keep the set as a **ready
+  effect** and add it in one step to an instrument, a sound, an input, a
+  send or the main output, or share it in the community library.
 - **Outputs on the interface's channels.** Each input lands on an output -- a
   pair of the interface's output channels -- so the keyboards, the vocal and
   the guitar can reach the desk on separate channels; every output has a

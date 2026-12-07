@@ -961,6 +961,13 @@ public:
         addChildComponent (addBtn);
         addBtn.setVisible (! isMidi());
         addBtn.onClick = [this] { showAddMenu(); };
+        // Keeping and sharing what is here, in plain sight beside Add: shown once there is an effect to keep
+        addChildComponent (keepBtn);
+        addChildComponent (shareBtn);
+        keepBtn.setTooltip ("Keep these effects as they are set, with their knobs, under a name: Add effect > Ready effects then puts them anywhere");
+        shareBtn.setTooltip ("Share these effects, as they are set and with their knobs, with other players in the community library");
+        keepBtn.onClick  = [this] { const auto a = address(); owner.keepEffects (a.first, a.second, slot); };
+        shareBtn.onClick = [this] { const auto a = address(); owner.showEffectsLibrary (a.first, a.second, slot, true); };
         if (slot >= 0) addBtn.setButtonText ("+ Add...");
         addBtn.setTooltip (slot < 0 ? "Add an effect on everything in this sound, after the instruments"
                                     : "Add to this instrument: an effect on its sound, or a MIDI effect or a send to a MIDI device for its notes before the sound");
@@ -1007,6 +1014,10 @@ public:
             }
         }
         for (size_t i = 0; i < knobs.size(); ++i) controls[i]->show (knobs[i], effects);
+        bool anyPlugin = false;
+        for (const auto& e : effects) anyPlugin = anyPlugin || e.kind == EffectDef::Kind::plugin;
+        keepBtn.setVisible (anyPlugin && ! isMidi());
+        shareBtn.setVisible (anyPlugin && ! isMidi());
         lit.clear();
         resized();
     }
@@ -1030,6 +1041,9 @@ public:
         }
         auto last = r.removeFromTop (rowHeight).reduced (0, 2);
         addBtn.setBounds (last.removeFromRight (110));
+        last.removeFromRight (6);
+        if (shareBtn.isVisible()) { shareBtn.setBounds (last.removeFromRight (70)); last.removeFromRight (6); }
+        if (keepBtn.isVisible())  keepBtn.setBounds (last.removeFromRight (70));
     }
 
     void paint (Graphics& g) override
@@ -1686,6 +1700,7 @@ private:
     int slot;
     TextButton addBtn { "+ Add effect..." };
     std::vector<std::unique_ptr<Row>> rows;
+    TextButton keepBtn { "Keep..." }, shareBtn { "Share..." };
     std::vector<std::unique_ptr<PanelControl>> controls;
     Rectangle<int> panelBox;
     std::vector<int> lit;
@@ -7178,7 +7193,31 @@ public:
         nameEd.onTextChange   = [this] { if (auto* k = now()) { k->name = nameEd.getText().trim(); commit (false); } };
         nameEd.onFocusLost    = [this] { fillKnobBox(); };
         nameEd.onReturnKey    = [this] { fillKnobBox(); };
-        ccBox.onChange        = [this] { if (auto* k = now()) { k->cc = jmax (0, ccBox.getSelectedId() - 1); commit (false); } };
+        ccBox.onChange        = [this]
+        {
+            auto* k = now();
+            if (k == nullptr) return;
+            const int cc = jmax (0, ccBox.getSelectedId() - 1);
+            const bool rig = Engine::isOutputAddress (address) || Engine::isSendAddress (address);
+            // On an output or a send it works from every keyboard: one already turning another of those, or an output's volume, is not taken from it
+            if (rig && cc > 0 && cc != k->cc && owner.rigControllerInUse (cc, address))
+            {
+                ccBox.setSelectedId (1 + k->cc, dontSendNotification);
+                hint.setText ("CC " + String (cc) + " already turns a knob on another output or send, or an output's volume. Pick another.", dontSendNotification);
+                return;
+            }
+            bool here = false;
+            for (int i = 0; i < (int) knobs.size(); ++i) here = here || (i != current && cc > 0 && knobs[(size_t) i].cc == cc);
+            if (here)
+            {
+                ccBox.setSelectedId (1 + k->cc, dontSendNotification);
+                hint.setText ("CC " + String (cc) + " already turns another knob here. Pick another, or take it off that one first.", dontSendNotification);
+                return;
+            }
+            k->cc = cc;
+            if (rig && cc > 0) hint.setText ("CC " + String (cc) + " now turns it from any keyboard, and still reaches the sounds too.", dontSendNotification);
+            commit (false);
+        };
         trySlider.onValueChange = [this] { if (auto* k = now()) { k->value = (float) trySlider.getValue(); engine.setPanelKnob (address, program, slot, current, k->value); owner.markDirty(); } };
         addBtn.onClick        = [this] { showAddMenu(); };
 
@@ -7241,8 +7280,16 @@ private:
                 // As the plugin's own window words it ("+5.0 dB"); a plugin that will not say gets a percentage
                 sl->textFromValueFunction = [this] (double v)
                 {
-                    const auto text = editor.textAt (index, (float) v / 100.0f);
-                    return text.isNotEmpty() ? text : String (v, 1) + " %";
+                    auto text = editor.textAt (index, (float) v / 100.0f).trim();
+                    if (text.isEmpty()) return String (v, 1) + " %";
+                    // A bare number with a long tail ("0.0000000") reads better short: "0", "2.5"
+                    if (text.containsOnly ("0123456789.-") && text.containsChar ('.'))
+                    {
+                        text = String (text.getDoubleValue(), 3);
+                        if (text.containsChar ('.')) text = text.trimCharactersAtEnd ("0").trimCharactersAtEnd (".");
+                        if (text == "-0") text = "0";
+                    }
+                    return text;
                 };
                 // Typed in the plugin's own terms too: double-click, then "2.5" or "+5 dB"
                 sl->valueFromTextFunction = [this] (const String& text)
@@ -7257,6 +7304,7 @@ private:
             }
             low.setValue (t.minValue * 100.0, dontSendNotification);
             high.setValue (t.maxValue * 100.0, dontSendNotification);
+            low.updateText(); high.updateText();     // an end at 0 is no change of value, so it would keep the bar's first "0.0000000"
             low.setTooltip ("Where the knob's bottom puts it. Drag, or double-click and type it as the plugin shows it.");
             high.setTooltip ("Where the knob's top puts it (below the other, and the knob turns it the other way). Drag, or double-click and type.");
             low.onValueChange  = [this] { editor.setEnds (index, (float) low.getValue() / 100.0f, (float) high.getValue() / 100.0f, -1.0f); };
@@ -7305,7 +7353,16 @@ private:
         ToggleButton reversed;
     };
 
-    PanelKnob* now() { return current >= 0 && current < (int) knobs.size() ? &knobs[(size_t) current] : nullptr; }
+    PanelKnob* now() { syncValues(); return current >= 0 && current < (int) knobs.size() ? &knobs[(size_t) current] : nullptr; }
+
+    /** Where each knob stands now: a controller may have turned one since the
+        window opened, and a change made here must not put it back. */
+    void syncValues()
+    {
+        const auto live = engine.getPanel (address, program, slot);
+        if (live.size() != knobs.size()) return;
+        for (size_t i = 0; i < knobs.size(); ++i) knobs[i].value = live[i].value;
+    }
 
     String effectName (int effect) const
     {
@@ -7327,6 +7384,7 @@ private:
 
     void addKnob (bool isSwitch)
     {
+        syncValues();
         PanelKnob k;
         k.isSwitch = isSwitch;
         k.value = isSwitch ? 1.0f : 0.5f;
@@ -7566,23 +7624,49 @@ void MainComponent::openEffectsFile (int address, int program, int slot)
         const auto f = fc.getResult();
         if (! f.existsAsFile()) return;
         // Kept as well, so it is under Ready effects from now on
-        const auto kept = EffectChains::myEffectsFolder (settingsFolder()).getChildFile (f.getFileName());
-        if (kept != f && ! kept.existsAsFile()) { kept.getParentDirectory().createDirectory(); f.copyFileTo (kept); }
+        auto kept = EffectChains::myEffectsFolder (settingsFolder()).getChildFile (f.getFileName());
+        if (! f.isAChildOf (EffectChains::myEffectsFolder (settingsFolder())))
+        {
+            // One of the same name kept already and different: this one is kept beside it, not lost and not over it
+            if (kept.existsAsFile() && kept.loadFileAsString() != f.loadFileAsString()) kept = kept.getNonexistentSibling (true);
+            if (! kept.existsAsFile()) { kept.getParentDirectory().createDirectory(); f.copyFileTo (kept); }
+        }
         addReadyEffects (address, program, slot, f);
     });
 }
 
-void MainComponent::showEffectsLibrary (int address, int program, int slot)
+void MainComponent::showEffectsLibrary (int address, int program, int slot, bool shareNow)
 {
     if (library == nullptr) library = std::make_unique<Library> (settings);
     LibraryWindow::Context ctx;
     ctx.effects = true;
+    ctx.shareNow = shareNow;
     ctx.library = library.get();
     ctx.host = &engine.getPluginHost();
     ctx.settingsFolder = settingsFolder();
-    ctx.openIntoProgram = [this, address, program, slot] (const File& f) { addReadyEffects (address, program, slot, f); };
-    ctx.writeProgramAsSound = [this, address, program, slot] (const File& f, String& error)
+    /* What the window was opened for, told apart from what may sit at the same
+       place later: the library window stays open while the main one is used, and
+       removing an instrument or an input moves the ones after it up. */
+    auto chainKey = [this, address, program, slot]
     {
+        const auto* def = engine.programAt (address, program);
+        if (def == nullptr || def->chainFor (slot) == nullptr) return String();
+        String key = def->name + "|" + String ((int) def->slots.size());
+        if (slot >= 0 && slot < (int) def->slots.size()) key << "|" << def->slots[(size_t) slot].displayName();
+        if (address >= 0 && address < (int) engine.getSetup().inputs.size()) key << "|" << engine.getSetup().inputs[(size_t) address].name;
+        return key;
+    };
+    const auto openedFor = chainKey();
+    const String moved = "The effects this window was opened for have moved or gone. Open it again from their + Add effect... or Share... button.";
+    ctx.openIntoProgram = [this, address, program, slot, chainKey, openedFor, moved] (const File& f) -> String
+    {
+        if (chainKey() != openedFor || openedFor.isEmpty()) return moved;
+        addReadyEffects (address, program, slot, f);
+        return {};
+    };
+    ctx.writeProgramAsSound = [this, address, program, slot, chainKey, openedFor, moved] (const File& f, String& error)
+    {
+        if (chainKey() != openedFor || openedFor.isEmpty()) { error = moved; return false; }
         std::vector<EffectDef> effects;
         std::vector<MappingDef> mappings;
         std::vector<PanelKnob> panel;
@@ -7631,6 +7715,32 @@ void MainComponent::addReadyEffects (int address, int program, int slot, const F
             for (const auto& have : def->panel) used = used || have.cc == k.cc;
             if (used) { k.cc = 0; ++taken; }
         }
+    /* On an output or a send no sound's mappings run: a kept knob or pedal
+       mapping becomes a knob of the panel there, which works from any keyboard,
+       and pitch bend or pressure, which a panel cannot take, is left out. */
+    const bool rigChain = Engine::isOutputAddress (address) || Engine::isSendAddress (address);
+    int dropped = 0;
+    if (rigChain)
+    {
+        for (const auto& m : mappings)
+        {
+            if (m.source != MappingDef::Source::CC || m.effect < 0) { ++dropped; continue; }
+            PanelKnob k;
+            k.name = m.paramName.isNotEmpty() ? m.paramName : "CC " + String (m.number);
+            k.cc = m.number;
+            k.slot = slot;
+            k.targets.push_back ({ m.effect, m.paramId, m.paramName, m.minValue, m.maxValue });
+            panel.push_back (k);
+        }
+        mappings.clear();
+        // A controller already turning another output's or send's knob, or an output's volume, stays with that
+        for (auto& k : panel)
+            if (k.cc > 0 && rigControllerInUse (k.cc, address)) { k.cc = 0; ++taken; }
+    }
+    StringArray alsoSounds;
+    if (rigChain)
+        for (const auto& k : panel)
+            if (k.cc > 0) alsoSounds.addIfNotAlreadyThere ("CC " + String (k.cc));
     const int added = engine.addEffects (address, program, slot, effects, mappings, panel);
     if (added == 0) { showStatus ("Could not add " + name + " here."); return; }
     markDirty();
@@ -7638,9 +7748,28 @@ void MainComponent::addReadyEffects (int address, int program, int slot, const F
     if (const int n = (int) (mappings.size() + panel.size()); n > 0) said << ", with " << (n == 1 ? String ("its knob") : "its " + String (n) + " knobs");
     said << ".";
     if (taken > 0) said << " " << (taken == 1 ? String ("One knob it uses is") : String (taken) + " knobs it uses are") << " already in use here and left as they were.";
+    if (dropped > 0) said << " " << (dropped == 1 ? String ("A pitch bend or pressure control") : String (dropped) + " pitch bend or pressure controls") << " cannot work here and " << (dropped == 1 ? "was" : "were") << " left out.";
+    if (! alsoSounds.isEmpty()) said << " " << alsoSounds.joinIntoString (", ") << " turns " << (alsoSounds.size() == 1 ? "its knob" : "its knobs") << " from any keyboard, and still reaches the sounds too.";
     if (! left.isEmpty()) said << " Left out: " << left.joinIntoString (", ") << ".";
     if (! standIns.isEmpty()) said << " " << standIns.joinIntoString ("; ") << ".";
     showStatus (said);
+}
+
+bool MainComponent::rigControllerInUse (int cc, int exceptAddress) const
+{
+    const auto& setup = engine.getSetup();
+    for (int o = 0; o < (int) setup.outputs.size(); ++o)
+    {
+        if (setup.outputs[(size_t) o].volumeCC == cc) return true;
+        if (Engine::outputAddress (o) != exceptAddress)
+            if (const auto* def = engine.programAt (Engine::outputAddress (o), 0))
+                for (const auto& k : def->panel) if (k.cc == cc) return true;
+    }
+    for (int k2 = 0; k2 < (int) setup.sends.size(); ++k2)
+        if (Engine::sendAddress (k2) != exceptAddress)
+            if (const auto* def = engine.programAt (Engine::sendAddress (k2), 0))
+                for (const auto& k : def->panel) if (k.cc == cc) return true;
+    return false;
 }
 
 void MainComponent::showLibrary (int inputIndex, int program)
@@ -7656,7 +7785,7 @@ void MainComponent::showLibrary (int inputIndex, int program)
     ctx.settingsFolder = settings.getFile().getParentDirectory();
     ctx.programLabel = in.name + " " + String (program).paddedLeft ('0', 3) + (pd.name.isNotEmpty() ? " \"" + pd.name + "\"" : String());
     ctx.programHasSomething = ! pd.isEmpty();
-    ctx.openIntoProgram = [this, inputIndex, program] (const File& f) { openSound (inputIndex, program, f); };
+    ctx.openIntoProgram = [this, inputIndex, program] (const File& f) -> String { openSound (inputIndex, program, f); return {}; };
     ctx.writeProgramAsSound = [this, inputIndex, program] (const File& f, String& error)
     {
         auto def = engine.captureProgram (inputIndex, program);

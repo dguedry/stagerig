@@ -7324,7 +7324,9 @@ void Engine::routeMidi (InputRuntime& in, int i, const MidiMessage& m, int64 exa
             // A panel knob on an output's or a send's effects: turned on the message thread, the newest value only
             rigPanelValue[(size_t) cc].store (m.getControllerValue(), std::memory_order_relaxed);
             if (! rigPanelPending[(size_t) cc].exchange (true)) postEvent ({ Event::rigPanelCC, i, cc, 0, 0, 0 });
-            return;
+            /* Not used up: the same controller still reaches the sounds (and an
+               output's volume), so a master knob on the mod wheel never silently
+               takes the wheel away from every synth. */
         }
         for (int o = 0; o < (int) outputs.size(); ++o)
             if (cc > 0 && outputs[(size_t) o]->volumeCC.load (std::memory_order_relaxed) == cc)

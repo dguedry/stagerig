@@ -128,6 +128,7 @@ String Library::fileTextFor (const String& fileText, const Entry& e)
     if (o == nullptr) return fileText;
     o->setProperty ("name", e.name.substring (0, 60));
     o->setProperty ("kind", e.kind);
+    o->removeProperty ("libraryId");          // which entry a fetched copy came from: this computer's note, not the sharer's
     if (e.about.isNotEmpty()) o->setProperty ("about", e.about.substring (0, 300)); else o->removeProperty ("about");
     const auto program = v.getProperty ("program", var());
     if (auto* po = program.getDynamicObject()) po->setProperty ("name", e.name.substring (0, 60));

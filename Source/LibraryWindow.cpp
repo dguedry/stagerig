@@ -315,6 +315,7 @@ public:
     {
         const bool modeChanged = ! modeSet || c.effects != ctx.effects;
         ctx = c;
+        shareAfterSignIn = shareOnceListed = false;      // a share asked for before was for what the window showed then
         modeSet = true;
         if (modeChanged) applyMode();
         const String what = fx() ? "Community library: effects" : "Community library";
@@ -380,14 +381,14 @@ public:
             status.setText ("The community library is not open yet: it comes with a later StageRig.", dontSendNotification);
             return;
         }
-        busy = true;
+        busy = listing = true;
         status.setText ("Looking in the library...", dontSendNotification);
         updateButtons();
         ctx.library->list ([self = SafePointer<LibraryComponent> (this), then, wasFx = fx()] (Result r, Array<Library::Entry> entries)
         {
             if (self == nullptr || wasFx != self->fx()) return;      // opened for the other kind meanwhile
-            self->busy = false;
-            if (r.failed()) { self->status.setText ("Could not reach the library: " + r.getErrorMessage(), dontSendNotification); self->updateButtons(); return; }
+            self->busy = self->listing = false;
+            if (r.failed()) { self->shareOnceListed = false; self->status.setText ("Could not reach the library: " + r.getErrorMessage(), dontSendNotification); self->updateButtons(); return; }
             self->all = entries;
             self->haveCache.clear();
             self->standInCache.clear();
@@ -399,6 +400,7 @@ public:
                                                     : String (entries.size()) + " " + (self->fx() ? String (entries.size() == 1 ? "set of effects" : "sets of effects") : String (entries.size() == 1 ? "sound" : "sounds")) + " shared by players"
                                                       + (mine > 0 ? ", " + String (mine) + " of them by you" : String()) + ". Pick one.",
                                   dontSendNotification);
+            if (std::exchange (self->shareOnceListed, false)) self->shareWhenReady();
         }, fx());
     }
 
@@ -620,12 +622,48 @@ private:
     // Doing things with the chosen sound
     File communityFolder() const { return myFolder().getChildFile ("Community"); }
 
+    /** Where a fetched entry is kept: the file it was kept in before (fetched
+        again, it is brought up to date), else a new one, never another
+        player's of the same name. */
+    File fileFor (const Library::Entry& entry) const
+    {
+        const auto folder = communityFolder();
+        for (const auto& f : folder.findChildFiles (File::findFiles, false, "*" + ext()))
+            if (JSON::parse (f.loadFileAsString()).getProperty ("libraryId", var()).toString() == entry.id) return f;
+        const auto plain = folder.getChildFile (File::createLegalFileName (entry.name) + ext());
+        return plain.exists() ? plain.getNonexistentSibling (true) : plain;
+    }
+
+    /** Notes in the fetched file which entry it came from, and, when one kept
+        already has its name, names it after its sharer too, so the two read
+        apart in the menu. Returns the name it is listed by. */
+    static String markFetched (const File& file, const Library::Entry& entry)
+    {
+        auto v = JSON::parse (file.loadFileAsString());
+        auto* o = v.getDynamicObject();
+        if (o == nullptr) return entry.name;
+        o->setProperty ("libraryId", entry.id);
+        String name = o->getProperty ("name").toString();
+        if (name.isEmpty()) name = entry.name;
+        bool clash = false;
+        for (const auto& f : file.getParentDirectory().getParentDirectory().findChildFiles (File::findFiles, true, "*" + file.getFileExtension()))
+            if (f != file)
+            {
+                const auto other = JSON::parse (f.loadFileAsString());
+                clash = clash || (other.getProperty ("name", var()).toString() == name && other.getProperty ("libraryId", var()).toString() != entry.id);
+            }
+        if (clash && entry.uploaderName.isNotEmpty() && ! name.endsWith (" (" + entry.uploaderName + ")")) name << " (" << entry.uploaderName << ")";
+        o->setProperty ("name", name);
+        file.replaceWithText (JSON::toString (v));
+        return name;
+    }
+
     void useSelected (bool open)
     {
         auto* e = chosen();
         if (e == nullptr || ctx.library == nullptr) return;
         const auto entry = *e;
-        const auto dest = communityFolder().getChildFile (File::createLegalFileName (entry.name) + ext());
+        const auto dest = fileFor (entry);
         busy = true;
         updateButtons();
         status.setText ("Fetching " + entry.name + "...", dontSendNotification);
@@ -634,14 +672,17 @@ private:
             if (self == nullptr) return;
             self->busy = false;
             if (r.failed()) { self->status.setText ("Could not fetch " + entry.name + ": " + r.getErrorMessage(), dontSendNotification); self->updateButtons(); return; }
+            const auto listedAs = markFetched (dest, entry);
             if (open && self->ctx.openIntoProgram != nullptr)
             {
-                self->status.setText (self->fx() ? "Added " + entry.name + ". It is also under Add effect > Ready effects > " + entry.kind + " from now on."
-                                                 : entry.name + " is in the sound. It is also under Ready sound > " + entry.kind + " from now on.", dontSendNotification);
-                self->ctx.openIntoProgram (dest);
+                if (const auto why = self->ctx.openIntoProgram (dest); why.isNotEmpty())
+                    self->status.setText (why + " (" + listedAs + " is kept under " + self->menuPlace() + ".)", dontSendNotification);
+                else
+                    self->status.setText (self->fx() ? "Added " + listedAs + ". It is also under Add effect > Ready effects > " + entry.kind + " from now on."
+                                                     : listedAs + " is in the sound. It is also under Ready sound > " + entry.kind + " from now on.", dontSendNotification);
             }
             else
-                self->status.setText ("Kept " + entry.name + ": it is under " + self->menuPlace() + " > " + entry.kind + " from now on.", dontSendNotification);
+                self->status.setText ("Kept " + listedAs + ": it is under " + self->menuPlace() + " > " + entry.kind + " from now on.", dontSendNotification);
             for (auto& x : self->all) if (x.id == entry.id) ++x.downloads;
             self->filter();
         });
@@ -809,6 +850,7 @@ private:
                 if (self == nullptr) return;
                 if (r == 1) self->signInWithGoogle();
                 else if (r == 2) self->signInByEmail();
+                else self->shareAfterSignIn = false;           // not signing in: a later sign-in shares nothing
             }), false);
         });
     }
@@ -822,8 +864,8 @@ private:
         {
             if (self == nullptr) return;
             self->busy = false;
-            if (r.wasOk()) self->refresh ("Signed in as " + self->ctx.library->signedInName() + ". You can share now.");   // the list, now with which sounds are yours
-            else { self->status.setText (r.getErrorMessage(), dontSendNotification); self->updateButtons(); }
+            if (r.wasOk()) { self->refresh ("Signed in as " + self->ctx.library->signedInName().trimCharactersAtEnd (".") + ". You can share now."); self->shareIfAsked(); }   // the list, now with which sounds are yours
+            else { self->shareAfterSignIn = false; self->status.setText (r.getErrorMessage(), dontSendNotification); self->updateButtons(); }
         });
     }
 
@@ -840,7 +882,8 @@ private:
         w->enterModalState (true, ModalCallbackFunction::create ([self = SafePointer<LibraryComponent> (this), w] (int r)
         {
             std::unique_ptr<AlertWindow> owned (w);
-            if (self == nullptr || r != 1) return;
+            if (self == nullptr) return;
+            if (r != 1) { self->shareAfterSignIn = false; return; }
             const auto email = w->getTextEditorContents ("email").trim(), who = w->getTextEditorContents ("name").trim();
             if (! email.contains ("@") || email.length() < 5) { self->signInByEmail (email, who); return; }
             self->busy = true;
@@ -851,7 +894,7 @@ private:
                 if (self == nullptr) return;
                 self->busy = false;
                 self->updateButtons();
-                if (res.failed()) { self->status.setText (res.getErrorMessage(), dontSendNotification); return; }
+                if (res.failed()) { self->shareAfterSignIn = false; self->status.setText (res.getErrorMessage(), dontSendNotification); return; }
                 self->status.setText ("The code is on its way to " + email + ".", dontSendNotification);
                 self->askForCode (requestId, minutes, email, who);
             });
@@ -870,7 +913,8 @@ private:
         w->enterModalState (true, ModalCallbackFunction::create ([self = SafePointer<LibraryComponent> (this), w, requestId, minutes, email, name] (int r)
         {
             std::unique_ptr<AlertWindow> owned (w);
-            if (self == nullptr || r == 0) return;
+            if (self == nullptr) return;
+            if (r == 0) { self->shareAfterSignIn = false; return; }
             if (r == 2) { self->signInByEmail (email, name); return; }
             const auto code = w->getTextEditorContents ("code").removeCharacters (" ");
             if (code.length() != 6 || ! code.containsOnly ("0123456789")) { self->askForCode (requestId, minutes, email, name, "That is not six digits."); return; }
@@ -881,7 +925,7 @@ private:
             {
                 if (self == nullptr) return;
                 self->busy = false;
-                if (res.wasOk()) { self->refresh ("Signed in as " + self->ctx.library->signedInName() + ". You can share now."); return; }
+                if (res.wasOk()) { self->refresh ("Signed in as " + self->ctx.library->signedInName().trimCharactersAtEnd (".") + ". You can share now."); self->shareIfAsked(); return; }
                 self->updateButtons();
                 self->status.setText (res.getErrorMessage(), dontSendNotification);
                 self->askForCode (requestId, minutes, email, name, res.getErrorMessage());
@@ -889,6 +933,20 @@ private:
         }), false);
     }
 
+public:
+    /** Straight to the share form for what the window was opened on, by way of the sign-in when there is none yet. */
+    void shareWhenReady()
+    {
+        if (ctx.library == nullptr || ! Library::isConfigured()) return;
+        if (listing) { shareOnceListed = true; return; }    // the list is on its way: after it
+        if (busy) { status.setText ("Wait for this to finish, then press Share again.", dontSendNotification); return; }
+        if (ctx.library->isSignedIn()) { shareProgram(); return; }
+        shareAfterSignIn = true;
+        signInOrOut();
+        if (shareAfterSignIn) status.setText ("Sign in first: sharing needs it, so that whoever shares something can be held to it. Then the share form opens.", dontSendNotification);
+    }
+
+private:
     void shareProgram()
     {
         if (ctx.writeProgramAsSound == nullptr) return;
@@ -1076,7 +1134,8 @@ private:
     Array<Library::Entry> all, shown;
     std::map<String, bool> haveCache;
     std::map<String, String> standInCache;      // a sampled instrument that is not here: what would play in its place, or empty
-    bool busy = false, modeSet = false;
+    bool busy = false, listing = false, modeSet = false, shareAfterSignIn = false, shareOnceListed = false;
+    void shareIfAsked() { if (std::exchange (shareAfterSignIn, false)) shareProgram(); }
 
     NotesPanel notesPanel;
     String notesFor;             // the sound whose notes are shown
@@ -1120,10 +1179,10 @@ void LibraryWindow::show (const Context& ctx)
        its turn, or it would sit behind it and take no click. */
     if (auto* holder = Component::getCurrentlyModalComponent(); holder != nullptr && holder != libraryWindow.get() && ! libraryWindow->isCurrentlyModal())
     {
-        libraryWindow->setAlwaysOnTop (true);
         libraryWindow->enterModalState (true, nullptr, false);
     }
     libraryWindow->toFront (true);
+    if (ctx.shareNow) if (auto* c = libraryWindow->content()) c->shareWhenReady();
 }
 
 void LibraryWindow::close() { libraryWindow.reset(); }

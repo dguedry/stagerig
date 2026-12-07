@@ -30,13 +30,17 @@ public:
             openIntoProgram adds a fetched set to it and writeProgramAsSound
             writes that chain as a set to share. */
         bool effects = false;
+        /** Go straight to sharing what the window was opened for: sign-in first if
+            there is none, then the share form. */
+        bool shareNow = false;
 
         /** The program the library was opened for: Upper 003 "Stage Rhodes". */
         juce::String programLabel;
         bool programHasSomething = false;
 
         /** Puts a downloaded sound into that program (MainComponent::openSound). */
-        std::function<void (const juce::File& soundFile)> openIntoProgram;
+        /** Returns what went wrong, or nothing when it was put in. */
+        std::function<juce::String (const juce::File& soundFile)> openIntoProgram;
         /** Writes that program as a sound file to share, into `file`; false and
             `error` if it could not (an empty program, say). */
         std::function<bool (const juce::File& file, juce::String& error)> writeProgramAsSound;

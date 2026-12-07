@@ -44,6 +44,24 @@ static std::vector<EffectDef> effectsFromVar (const var& parent, const char* key
     return out;
 }
 
+/* An output's, a send's or an input's own effects keep their knobs too:
+   written only when there are some, so setups without stay as they were. */
+static void panelToVar (DynamicObject& o, const std::vector<PanelKnob>& panel)
+{
+    if (panel.empty()) return;
+    Array<var> arr;
+    for (auto& k : panel) arr.add (k.toVar());
+    o.setProperty ("panel", arr);
+}
+
+static std::vector<PanelKnob> panelFromVar (const var& parent)
+{
+    std::vector<PanelKnob> out;
+    if (auto* arr = obj (parent) != nullptr ? obj (parent)->getProperty ("panel").getArray() : nullptr)
+        for (auto& k : *arr) out.push_back (PanelKnob::fromVar (k));
+    return out;
+}
+
 std::vector<std::vector<int>> EffectDef::defaultBandChords()
 {
     /* The chords of a major key as a big band section voices them: the 6th
@@ -555,6 +573,7 @@ var OutputDef::toVar() const
     if (gainDb != 0.0f) o->setProperty ("gainDb", gainDb);
     if (volumeCC > 0)   o->setProperty ("volumeCC", volumeCC);
     o->setProperty ("effects", effectsToVar (chain.effects));
+    panelToVar (*o, chain.panel);
     return var (o);
 }
 
@@ -567,6 +586,7 @@ OutputDef OutputDef::fromVar (const var& v)
     d.gainDb   = (float) prop<double> (v, "gainDb", 0.0);
     d.volumeCC = jlimit (0, 127, prop<int> (v, "volumeCC", 0));
     d.chain.effects = effectsFromVar (v);
+    d.chain.panel = panelFromVar (v);
     return d;
 }
 
@@ -578,6 +598,7 @@ var SendDef::toVar() const
     if (output != 0) o->setProperty ("output", output);
     if (returnDb != 0.0f) o->setProperty ("returnDb", returnDb);
     o->setProperty ("effects", effectsToVar (chain.effects));
+    panelToVar (*o, chain.panel);
     return var (o);
 }
 
@@ -588,6 +609,7 @@ SendDef SendDef::fromVar (const var& v)
     d.output   = jmax (0, prop<int> (v, "output", 0));
     d.returnDb = jlimit (-60.0f, 12.0f, (float) prop<double> (v, "returnDb", 0.0));
     d.chain.effects = effectsFromVar (v);
+    d.chain.panel = panelFromVar (v);
     return d;
 }
 
@@ -627,6 +649,7 @@ var InputDef::toVar() const
         for (auto& m : rack.mappings) maps.add (m.toVar());
         o->setProperty ("effectMappings", maps);
     }
+    panelToVar (*o, rack.panel);
 
     // Only store non-empty programs to keep files small.
     Array<var> progs;
@@ -692,6 +715,7 @@ InputDef InputDef::fromVar (const var& v)
     in.rack.effects           = effectsFromVar (v);
     if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("effectMappings").getArray() : nullptr)
         for (auto& m : *arr) in.rack.mappings.push_back (MappingDef::fromVar (m));
+    in.rack.panel = panelFromVar (v);
 
     if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("programs").getArray() : nullptr)
         for (auto& pv : *arr)
