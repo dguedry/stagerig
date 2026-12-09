@@ -510,7 +510,8 @@ private:
     {
         /* Report this unless we caused it ourselves, or we are on the audio
            thread -- notify() takes a lock and writes to a socket, which must
-           never happen mid-block.
+           never happen mid-block, so the audio thread's is moved to the message
+           thread.
 
            This used to require the MESSAGE thread, which was too strict, and is
            why a plugin changing its own program left the tablet showing stale
@@ -531,7 +532,21 @@ private:
                           index, pname.toRawUTF8(), value, (int) suppressed, (int) onAudio);
         }
 
-        if (suppressed || onAudio) return;
+        if (suppressed) return;
+
+        /* A plugin changes its own parameter from its audio thread (a CLAP
+           plugin's output events). Move the notification to the message thread
+           rather than drop it: a dropped change leaves the tablet showing a
+           stale value, and the outgoing sound is not saved, so a program change
+           loses the edit. */
+        if (onAudio)
+        {
+            MessageManager::callAsync ([this, index, value] {
+                MemoryOutputStream out; out.writeInt (index); out.writeFloat (value);
+                notify (ipc::Msg::notifyParamChanged, out);
+            });
+            return;
+        }
 
         MemoryOutputStream out; out.writeInt (index); out.writeFloat (value);
         notify (ipc::Msg::notifyParamChanged, out);
