@@ -294,7 +294,7 @@ the panes for the time being and spreads them out again as it grows.
 
 ## Inputs: keyboards, and audio
 
-*On video:* [More Inputs, Footswitches, Knobs and MIDI Out](https://youtu.be/ZqcZiUOXNwM) adds pads, pedals and a
+*On video:* [More Inputs, Footswitches, Knobs and MIDI Out](https://youtu.be/NYWVRT6iJPI) adds pads, pedals and a
 footswitch to an input.
 
 An input is a keyboard, usually. **+ Add** under the list offers **Keyboard
@@ -433,7 +433,7 @@ keyboard's instruments.
 
 ### The tuner
 
-*On video:* [Guitar and Vocals](https://youtu.be/_ie8HaUfN8E) adds a guitar as an audio input, tunes it,
+*On video:* [Guitar and Vocals](https://youtu.be/8IXbBv9E07M) adds a guitar as an audio input, tunes it,
 gives it sounds, input effects and a shared reverb, and opens the mixer.
 
 An audio input's effects panel has a **Tuner** button beside its meter. Play
@@ -952,7 +952,7 @@ keyboard, click its row: the keys move to its channel.
 
 ### One plugin, many sounds: shared instruments
 
-*On video:* [One Kontakt, Many Sounds](https://youtu.be/avoNLoR18ag) shares a Kontakt,
+*On video:* [One Kontakt, Many Sounds](https://youtu.be/MXAOd-bzDJw) shares a Kontakt,
 puts a second piano in it on channel 2, and plays it from a new sound.
 
 A plugin such as Kontakt holds many instruments at once, one on each MIDI
@@ -1004,7 +1004,7 @@ anywhere.
 
 ### MIDI devices
 
-*On video:* [More Inputs, Footswitches, Knobs and MIDI Out](https://youtu.be/ZqcZiUOXNwM) plays a hardware synth,
+*On video:* [More Inputs, Footswitches, Knobs and MIDI Out](https://youtu.be/NYWVRT6iJPI) plays a hardware synth,
 sends notes out and recalls its patches.
 
 A MIDI device is where a keyboard's notes come from; it can also be where an
@@ -1104,7 +1104,7 @@ and MIDI-controlled effects work.
 When some effects sound right together -- an EQ into an exciter, a compressor
 into a reverb -- keep them, and they can go anywhere else in one step.
 
-*On video:* [Your Own Effects Rack](https://youtu.be/WzA_kTp8t1I) gives an EQ and an
+*On video:* [Your Own Effects Rack](https://youtu.be/126c2RUUIbU) gives an EQ and an
 exciter knobs of their own, keeps them, puts them on the main output and shares them.
 
 - **To keep them:** **Keep...** beside the chain's **+ Add effect...** button,
@@ -1203,7 +1203,7 @@ pedal that bypasses the gate does not also reach the sound.
 
 ### Send effects: one reverb for every sound
 
-*On video:* [Guitar and Vocals](https://youtu.be/_ie8HaUfN8E) sets up one reverb for a guitar and a piano.
+*On video:* [Guitar and Vocals](https://youtu.be/8IXbBv9E07M) sets up one reverb for a guitar and a piano.
 
 A reverb in every sound means a reverb loaded for every sound, and a reverb
 that stops dead when you change sounds. A **send effect** is loaded once for the
@@ -1239,7 +1239,7 @@ has **Send to Reverb**, with **On / off** for a pedal and **Level** for a knob.
 
 ## MIDI mappings: knobs and pedals
 
-*On video:* [More Inputs, Footswitches, Knobs and MIDI Out](https://youtu.be/ZqcZiUOXNwM) teaches a footswitch, an
+*On video:* [More Inputs, Footswitches, Knobs and MIDI Out](https://youtu.be/NYWVRT6iJPI) teaches a footswitch, an
 expression pedal and knobs.
 
 A mapping sends a controller message to one plugin parameter. A CC is a MIDI
@@ -1524,7 +1524,7 @@ sound is sending to.
 
 ### The mixer
 
-*On video:* [Guitar and Vocals](https://youtu.be/_ie8HaUfN8E) shows the mixer and a part that fades.
+*On video:* [Guitar and Vocals](https://youtu.be/8IXbBv9E07M) shows the mixer and a part that fades.
 
 **Options ▸ Audio and sync ▸ Mixer...** puts every level in one window, each
 with a meter:
@@ -1544,7 +1544,7 @@ red when it is about to clip.
 
 ## Songs and set lists
 
-*On video:* [Songs Deep Dive](https://youtu.be/Dzg-mLhxl9g) shows this
+*On video:* [Songs Deep Dive](https://youtu.be/ciZ_Tz5RQE0) shows this
 chapter and the ones after it -- parts, charts, backing tracks and set lists
 -- being played.
 
@@ -1722,7 +1722,7 @@ Capture and Actions work the same as for a song played by hand.
 
 ### What a program change changes
 
-*On video:* [Program Changes: a Sound, the Part, or the Song](https://youtu.be/Hr49B8ll1YY).
+*On video:* [Program Changes: a Sound, the Part, or the Song](https://youtu.be/sGqH6mEmuDo).
 
 A MIDI Program Change is the number a keyboard sends when you press one of
 its patch or program buttons (or step through them with its +/- buttons).
@@ -1862,7 +1862,7 @@ for a key or a count-in; a chart is for what does not fit on one line.
 
 ## Backing tracks
 
-*On video:* [Backing Tracks and Vamps](https://youtu.be/HX7nikxUgh8) shows
+*On video:* [Backing Tracks and Vamps](https://youtu.be/DOSmnfzg6eM) shows
 this chapter being played: a MIDI file's parts, an audio track's tempo,
 count-in and click, parts on the timeline, vamps and footswitches.
 
@@ -2600,7 +2600,7 @@ was unplugged is followed again when it is back.
 
 ### MIDI clock to hardware
 
-*On video:* [More Inputs, Footswitches, Knobs and MIDI Out](https://youtu.be/ZqcZiUOXNwM) shows a drum machine
+*On video:* [More Inputs, Footswitches, Knobs and MIDI Out](https://youtu.be/NYWVRT6iJPI) shows a drum machine
 following the tempo.
 
 **Options ▸ Audio and sync ▸ MIDI clock to hardware** lists the MIDI devices on the computer; tick
