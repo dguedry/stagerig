@@ -2241,8 +2241,15 @@ public:
             velCurve.setRange (-1.0, 1.0, 0.05);
             velCurve.setScrollWheelEnabled (false);
             velCurve.setSliderStyle (Slider::LinearBar);
-            velCurve.textFromValueFunction = [] (double v) { const int n = (int) std::lround (std::abs (v) * 100.0); return n == 0 ? String ("linear") : (v > 0 ? "+" + String (n) + " % louder" : String (n) + " % softer"); };
-            velCurve.valueFromTextFunction = [] (const String& t) { const double n = t.retainCharacters ("0123456789").getDoubleValue() / 100.0; return t.containsIgnoreCase ("soft") || t.startsWith ("-") ? -n : n; };
+            velCurve.textFromValueFunction = [this] (double v)
+            {
+                // With a drawn curve the middle is that curve, not linear, and a bend is on top of it.
+                const int n = (int) std::lround (std::abs (v) * 100.0);
+                const String bend = v > 0 ? "+" + String (n) + " % louder" : String (n) + " % softer";
+                if (curveDrawn) return n == 0 ? String ("drawn curve") : "drawn curve, " + bend;
+                return n == 0 ? String ("linear") : bend;
+            };
+            velCurve.valueFromTextFunction = [] (const String& t) { const double n = (t.containsChar (',') ? t.fromFirstOccurrenceOf (",", false, false) : t).retainCharacters ("0123456789").getDoubleValue() / 100.0; return t.containsIgnoreCase ("soft") || t.startsWith ("-") ? -n : n; };
             velCurve.setDoubleClickReturnValue (true, 0.0);
             velCurve.updateText();     // the bar's text box was filled before the formatter existed
             velCurve.setTooltip ("Reshapes incoming velocities: louder makes soft playing come out stronger (for a stiff keyboard or a quiet library), softer does the opposite. Double-click for linear.");
@@ -2553,12 +2560,13 @@ public:
         void showCurveState (const SlotDef& d)
         {
             const bool drawn = ! d.velocityPoints.empty();
+            if (drawn != curveDrawn) { curveDrawn = drawn; velCurve.updateText(); }
             velCurve.setValue (d.velocityCurve, dontSendNotification);      // a first drawing takes in the bar's bend
             curveBtn.setButtonText (drawn ? "Drawn" : "Draw...");
             curveBtn.setColour (TextButton::buttonColourId, drawn ? accentDim : bgRaised);
             velCurve.setTooltip (String (drawn ? "Bends the drawn curve (" + SlotDef::velocityPointsText (d.velocityPoints) + ") softer or harder, for a quick change. "
                                                : "Reshapes incoming velocities: louder makes soft playing come out stronger (for a stiff keyboard or a quiet library), softer does the opposite. ")
-                                 + "Double-click for linear.");
+                                 + (drawn ? "Double-click for the drawn curve unbent." : "Double-click for linear."));
         }
 
         /** Which channels this instrument plays: all, or any set of them. */
@@ -2727,6 +2735,7 @@ public:
         ToggleButton enabled;
         Label name;
         TextButton curveBtn { "Draw..." };
+        bool curveDrawn = false;                    // the bar's text: "drawn curve" in the middle, not "linear"
         Slider gain, transpose, pan, velCurve, keyRange { Slider::TwoValueHorizontal, Slider::NoTextBox }, velRange { Slider::TwoValueHorizontal, Slider::NoTextBox };
         Label gainCap, transposeCap, keysCap, chCap, inChCap, panCap, velCap, curveCap;
         ComboBox outCh;

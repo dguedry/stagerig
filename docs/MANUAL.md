@@ -672,7 +672,7 @@ transpose, curve and channels decide which notes enter at all. Left to right:
 | **TO CHANNEL** | Which channel the instrument itself is on: *Same channel* as the notes came in on, normally. Set one for a hardware synth, or a multitimbral plugin such as Kontakt with a sound per channel. A shared instrument is always on a channel of its own. |
 | **KEY RANGE** | Two handles: the lowest and highest key that reach this instrument. The caption spells the range out. |
 | **VELOCITY** | Two handles: the softest and loudest note-on that reach this instrument. |
-| **VELOCITY CURVE** | Reshapes how hard your playing appears to the plugin, from `100 % softer` through `linear` to `+100 % louder`. **Draw...** beside it draws the curve by points (see below); the bar then bends that drawing, for a quick softer or harder. |
+| **VELOCITY CURVE** | Reshapes how hard your playing appears to the plugin, from `100 % softer` through `linear` to `+100 % louder`. **Draw...** beside it draws the curve by points (see below); the bar then bends that drawing, for a quick softer or harder, and its middle reads `drawn curve` instead of `linear`. |
 
 ### A plugin's own presets
 
