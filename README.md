@@ -28,7 +28,7 @@ open source, with no licence, no dongle and no account.
   <a href="https://youtu.be/dHlwBTGVBUM"><img src="docs/images/getting-started-video.jpg" alt="Getting started with StageRig: a 7-minute video on YouTube" width="640"></a><br>
   <b>New here?</b> <a href="https://youtu.be/dHlwBTGVBUM">Watch the 7-minute getting-started video</a>: sounds, a keyboard, a first song with parts, and a set list.<br>
   <b>Then:</b> <a href="https://youtu.be/ciZ_Tz5RQE0">Songs Deep Dive</a>: parts, charts, backing tracks, vamps and set lists.<br>
-  <b>More:</b> <a href="https://youtu.be/DOSmnfzg6eM">Backing Tracks and Vamps</a> · <a href="https://youtu.be/sGqH6mEmuDo">Program Changes: a Sound, the Part, or the Song</a> · <a href="https://youtu.be/NYWVRT6iJPI">More Inputs, Footswitches, Knobs and MIDI Out</a> · <a href="https://youtu.be/MXAOd-bzDJw">One Kontakt, Many Sounds</a> · <a href="https://youtu.be/8IXbBv9E07M">Guitar and Vocals</a> · <a href="https://youtu.be/126c2RUUIbU">Your Own Effects Rack</a>
+  <b>More:</b> <a href="https://youtu.be/DOSmnfzg6eM">Backing Tracks and Vamps</a> · <a href="https://youtu.be/sGqH6mEmuDo">Program Changes: a Sound, the Part, or the Song</a> · <a href="https://youtu.be/NYWVRT6iJPI">More Inputs, Footswitches, Knobs and MIDI Out</a> · <a href="https://youtu.be/MXAOd-bzDJw">One Kontakt, Many Sounds</a> · <a href="https://youtu.be/8IXbBv9E07M">Guitar and Vocals</a> · <a href="https://youtu.be/126c2RUUIbU">Your Own Effects Rack</a> · <a href="https://youtu.be/svFJpK8aGNo">Play a Song in Another Key Tonight</a> · <a href="https://youtu.be/pxMWyc3r5mI">Velocity Curves</a> · <a href="https://youtu.be/7CnKzOa5TZ4">StageRig on a Tablet</a>
 </p>
 
 A live host is the program a player uses on stage to change sounds from song

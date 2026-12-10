@@ -1083,6 +1083,9 @@ library's programming. If a sound needs to be hammered to speak, move the curve
 towards *louder*; if it blasts at the slightest touch, move it towards *softer*.
 The extremes of your playing are untouched, only the feel in between changes.
 
+*On video:* [Velocity Curves](https://youtu.be/pxMWyc3r5mI) makes a sound softer and louder with
+the bar, draws a curve by points, types one, and bends it with the bar.
+
 **A curve by points**, for when a bar is not enough -- a synth that reaches
 full volume too soon, a keyboard that never sends above 110. **Draw...**
 beside the bar opens a graph: what you play across, what is sent up. Press on
@@ -1648,6 +1651,10 @@ it so.
   **-** and **+**, **Back to written**, and **The keyboards** or **The chart**
   when the song has a chart that can move. The effects and the chart follow
   at once, and so does the laptop.
+
+  *On video:* [Play a Song in Another Key Tonight](https://youtu.be/svFJpK8aGNo) moves a
+  song to E flat from the tablet, moves the chart instead, and takes the backing tracks along.
+
 - **Find a song** above the list narrows it as you type -- by name, by stage
   notes, or by what it loads ("kontakt", "002") -- for a list that has grown
   past scrolling. Escape clears it; the selection follows the song.
@@ -2262,6 +2269,10 @@ Controls panel's sections, to check from the stand; the jobs nothing is
 taught for fold into one line per section, tapped to see them; teaching is
 done at the laptop) and **Mixer** (every level, with meters, and the tuner).
 **TAP TEMPO** and **PANIC** are in the header.
+
+*On video:* [StageRig on a Tablet](https://youtu.be/7CnKzOa5TZ4) connects a tablet, picks songs,
+parts and sounds, moves the laptop's knobs from the tablet, uses the mixer, and adds a bookmark
+for the in-ear mixer.
 
 The header's title is the setup's name. Tap it to **Save** the setup,
 **Save as...** under a new name, or **open another** of the setups saved in
