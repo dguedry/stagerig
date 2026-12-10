@@ -1180,6 +1180,12 @@ the effect and the setting, and pointing at one lights up the effects it
 turns. They are saved with your setup, and **Keep these effects...** keeps them with the effects, so a set
 you add somewhere else arrives with its panel.
 
+A sound's panel knobs are on the tablet too: in **Sounds**, under the
+keyboard's level, pan and page of knobs, headed **Effects** for the sound's
+own effects or *<instrument> effects* for one instrument's. A switch is a
+button there. (An input's, an output's and a send's panels stay on the
+laptop for now.)
+
 
 ### Input effects: the same whatever the sound
 

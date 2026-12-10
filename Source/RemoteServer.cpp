@@ -283,6 +283,7 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
      screen has room for: one row each was a name cut to a few letters beside
      a slider the width of a tablet. */
   .kgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:4px 22px; }
+  .kgrid .kgroup { grid-column:1/-1; color:var(--dim); font-size:11px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; margin:12px 0 2px; }
   .knob { display:grid; grid-template-columns:1fr auto; grid-template-areas:"n v" "s s"; align-items:end; gap:0 10px; padding:6px 0 2px; min-width:0; }
   .knob .kn { grid-area:n; color:var(--text); font-size:14px; font-weight:600; line-height:1.2; overflow-wrap:anywhere;
               display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
@@ -1897,8 +1898,14 @@ async function loadPanel(i) {
       sec.appendChild(row);
     }
     const grid = document.createElement("div"); grid.className = "kgrid"; sec.appendChild(grid);
+    let group = "";
     knobs.forEach(k => {
       if (!k.name && k.value < 0) return;                 // a knob that turns nothing: a place on the keyboard, nothing to show here
+      if (k.group && k.group !== group) {                 // an effect chain's own knobs, under its name
+        group = k.group;
+        const h = document.createElement("div"); h.className = "kgroup"; h.textContent = group;
+        grid.appendChild(h);
+      }
       const row = document.createElement("label"); row.className = "knob" + (k.value < 0 ? " off" : "");
       if (k.switch) {
         // A two-state parameter (a Leslie's slow/fast) is a button, not a slider: one tap flips it.
@@ -3108,11 +3115,12 @@ String RemoteServer::panelJson (int input) const
     o->setProperty ("pageCount", hasPage ? view.pageCount : 0);
     o->setProperty ("pageName", hasPage ? view.pageName : String());
     Array<var> knobs;
-    auto knob = [&knobs] (const String& id, const String& name, double value, const String& text, bool isSwitch = false)
+    auto knob = [&knobs] (const String& id, const String& name, double value, const String& text, bool isSwitch = false, const String& group = {})
     {
         DynamicObject::Ptr k (new DynamicObject());
         k->setProperty ("id", id); k->setProperty ("name", name); k->setProperty ("value", value); k->setProperty ("text", text);
         if (isSwitch) k->setProperty ("switch", true);
+        if (group.isNotEmpty()) k->setProperty ("group", group);
         knobs.add (var (k.get()));
     };
     if (! sd.isShared())    // a shared instrument's level and pan are its own, set in its window
@@ -3125,6 +3133,21 @@ String RemoteServer::panelJson (int input) const
     if (hasPage)
         for (int k = 0; k < SurfaceView::numKnobs; ++k)
             knob ("k:" + String (k), view.knobNames[(size_t) k], view.knobLevels[(size_t) k], view.knobValues[(size_t) k], view.knobSwitches[(size_t) k]);
+    /* The effect chains' own knobs and switches (PanelKnob), as the Stage view
+       draws them under each chain: the program's chain, then each instrument's,
+       whichever instrument the page above is on. Turned with id c:<chain>:<n>,
+       n its place among that chain's knobs. */
+    {
+        std::map<int, int> placeInChain;
+        for (const auto& pk : prog.panel)
+        {
+            const int n = placeInChain[pk.slot]++;
+            if (ProgramDef::isMidiChain (pk.slot) || prog.chainFor (pk.slot) == nullptr) continue;
+            const String group = pk.slot < 0 ? String ("Effects") : slotName (prog.slots[(size_t) pk.slot]) + " effects";
+            const String text = pk.isSwitch ? (pk.value >= 0.5f ? String ("On") : String ("Off")) : String (roundToInt (pk.value * 100.0f)) + "%";
+            knob ("c:" + String (pk.slot) + ":" + String (n), pk.name, pk.value, text, pk.isSwitch, group);
+        }
+    }
     o->setProperty ("knobs", knobs);
     // The instrument's buttons (its on/off controls), in their order: pressed with id b:<n>.
     Array<var> buttons;
@@ -3962,6 +3985,12 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
                 hub->setKnob (input, id.substring (2).getIntValue(), (float) value);     // the page's knob: the same the keyboard turns
             else if (id.startsWith ("b:") && hub != nullptr)
                 hub->setButton (input, id.substring (2).getIntValue(), value >= 0.5);    // one of the instrument's buttons
+            else if (id.startsWith ("c:"))
+            {
+                // A knob or switch of an effect chain's own panel: c:<chain>:<its place among that chain's knobs>.
+                const auto parts = StringArray::fromTokens (id.substring (2), ":", "");
+                if (parts.size() == 2) engine.setPanelKnob (input, program, parts[0].getIntValue(), parts[1].getIntValue(), (float) value);
+            }
         });
         sendJson (sock, "200 OK", "{\"ok\":true}");
         return;
