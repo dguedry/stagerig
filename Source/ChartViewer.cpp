@@ -163,7 +163,8 @@ namespace
     /** One chart: its viewer, and for a typed chart its editor beside it. */
     class ChartPane : public Component,
                       private Timer,
-                      private TextEditor::Listener
+                      private TextEditor::Listener,
+                      private Engine::Listener
     {
     public:
         ChartPane (Engine& e, int song, int chartIndex)
@@ -233,6 +234,7 @@ namespace
                 editor.setColour (TextEditor::textColourId, Colours::white);
                 editor.setText (file.loadFileAsString(), false);
                 editor.addListener (this);
+                engine.addListener (this);          // the song's key moved (the tablet, Key...): the page follows
                 addAndMakeVisible (viewport);
                 viewport.setViewedComponent (&textView, false);
                 viewport.setScrollBarsShown (true, true);
@@ -245,7 +247,7 @@ namespace
             setWantsKeyboardFocus (true);
         }
 
-        ~ChartPane() override { stopTimer(); }
+        ~ChartPane() override { stopTimer(); engine.removeListener (this); }
 
         bool isDirty() const  { return dirty; }
         File getFile() const  { return file; }
@@ -335,7 +337,19 @@ namespace
             const auto& songs = engine.getSongs();
             const bool hasKey = songIndex < (int) songs.size() && songs[(size_t) songIndex].hasKey();
             const auto& sg = songs[(size_t) jmax (0, jmin (songIndex, (int) songs.size() - 1))];
-            textView.setText (editor.getText(), kind == "chordpro", hasKey ? sg.chartRoot() : -1, hasKey && MidiFx::keyPrefersFlats (sg.chartRoot(), sg.keyMode));
+            shownRoot = hasKey ? sg.chartRoot() : -1;
+            shownFlats = hasKey && MidiFx::keyPrefersFlats (sg.chartRoot(), sg.keyMode);
+            textView.setText (editor.getText(), kind == "chordpro", shownRoot, shownFlats);
+        }
+
+        void setupChanged() override
+        {
+            const auto& songs = engine.getSongs();
+            if (songIndex >= (int) songs.size()) return;
+            const auto& sg = songs[(size_t) songIndex];
+            const int root = sg.hasKey() ? sg.chartRoot() : -1;
+            const bool flats = sg.hasKey() && MidiFx::keyPrefersFlats (sg.chartRoot(), sg.keyMode);
+            if (root != shownRoot || flats != shownFlats) { showText(); layoutText(); }
         }
 
         void timerCallback() override
@@ -407,6 +421,8 @@ namespace
         ChartTextView textView;
         TextEditor editor;
         Label status;
+        int shownRoot = -1;
+        bool shownFlats = false;
         TextButton prevBtn { "< Page" }, nextBtn { "Page >" }, zoomOut { "-" }, zoomIn { "+" }, fitBtn { "Fit" },
                    saveBtn { "Save" }, openBtn { "Open in the system app..." };
     };
