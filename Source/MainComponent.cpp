@@ -6810,6 +6810,17 @@ void MainComponent::showRemote()
         content->setSize (520, content->getHeight() + 36);
     }
 
+    {
+        /* Pages a tap opens on every tablet, over StageRig: the mixer's, where
+           each player sets their in-ears. Also from the tablet's Setup sheet. */
+        auto* marksBtn = new TextButton ("Bookmarks on the tablets...");
+        marksBtn->setBounds (18, content->getHeight() + 2, 484, 30);
+        marksBtn->setTooltip ("Web pages a tap opens on every tablet, over StageRig, such as the mixer's page for in-ear mixes");
+        marksBtn->onClick = [this] { showBookmarks(); };
+        content->addAndMakeVisible (marksBtn);
+        content->setSize (520, content->getHeight() + 44);
+    }
+
     perf::theme::launchDialog (content, "Tablet control", 0, 0);
     showStatus ("Tablet control on: " + url + "  code " + remote->getToken());
 
@@ -6819,6 +6830,133 @@ void MainComponent::showRemote()
        than leaving someone to discover it at a gig. */
     if (const auto warn = Hotspot::firewallWarning (remote->getPort()); warn.isNotEmpty())
         AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Tablet control", warn, "OK");
+}
+
+/** The tablets' bookmarks, from the computer: a name and an address on each
+    row, and whether it opens in a tab of its own. Saved with the setup. */
+void MainComponent::showBookmarks()
+{
+    struct Editor : public Component
+    {
+        Editor (Engine& e, std::function<void (const String&)> s) : engine (e), say (std::move (s))
+        {
+            about.setText ("Pages a tap opens on every tablet, over StageRig, such as the mixer's page where each player "
+                           "sets their in-ear mix. \"StageRig\" in the page's corner comes back. Saved with this setup.",
+                           dontSendNotification);
+            about.setColour (Label::textColourId, textDim);
+            about.setJustificationType (Justification::topLeft);
+            addAndMakeVisible (about);
+            for (const char* h : { "Name", "Address", "Its own tab" })
+            {
+                auto* l = heads.add (new Label ({}, h));
+                l->setColour (Label::textColourId, textDim);
+                l->setFont (FontOptions (12.0f, Font::bold));
+                addAndMakeVisible (l);
+            }
+            for (const auto& b : engine.getSetup().bookmarks) addRow (b);
+            if (rows.empty()) addRow ({});
+            addBtn.onClick = [this] { if ((int) rows.size() < Setup::maxBookmarks) { addRow ({}); fit(); rows.back().name->grabKeyboardFocus(); } };
+            saveBtn.onClick = [this] { save(); };
+            addAndMakeVisible (addBtn);
+            addAndMakeVisible (saveBtn);
+            fit();
+        }
+        struct Row
+        {
+            std::unique_ptr<TextEditor> name, url;
+            std::unique_ptr<ToggleButton> tab;
+            std::unique_ptr<TextButton> remove;
+        };
+        void addRow (const Setup::Bookmark& b)
+        {
+            Row r;
+            r.name = std::make_unique<TextEditor>();
+            r.name->setText (b.name, false);
+            r.name->setTextToShowWhenEmpty ("My in-ears", textDim);
+            r.url = std::make_unique<TextEditor>();
+            r.url->setText (b.url, false);
+            r.url->setTextToShowWhenEmpty ("http://10.10.1.1", textDim);
+            r.tab = std::make_unique<ToggleButton>();
+            r.tab->setToggleState (b.ownTab, dontSendNotification);
+            r.tab->setTooltip ("Opened in a tab of its own, for a page that stays blank over StageRig");
+            r.remove = std::make_unique<TextButton> ("Remove");
+            auto* raw = r.remove.get();
+            r.remove->onClick = [this, raw]
+            {
+                // After the click: the button is one of the things removed.
+                MessageManager::callAsync ([safe = Component::SafePointer<Editor> (this), raw]
+                {
+                    if (safe == nullptr) return;
+                    auto& rs = safe->rows;
+                    for (size_t i = 0; i < rs.size(); ++i)
+                        if (rs[i].remove.get() == raw) { rs.erase (rs.begin() + (long) i); break; }
+                    safe->fit();
+                });
+            };
+            for (Component* c : { (Component*) r.name.get(), (Component*) r.url.get(), (Component*) r.tab.get(), (Component*) r.remove.get() })
+                addAndMakeVisible (c);
+            rows.push_back (std::move (r));
+        }
+        void fit()
+        {
+            addBtn.setEnabled ((int) rows.size() < Setup::maxBookmarks);
+            setSize (640, 96 + (int) rows.size() * 34 + 52);
+            resized();
+        }
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (16);
+            about.setBounds (r.removeFromTop (44));
+            r.removeFromTop (8);
+            auto h = r.removeFromTop (20);
+            heads[0]->setBounds (h.removeFromLeft (170));
+            h.removeFromLeft (8);
+            heads[2]->setBounds (h.removeFromRight (170));
+            heads[1]->setBounds (h);
+            for (auto& row : rows)
+            {
+                auto line = r.removeFromTop (34).reduced (0, 3);
+                row.name->setBounds (line.removeFromLeft (170));
+                line.removeFromLeft (8);
+                row.remove->setBounds (line.removeFromRight (80));
+                line.removeFromRight (8);
+                row.tab->setBounds (line.removeFromRight (82));
+                row.url->setBounds (line);
+            }
+            auto buttons = getLocalBounds().reduced (16).removeFromBottom (32);
+            saveBtn.setBounds (buttons.removeFromRight (120));
+            buttons.removeFromRight (8);
+            addBtn.setBounds (buttons.removeFromLeft (150));
+        }
+        void save()
+        {
+            std::vector<Setup::Bookmark> list;
+            for (auto& row : rows)
+            {
+                const auto typed = row.url->getText().trim();
+                if (typed.isEmpty()) continue;                      // a row left blank
+                if (Setup::cleanBookmarkUrl (typed).isEmpty())
+                {
+                    row.url->grabKeyboardFocus();
+                    AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Bookmarks",
+                        "\"" + typed + "\" is not a web page's address. Type it as the browser shows it, such as http://10.10.1.1", "OK");
+                    return;
+                }
+                list.push_back ({ row.name->getText(), typed, row.tab->getToggleState() });
+            }
+            engine.setBookmarks (list);
+            say (list.empty() ? String ("The tablets have no bookmarks now.")
+                              : "Every tablet now has " + String ((int) list.size()) + (list.size() == 1 ? " bookmark" : " bookmarks") + " beside the setup's name.");
+            if (auto* dw = findParentComponentOfClass<DialogWindow>()) dw->exitModalState (0);
+        }
+        Engine& engine;
+        std::function<void (const String&)> say;
+        Label about;
+        OwnedArray<Label> heads;
+        std::vector<Row> rows;
+        TextButton addBtn { "Add a bookmark" }, saveBtn { "Save" };
+    };
+    perf::theme::launchDialog (new Editor (engine, [this] (const String& t) { showStatus (t); }), "Bookmarks on the tablets", 0, 0);
 }
 
 /** The soundfont backing-track MIDI files play through. FluidR3_GM is found

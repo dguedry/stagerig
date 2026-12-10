@@ -827,6 +827,18 @@ struct Setup
     MidiPortRef clockIn;
     bool clockInStartStop = false;
 
+    /** Web pages a tablet opens with one tap, over StageRig, with one tap back:
+        the mixer's page where each player sets their own in-ear mix, mid-song.
+        With the setup, so every tablet the band uses has them. `ownTab`: opened
+        in a tab of its own, for a page that will not be shown inside another. */
+    struct Bookmark { juce::String name, url; bool ownTab = false; };
+    static constexpr int maxBookmarks = 12;
+    std::vector<Bookmark> bookmarks;
+    /** The address as a tablet should open it: "http://" put in front of a bare
+        address (10.10.1.1, mixer.local/mix), anything but an http or https page
+        refused (empty) -- a tablet opens it, so never javascript: or a file. */
+    static juce::String cleanBookmarkUrl (const juce::String&);
+
     juce::var toVar() const;
     static Setup fromVar (const juce::var&);
 

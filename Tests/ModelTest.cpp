@@ -192,6 +192,38 @@ int main()
     }
     CHECK (std::abs (loaded.releaseTailSeconds - 2.5) < 1e-9);
     CHECK (loaded.holdAcrossChange == false);
+    {
+        /* The tablets' bookmarks: saved with the setup, and only ever a web page,
+           since a tablet opens them (a hand-edited file included). */
+        CHECK (Setup::cleanBookmarkUrl ("http://10.10.1.1") == "http://10.10.1.1");
+        CHECK (Setup::cleanBookmarkUrl ("  https://mixer.local/mix?aux=3 ") == "https://mixer.local/mix?aux=3");
+        CHECK (Setup::cleanBookmarkUrl ("10.10.1.1") == "http://10.10.1.1");
+        CHECK (Setup::cleanBookmarkUrl ("10.10.1.1:8080/mixer.html") == "http://10.10.1.1:8080/mixer.html");
+        CHECK (Setup::cleanBookmarkUrl ("HTTP://Mixer.local") == "HTTP://Mixer.local");
+        for (const char* bad : { "", "   ", "javascript:alert(1)", "JavaScript:alert(1)", "javascript://%0aalert(1)", "data:text/html,hi",
+                                 "file:///etc/passwd", "ftp://x", "mailto:a@b", "http://", "http:///x", "http://a b", "http://x\"onload=1",
+                                 "http://x'y", "http://<x>", "vbscript:x", "about:blank" })
+            if (Setup::cleanBookmarkUrl (bad).isNotEmpty()) { std::printf ("FAIL bookmark address let through: %s\n", bad); ++failures; }
+
+        Setup b;
+        b.bookmarks.push_back ({ "My in-ears", "http://10.10.1.1", false });
+        b.bookmarks.push_back ({ "Lights", "https://lights.local/", true });
+        auto back = Setup::fromVar (b.toVar());
+        CHECK (back.bookmarks.size() == 2 && back.bookmarks[0].name == "My in-ears" && back.bookmarks[0].url == "http://10.10.1.1"
+               && ! back.bookmarks[0].ownTab && back.bookmarks[1].ownTab && back.bookmarks[1].url == "https://lights.local/");
+        // None: nothing written, so a setup without them saves as it always did.
+        CHECK (! Setup().toVar().getDynamicObject()->hasProperty ("bookmarks"));
+        // A hand-edited file: a page that is not a web page is dropped, a bare address given http://, a nameless one its address.
+        auto edited = b.toVar();
+        juce::Array<juce::var> arr;
+        for (const char* u : { "javascript:alert(1)", "10.0.0.5" })
+        {
+            auto* o = new juce::DynamicObject(); o->setProperty ("url", u); arr.add (juce::var (o));
+        }
+        edited.getDynamicObject()->setProperty ("bookmarks", arr);
+        auto cleaned = Setup::fromVar (edited);
+        CHECK (cleaned.bookmarks.size() == 1 && cleaned.bookmarks[0].url == "http://10.0.0.5" && cleaned.bookmarks[0].name == "http://10.0.0.5");
+    }
     CHECK (loaded.programChangesPick == Setup::PcPicks::song && Setup::fromVar (Setup().toVar()).programChangesPick == Setup::PcPicks::sound);
     {
         // A setup from 0.1.126 or older has only the tick: on is the part.

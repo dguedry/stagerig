@@ -2434,6 +2434,39 @@ the network.
 It is for setting up and adjusting rather than playing: a window built for a
 mouse, so expect to tap precisely and to miss sometimes.
 
+### Bookmarks: the mixer one tap away
+
+A bookmark is a web page a tablet opens with one tap, without leaving StageRig.
+The usual one is the mixer: on a digital mixer you control from a browser,
+each player can turn up their own in-ear mix mid-song and be back on their
+chart a moment later.
+
+Each bookmark is a button beside the setup's name, at the top of the tablet's
+page and of its chart page. A tap shows the page over StageRig, with a bar
+above it: **◀ StageRig** comes back, and so does the tablet's own back
+gesture. StageRig keeps going underneath, so you return to the same song and
+the same place in the chart. The page stays loaded while it is hidden, so a
+mixer does not have to reconnect each time.
+
+**Adding one.** On the tablet, tap the setup's name and fill in **Bookmarks**
+at the bottom: a name, such as *My in-ears*, and the page's address, as the
+browser shows it when you open the mixer, such as `http://10.10.1.1`. On the
+computer, **Bookmarks on the tablets...** in the Tablet control window does
+the same. Tap a bookmark in the list to change it; the arrow moves it earlier.
+
+Bookmarks are saved with the setup, so every tablet the band uses has them.
+They can be changed from a tablet only while **Allow editing from the
+tablet** is on.
+
+**A page that stays blank.** A few web pages refuse to be shown inside
+another one. For those, tick **Opens in a tab of its own**: the button then
+opens the page in a new browser tab, and you come back by switching tabs.
+**Open in a tab**, in the bar above a page, does the same once.
+
+The tablet has to reach the page as well as StageRig: a mixer on a network of
+its own is out of reach of a tablet on another one. Put the mixer, the computer
+and the tablets on the same network.
+
 ### If the tablet cannot connect
 
 The most common cause is a firewall on the computer. The symptom is

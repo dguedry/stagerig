@@ -318,7 +318,8 @@ int main()
     {
         using perf::RemoteServer;
         for (const char* e : { "/api/setedit?do=new&name=x&t=c", "/api/scene?do=add&t=c", "/api/scene?do=capture", "/api/setedit?do=move&index=0&pos=2&delta=-1&t=c",
-                               "/api/setup?do=open&name=Friday&t=c" })
+                               "/api/setup?do=open&name=Friday&t=c", "/api/bookmarks?do=add&name=Mix&url=http%3A%2F%2F10.10.1.1&t=c",
+                               "/api/bookmarks?do=remove&index=0" })
             check (RemoteServer::isEditingRoute (e), String ("editing: ") + e);
         for (const char* p : { "/api/select?input=0&program=3", "/api/transport?do=section&index=2", "/api/knob?input=0&slot=0&id=level&value=0.5",
                                "/api/songkey?song=1&root=2&mode=0", "/api/song?index=1", "/api/panic", "/api/state", "/api/panel?input=0", "/api/setlist?index=1",

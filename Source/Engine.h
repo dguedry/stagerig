@@ -186,6 +186,10 @@ public:
     static const char* pedalName (Pedal);                   // as the Pedals window says it: "Tap tempo", "Next song"...
     int  getPedalCC (Pedal) const;
     void setPedalCC (Pedal, int cc);                        // 0 forgets
+    /** The tablets' bookmarks (Setup::bookmarks): each address checked and
+        made one a tablet can open, any that cannot be left out; at most
+        Setup::maxBookmarks. Message thread. */
+    void setBookmarks (std::vector<Setup::Bookmark>);
     /** Waits for the next press on any input and makes its controller the
         pedal's, so you press the pedal rather than look up what it sends; the
         listeners' statusMessage says so, and tapTempoLearned for the tap. One

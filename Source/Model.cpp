@@ -1126,6 +1126,19 @@ var Setup::toVar() const
     if (looperCC > 0)    o->setProperty ("looperCC", looperCC);
     if (looperClearCC > 0) o->setProperty ("looperClearCC", looperClearCC);
     if (tunerCC > 0)     o->setProperty ("tunerCC", tunerCC);
+    if (! bookmarks.empty())
+    {
+        Array<var> arr;
+        for (const auto& b : bookmarks)
+        {
+            DynamicObject::Ptr bo (new DynamicObject());
+            bo->setProperty ("name", b.name);
+            bo->setProperty ("url", b.url);
+            if (b.ownTab) bo->setProperty ("ownTab", true);
+            arr.add (var (bo.get()));
+        }
+        o->setProperty ("bookmarks", arr);
+    }
     return var (o);
 }
 
@@ -1197,6 +1210,15 @@ Setup Setup::fromVar (const var& v)
         if (auto* arr = o->getProperty ("sets").getArray())
             for (auto& sv : *arr) s.sets.push_back (SetDef::fromVar (sv));
     }
+    if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("bookmarks").getArray() : nullptr)
+        for (const auto& bv : *arr)
+        {
+            // A hand-edited file cannot slip a page that is not a web page onto the tablets.
+            const auto url = cleanBookmarkUrl (propStr (bv, "url"));
+            if (url.isEmpty() || (int) s.bookmarks.size() >= maxBookmarks) continue;
+            auto name = propStr (bv, "name").trim();
+            s.bookmarks.push_back ({ name.isNotEmpty() ? name : url, url, prop<bool> (bv, "ownTab", false) });
+        }
     s.currentSet       = prop<int> (v, "currentSet", -1);
     s.currentSongInSet = prop<int> (v, "currentSongInSet", -1);
 
@@ -1209,6 +1231,32 @@ Setup Setup::fromVar (const var& v)
                         st.songs.end());
     s.migrateMidiFiles();
     return s;
+}
+
+String Setup::cleanBookmarkUrl (const String& typed)
+{
+    auto url = typed.trim();
+    if (url.isEmpty() || url.length() > 2000) return {};
+    // Nothing a page could break out of an address with, nor a space a tablet would choke on.
+    if (url.containsAnyOf (" \t\r\n\"'<>`\\")) return {};
+    const auto lower = url.toLowerCase();
+    if (! lower.startsWith ("http://") && ! lower.startsWith ("https://"))
+    {
+        if (lower.contains ("://")) return {};                 // ftp://, file://: not a web page
+        /* A bare address, given "http://". A colon in it is a port (10.10.1.1:8080)
+           or a scheme of its own (javascript:, data:, mailto:), which is refused. */
+        const auto host = lower.upToFirstOccurrenceOf ("/", false, false);
+        if (host.contains (":"))
+        {
+            const auto port = host.fromLastOccurrenceOf (":", false, false);
+            if (port.isEmpty() || ! port.containsOnly ("0123456789") || host.upToLastOccurrenceOf (":", false, false).contains (":"))
+                return {};
+        }
+        url = "http://" + url;
+    }
+    // A host after the scheme, at least.
+    if (url.fromFirstOccurrenceOf ("://", false, false).upToFirstOccurrenceOf ("/", false, false).isEmpty()) return {};
+    return url;
 }
 
 int Setup::sharedUses (int k) const

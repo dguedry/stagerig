@@ -52,6 +52,82 @@ async function api(path, opts) {
 }
 )JS"
 
+// Both the main page and the chart page carry the bookmarks, after the API.
+#define STAGERIG_BOOKMARKS_JS R"JS(
+/* Bookmarks: pages a tap opens over StageRig -- the mixer's, where each player
+   sets their own in-ears mid-song -- and one tap on "StageRig" comes back. A page
+   stays loaded while hidden, so a mixer does not reconnect every time, and
+   StageRig goes on underneath: the song and the chart are where they were.
+   The tablet's own back gesture comes back too. */
+const marks = (() => {
+  const st = document.createElement("style");
+  st.textContent = `
+    .bms { display:flex; gap:6px; flex-wrap:wrap; min-width:0; }
+    .bms:empty { display:none; }
+    .bmBtn { background:#0d1c33; color:#faf4eb; border:0; border-radius:8px; padding:9px 14px; font:800 13px system-ui,sans-serif;
+             letter-spacing:.02em; white-space:nowrap; max-width:11em; overflow:hidden; text-overflow:ellipsis; }
+    .bmBtn:active { background:#0087fc; color:#000712; }
+    #bmLayer { display:none; position:fixed; inset:0; z-index:1000; background:#000712; }
+    /* A bar of its own above the page, not a button floating on it: a mixer has
+       controls in every corner, and nothing of it may be covered. */
+    #bmLayer .bar { position:absolute; top:0; left:0; right:0; display:flex; align-items:center; gap:8px;
+                    padding:calc(env(safe-area-inset-top) + 5px) calc(env(safe-area-inset-right) + 8px) 5px calc(env(safe-area-inset-left) + 8px);
+                    background:#001025; border-bottom:1px solid #10233d; }
+    #bmLayer .bar button { border:0; border-radius:10px; padding:10px 18px; font:700 16px system-ui,sans-serif;
+                           background:#0087fc; color:#000712; }
+    #bmLayer .bar span { flex:1; min-width:0; color:#9aa9bc; font:600 14px system-ui,sans-serif;
+                         white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    #bmLayer .bar button.ext { background:#0d1c33; color:#faf4eb; padding:10px 14px; font-size:14px; }
+    #bmLayer iframe { position:absolute; left:0; right:0; bottom:0; top:calc(env(safe-area-inset-top) + 51px);
+                      width:100%; height:calc(100% - env(safe-area-inset-top) - 51px); border:0; background:#fff; display:none; }`;
+  document.head.appendChild(st);
+  let layer = null, label = null, key = "", pushed = false, current = null;
+  const frames = new Map();
+  function build() {
+    if (layer) return;
+    layer = document.createElement("div"); layer.id = "bmLayer";
+    const bar = document.createElement("div"); bar.className = "bar";
+    const back = document.createElement("button"); back.textContent = "◀ StageRig"; back.onclick = close;
+    label = document.createElement("span");
+    const ext = document.createElement("button"); ext.className = "ext"; ext.textContent = "Open in a tab";
+    ext.title = "For a page that stays blank here";
+    ext.onclick = () => { if (current) window.open(current, "_blank"); };
+    bar.append(back, label, ext); layer.appendChild(bar); document.body.appendChild(layer);
+    window.addEventListener("popstate", () => { pushed = false; hide(); });
+  }
+  function hide() { if (layer) layer.style.display = "none"; current = null; }
+  function close() { if (pushed) { pushed = false; history.back(); } else hide(); }    // the popstate hides it
+  function open(b) {
+    if (b.tab) { window.open(b.url, "stagerig-bookmark-" + b.url); return; }
+    build();
+    let f = frames.get(b.url);
+    if (!f) {
+      f = document.createElement("iframe"); f.src = b.url; f.setAttribute("allow", "fullscreen; autoplay");
+      frames.set(b.url, f); layer.appendChild(f);
+    }
+    frames.forEach(x => { x.style.display = x === f ? "block" : "none"; });
+    current = b.url;
+    label.textContent = b.name;
+    layer.style.display = "block";
+    if (!pushed) { history.pushState({ bookmark: 1 }, ""); pushed = true; }
+  }
+  function render(host, list) {
+    if (!host) return;
+    list = list || [];
+    const k = JSON.stringify(list);
+    if (k === key) return;
+    key = k;
+    host.replaceChildren(...list.map(b => {
+      const x = document.createElement("button"); x.className = "bmBtn"; x.textContent = b.name; x.title = b.url;
+      x.onclick = () => open(b); return x;
+    }));
+    // A page no longer bookmarked is let go.
+    for (const [u, f] of [...frames]) if (!list.some(b => b.url === u && !b.tab)) { if (current === u) close(); f.remove(); frames.delete(u); }
+  }
+  return { render };
+})();
+)JS"
+
 // The page. Kept in one string so the app is a single binary with nothing to install.
 // Big touch targets, current program first: this is read at arm's length on a stand.
 static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
@@ -88,6 +164,10 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
   #setupBtn span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
   #setupBtn::after { content:"\25BE"; color:var(--amber); flex:none; }
   @media (max-width:480px) { header { gap:8px; padding:12px; } #tap i { display:none; } }
+  /* A phone: the bookmarks get a row of their own under the name, scrolled
+     sideways when there are many, rather than squeezing the name out. */
+  @media (max-width:640px) { header { flex-wrap:wrap; row-gap:8px; }
+                             header #bmHost { order:3; flex:1 0 100%; flex-wrap:nowrap; overflow-x:auto; } }
   .dlg { display:none; position:fixed; inset:0; z-index:5; background:rgba(0,0,0,.6); align-items:flex-start; justify-content:center; padding:60px 14px 14px; }
   .dlg .box { background:var(--panel); border-radius:14px; width:100%; max-width:460px; max-height:calc(100vh - 80px); overflow:auto; padding:16px; scrollbar-color:var(--border) transparent; }
   .dlg h2 { font-size:12px; color:var(--dim); letter-spacing:.08em; margin:0 0 4px; }
@@ -107,6 +187,16 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
   .dlg .file.on b { color:var(--accent); font-weight:700; }
   .dlg .ghead { color:var(--dim); font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; padding:14px 14px 6px; background:var(--panel); }
   .dlg .list > .ghead:first-child { padding-top:4px; }
+  .dlg .bmHead { margin-top:22px; }
+  .dlg .bmAbout { margin:0 0 10px; }
+  .dlg .bmRow { display:flex; align-items:center; gap:8px; border-top:1px solid var(--line); padding:8px 8px 8px 14px; }
+  .dlg .bmRow:first-child { border-top:0; }
+  .dlg .bmRow .who { flex:1; min-width:0; text-align:left; background:none; border:0; color:var(--text); padding:6px 0; }
+  .dlg .bmRow .who b { display:block; font-size:16px; font-weight:600; overflow-wrap:anywhere; }
+  .dlg .bmRow .who i { display:block; font-style:normal; color:var(--dim); font-size:12px; overflow-wrap:anywhere; }
+  .dlg .bmRow button.mini { flex:none; border:0; border-radius:8px; background:var(--bg); color:var(--text); padding:10px 12px; font-size:14px; font-weight:700; }
+  .dlg .bmForm { margin-top:10px; }
+  .dlg .bmTab { display:flex; gap:8px; align-items:center; color:var(--dim); font-size:14px; margin:2px 0 12px; }
   .dlg .file.grp i { font-size:14px; }
   .dlg .file.out { color:var(--dim); }
   .dlg .file.out b { font-weight:400; }
@@ -410,6 +500,7 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
 <body>
 <header>
   <h1><button id="setupBtn" title="Save this setup, or open another"><span id="setupName">STAGERIG</span></button></h1>
+  <div class="bms" id="bmHost"></div>
   <div class="hdr">
     <span class="bpm" id="bpm">…<i>bpm</i></span>
     <button id="tap">TAP<i style="font-style:normal"> TEMPO</i></button>
@@ -424,6 +515,16 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
   <h2 id="sheetOpenHead">OPEN ANOTHER</h2>
   <div id="sheetFiles" class="list"></div>
   <p class="note" id="sheetNote"></p>
+  <h2 class="bmHead">BOOKMARKS</h2>
+  <p class="note bmAbout">Pages a tap opens over StageRig, such as the mixer's for your in-ears. &#9664; StageRig comes back. Every tablet has them: they are saved with this setup.</p>
+  <div id="bmList" class="list"></div>
+  <div id="bmForm" class="bmForm">
+    <input class="find" id="bmName" placeholder="Name: My in-ears" autocomplete="off">
+    <input class="find" id="bmUrl" placeholder="Address: http://10.10.1.1" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false">
+    <label class="bmTab"><input type="checkbox" id="bmTab"> Opens in a tab of its own (for a page that stays blank over StageRig)</label>
+    <div class="acts"><button class="go" id="bmAdd">Add bookmark</button></div>
+  </div>
+  <p class="note" id="bmNote"></p>
 </div></div>
 <div id="snd" class="dlg"><div class="box">
   <h2>SOUNDS</h2>
@@ -475,7 +576,7 @@ function showTempo(bpm) {
     (Math.round(bpm * 10) / 10).toFixed(1) + '<i>bpm</i>';
 }
 
-)HTML" STAGERIG_REMOTE_API_JS R"HTML(
+)HTML" STAGERIG_REMOTE_API_JS STAGERIG_BOOKMARKS_JS R"HTML(
 let rev = -1;
 
 // Asking for the code beats putting it in the URL: you can add this page to the home
@@ -541,9 +642,51 @@ async function openSheet() {
   note(d.canOpen === false ? "Opening another setup from the tablet is off (Tablet window on the computer)." : others.length ? "" : "No other setups are saved beside this one.");
   host.style.display = d.canOpen === false ? "none" : "";
   if (d.canOpen === false) document.getElementById("sheetOpenHead").style.display = "none";
+  drawMarks();
   sheet.style.display = "flex";
 }
 function note(t) { document.getElementById("sheetNote").textContent = t || ""; }
+
+/* The bookmarks in the Setup sheet: tap one to change it, arrows to order the
+   header's buttons, X to remove. Editing follows the computer's "Allow editing
+   from the tablet", as set lists do. */
+function bmNote(t) { document.getElementById("bmNote").textContent = t || ""; }
+async function bmDo(q) {
+  try { await api("/api/bookmarks?" + q, { method: "POST" }); bmNote(""); await refresh(true); drawMarks(); return true; }
+  catch (e) { if (!e.gate) bmNote(e.message); return false; }
+}
+function drawMarks() {
+  const list = (lastState && lastState.bookmarks) || [], can = !lastState || lastState.canEdit !== false;
+  const host = document.getElementById("bmList"); host.innerHTML = "";
+  list.forEach((b, i) => {
+    const row = document.createElement("div"); row.className = "bmRow";
+    const who = document.createElement("button"); who.className = "who";
+    const n = document.createElement("b"); n.textContent = b.name; who.appendChild(n);
+    const u = document.createElement("i"); u.textContent = b.url + (b.tab ? "  (its own tab)" : ""); who.appendChild(u);
+    who.onclick = () => {
+      if (!can) return;
+      const name = prompt("Name", b.name); if (name === null) return;
+      const url = prompt("Address", b.url); if (url === null) return;
+      bmDo("do=edit&index=" + i + "&name=" + encodeURIComponent(name.trim()) + "&url=" + encodeURIComponent(url.trim()) + (b.tab ? "&tab=1" : ""));
+    };
+    row.appendChild(who);
+    if (can) {
+      const mk = (t, title, q) => { const x = document.createElement("button"); x.className = "mini"; x.textContent = t; x.title = title; x.onclick = () => bmDo(q); row.appendChild(x); };
+      if (i > 0) mk("\u2191", "Earlier in the header", "do=move&index=" + i + "&delta=-1");
+      mk("\u2715", "Remove", "do=remove&index=" + i);
+    }
+    host.appendChild(row);
+  });
+  document.getElementById("bmForm").style.display = can ? "" : "none";
+  bmNote(can ? "" : list.length ? "" : "No bookmarks yet. Editing from the tablet is off (Tablet window on the computer).");
+}
+document.getElementById("bmAdd").onclick = async () => {
+  const name = document.getElementById("bmName"), url = document.getElementById("bmUrl"), tab = document.getElementById("bmTab");
+  if (!url.value.trim()) { bmNote("Type the page's address, as its browser shows it: such as http://10.10.1.1"); return; }
+  if (await bmDo("do=add&name=" + encodeURIComponent(name.value.trim()) + "&url=" + encodeURIComponent(url.value.trim()) + (tab.checked ? "&tab=1" : ""))) {
+    name.value = ""; url.value = ""; tab.checked = false;
+  }
+};
 async function saveSetup(name, over) {
   note("Saving...");
   try {
@@ -1463,6 +1606,7 @@ const progEls = {};
 function render(s) {
   lastState = s;
   setupTitle(s.setup);
+  marks.render(document.getElementById("bmHost"), s.bookmarks);
   if (s.tempo) showTempo(s.tempo);
   const root = document.getElementById("inputs");
   const made = JSON.stringify([s.inputs.map(inp => [inp.name, !!inp.track, !!inp.audio, inp.programs.map(p => [p.index, p.name, p.what || "", p.group || ""])]), filters]);
@@ -1957,13 +2101,14 @@ static const char* kChartHtml = R"HTML(<!DOCTYPE html>
 <div id="bar">
   <a id="back" href="/">&#8592; StageRig</a>
   <div id="title"></div>
+  <span class="bms" id="bmHost"></span>
   <button id="follow" class="on" title="Move to each song's chart as the set moves">Follow</button>
 </div>
 <div id="tabs"></div>
 <div id="page"></div>
 <div id="nav" style="display:none"><button id="prev">&#8249; Prev</button><span id="where"></span><button id="next">Next &#8250;</button></div>
 <script>
-)HTML" STAGERIG_REMOTE_API_JS R"HTML(
+)HTML" STAGERIG_REMOTE_API_JS STAGERIG_BOOKMARKS_JS R"HTML(
 document.getElementById("back").href = "/?t=" + encodeURIComponent(token);
 const withToken = (u) => u + "?t=" + encodeURIComponent(token);
 const esc = (t) => t.replace(/[&<>]/g, (ch) => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[ch]));
@@ -2083,6 +2228,7 @@ async function refresh() {
     const s = await api("/api/state");
     const first = state === null;
     state = s;
+    marks.render(document.getElementById("bmHost"), s.bookmarks);
     /* Follow moves with the set, it does not override a choice: the song
        named in the URL stays until the set actually changes song. Opened
        without one, the playing song is shown. */
@@ -2590,6 +2736,19 @@ String RemoteServer::stateJson() const
         root->setProperty ("canAddScene", ! engine.hasTrack() && sp >= 0 && sp < (int) sgs.size() && sgs[(size_t) sp].stems.empty() && ! sgs[(size_t) sp].click);
     }
     root->setProperty ("tempo", engine.getTempoBpm());
+    {
+        // The pages a tap opens over StageRig: the mixer's, for each player's in-ears.
+        Array<var> marks;
+        for (const auto& b : setup.bookmarks)
+        {
+            DynamicObject::Ptr bo (new DynamicObject());
+            bo->setProperty ("name", b.name);
+            bo->setProperty ("url", b.url);
+            bo->setProperty ("tab", b.ownTab);
+            marks.add (var (bo.get()));
+        }
+        root->setProperty ("bookmarks", marks);
+    }
     {
         // The names a song's key is picked from on the tablet, the same words as on the laptop.
         Array<var> roots, scales;
@@ -3273,7 +3432,7 @@ bool RemoteServer::isEditingRoute (const String& path)
     /* Building the show: off when the computer says the stand may not edit.
        Everything else -- songs, programs, keys, scenes chosen, knobs, the
        track, tempo, panic -- is playing it, and always allowed. */
-    static const char* const editing[] = { "/api/setedit", "/api/scene?", "/api/setup?do=open" };
+    static const char* const editing[] = { "/api/setedit", "/api/scene?", "/api/setup?do=open", "/api/bookmarks" };
     const auto route = path.upToFirstOccurrenceOf ("&", false, false);
     for (const char* e : editing)
         if (route.startsWith (e) || route == String (e).trimCharactersAtEnd ("?")) return true;
@@ -3558,6 +3717,59 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
             else if (what == "remove")    engine.removeFromSet (index, pos);
             else if (what == "move")      engine.moveInSet (index, pos, delta);
         });
+        ++revision;
+        sendJson (sock, "200 OK", "{\"ok\":true}");
+        return;
+    }
+    if (path.startsWith ("/api/bookmarks"))
+    {
+        /* POST ...?do=add&name=&url=[&tab=1]     on the end
+                 do=edit&index=&name=&url=[&tab=1]
+                 do=remove&index=
+                 do=move&index=&delta=
+           The tablets' bookmarks, saved with the setup. An address a tablet
+           could not open is refused here, with what to type instead. */
+        const String what = query["do"], name = query["name"].trim();
+        const int index = arg ("index", -1), delta = arg ("delta");
+        const bool tab = arg ("tab") != 0;
+        const auto url = Setup::cleanBookmarkUrl (query["url"]);
+        if ((what == "add" || what == "edit") && url.isEmpty())
+        {
+            sendJson (sock, "400 Bad Request", "{\"error\":\"That is not a web page's address. Type it as the browser shows it, such as http://10.10.1.1\"}");
+            return;
+        }
+        String wrong;
+        const bool answered = produceOnMessageThread ([this, what, name, url, index, delta, tab]() -> String
+        {
+            auto list = engine.getSetup().bookmarks;
+            const bool at = index >= 0 && index < (int) list.size();
+            if (what == "add")
+            {
+                if ((int) list.size() >= Setup::maxBookmarks)
+                    return "There can be " + String (Setup::maxBookmarks) + " bookmarks at most. Remove one first.";
+                list.push_back ({ name, url, tab });
+            }
+            else if (what == "edit" && at)    list[(size_t) index] = { name, url, tab };
+            else if (what == "remove" && at)  list.erase (list.begin() + index);
+            else if (what == "move" && at)
+            {
+                const int to = jlimit (0, (int) list.size() - 1, index + delta);
+                auto b = list[(size_t) index];
+                list.erase (list.begin() + index);
+                list.insert (list.begin() + to, b);
+            }
+            else return "That bookmark is not there any more.";
+            engine.setBookmarks (std::move (list));
+            return {};
+        }, wrong, 2000);
+        if (! answered) { sendBusy (sock); return; }
+        if (wrong.isNotEmpty())
+        {
+            DynamicObject::Ptr e (new DynamicObject());
+            e->setProperty ("error", wrong);
+            sendJson (sock, "409 Conflict", JSON::toString (var (e.get()), true));
+            return;
+        }
         ++revision;
         sendJson (sock, "200 OK", "{\"ok\":true}");
         return;

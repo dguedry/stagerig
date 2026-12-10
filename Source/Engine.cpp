@@ -1884,6 +1884,20 @@ void Engine::setPedalCC (Pedal p, int cc)
     listeners.call ([] (Listener& l) { l.setupChanged(); });
 }
 
+void Engine::setBookmarks (std::vector<Setup::Bookmark> list)
+{
+    std::vector<Setup::Bookmark> kept;
+    for (auto& b : list)
+    {
+        const auto url = Setup::cleanBookmarkUrl (b.url);
+        if (url.isEmpty() || (int) kept.size() >= Setup::maxBookmarks) continue;
+        const auto name = b.name.trim();
+        kept.push_back ({ name.isNotEmpty() ? name : url, url, b.ownTab });
+    }
+    setup.bookmarks = std::move (kept);
+    listeners.call ([] (Listener& l) { l.setupChanged(); });
+}
+
 void Engine::armPedalLearn (Pedal p)
 {
     if (p >= Pedal::count) return;

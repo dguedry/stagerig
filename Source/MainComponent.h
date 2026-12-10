@@ -199,6 +199,7 @@ private:
     void showTempoMenu();
     void updateTempoLabel();
     void showRemote();
+    void showBookmarks();
 
     /** Starts the tablet-control server, without showing the dialog. Returns true
         when it is listening. Used at startup to restore the previous session's
