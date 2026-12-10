@@ -95,7 +95,8 @@ static bool timeParams()
 }
 
 //==============================================================================
-class PluginServer : private AudioProcessorListener
+class PluginServer : private AudioProcessorListener,
+                     private Timer
 {
 public:
     PluginServer (ipc::SharedBlock* block, int fd) : shm (block), socketFd (fd)
@@ -106,6 +107,7 @@ public:
     // Sampled instruments (SFZ), played by sfizz compiled in: each is hosted as a plugin.
     formatManager.addFormat (new SamplerPluginFormat());
         control = std::thread ([this] { controlLoop(); });
+        startTimerHz (30);      // sends what the plugin changed on its audio thread
     }
 
     ~PluginServer()
@@ -116,6 +118,7 @@ public:
         if (playHead != nullptr && std::getenv ("STAGERIG_REPORT_TEMPO") != nullptr)
             std::fprintf (stderr, "[tempo] plugin asked %d times, last bpm %.2f\n",
                           playHead->asked.load(), playHead->lastBpm.load());
+        stopTimer();
         stopAudioThread();
         // Bridged plugins (yabridge) throw if their other half is already gone;
         // nothing here may escape, we're on our way out anyway.
@@ -207,6 +210,14 @@ private:
                 {
                     const std::lock_guard<std::mutex> l (processMutex);
                     instance = std::move (inst);
+                    /* Sized here, under the lock the audio thread renders under:
+                       it reports the plugin's own changes into these while it
+                       renders, and never sees them resized. */
+                    audioParamCount = instance->getParameters().size();
+                    audioParamValue   = std::make_unique<std::atomic<float>[]> ((size_t) jmax (1, audioParamCount));
+                    audioParamPending = std::make_unique<std::atomic<bool>[]>  ((size_t) jmax (1, audioParamCount));
+                    for (int i = 0; i < audioParamCount; ++i) audioParamPending[(size_t) i].store (false);
+                    audioParamsPending.store (false);
                     const int ch = jmax (2, instance->getTotalNumInputChannels(), instance->getTotalNumOutputChannels());
                     scratch.setSize (ch, ipc::kMaxBlock);
                     midi.ensureSize (4096);
@@ -508,9 +519,9 @@ private:
     // AudioProcessorListener --------------------------------------------------------
     void audioProcessorParameterChanged (AudioProcessor*, int index, float value) override
     {
-        /* Report this unless we caused it ourselves, or we are on the audio
-           thread -- notify() takes a lock and writes to a socket, which must
-           never happen mid-block.
+        /* Report this unless we caused it ourselves. On the audio thread it is
+           only noted -- notify() takes a lock and writes to a socket, which must
+           never happen mid-block -- and timerCallback() sends it.
 
            This used to require the MESSAGE thread, which was too strict, and is
            why a plugin changing its own program left the tablet showing stale
@@ -531,10 +542,39 @@ private:
                           index, pname.toRawUTF8(), value, (int) suppressed, (int) onAudio);
         }
 
-        if (suppressed || onAudio) return;
+        if (suppressed) return;
+
+        if (onAudio)
+        {
+            /* A plugin changing its own setting as it renders (a CLAP plugin's
+               output events). Dropped, the host never learned of it: the sound
+               was not saved before the next program change, and the edit was
+               lost (found by Xosé Carlos Fernández Amado, PR #8). Noted with no
+               lock and no allocation; a setting that moves every block costs
+               one message per timer tick, its latest value. */
+            if (index >= 0 && index < audioParamCount)
+            {
+                audioParamValue[(size_t) index].store (value, std::memory_order_relaxed);
+                audioParamPending[(size_t) index].store (true, std::memory_order_release);
+                audioParamsPending.store (true, std::memory_order_release);
+            }
+            return;
+        }
 
         MemoryOutputStream out; out.writeInt (index); out.writeFloat (value);
         notify (ipc::Msg::notifyParamChanged, out);
+    }
+
+    /** Message thread: sends what the audio thread noted since the last tick. */
+    void timerCallback() override
+    {
+        if (! audioParamsPending.exchange (false, std::memory_order_acquire)) return;
+        for (int i = 0; i < audioParamCount; ++i)
+            if (audioParamPending[(size_t) i].exchange (false, std::memory_order_acquire))
+            {
+                MemoryOutputStream out; out.writeInt (i); out.writeFloat (audioParamValue[(size_t) i].load (std::memory_order_relaxed));
+                notify (ipc::Msg::notifyParamChanged, out);
+            }
     }
     void audioProcessorParameterChangeGestureBegin (AudioProcessor*, int index) override
     {
@@ -854,9 +894,17 @@ private:
     bool unheard = false;        // the audio thread's: the last block went out silent
     std::atomic<bool> suppressNotifications { false };
     /* Which thread renders blocks. A parameter notification arriving on it is
-       dropped, because sending one takes a lock; anything else -- the message
-       thread, or a worker thread of the plugin's own -- is safe to report. */
+       noted below and sent by the timer, because sending one takes a lock;
+       anything else -- the message thread, or a worker thread of the plugin's
+       own -- is safe to report at once. */
     std::atomic<Thread::ThreadID> audioThreadId { nullptr };
+    /* The audio thread's notes: each parameter's latest value, whether it is
+       waiting to be sent, and whether any is. Sized at load (message thread,
+       under processMutex); read by the timer on the message thread. */
+    int audioParamCount = 0;
+    std::unique_ptr<std::atomic<float>[]> audioParamValue;
+    std::unique_ptr<std::atomic<bool>[]>  audioParamPending;
+    std::atomic<bool> audioParamsPending { false };
     AudioBuffer<float> scratch;
     MidiBuffer midi;
     double sampleRate = 44100.0;

@@ -7175,6 +7175,23 @@ int main()
                 CHECK (has (got, noteOn (72, 1)));
                 CHECK (! has (got, noteOn (60, 1)));
 
+                /* It changes its own "Last note" as it renders. The host hears of
+                   it -- noted on the plugin's audio thread, sent by the host
+                   process's timer -- so the sound counts as changed, and is
+                   saved before a program change rather than lost (PR #8). */
+                {
+                    MemoryBlock st;
+                    octave->getState (st);
+                    CHECK (! octave->stateMayHaveChanged());
+                    play (64);
+                    bool heard = false;
+                    for (int i = 0; i < 40 && ! heard; ++i) { Thread::sleep (25); heard = octave->stateMayHaveChanged(); }
+                    CHECK (heard);
+                    std::printf ("     a CLAP plugin's own change on its audio thread: %s, Last note = %.3f\n",
+                                 heard ? "heard" : "NOT heard", octave->getCachedParameterValue (0) * 127.0f);
+                    CHECK (std::abs (octave->getCachedParameterValue (0) * 127.0f - 64.0f) < 0.01f);
+                }
+
                 // Bypassed, the notes go past it.
                 engine.setEffectBypassed (0, 91, midiChain, 0, true);
                 got = play (60);
