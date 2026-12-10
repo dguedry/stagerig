@@ -77,6 +77,10 @@ SongsPanel::SongsPanel (Engine& e) : engine (e)
     chartBtn.setTooltip ("The song's sheet music, for the stand: open one, write a chord chart, or attach a PDF, an image, "
                          "a text chart or a ChordPro file. Or drop a file on the song.");
     chartBtn.onClick = [this] { showChartMenu(); };
+    addAndMakeVisible (keyBtn);
+    keyBtn.setTooltip ("The song's key: the key it is written in, the key it is played in tonight, and whether that moves "
+                       "the keyboards or the chord chart. The Scale and Run effects play in the key that sounds.");
+    keyBtn.onClick = [this] { showKeyBox(); };
     addAndMakeVisible (songBtn);
     songBtn.setTooltip ("This song's parts -- verse, chorus, solo -- and what every keyboard plays in each; and its backing track, "
                         "if it has one: audio and MIDI files, count-in, click and tempo, with the parts on a timeline. Or drop files on the song.");
@@ -219,7 +223,8 @@ void SongsPanel::resized()
     removeBtn.setBounds (songButtons.removeFromLeft (28).reduced (1, 0));
     captureBtn.setBounds (songButtons.removeFromLeft (songButtons.getWidth() / 2).reduced (1, 0));
     editBtn.setBounds (songButtons.reduced (1, 0));
-    chartBtn.setBounds (songFiles.removeFromLeft (songFiles.getWidth() * 28 / 100).reduced (1, 0));
+    chartBtn.setBounds (songFiles.removeFromLeft (songFiles.getWidth() * 24 / 100).reduced (1, 0));
+    keyBtn.setBounds (songFiles.removeFromLeft (songFiles.getWidth() * 34 / 100).reduced (1, 0));
     songBtn.setBounds (songFiles.reduced (1, 0));
 
     setHeader.setBounds (r.removeFromTop (14));
@@ -276,6 +281,8 @@ void SongsPanel::refresh()
     captureBtn.setEnabled (haveSong);
     editBtn.setEnabled (haveSong);
     chartBtn.setEnabled (haveSong);
+    keyBtn.setEnabled (haveSong);
+    keyBtn.setButtonText (haveSong ? keyButtonText (songs[(size_t) selectedSong]) : String ("Key..."));
     songBtn.setEnabled (haveSong);
     toSetBtn.setEnabled (haveSong && haveSet);
     toSetBtn.setTooltip (haveSet ? "Put the selected song at the end of the set list" : "Make or choose a set list first (Set list...)");
@@ -722,7 +729,7 @@ void SongsPanel::editSelectedSong()
     w->addTextEditor ("name", sg.name, "Name");
     w->addTextEditor ("notes", sg.notes, "Stage notes");
     w->addTextEditor ("tempo", sg.tempoBpm > 0.0 ? String (sg.tempoBpm, 1) : String(), "Tempo (bpm; blank keeps whatever the tempo is)");
-    w->addTextEditor ("transpose", sg.transpose != 0 ? String (sg.transpose) : String(), "Transpose the keyboards (semitones; blank or 0 for none)");
+    w->addTextEditor ("transpose", sg.transpose != 0 ? String (sg.transpose) : String(), "Play it this many semitones from the written key (blank or 0: as written)");
     w->getTextEditor ("name")->setTextToShowWhenEmpty ("song name", textDim);
     w->getTextEditor ("notes")->setTextToShowWhenEmpty ("key, count-in, a reminder", textDim);
     w->getTextEditor ("tempo")->setTextToShowWhenEmpty ("blank = leave the tempo alone", textDim);
@@ -730,8 +737,10 @@ void SongsPanel::editSelectedSong()
     StringArray roots { "None  (each Scale and Run keeps its own key)" }, scales;
     for (int i = 0; i < 12; ++i) roots.add (MidiFx::noteNames[i]);
     for (int i = 0; i < MidiFx::numScaleModes(); ++i) scales.add (MidiFx::scaleModes[i]);
-    w->addComboBox ("key", roots, "Key (for the Scale and Run effects, and chord charts)");
+    w->addComboBox ("key", roots, "Written in (the chord chart's key; the Scale and Run effects follow it)");
     w->addComboBox ("scale", scales, "Scale");
+    w->addComboBox ("moves", { "The keyboards (the chart stays as written)", "The chart (needs a key, and a chord chart with a {key:} line)" }, "The transpose moves");
+    w->getComboBoxComponent ("moves")->setSelectedItemIndex (sg.transposeMovesChart ? 1 : 0, dontSendNotification);
     w->getComboBoxComponent ("key")->setSelectedItemIndex (jlimit (0, 12, sg.keyRoot + 1), dontSendNotification);
     w->getComboBoxComponent ("scale")->setSelectedItemIndex (jlimit (0, MidiFx::numScaleModes() - 1, sg.keyMode), dontSendNotification);
     /* Each keyboard: the sound the song puts it on, or left alone -- a keyboard that keeps
@@ -766,8 +775,8 @@ void SongsPanel::editSelectedSong()
         // Blank means "leave the tempo alone", which is not the same as 0 bpm.
         const auto typed = w->getTextEditorContents ("tempo").trim();
         engine.setSongTempo (idx, typed.isEmpty() ? 0.0 : typed.getDoubleValue());
-        engine.setSongTranspose (idx, w->getTextEditorContents ("transpose").trim().getIntValue());
         engine.setSongKey (idx, w->getComboBoxComponent ("key")->getSelectedItemIndex() - 1, w->getComboBoxComponent ("scale")->getSelectedItemIndex());
+        engine.setSongShift (idx, w->getTextEditorContents ("transpose").trim().getIntValue(), w->getComboBoxComponent ("moves")->getSelectedItemIndex() == 1);
         const auto& inputs = engine.getSetup().inputs;
         for (int i = 0; i < (int) inputs.size(); ++i)
             if (auto* box = w->getComboBoxComponent ("keyboard" + String (i)))
@@ -778,6 +787,134 @@ void SongsPanel::editSelectedSong()
             }
         refresh();
     }), false);
+}
+
+//==============================================================================
+/* The song's key, the way the tablet's key sheet has it: the key it is written
+   in, the key it is played in tonight (or, with no key, a number of semitones),
+   and what the shift moves -- the keyboards, or a chord chart that names its
+   key. Every change is made at once; the box follows changes made elsewhere. */
+namespace
+{
+struct SongKeyBox : public Component, private Engine::Listener
+{
+    SongKeyBox (Engine& e, int index) : engine (e), songIndex (index)
+    {
+        written.addItem ("None", 1);
+        for (int i = 0; i < 12; ++i) written.addItem (MidiFx::noteNames[i], i + 2);
+        for (int i = 0; i < MidiFx::numScaleModes(); ++i) scale.addItem (MidiFx::scaleModes[i], i + 1);
+        for (int i = 0; i < 12; ++i) play.addItem (MidiFx::noteNames[i], i + 1);
+        moves.addItem ("The keyboards (the chart stays as written)", 1);
+        moves.addItem ("The chart (shown in the key played; the keyboards as they are)", 2);
+        for (auto* l : { &writtenLabel, &playLabel, &movesLabel })
+        {
+            l->setFont (FontOptions (12.0f, Font::bold));
+            l->setColour (Label::textColourId, perf::theme::textDim);
+            addAndMakeVisible (*l);
+        }
+        hint.setFont (FontOptions (13.0f));
+        hint.setColour (Label::textColourId, perf::theme::textDim);
+        hint.setJustificationType (Justification::topLeft);
+        amount.setJustificationType (Justification::centred);
+        amount.setFont (FontOptions (15.0f, Font::bold));
+        for (auto* c : std::initializer_list<Component*> { &written, &scale, &play, &down, &amount, &up, &backBtn, &moves, &hint })
+            addAndMakeVisible (c);
+
+        written.onChange = [this] { engine.setSongKey (songIndex, written.getSelectedId() - 2, jmax (0, scale.getSelectedId() - 1)); };
+        scale.onChange   = [this] { if (const auto* sg = song()) engine.setSongKey (songIndex, sg->keyRoot, scale.getSelectedId() - 1); };
+        play.onChange    = [this]
+        {
+            if (const auto* sg = song(); sg != nullptr && sg->hasKey())
+                engine.setSongShift (songIndex, (((play.getSelectedId() - 1 - sg->keyRoot) % 12 + 18) % 12) - 6, sg->transposeMovesChart);
+        };
+        down.onClick    = [this] { if (const auto* sg = song()) engine.setSongShift (songIndex, sg->transpose - 1, sg->transposeMovesChart); };
+        up.onClick      = [this] { if (const auto* sg = song()) engine.setSongShift (songIndex, sg->transpose + 1, sg->transposeMovesChart); };
+        backBtn.onClick = [this] { if (const auto* sg = song()) engine.setSongShift (songIndex, 0, sg->transposeMovesChart); };
+        moves.onChange  = [this] { if (const auto* sg = song()) engine.setSongShift (songIndex, sg->transpose, moves.getSelectedId() == 2); };
+
+        engine.addListener (this);
+        load();
+        setSize (380, 238);
+    }
+    ~SongKeyBox() override { engine.removeListener (this); }
+
+    const SongDef* song() const
+    {
+        const auto& songs = engine.getSongs();
+        return songIndex >= 0 && songIndex < (int) songs.size() ? &songs[(size_t) songIndex] : nullptr;
+    }
+
+    void setupChanged() override { load(); }
+
+    void load()
+    {
+        const auto* sg = song();
+        if (sg == nullptr) return;
+        const bool key = sg->hasKey();
+        written.setSelectedId (sg->keyRoot + 2, dontSendNotification);
+        scale.setSelectedId (sg->keyMode + 1, dontSendNotification);
+        scale.setEnabled (key);
+        play.setVisible (key);
+        if (key) play.setSelectedId (sg->playRoot() + 1, dontSendNotification);
+        const int st = sg->transpose;
+        amount.setText (st == 0 ? String ("As written") : (st > 0 ? "+" : "-") + String (std::abs (st)) + (std::abs (st) == 1 ? " semitone" : " semitones"), dontSendNotification);
+        down.setEnabled (st > -24);
+        up.setEnabled (st < 24);
+        backBtn.setEnabled (st != 0);
+        backBtn.setButtonText (key ? "Back to written" : "No shift");
+        const bool canMove = key && (sg->transposeMovesChart || engine.songChartCanMove (songIndex));
+        moves.setEnabled (canMove);
+        moves.setSelectedId (sg->movesChart() ? 2 : 1, dontSendNotification);
+        hint.setText (! key ? "With no written key the keyboards sound this many semitones away from what is played. Set the key to pick the key to play in by name."
+                      : sg->movesChart() ? "The chart is shown in the key played; the keyboards play as they are."
+                      : canMove ? "The chart stays as written; the keyboards sound in the key played."
+                                : "The keyboards sound in the key played. A chord chart with a {key:} line can move instead.",
+                      dontSendNotification);
+        resized();
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (10);
+        writtenLabel.setBounds (r.removeFromTop (16));
+        auto row = r.removeFromTop (26);
+        written.setBounds (row.removeFromLeft (110)); row.removeFromLeft (6);
+        scale.setBounds (row);
+        r.removeFromTop (8);
+        playLabel.setBounds (r.removeFromTop (16));
+        row = r.removeFromTop (26);
+        if (play.isVisible()) { play.setBounds (row.removeFromLeft (70)); row.removeFromLeft (6); }
+        down.setBounds (row.removeFromLeft (30));
+        backBtn.setBounds (row.removeFromRight (112)); row.removeFromRight (6);
+        up.setBounds (row.removeFromRight (30));
+        amount.setBounds (row);
+        r.removeFromTop (8);
+        movesLabel.setBounds (r.removeFromTop (16));
+        moves.setBounds (r.removeFromTop (26));
+        r.removeFromTop (6);
+        hint.setBounds (r);
+    }
+
+    Engine& engine;
+    const int songIndex;
+    Label writtenLabel { {}, "WRITTEN IN" }, playLabel { {}, "PLAY IN" }, movesLabel { {}, "THE SHIFT MOVES" }, amount, hint;
+    ComboBox written, scale, play, moves;
+    TextButton down { "-" }, up { "+" }, backBtn { "Back to written" };
+};
+}
+
+void SongsPanel::showKeyBox()
+{
+    if (selectedSong < 0 || selectedSong >= (int) engine.getSongs().size()) return;
+    CallOutBox::launchAsynchronously (std::make_unique<SongKeyBox> (engine, selectedSong), keyBtn.getScreenBounds(), nullptr);
+}
+
+String SongsPanel::keyButtonText (const SongDef& sg)
+{
+    if (! sg.hasKey()) return sg.transpose == 0 ? String ("Key...") : "Key: " + String (sg.transpose > 0 ? "+" : "") + String (sg.transpose);
+    const auto written = MidiFx::keyName (sg.keyRoot, sg.keyMode);
+    if (sg.transpose == 0) return "Key: " + written;
+    return "Key: " + MidiFx::keyName (sg.playRoot(), sg.keyMode) + " (" + written + (sg.transpose > 0 ? " +" : " ") + String (sg.transpose) + ")";
 }
 
 //==============================================================================

@@ -6,6 +6,7 @@
 #include "Liveness.h"
 #include "DeviceReservation.h"
 #include "ControlMaps.h"
+#include "Charts.h"
 #if JUCE_LINUX
  #include <dlfcn.h>
 #endif
@@ -3419,7 +3420,7 @@ void Engine::captureSong (int songIndex, bool keepLeftAlone)
     for (size_t i = 0; i < setup.inputs.size(); ++i)
         s.programs[i] = keepLeftAlone && i < before.size() && before[i] < 0 ? -1 : setup.inputs[i].currentProgram;
     s.tempoBpm = setup.tempoBpm;
-    s.transpose = liveTranspose.load();
+    if (! s.movesChart()) s.transpose = liveTranspose.load();   // a song whose chart moves keeps its keyboards still
     listeners.call ([] (Listener& l) { l.setupChanged(); });
 }
 
@@ -3446,7 +3447,9 @@ bool Engine::keyInPlay (int& root, int& mode) const
     const int song = currentSongIndex();
     if (song < 0 || ! setup.songs[(size_t) song].hasKey()) return false;
     const auto& s = setup.songs[(size_t) song];
-    root = ((s.keyRoot + liveTranspose.load()) % 12 + 12) % 12;
+    /* The key that sounds: the one the player reads, moved by what the
+       keyboards add. A chart that moves is read in the key played already. */
+    root = ((s.chartRoot() + liveTranspose.load()) % 12 + 12) % 12;
     mode = s.keyMode;
     return true;
 }
@@ -3485,10 +3488,52 @@ void Engine::applySongKey()
 void Engine::setSongTranspose (int songIndex, int semitones)
 {
     if (songIndex < 0 || songIndex >= (int) setup.songs.size()) return;
-    setup.songs[(size_t) songIndex].transpose = jlimit (-24, 24, semitones);
-    if (songIndex == currentSongIndex()) setTranspose (semitones);
-    if (songIndex == trackSong && setup.songs[(size_t) songIndex].transposeTrack) armTrack (songIndex);   // the files move too
+    setSongShift (songIndex, semitones, setup.songs[(size_t) songIndex].transposeMovesChart);
+}
+
+void Engine::setSongShift (int songIndex, int semitones, bool movesChart)
+{
+    if (songIndex < 0 || songIndex >= (int) setup.songs.size()) return;
+    auto& s = setup.songs[(size_t) songIndex];
+    const int st = jlimit (-24, 24, semitones);
+    const bool trackMoves = s.transposeTrack && s.transpose != st;
+    s.transpose = st;
+    s.transposeMovesChart = movesChart;
+    if (songIndex == currentSongIndex())
+    {
+        setTranspose (s.keyboardShift());
+        applySongKey();             // the chart may have moved with the keyboards still: the key that sounds did
+    }
+    if (songIndex == trackSong && trackMoves) armTrack (songIndex);   // the files move too
     listeners.call ([] (Listener& l) { l.setupChanged(); });
+}
+
+bool Engine::songChartCanMove (int songIndex) const
+{
+    if (songIndex < 0 || songIndex >= (int) setup.songs.size()) return false;
+    for (const auto& c : setup.songs[(size_t) songIndex].charts)
+    {
+        if (chartKindFor (c.file) != "chordpro") continue;
+        const auto f = getChartsFolder().getChildFile (c.file);
+        if (! f.existsAsFile()) continue;
+        const auto when = f.getLastModificationTime().toMilliseconds();
+        const auto key = f.getFullPathName();
+        {
+            const std::lock_guard<std::mutex> lk (chartKeyCacheLock);
+            if (auto it = chartKeyCache.find (key); it != chartKeyCache.end() && it->second.first == when)
+            {
+                if (it->second.second >= 0) return true;
+                continue;
+            }
+        }
+        const int root = chordProKeyRoot (f.loadFileAsString());
+        {
+            const std::lock_guard<std::mutex> lk (chartKeyCacheLock);
+            chartKeyCache[key] = { when, root };
+        }
+        if (root >= 0) return true;
+    }
+    return false;
 }
 
 int Engine::currentSongIndex() const
@@ -3531,7 +3576,7 @@ void Engine::selectSong (int songIndex, int scene)
         setTempoBpm (s.tempoBpm);
         resetTapTempo();
     }
-    setTranspose (s.transpose);
+    setTranspose (s.keyboardShift());
     applySongKey();                 // the song's key, for the effects that follow it
     beatsPerBarAtomic.store (jmax (1, s.beatsPerBar));
     // Its backing track is made ready, not started: starting is always on purpose.

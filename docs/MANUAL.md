@@ -1571,7 +1571,8 @@ asks for a name.
 That is the whole idea -- a song remembers what was loaded when you captured it,
 rather than being filled in by hand. To change which sounds a song uses:
 select the song, set each keyboard to the sound you want, press **Capture**.
-It stores what each keyboard is playing now, plus the tempo and transpose.
+It stores what each keyboard is playing now, plus the tempo and transpose
+(a song whose transpose moves the chart keeps its own).
 
 A song holds a **program number per input**, not a copy of the plugins. So
 editing sound 002 changes every song that uses it: one place to fix a sound.
@@ -1581,24 +1582,41 @@ keyboard: pick **Leave it alone: keep whatever it is on**, and Capture keeps
 it so.
 
 - **Edit...** opens the song: **Name**, **Stage notes**, **Tempo**,
-  **Transpose**, **Key** and **Scale**, and **Save**.
+  **Transpose**, **Written in** and **Scale**, **The transpose moves**, and **Save**.
 - **Stage notes** are free text shown under the song on the tablet while it is
   playing -- the key, a count-in, "watch the horn stabs": whatever you would
   write on a paper set list.
 - A **Tempo** of blank means "leave the tempo alone", which is not the same as
   zero. Use it for a song where the tempo is whatever you last tapped.
-- **Transpose** shifts every keyboard by that many semitones while the song is
-  in play -- down a step for the singer. The backing track's parts are not
-  shifted. Selecting the song applies it.
-- **Key** and **Scale** are the song's key -- D major, A natural minor.
+- **Written in** and **Scale** are the song's key as it is written -- D
+  major, A natural minor: the key of its chord chart and the parts you made.
   Selecting the song puts every **Scale** and **Run** effect that follows the
-  song's key (they all do unless you pick a key on the row) into it, moved
-  with the transpose, since the notes they hear are. A chord chart that names
-  its key (`{key: G}`) is shown with its chords moved to the song's key. The
-  tablet shows the key under the playing song; **tap it** to change the key
-  from the stand -- a root, a scale, or none -- and the effects and the chart
-  follow at once. *None* leaves every effect on its own key and every chart
-  as written.
+  song's key (they all do unless you pick a key on the row) into the key that
+  sounds. A chord chart that names its key (`{key: G}`) is shown in the
+  song's key. *None* leaves every effect on its own key and every chart as
+  written.
+- **Transpose** is how far from the written key the song is played tonight
+  -- down a step for the singer: written in C, played in A#, -2. Selecting the
+  song applies it. **The transpose moves** says what it moves:
+  - **The keyboards** (as every song did before): the chart stays as written,
+    you play the shapes you know, and the keyboards sound lower.
+  - **The chart**: it is shown in the key played, A#, and the keyboards play
+    as they are -- for a player who reads the chart rather than the hands.
+    This needs a written key and a chord chart with a `{key:}` line; a song
+    without them always moves the keyboards, by semitones.
+
+  Either way the Scale and Run effects play in A#, and a backing track set to
+  **Shift the files too** moves by the transpose.
+- **Key...** beside **Chart...** does the same in a small box, for the song
+  selected: the written key, the key to **play in** (or **-** and **+** a
+  semitone at a time; **Back to written** clears it), and what the shift
+  moves. Each change is made at once, so it is the quick way to move a song
+  at the gig. Its button shows the key: *Key: A# (C -2)*.
+- On the tablet the key shows under the playing song; **tap it** for the same
+  choices from the stand -- the written key and scale, the key to play in,
+  **-** and **+**, **Back to written**, and **The keyboards** or **The chart**
+  when the song has a chart that can move. The effects and the chart follow
+  at once, and so does the laptop.
 - **Find a song** above the list narrows it as you type -- by name, by stage
   notes, or by what it loads ("kontakt", "002") -- for a list that has grown
   past scrolling. Escape clears it; the selection follows the song.
@@ -1800,7 +1818,8 @@ the songs list, or drop a file onto a song. PDF, PNG, JPEG, GIF and WebP are
 accepted, plain text (`.txt`) is shown as it is in a monospace face, and a
 ChordPro file (`.cho`, `.crd`, `.chopro`, `.chordpro`) has its chords set above the
 words. A ChordPro chart that names its key (`{key: G}`) is shown in the
-song's key when the song has one (**Edit...** on the song): the chords are
+song's key when the song has one (**Key...** on the song) -- in the key it is
+played in, when its transpose moves the chart: the chords are
 moved, the words are not, and the file is left as written, so one chart
 serves the song in any key. A song may have several; they appear as tabs. **Chart... ▸ Remove
 <name>** takes one off the song.

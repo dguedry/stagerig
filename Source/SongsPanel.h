@@ -106,7 +106,7 @@ private:
     ListProxy songsModel { *this, false }, setModel { *this, true };
 
     juce::TextButton addBtn { "+" }, removeBtn { "-" },
-                     captureBtn { "Capture" }, editBtn { "Edit..." }, chartBtn { "Chart..." }, songBtn { "Parts and backing track..." };
+                     captureBtn { "Capture" }, editBtn { "Edit..." }, chartBtn { "Chart..." }, keyBtn { "Key..." }, songBtn { "Parts and backing track..." };
     juce::TextButton toSetBtn { "Add to set list >" }, fromSetBtn { "< Remove" },
                      upBtn { "^" }, downBtn { "v" };
     juce::TextButton songUpBtn { "^" }, songDownBtn { "v" };
@@ -147,6 +147,9 @@ private:
 
     // Sheet music: a file copied into the setup's charts folder and listed on the song.
     void showChartMenu();
+    /** The selected song's key: written, played tonight, and what the shift moves. */
+    void showKeyBox();
+    static juce::String keyButtonText (const SongDef&);
     void attachChartFile (const juce::File&, int songIndex);
     void newChordChart (int songIndex);
     void newChordChartFromClipboard (int songIndex);

@@ -955,6 +955,7 @@ var SongDef::toVar() const
     if (transposeTrack)     o->setProperty ("transposeTrack", true);
     if (jumpAt != JumpAt::endOfPart) o->setProperty ("jumpAt", jumpAt == JumpAt::nextBar ? "bar" : "beat");
     if (keyRoot >= 0)       { o->setProperty ("key", keyRoot); o->setProperty ("keyMode", keyMode); }
+    if (transposeMovesChart) o->setProperty ("transposeMoves", "chart");
     if (! markers.empty())
     {
         juce::Array<juce::var> arr;
@@ -1001,6 +1002,7 @@ SongDef SongDef::fromVar (const var& v)
         }
         s.keyRoot       = o->hasProperty ("key") ? jlimit (-1, 11, (int) o->getProperty ("key")) : -1;
         s.keyMode       = jmax (0, (int) o->getProperty ("keyMode"));
+        s.transposeMovesChart = o->getProperty ("transposeMoves").toString() == "chart";
     }
     return s;
 }

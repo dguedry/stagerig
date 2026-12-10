@@ -249,7 +249,8 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
            justify-content:center; z-index:10; padding:16px;
            padding-bottom:calc(16px + env(safe-area-inset-bottom)); }
   .sheet .card { background:var(--panel); border-radius:16px; padding:14px; width:100%;
-                 max-width:420px; display:flex; flex-direction:column; gap:8px; }
+                 max-width:420px; display:flex; flex-direction:column; gap:8px;
+                 max-height:100%; overflow-y:auto; overscroll-behavior:contain; }
   .sheet .sheet-title { color:var(--dim); font-size:12px; font-weight:700;
                         letter-spacing:.08em; text-transform:uppercase; padding:4px 4px 6px; }
   .sheet button { background:var(--row); color:var(--text); border:0; border-radius:12px;
@@ -465,6 +466,17 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
   .sheet .keys button, .sheet .scales button { padding:12px 6px; text-align:center; font-size:15px; }
   .sheet .keys button.none { grid-column: span 2; }
   .sheet .keys button.on, .sheet .scales button.on { background:var(--accent); color:var(--on-accent); }
+  .sheet .keyhead { color:var(--dim); font-size:11px; font-weight:800; letter-spacing:.1em; margin:14px 0 6px; }
+  .sheet .keyhead:first-of-type { margin-top:4px; }
+  .sheet .keys button.written { box-shadow:inset 0 0 0 2px var(--dim); }
+  .sheet .shiftrow { display:flex; gap:6px; align-items:stretch; margin-top:6px; }
+  .sheet .shiftrow button { padding:12px 18px; font-size:18px; font-weight:800; }
+  .sheet .shiftrow .amt { flex:1; display:flex; align-items:center; justify-content:center; font-size:16px; font-weight:700; }
+  .sheet .shiftrow button.back { font-size:14px; font-weight:700; }
+  .sheet .moves { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .sheet .moves button { padding:12px 6px; text-align:center; font-size:15px; }
+  .sheet .moves button.on { background:var(--accent); color:var(--on-accent); }
+  .sheet .keyhint { color:var(--dim); font-size:13px; margin-top:8px; line-height:1.35; }
   .song .chart { margin-left:10px; padding:8px 14px; border-radius:10px; background:var(--raise); color:var(--text);
                  font-size:14px; font-weight:600; flex:0 0 auto; }
   .song.on .chart { background:var(--on-accent); color:var(--text); }
@@ -1158,18 +1170,24 @@ function showParts() {
   refresh();
 }
 
-/* The song's key, picked with a thumb: a root, a scale, or none. Each tap
-   is saved at once and the sheet redraws from the state that comes back. */
+/* The song's key, picked with a thumb. Two of them: the key it is written
+   in -- the chart's, the one the parts were made in -- and the key the band
+   plays it in tonight, a number of semitones away. The shift moves either the
+   keyboards (the chart stays as written; the same hands sound higher) or, for
+   a song with a chord chart that names its key, the chart (shown in the key
+   played; the keyboards play as they are). A song with no key can still be
+   moved by semitones. Each tap is saved at once and the sheet redraws from
+   the state that comes back. */
 let keySheet = null;
+function semis(n) { return (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n) + (Math.abs(n) === 1 ? " semitone" : " semitones"); }
 function showKeyPicker(songIndex) {
   if (keySheet) { keySheet.back.remove(); keySheet = null; }
   const back = document.createElement("div"); back.className = "sheet";
   const card = document.createElement("div"); card.className = "card";
   const t = document.createElement("div"); t.className = "sheet-title";
   card.appendChild(t);
-  const roots = document.createElement("div"); roots.className = "keys";
-  const scales = document.createElement("div"); scales.className = "scales";
-  card.appendChild(roots); card.appendChild(scales);
+  const body = document.createElement("div");
+  card.appendChild(body);
   const cancel = document.createElement("button"); cancel.className = "cancel"; cancel.textContent = "Done";
   const close = () => { back.remove(); keySheet = null; };
   cancel.onclick = close;
@@ -1178,30 +1196,81 @@ function showKeyPicker(songIndex) {
   back.onclick = e => { if (e.target === back) close(); };
   document.body.appendChild(back);
 
-  const set = async (root, mode) => {
-    try { await api("/api/songkey?song=" + songIndex + "&root=" + root + "&mode=" + mode, { method: "POST" }); await refresh(true); }
+  const call = async (url) => {
+    try { await api(url, { method: "POST" }); await refresh(true); }
     catch (e) { if (!e.gate) show(e.message); }
   };
+  const setKey = (root, mode) => call("/api/songkey?song=" + songIndex + "&root=" + root + "&mode=" + mode);
+  const setShift = (st, chart) => call("/api/songshift?song=" + songIndex + "&st=" + Math.max(-24, Math.min(24, st)) + "&chart=" + (chart ? 1 : 0));
+  const head = (text) => { const h = document.createElement("div"); h.className = "keyhead"; h.textContent = text; body.appendChild(h); };
   const draw = () => {
     const s = lastState; const sg = s && s.songs && s.songs[songIndex];
     if (!sg) { close(); return; }
     const root = sg.key ? sg.keyRoot : -1, mode = sg.key ? sg.keyMode : 0;
-    t.textContent = "Key of " + (sg.name || "this song") + (sg.key ? " \u2014 " + sg.key : " \u2014 none");
-    roots.innerHTML = ""; scales.innerHTML = "";
+    const shift = sg.shift || 0, chart = !!sg.movesChart;
+    t.textContent = (sg.name || "This song") + (sg.key ? " — " + (shift ? "plays in " + sg.playKey : sg.key) : "");
+    body.innerHTML = "";
+
+    head(sg.key ? "WRITTEN IN" : "WRITTEN IN — NOT SET");
+    const roots = document.createElement("div"); roots.className = "keys";
     (s.roots || []).forEach((name, i) => {
       const b = document.createElement("button"); b.textContent = name; if (i === root) b.className = "on";
-      b.onclick = () => set(i, mode);
+      b.onclick = () => setKey(i, mode);
       roots.appendChild(b);
     });
     const none = document.createElement("button"); none.textContent = "None"; none.className = "none" + (root < 0 ? " on" : "");
     none.title = "Each Scale and Run keeps its own key; a chart is shown as written";
-    none.onclick = () => set(-1, mode);
+    none.onclick = () => setKey(-1, mode);
     roots.appendChild(none);
-    (s.scales || []).forEach((name, i) => {
-      const b = document.createElement("button"); b.textContent = name; if (root >= 0 && i === mode) b.className = "on";
-      b.onclick = () => set(root >= 0 ? root : 0, i);
-      scales.appendChild(b);
-    });
+    body.appendChild(roots);
+    if (root >= 0) {
+      const scales = document.createElement("div"); scales.className = "scales";
+      (s.scales || []).forEach((name, i) => {
+        const b = document.createElement("button"); b.textContent = name; if (i === mode) b.className = "on";
+        b.onclick = () => setKey(root, i);
+        scales.appendChild(b);
+      });
+      body.appendChild(scales);
+    }
+
+    head("PLAY IN");
+    if (root >= 0) {
+      const play = document.createElement("div"); play.className = "keys";
+      const playRoot = ((root + shift) % 12 + 12) % 12;
+      (s.roots || []).forEach((name, i) => {
+        const b = document.createElement("button"); b.textContent = name;
+        b.className = (i === playRoot ? "on" : "") + (i === root && i !== playRoot ? " written" : "");
+        // The nearest way there: never more than a tritone up or down.
+        b.onclick = () => setShift((((i - root) % 12 + 18) % 12) - 6, chart);
+        play.appendChild(b);
+      });
+      body.appendChild(play);
+    }
+    const row = document.createElement("div"); row.className = "shiftrow";
+    const down = document.createElement("button"); down.textContent = "−"; down.onclick = () => setShift(shift - 1, chart);
+    const amt = document.createElement("div"); amt.className = "amt"; amt.textContent = shift ? semis(shift) : "As written";
+    const up = document.createElement("button"); up.textContent = "+"; up.onclick = () => setShift(shift + 1, chart);
+    row.appendChild(down); row.appendChild(amt); row.appendChild(up);
+    if (shift) { const bk = document.createElement("button"); bk.className = "back"; bk.textContent = root >= 0 ? "Back to written" : "No shift"; bk.onclick = () => setShift(0, chart); row.appendChild(bk); }
+    body.appendChild(row);
+
+    if (root >= 0 && (sg.chartCanMove || chart)) {
+      head("THE SHIFT MOVES");
+      const mv = document.createElement("div"); mv.className = "moves";
+      [["The keyboards", false], ["The chart", true]].forEach(([label, c]) => {
+        const b = document.createElement("button"); b.textContent = label; if (c === chart) b.className = "on";
+        b.onclick = () => setShift(shift, c);
+        mv.appendChild(b);
+      });
+      body.appendChild(mv);
+    }
+    const hint = document.createElement("div"); hint.className = "keyhint";
+    hint.textContent = root < 0
+      ? "The keyboards sound this many semitones away from what is played. Set the written key to pick the key to play in by name."
+      : chart ? "The chart is shown in the key played; the keyboards play as they are."
+      : sg.chartCanMove ? "The chart stays as written; the keyboards sound in the key played."
+      : "The keyboards sound in the key played. A chord chart with a {key:} line can move instead.";
+    body.appendChild(hint);
   };
   keySheet = { back, draw };
   draw();
@@ -1444,8 +1513,9 @@ function renderSets(s) {
     if (playing) {
       const nt = document.createElement("div"); nt.className = "notes";
       const k = document.createElement("span"); k.className = "key";
-      k.textContent = sg.key ? sg.key : "Set the key";
-      k.title = "The song's key: the Scale and Run effects play in it, a chord chart is shown in it";
+      k.textContent = sg.key ? (sg.shift ? sg.playKey + " (" + sg.key + " " + (sg.shift > 0 ? "+" : "\u2212") + Math.abs(sg.shift) + ")" : sg.key)
+                             : sg.shift ? semis(sg.shift) : "Set the key";
+      k.title = "The song's key, and the key it is played in: the Scale and Run effects play in it, a chord chart is shown in it";
       k.onclick = (ev) => { ev.stopPropagation(); showKeyPicker(songIndex); };
       nt.appendChild(k);
       if (sg.notes) nt.appendChild(document.createTextNode("  \u00b7  " + sg.notes));
@@ -2812,7 +2882,12 @@ String RemoteServer::stateJson() const
                 so->setProperty ("key", MidiFx::keyName (sg.keyRoot, sg.keyMode));
                 so->setProperty ("keyRoot", sg.keyRoot);
                 so->setProperty ("keyMode", sg.keyMode);
+                if (sg.transpose != 0) so->setProperty ("playKey", MidiFx::keyName (sg.playRoot(), sg.keyMode));
             }
+            if (sg.transpose != 0)        so->setProperty ("shift", sg.transpose);
+            if (sg.transposeMovesChart)  so->setProperty ("movesChart", true);
+            if (sg.hasKey() && ! sg.charts.empty() && engine.songChartCanMove ((int) (&sg - songs.data())))
+                so->setProperty ("chartCanMove", true);
 
             /* Charts, by index: the page asks for /chart/<song>/<n>, never for
                a file name, so nothing a tablet sends can name a path. A PDF
@@ -3783,6 +3858,15 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         sendJson (sock, "200 OK", "{\"ok\":true}");
         return;
     }
+    if (path.startsWith ("/api/songshift"))
+    {
+        // POST ...?song=<index>&st=<-24..24>&chart=<1: the chart moves, 0: the keyboards>: the key played tonight, from the stand.
+        const int song = arg ("song", -1), st = arg ("st"), chart = arg ("chart");
+        MessageManager::callAsync ([this, song, st, chart] { engine.setSongShift (song, st, chart != 0); });
+        ++revision;
+        sendJson (sock, "200 OK", "{\"ok\":true}");
+        return;
+    }
     if (path.startsWith ("/api/song"))
     {
         const int song = arg ("index");
@@ -4144,12 +4228,12 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
             sendText (sock, "404 Not Found", "text/plain", "No such chart.");
             return;
         }
-        // A chord chart that names its key is shown in the song's, when the song has one.
+        // A chord chart that names its key is shown in the song's -- the key played, when the transpose moves the chart.
         if (page == 0 && chartKindFor (file) == "chordpro")
             if (const auto& sg = engine.getSongs()[(size_t) song]; sg.hasKey())
             {
                 sendText (sock, "200 OK", chartContentTypeFor (file),
-                              transposeChordPro (file.loadFileAsString(), sg.keyRoot, MidiFx::keyPrefersFlats (sg.keyRoot, sg.keyMode)));
+                              transposeChordPro (file.loadFileAsString(), sg.chartRoot(), MidiFx::keyPrefersFlats (sg.chartRoot(), sg.keyMode)));
                 return;
             }
         MemoryBlock data;

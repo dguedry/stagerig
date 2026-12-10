@@ -7658,6 +7658,28 @@ int main()
                 renderSeconds (0.2);
                 CHECK (has (shifted, noteOn (57, 1)) && has (shifted, noteOn (59, 1)));
                 engine.setTranspose (0);
+                {
+                    /* Played in another key than it is written in: D, played in F
+                       (+3). Moving the keyboards shifts the notes and the chart
+                       stays in D; moving the chart leaves the notes alone and shows
+                       it in F. Either way the run plays in F, the key that sounds. */
+                    engine.setSongShift (keyed, 3, false);
+                    const auto& ks = engine.getSongs()[(size_t) keyed];
+                    CHECK (engine.getTranspose() == 3 && ks.chartRoot() == 2 && ks.playRoot() == 5);
+                    CHECK (engine.keyInPlay (kr, km) && kr == 5 && engine.effectiveEffectDef (rd).scaleRoot == 5);
+                    engine.setSongShift (keyed, 3, true);
+                    CHECK (engine.getTranspose() == 0 && ks.movesChart() && ks.chartRoot() == 5 && ks.keyboardShift() == 0);
+                    CHECK (engine.keyInPlay (kr, km) && kr == 5 && engine.effectiveEffectDef (rd).scaleRoot == 5);
+                    engine.captureSong (keyed, true);                  // a capture keeps the shift: the keyboards are still on purpose
+                    CHECK (engine.getSongs()[(size_t) keyed].transpose == 3 && engine.getSongs()[(size_t) keyed].movesChart());
+                    engine.selectSongInSet (0); settle();              // coming back to it: the keyboards stay still
+                    CHECK (engine.getTranspose() == 0 && engine.keyInPlay (kr, km) && kr == 5);
+                    CHECK (! engine.songChartCanMove (keyed));          // no chord chart, so nothing to move but the keyboards
+                    engine.setSongTranspose (keyed, -1);                // the old setter keeps what the shift moves
+                    CHECK (engine.getTranspose() == 0 && engine.getSongs()[(size_t) keyed].chartRoot() == 1);
+                    engine.setSongShift (keyed, 0, false);
+                    CHECK (engine.getTranspose() == 0 && engine.keyInPlay (kr, km) && kr == 2);
+                }
                 EffectDef own = rd; own.followSongKey = false; own.scaleRoot = 7;
                 CHECK (engine.effectiveEffectDef (own).scaleRoot == 7);
                 engine.setSongKey (keyed, -1, 0);

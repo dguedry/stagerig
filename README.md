@@ -211,6 +211,11 @@ other plugin, and it plays sampled instruments itself.
   with the page beside the text -- and the tablet shows it, turning
   PDF pages a tap at a time and following the set list from song to song. Files
   are kept in a folder beside the setup, so the two travel together.
+- **Play a song in another key tonight**, from the laptop or the tablet: pick
+  the key to play in, or go a semitone at a time, and choose what moves -- the
+  keyboards (the chart stays as written, your hands play what they know) or a
+  ChordPro chart (shown in the new key, the keyboards as they are). The
+  Scale and Run effects and a backing track follow either way.
 
 **[Read the user manual](https://github.com/dguedry/stagerig/blob/main/docs/MANUAL.md)** for everyday use, or press **Help**
 in the toolbar to read the same manual inside the app. If something goes

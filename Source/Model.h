@@ -690,6 +690,24 @@ struct SongDef
     int keyRoot = -1;
     int keyMode = 0;
     bool hasKey() const { return keyRoot >= 0; }
+
+    /* The key above is the one the song is written in; `transpose` is how far
+       from it the band plays tonight -- C written, D# played, +3 -- and this is
+       what that moves. The keyboards (false, as every song before this did):
+       the chart stays as written and the player's hands play it, sounding
+       higher. The chart (true): it is shown in the key played, and the keyboards
+       play as they are. Only a song with a key can move its chart; one without
+       always moves the keyboards, by semitones. Either way the Scale and Run
+       effects play in the key that sounds, and a backing track set to follow
+       the transpose moves by it. */
+    bool transposeMovesChart = false;
+    bool movesChart() const    { return transposeMovesChart && hasKey(); }
+    /** The key the band plays in: the written key moved by the transpose. -1 without a key. */
+    int playRoot() const       { return hasKey() ? ((keyRoot + transpose) % 12 + 12) % 12 : -1; }
+    /** The key a chord chart is shown in. -1 without a key: as the chart is written. */
+    int chartRoot() const      { return hasKey() ? (movesChart() ? playRoot() : keyRoot) : -1; }
+    /** How far the keyboards' notes are moved on the way in. */
+    int keyboardShift() const  { return movesChart() ? 0 : transpose; }
     /** Sections of the backing track, by where each starts. */
     std::vector<MarkerDef> markers;
 

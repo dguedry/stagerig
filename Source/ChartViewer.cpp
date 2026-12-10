@@ -35,7 +35,7 @@ void ChartTextView::setText (const String& given, bool chordPro, int keyRoot, bo
         if (const int from = chordProKeyRoot (given); from >= 0 && from != keyRoot)
         {
             text = transposeChordPro (given, keyRoot, flats);
-            lines.push_back ({ Line::comment, "(chords in " + noteNameFor (keyRoot, flats) + ", the song's key; written in " + noteNameFor (from, flats) + ")" });
+            lines.push_back ({ Line::comment, "(chords in " + noteNameFor (keyRoot, flats) + "; written in " + noteNameFor (from, flats) + ")" });
         }
     for (auto raw : StringArray::fromLines (text))
     {
@@ -335,7 +335,7 @@ namespace
             const auto& songs = engine.getSongs();
             const bool hasKey = songIndex < (int) songs.size() && songs[(size_t) songIndex].hasKey();
             const auto& sg = songs[(size_t) jmax (0, jmin (songIndex, (int) songs.size() - 1))];
-            textView.setText (editor.getText(), kind == "chordpro", hasKey ? sg.keyRoot : -1, hasKey && MidiFx::keyPrefersFlats (sg.keyRoot, sg.keyMode));
+            textView.setText (editor.getText(), kind == "chordpro", hasKey ? sg.chartRoot() : -1, hasKey && MidiFx::keyPrefersFlats (sg.chartRoot(), sg.keyMode));
         }
 
         void timerCallback() override

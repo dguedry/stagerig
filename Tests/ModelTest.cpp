@@ -100,6 +100,7 @@ int main()
         sg.countInBeats = 4; sg.countInOutput = 1;
         sg.click = true; sg.beatsPerBar = 3; sg.firstBeat = 0.25; sg.startSeconds = 1.79; sg.trackBpm = 117.4; sg.transposeTrack = true; sg.jumpAt = SongDef::JumpAt::nextBar;
         sg.keyRoot = 2; sg.keyMode = 1;                                           // D natural minor
+        sg.transposeMovesChart = true;                                         // played in C minor (-2), the chart moved
         sg.markers = { { "Intro", 0.0, true }, { "Verse", 8.5, false } };
         sg.markers[1].fadeSeconds = 4.0;
         {
@@ -378,6 +379,13 @@ int main()
     CHECK (std::abs (loaded.songs[0].trackBpm - 117.4) < 1e-9 && loaded.songs[0].transposeTrack);
     CHECK (loaded.songs[0].jumpAt == SongDef::JumpAt::nextBar);
     CHECK (loaded.songs[0].hasKey() && loaded.songs[0].keyRoot == 2 && loaded.songs[0].keyMode == 1);
+    CHECK (loaded.songs[0].transpose == -2 && loaded.songs[0].movesChart() && loaded.songs[0].playRoot() == 0
+           && loaded.songs[0].chartRoot() == 0 && loaded.songs[0].keyboardShift() == 0);
+    {
+        SongDef plain; plain.transpose = 5; plain.transposeMovesChart = true;  // no key: the keyboards move, whatever it says
+        CHECK (! plain.movesChart() && plain.keyboardShift() == 5 && plain.chartRoot() == -1 && plain.playRoot() == -1);
+        CHECK (! SongDef::fromVar (SongDef().toVar()).transposeMovesChart);
+    }
     CHECK (! SongDef::fromVar (SongDef().toVar()).hasKey() && SongDef::fromVar (SongDef().toVar()).keyRoot == -1);
     {
         const auto& acts = loaded.songs[0].markers[1].actions;

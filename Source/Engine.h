@@ -431,7 +431,15 @@ public:
     void setSongName (int songIndex, const juce::String&);
     void setSongNotes (int songIndex, const juce::String&);
     void setSongTempo (int songIndex, double bpm);     // 0 = leave the tempo alone
+    /** The song's transpose, moving what it moves now (see SongDef::transposeMovesChart). */
     void setSongTranspose (int songIndex, int semitones);
+    /** The song's transpose from its written key, and whether it moves the
+        chart (shown in the key played, keyboards as they are) or the keyboards
+        (chart as written, notes shifted). The song in play follows at once. */
+    void setSongShift (int songIndex, int semitones, bool movesChart);
+    /** True when one of the song's chord charts names its key, so it can be
+        shown in another. Read from the files, kept until they change. */
+    bool songChartCanMove (int songIndex) const;
     /** The song's key: its root (0 = C .. 11 = B, -1 = none) and scale (an index
         into MidiFx::scaleModes). The Scale and Run effects that follow the song's
         key take it up when the song is selected -- now, if it is the song in play
@@ -1288,6 +1296,8 @@ private:
     bool preloadHeldForMemory = false;
     std::vector<std::thread> loaderThreads;
     std::mutex loaderMutex;
+    mutable std::mutex chartKeyCacheLock;
+    mutable std::map<juce::String, std::pair<juce::int64, int>> chartKeyCache;   // chart path -> (modified, its {key:} root or -1)
     std::condition_variable loaderCv;
     std::deque<LoadJob> loadQueue;
     std::vector<LoadResult> loadResults;
