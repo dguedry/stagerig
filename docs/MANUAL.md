@@ -2198,7 +2198,8 @@ toolbar; **Perform** again brings the panes back.
 
 ## The tablet
 
-**Tablet** in the toolbar starts a small web app on your network. Nothing is
+**Tablet** in the toolbar opens the **Tablets** window, where **Tablet control**
+is switched on. That starts a small web app on your network. Nothing is
 installed on the tablet: it is a web page, and a laptop or phone on the same
 network does the same job. It has four tabs: **Set list** (the running order
 and the backing track), **Sounds** (every sound on every keyboard, with
@@ -2216,14 +2217,14 @@ The setup that is open is in the list too, marked *open now*: tapping it
 goes back to how it was last saved.
 The tablet names a setup, never a place: for another folder, use **Open...**
 on the computer. Opening stops the sound while the plugins load, so it asks
-first; it is off when editing from the tablet is switched off in the Tablet
+first; it is off when editing from the tablet is switched off in the Tablets
 window.
 
 ![The tablet set list: the song you are on in large type, the running order, and a search](images/tablet-setlist.png)
 
-StageRig shows the address and code to get here:
+The Tablets window shows the address and code to get here:
 
-![The Tablet control dialog](images/tablet-control.png)
+![The Tablets window](images/tablet-control.png)
 
 The fast way in is the square code: point the tablet's camera at it and it
 opens StageRig's page, with no address to type; a tablet that has not been
@@ -2236,8 +2237,9 @@ working.
 
 Tablet control stays on across restarts, so a tablet on a stand keeps working
 without anyone going back to the laptop. The **Tablet** button is lit while
-it is on; pressing it again switches tablet control off, and pressing it
-once more brings this window back.
+it is on, and opens the Tablets window either way: tablet control is switched
+off there. The same window has the wifi network, whether a tablet may edit,
+and the bookmarks.
 
 A change from the tablet is a real change to the setup, exactly like the same
 change on the laptop, and it is saved like one: by the autosave within about a minute, or by
@@ -2279,7 +2281,7 @@ First part** beside Rename, Duplicate and Delete instead), so a song is built fr
 at rehearsal: set the sounds, add a part, set them again, add another.
 
 The computer decides whether the stand may edit at all: **Allow editing from
-the tablet** in the Tablet window, on by default. Off, the tablet still
+the tablet** in the Tablets window, on by default. Off, the tablet still
 picks songs, sounds, keys and parts, but **Edit** is gone and set lists,
 parts and which sounds a song calls up cannot be changed, nor another setup
 opened -- for a gig where the tablet
@@ -2450,9 +2452,11 @@ mixer does not have to reconnect each time.
 
 **Adding one.** On the tablet, tap the setup's name and fill in **Bookmarks**
 at the bottom: a name, such as *My in-ears*, and the page's address, as the
-browser shows it when you open the mixer, such as `http://10.10.1.1`. On the
-computer, **Bookmarks on the tablets...** in the Tablet control window does
-the same. Tap a bookmark in the list to change it; the arrow moves it earlier.
+browser shows it when you open the mixer, such as `http://10.10.1.1`. Tap a
+bookmark in the list to change it; the arrow moves it earlier. On the
+computer, they are under **Bookmarks** in the Tablets window (**Tablet** in
+the toolbar), and can be made there before tablet control is even on: each is
+kept as soon as you leave the box you typed it in.
 
 Bookmarks are saved with the setup, so every tablet the band uses has them.
 They can be changed from a tablet only while **Allow editing from the
@@ -2497,7 +2501,7 @@ and needs nothing from the venue.
 A computer with two or more wifi adapters is asked, the first time, which one
 to use, and for the network's name and password; pick ones you are happy to
 reuse. With one adapter nothing is asked: the network is called *StageRig*
-and StageRig makes up a password. Either way the Tablet window and the status
+and StageRig makes up a password. Either way the Tablets window and the status
 line show the network's name and its password, and they stay the same from
 then on, so the tablet reconnects on its own at the next gig. The tablet joins
 it like any other wifi, and still has internet through whatever this computer

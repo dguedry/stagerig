@@ -433,8 +433,9 @@ chorus puts Upper on its strings by itself.
 
 ## Tablet control
 
-**Tablet** in the toolbar starts a small web app on your network, for picking
-sounds from a music stand instead of the laptop.
+**Tablet** in the toolbar opens the Tablets window, where tablet control
+starts a small web app on your network, for picking sounds from a music stand
+instead of the laptop.
 
 ![The tablet set list for a Saturday wedding: September highlighted with its key, Horn Section on the upper keyboard and B3 Organ on the lower, the rest of the running order, and a search](docs/images/tablet-setlist.png)
 
@@ -443,12 +444,16 @@ keyboard, grouped, with a GUI button per input:
 
 ![The tablet showing the sounds of both keyboards, grouped by kind: Piano & Pad on the upper with the pad's filter, chorus and envelope knobs, and B3 Organ on the lower with the Hammond's buttons](docs/images/tablet-app.png)
 
-![The Tablet control dialog](docs/images/tablet-control.png)
+![The Tablets window](docs/images/tablet-control.png)
 
 Scan the square code with the tablet's camera, or type the address and the
 six-character code. The code survives a restart, so a home-screen shortcut keeps
 working, and **Options ▸ The show ▸ Print the sound list...** puts the same scannable code on the printed sound
 sheet.
+
+**Bookmarks** in the same window put other web pages one tap away on every
+tablet: the mixer's page, say, where each player sets their own in-ear mix
+mid-song, with one tap back to StageRig and the chart where it was.
 
 ### The plugin itself, on the stand
 

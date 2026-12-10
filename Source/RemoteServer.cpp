@@ -536,7 +536,7 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
 </div></div>
 <div id="gate">
   <form id="codeform">
-    <p>Enter the 6-character code from the <b>Tablet control</b> window on the computer</p>
+    <p>Enter the 6-character code from the <b>Tablets</b> window on the computer</p>
     <input id="code" inputmode="latin" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="6" placeholder="6 characters">
     <button type="submit">Connect to StageRig</button>
     <p class="hint" id="gatemsg"></p>
@@ -639,7 +639,7 @@ async function openSheet() {
     };
     host.appendChild(b);
   });
-  note(d.canOpen === false ? "Opening another setup from the tablet is off (Tablet window on the computer)." : others.length ? "" : "No other setups are saved beside this one.");
+  note(d.canOpen === false ? "Opening another setup from the tablet is off (Tablets window on the computer)." : others.length ? "" : "No other setups are saved beside this one.");
   host.style.display = d.canOpen === false ? "none" : "";
   if (d.canOpen === false) document.getElementById("sheetOpenHead").style.display = "none";
   drawMarks();
@@ -678,7 +678,7 @@ function drawMarks() {
     host.appendChild(row);
   });
   document.getElementById("bmForm").style.display = can ? "" : "none";
-  bmNote(can ? "" : list.length ? "" : "No bookmarks yet. Editing from the tablet is off (Tablet window on the computer).");
+  bmNote(can ? "" : list.length ? "" : "No bookmarks yet. Editing from the tablet is off (Tablets window on the computer).");
 }
 document.getElementById("bmAdd").onclick = async () => {
   const name = document.getElementById("bmName"), url = document.getElementById("bmUrl"), tab = document.getElementById("bmTab");
@@ -1979,7 +1979,7 @@ async function refresh(force) {
     pollPanels();
     if (tab === "controls") loadControls();
   } catch (e) {
-    if (e.gate) askForCode("That code did not match the one in the Tablet control window on the computer. Try again.");
+    if (e.gate) askForCode("That code did not match the one in the Tablets window on the computer. Try again.");
     else show(e.message);
   }
 }
@@ -2725,7 +2725,7 @@ String RemoteServer::stateJson() const
     root->setProperty ("track", engine.hasTrack());
     // Or scenes: a song played by hand, its sections stepped from the stand.
     root->setProperty ("scenes", ! engine.hasTrack() && engine.songHasScenes (engine.currentSongIndex()));
-    // Whether the stand may build set lists and scenes (Tablet window on the computer).
+    // Whether the stand may build set lists and scenes (Tablets window on the computer).
     root->setProperty ("canEdit", settings.getBoolValue ("remoteEditing", true));
     // The setup's name, the page's title: a tap on it saves it or opens another.
     if (onSetupName) root->setProperty ("setup", onSetupName());
@@ -3455,7 +3455,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
     // The editing lock, in one place for every route that edits (isEditingRoute).
     if (isEditingRoute (path) && authorised (path) && ! settings.getBoolValue ("remoteEditing", true))
     {
-        sendJson (sock, "409 Conflict", "{\"error\":\"Editing from the tablet is off (Tablet window on the computer).\"}"); return;
+        sendJson (sock, "409 Conflict", "{\"error\":\"Editing from the tablet is off (Tablets window on the computer).\"}"); return;
     }
 
     if (path.startsWith ("/manifest.webmanifest")) { send (sock, "200 OK", "application/manifest+json", kManifest, (int) strlen (kManifest)); return; }

@@ -198,8 +198,12 @@ private:
     std::unique_ptr<juce::FileChooser> gmChooser;
     void showTempoMenu();
     void updateTempoLabel();
-    void showRemote();
-    void showBookmarks();
+    void showTablets();
+    void refreshTablets();
+    void setTabletControl (bool on);
+    bool tabletControlOn() const;
+    juce::Component::SafePointer<juce::Component> tabletsPanel;
+    friend struct TabletsPanel;
 
     /** Starts the tablet-control server, without showing the dialog. Returns true
         when it is listening. Used at startup to restore the previous session's

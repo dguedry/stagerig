@@ -4204,10 +4204,11 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     helpBtn.onClick = [] { HelpWindow::show(); };
 
     addAndMakeVisible (remoteBtn);
-    remoteBtn.setClickingTogglesState (true);
+    // Lit while tablet control is on; a click opens the Tablets window, where it is turned on and off.
+    remoteBtn.setClickingTogglesState (false);
     remoteBtn.setColour (TextButton::buttonOnColourId, accentDim);
-    remoteBtn.setTooltip ("Control StageRig from a tablet on the same wifi: sounds, set list, charts");
-    remoteBtn.onClick = [this] { showRemote(); };
+    remoteBtn.setTooltip ("Tablets: control StageRig from a tablet on the same wifi, and the bookmarks every tablet shows");
+    remoteBtn.onClick = [this] { showTablets(); };
 
     /* Tempo. Tapping is the point -- between songs you set it by ear -- but a
        tempo you already know is faster typed than tapped, so the reading is
@@ -6478,8 +6479,8 @@ void MainComponent::startHotspot()
             showStatus ("The wifi network did not start.");
             return;
         }
-        showStatus ("Wifi network \"" + cfg.networkName + "\" is on. Its password: " + cfg.password + "  (also in the Tablet window)");
-        if (remoteBtn.getToggleState()) showRemote();
+        showStatus ("Wifi network \"" + cfg.networkName + "\" is on. Its password: " + cfg.password + "  (also in the Tablets window)");
+        refreshTablets();
     });
 }
 
@@ -6605,6 +6606,7 @@ bool MainComponent::startRemote()
     settings.setValue ("remotePort", port);
     settings.setValue ("remoteOn", true);
     settings.saveIfNeeded();
+    remoteBtn.setToggleState (true, dontSendNotification);     // lit while it is on
     return true;
 }
 
@@ -6666,297 +6668,379 @@ void MainComponent::showTempoMenu()
     });
 }
 
-void MainComponent::showRemote()
+bool MainComponent::tabletControlOn() const { return remote != nullptr && remote->isRunning(); }
+
+/** Tablet control on or off, from the Tablets window. */
+void MainComponent::setTabletControl (bool on)
 {
-    if (! remoteBtn.getToggleState())
+    if (on)
+    {
+        if (startRemote())
+        {
+            showStatus ("Tablet control on: " + remote->getUrl() + "  code " + remote->getToken());
+            /* A blocked port looks exactly like a broken app from the tablet's side: the
+               address is right, the server is listening, and the desktop can load the
+               page because local traffic never passes the firewall. Say so here rather
+               than leaving someone to discover it at a gig. */
+            if (const auto warn = Hotspot::firewallWarning (remote->getPort()); warn.isNotEmpty())
+                AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Tablets", warn, "OK");
+        }
+    }
+    else
     {
         if (remote != nullptr) remote->stop();
         settings.setValue ("remoteOn", false);
         settings.saveIfNeeded();
         showStatus ("Tablet control off.");
-        return;
     }
-
-    if (! startRemote()) return;
-    const auto url = remote->getUrl();
-
-    // Two steps, big type: read off a screen at arm's length while standing up.
-    auto* content = new Component();
-    content->setSize (520, 300);
-    struct RemotePanel : public Component
-    {
-        RemotePanel (String u, String c, String net)
-            : url (std::move (u)), code (std::move (c)), network (std::move (net)),
-              qr (QrCode::encode (url)) {}
-        void paint (Graphics& g) override
-        {
-            auto r = getLocalBounds().reduced (18);
-            g.fillAll (bgDark);
-
-            // Point a camera at this and skip the typing entirely.
-            if (qr.isValid())
-            {
-                auto box = r.removeFromRight (128);
-                qr.draw (g, box.removeFromTop (128), Colours::black, Colours::white);
-                g.setColour (textDim);
-                g.setFont (FontOptions (11.5f));
-                g.drawFittedText ("or scan this", box.removeFromTop (18), Justification::centred, 1);
-                r.removeFromRight (14);
-            }
-
-            g.setColour (textDim);
-            g.setFont (FontOptions (13.0f, Font::bold));
-            g.drawFittedText ("1.  OPEN THIS ON YOUR TABLET", r.removeFromTop (20), Justification::centredLeft, 1);
-            g.setColour (Colours::white);
-            g.setFont (FontOptions (20.0f, Font::bold));
-            g.drawFittedText (url, r.removeFromTop (34), Justification::centredLeft, 1);
-
-            r.removeFromTop (18);
-            g.setColour (textDim);
-            g.setFont (FontOptions (13.0f, Font::bold));
-            g.drawFittedText ("2.  ENTER THIS CODE", r.removeFromTop (20), Justification::centredLeft, 1);
-            auto codeBox = r.removeFromTop (74);
-            g.setColour (bgPane);
-            g.fillRoundedRectangle (codeBox.toFloat(), 8.0f);
-            g.setColour (accent);
-            g.setFont (FontOptions (48.0f, Font::bold));
-            g.drawFittedText (code, codeBox, Justification::centred, 1);
-
-            r.removeFromTop (14);
-            g.setColour (textDim);
-            g.setFont (FontOptions (12.5f));
-
-            const auto note = network.isNotEmpty()
-                ? "The tablet must join this computer's wifi network, " + network + ". It remembers "
-                  "the code, and the code does not change when StageRig restarts, so \"Add to Home "
-                  "Screen\" gives you a one-tap sound selector.\n\n"
-                  "Anyone on that network who has the code can change your sounds."
-                : "The tablet must be on the same wifi as this computer. It remembers the code, "
-                  "and the code does not change when StageRig restarts, so \"Add to Home Screen\" "
-                  "gives you a one-tap sound selector.\n\n"
-                  "No wifi at the venue? Use \"Create a wifi network\" below and the tablet joins this "
-                  "computer directly.";
-            g.drawFittedText (note, r.removeFromBottom (r.getHeight() - 4), Justification::topLeft, 7);
-        }
-        String url, code, network;
-        QrCode qr;
-    };
-
-    const auto hs = Hotspot::state();
-    /* The network's password with its name: on a computer with one wifi adapter
-       nothing was asked, the password was made up, and this is the only place
-       a player can read it to type into the tablet. */
-    const auto wifiPassword = settings.getValue ("hotspotPassword");
-    auto* panel = new RemotePanel (url, remote->getToken(),
-                                   hs.active ? "\"" + hs.networkName + "\"" + (wifiPassword.isNotEmpty() ? " (password: " + wifiPassword + ")" : String())
-                                             : String());
-    panel->setBounds (0, 0, 520, 300);
-    content->addAndMakeVisible (panel);
-
-    // Offered here because this is where someone stands when the venue wifi has
-    // just let them down.
-    if (Hotspot::available())
-    {
-        auto* hotspotBtn = new TextButton (hs.active ? "Stop the wifi network" : "Create a wifi network");
-        hotspotBtn->setBounds (18, 300, 484, 30);
-
-        /* Close the dialog by searching up from the BUTTON, not from `this`:
-           MainComponent lives in the main window, so searching from there walks a
-           different hierarchy entirely and never finds this dialog -- which left
-           the window sitting open after the network had already been torn down.
-
-           Closing before the nmcli call also keeps things honest: stopping takes
-           a moment, and a visible window that cannot repaint reads as a freeze. */
-        hotspotBtn->onClick = [this, wasActive = hs.active, btn = Component::SafePointer<TextButton> (hotspotBtn)]
-        {
-            if (btn != nullptr)
-                if (auto* dw = btn->findParentComponentOfClass<DialogWindow>())
-                    dw->exitModalState (0);
-
-            if (wasActive)
-            {
-                if (const auto err = Hotspot::stop(); err.isNotEmpty())
-                    showStatus (err);
-                else
-                    showStatus ("The wifi network is off.");
-                if (remoteBtn.getToggleState()) showRemote();
-            }
-            else
-            {
-                startHotspot();
-            }
-        };
-        content->addAndMakeVisible (hotspotBtn);
-        content->setSize (520, 344);
-    }
-    {
-        /* What the tablet may change: the show, always; the set lists and
-           scenes only when allowed, so a gig cannot be rearranged by an elbow
-           on a tablet left unlocked on a stand. */
-        auto* editBtn = new ToggleButton ("Allow editing from the tablet  (set lists, parts)");
-        editBtn->setBounds (18, content->getHeight() + 6, 484, 24);
-        editBtn->setToggleState (settings.getBoolValue ("remoteEditing", true), dontSendNotification);
-        editBtn->setColour (ToggleButton::textColourId, Colours::white);
-        editBtn->setColour (ToggleButton::tickColourId, accent);
-        editBtn->setTooltip ("Off: the tablet still picks songs, sounds, keys and parts, but cannot build or change set lists or parts");
-        editBtn->onClick = [this, b = Component::SafePointer<ToggleButton> (editBtn)]
-        {
-            if (b == nullptr) return;
-            settings.setValue ("remoteEditing", b->getToggleState());
-            settings.saveIfNeeded();
-            if (remote != nullptr) remote->touch();       // every tablet redraws with Edit shown or gone
-        };
-        content->addAndMakeVisible (editBtn);
-        content->setSize (520, content->getHeight() + 36);
-    }
-
-    {
-        /* Pages a tap opens on every tablet, over StageRig: the mixer's, where
-           each player sets their in-ears. Also from the tablet's Setup sheet. */
-        auto* marksBtn = new TextButton ("Bookmarks on the tablets...");
-        marksBtn->setBounds (18, content->getHeight() + 2, 484, 30);
-        marksBtn->setTooltip ("Web pages a tap opens on every tablet, over StageRig, such as the mixer's page for in-ear mixes");
-        marksBtn->onClick = [this] { showBookmarks(); };
-        content->addAndMakeVisible (marksBtn);
-        content->setSize (520, content->getHeight() + 44);
-    }
-
-    perf::theme::launchDialog (content, "Tablet control", 0, 0);
-    showStatus ("Tablet control on: " + url + "  code " + remote->getToken());
-
-    /* A blocked port looks exactly like a broken app from the tablet's side: the
-       address is right, the server is listening, and the desktop can load the
-       page because local traffic never passes the firewall. Say so here rather
-       than leaving someone to discover it at a gig. */
-    if (const auto warn = Hotspot::firewallWarning (remote->getPort()); warn.isNotEmpty())
-        AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Tablet control", warn, "OK");
+    remoteBtn.setToggleState (tabletControlOn(), dontSendNotification);
+    refreshTablets();
 }
 
-/** The tablets' bookmarks, from the computer: a name and an address on each
-    row, and whether it opens in a tab of its own. Saved with the setup. */
-void MainComponent::showBookmarks()
+// Two steps, big type: read off a screen at arm's length while standing up.
+struct TabletJoinView : public Component
 {
-    struct Editor : public Component
+    TabletJoinView (String u, String c, String net)
+        : url (std::move (u)), code (std::move (c)), network (std::move (net)),
+          qr (QrCode::encode (url)) {}
+    void paint (Graphics& g) override
     {
-        Editor (Engine& e, std::function<void (const String&)> s) : engine (e), say (std::move (s))
+        auto r = getLocalBounds().reduced (18);
+        g.fillAll (bgDark);
+
+        // Point a camera at this and skip the typing entirely.
+        if (qr.isValid())
         {
-            about.setText ("Pages a tap opens on every tablet, over StageRig, such as the mixer's page where each player "
-                           "sets their in-ear mix. \"StageRig\" in the page's corner comes back. Saved with this setup.",
-                           dontSendNotification);
-            about.setColour (Label::textColourId, textDim);
-            about.setJustificationType (Justification::topLeft);
-            addAndMakeVisible (about);
-            for (const char* h : { "Name", "Address", "Its own tab" })
-            {
-                auto* l = heads.add (new Label ({}, h));
-                l->setColour (Label::textColourId, textDim);
-                l->setFont (FontOptions (12.0f, Font::bold));
-                addAndMakeVisible (l);
-            }
-            for (const auto& b : engine.getSetup().bookmarks) addRow (b);
-            if (rows.empty()) addRow ({});
-            addBtn.onClick = [this] { if ((int) rows.size() < Setup::maxBookmarks) { addRow ({}); fit(); rows.back().name->grabKeyboardFocus(); } };
-            saveBtn.onClick = [this] { save(); };
-            addAndMakeVisible (addBtn);
-            addAndMakeVisible (saveBtn);
-            fit();
+            auto box = r.removeFromRight (128);
+            qr.draw (g, box.removeFromTop (128), Colours::black, Colours::white);
+            g.setColour (textDim);
+            g.setFont (FontOptions (11.5f));
+            g.drawFittedText ("or scan this", box.removeFromTop (18), Justification::centred, 1);
+            r.removeFromRight (14);
         }
-        struct Row
+
+        g.setColour (textDim);
+        g.setFont (FontOptions (13.0f, Font::bold));
+        g.drawFittedText ("1.  OPEN THIS ON YOUR TABLET", r.removeFromTop (20), Justification::centredLeft, 1);
+        g.setColour (Colours::white);
+        g.setFont (FontOptions (20.0f, Font::bold));
+        g.drawFittedText (url, r.removeFromTop (34), Justification::centredLeft, 1);
+
+        r.removeFromTop (18);
+        g.setColour (textDim);
+        g.setFont (FontOptions (13.0f, Font::bold));
+        g.drawFittedText ("2.  ENTER THIS CODE", r.removeFromTop (20), Justification::centredLeft, 1);
+        auto codeBox = r.removeFromTop (74);
+        g.setColour (bgPane);
+        g.fillRoundedRectangle (codeBox.toFloat(), 8.0f);
+        g.setColour (accent);
+        g.setFont (FontOptions (48.0f, Font::bold));
+        g.drawFittedText (code, codeBox, Justification::centred, 1);
+
+        r.removeFromTop (14);
+        g.setColour (textDim);
+        g.setFont (FontOptions (12.5f));
+
+        const auto note = network.isNotEmpty()
+            ? "The tablet must join this computer's wifi network, " + network + ". It remembers "
+              "the code, and the code does not change when StageRig restarts, so \"Add to Home "
+              "Screen\" gives you a one-tap sound selector.\n\n"
+              "Anyone on that network who has the code can change your sounds."
+            : "The tablet must be on the same wifi as this computer. It remembers the code, "
+              "and the code does not change when StageRig restarts, so \"Add to Home Screen\" "
+              "gives you a one-tap sound selector.\n\n"
+              "No wifi at the venue? Use \"Create a wifi network\" below and the tablet joins this "
+              "computer directly.";
+        g.drawFittedText (note, r.removeFromBottom (r.getHeight() - 4), Justification::topLeft, 7);
+    }
+    String url, code, network;
+    QrCode qr;
+};
+
+
+/** The Tablets window: everything about the tablets in one place. Tablet
+    control on or off and how a tablet joins, the wifi network, whether a tablet
+    may edit, and the bookmarks every tablet shows -- those are the setup's, so
+    they can be made before any tablet is on, and are saved as they are typed. */
+struct TabletsPanel : public Component, private Engine::Listener
+{
+    explicit TabletsPanel (MainComponent& o) : owner (o)
+    {
+        onBtn.setColour (ToggleButton::textColourId, Colours::white);
+        onBtn.setColour (ToggleButton::tickColourId, accent);
+        onBtn.setTooltip ("Play StageRig from tablets and phones on the same wifi: songs, sounds, charts, the mixer");
+        onBtn.onClick = [this] { owner.setTabletControl (onBtn.getToggleState()); };
+        addAndMakeVisible (onBtn);
+
+        offNote.setText ("Turn it on to play StageRig from tablets and phones on the same wifi: the set list, "
+                         "each keyboard's sounds, charts, the mixer. Its address and code show here.", dontSendNotification);
+        offNote.setColour (Label::textColourId, textDim);
+        offNote.setJustificationType (Justification::topLeft);
+        addChildComponent (offNote);
+
+        hotspotBtn.onClick = [this]
         {
-            std::unique_ptr<TextEditor> name, url;
-            std::unique_ptr<ToggleButton> tab;
-            std::unique_ptr<TextButton> remove;
-        };
-        void addRow (const Setup::Bookmark& b)
-        {
-            Row r;
-            r.name = std::make_unique<TextEditor>();
-            r.name->setText (b.name, false);
-            r.name->setTextToShowWhenEmpty ("My in-ears", textDim);
-            r.url = std::make_unique<TextEditor>();
-            r.url->setText (b.url, false);
-            r.url->setTextToShowWhenEmpty ("http://10.10.1.1", textDim);
-            r.tab = std::make_unique<ToggleButton>();
-            r.tab->setToggleState (b.ownTab, dontSendNotification);
-            r.tab->setTooltip ("Opened in a tab of its own, for a page that stays blank over StageRig");
-            r.remove = std::make_unique<TextButton> ("Remove");
-            auto* raw = r.remove.get();
-            r.remove->onClick = [this, raw]
+            hotspotBtn.setEnabled (false);
+            hotspotBtn.setButtonText ("One moment...");
+            // After a repaint: starting or stopping a network takes a moment, and a frozen button reads as a crash.
+            MessageManager::callAsync ([safe = Component::SafePointer<TabletsPanel> (this)]
             {
-                // After the click: the button is one of the things removed.
-                MessageManager::callAsync ([safe = Component::SafePointer<Editor> (this), raw]
+                if (safe == nullptr) return;
+                auto& owner = safe->owner;
+                if (Hotspot::state().active)
                 {
-                    if (safe == nullptr) return;
-                    auto& rs = safe->rows;
-                    for (size_t i = 0; i < rs.size(); ++i)
-                        if (rs[i].remove.get() == raw) { rs.erase (rs.begin() + (long) i); break; }
-                    safe->fit();
-                });
-            };
-            for (Component* c : { (Component*) r.name.get(), (Component*) r.url.get(), (Component*) r.tab.get(), (Component*) r.remove.get() })
-                addAndMakeVisible (c);
-            rows.push_back (std::move (r));
-        }
-        void fit()
-        {
-            addBtn.setEnabled ((int) rows.size() < Setup::maxBookmarks);
-            setSize (640, 96 + (int) rows.size() * 34 + 52);
-            resized();
-        }
-        void resized() override
-        {
-            auto r = getLocalBounds().reduced (16);
-            about.setBounds (r.removeFromTop (44));
-            r.removeFromTop (8);
-            auto h = r.removeFromTop (20);
-            heads[0]->setBounds (h.removeFromLeft (170));
-            h.removeFromLeft (8);
-            heads[2]->setBounds (h.removeFromRight (170));
-            heads[1]->setBounds (h);
-            for (auto& row : rows)
-            {
-                auto line = r.removeFromTop (34).reduced (0, 3);
-                row.name->setBounds (line.removeFromLeft (170));
-                line.removeFromLeft (8);
-                row.remove->setBounds (line.removeFromRight (80));
-                line.removeFromRight (8);
-                row.tab->setBounds (line.removeFromRight (82));
-                row.url->setBounds (line);
-            }
-            auto buttons = getLocalBounds().reduced (16).removeFromBottom (32);
-            saveBtn.setBounds (buttons.removeFromRight (120));
-            buttons.removeFromRight (8);
-            addBtn.setBounds (buttons.removeFromLeft (150));
-        }
-        void save()
-        {
-            std::vector<Setup::Bookmark> list;
-            for (auto& row : rows)
-            {
-                const auto typed = row.url->getText().trim();
-                if (typed.isEmpty()) continue;                      // a row left blank
-                if (Setup::cleanBookmarkUrl (typed).isEmpty())
-                {
-                    row.url->grabKeyboardFocus();
-                    AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Bookmarks",
-                        "\"" + typed + "\" is not a web page's address. Type it as the browser shows it, such as http://10.10.1.1", "OK");
-                    return;
+                    if (const auto err = Hotspot::stop(); err.isNotEmpty()) owner.showStatus (err);
+                    else owner.showStatus ("The wifi network is off.");
+                    owner.refreshTablets();
                 }
-                list.push_back ({ row.name->getText(), typed, row.tab->getToggleState() });
-            }
-            engine.setBookmarks (list);
-            say (list.empty() ? String ("The tablets have no bookmarks now.")
-                              : "Every tablet now has " + String ((int) list.size()) + (list.size() == 1 ? " bookmark" : " bookmarks") + " beside the setup's name.");
-            if (auto* dw = findParentComponentOfClass<DialogWindow>()) dw->exitModalState (0);
+                else owner.startHotspot();           // refreshes the window itself once the network is up
+                if (safe != nullptr) safe->refresh();
+            });
+        };
+        if (Hotspot::available()) addAndMakeVisible (hotspotBtn);
+
+        /* What the tablet may change: the show, always; the set lists, parts and
+           bookmarks only when allowed, so a gig cannot be rearranged by an elbow
+           on a tablet left unlocked on a stand. */
+        editBtn.setColour (ToggleButton::textColourId, Colours::white);
+        editBtn.setColour (ToggleButton::tickColourId, accent);
+        editBtn.setTooltip ("Off: the tablets still pick songs, sounds, keys and parts, but cannot change set lists, parts or bookmarks");
+        editBtn.onClick = [this]
+        {
+            owner.settings.setValue ("remoteEditing", editBtn.getToggleState());
+            owner.settings.saveIfNeeded();
+            if (owner.remote != nullptr) owner.remote->touch();     // every tablet redraws with Edit shown or gone
+        };
+        addAndMakeVisible (editBtn);
+
+        marksHead.setText ("BOOKMARKS", dontSendNotification);
+        marksHead.setFont (FontOptions (13.0f, Font::bold));
+        marksHead.setColour (Label::textColourId, textDim);
+        addAndMakeVisible (marksHead);
+        marksAbout.setText ("Web pages a tap opens on every tablet, over StageRig, such as the mixer's page where each player "
+                            "sets their in-ear mix. \"StageRig\" above the page comes back. Saved with this setup.",
+                            dontSendNotification);
+        marksAbout.setColour (Label::textColourId, textDim);
+        marksAbout.setJustificationType (Justification::topLeft);
+        addAndMakeVisible (marksAbout);
+        for (const char* h : { "Name", "Address", "Its own tab" })
+        {
+            auto* l = heads.add (new Label ({}, h));
+            l->setColour (Label::textColourId, textDim);
+            l->setFont (FontOptions (12.0f, Font::bold));
+            addAndMakeVisible (l);
         }
-        Engine& engine;
-        std::function<void (const String&)> say;
-        Label about;
-        OwnedArray<Label> heads;
-        std::vector<Row> rows;
-        TextButton addBtn { "Add a bookmark" }, saveBtn { "Save" };
+        addBtn.onClick = [this]
+        {
+            if ((int) rows.size() >= Setup::maxBookmarks) return;
+            addRow ({});
+            layout();
+            rows.back().name->grabKeyboardFocus();
+        };
+        addAndMakeVisible (addBtn);
+        marksNote.setColour (Label::textColourId, amber);
+        addAndMakeVisible (marksNote);
+
+        owner.engine.addListener (this);
+        loadMarks();
+        refresh();
+    }
+    ~TabletsPanel() override { owner.engine.removeListener (this); }
+
+    /** On or off, the address and code, the network: as they are now. */
+    void refresh()
+    {
+        const bool on = owner.tabletControlOn();
+        onBtn.setToggleState (on, dontSendNotification);
+        onBtn.setButtonText (on ? "Tablet control is on" : "Tablet control is off");
+        offNote.setVisible (! on);
+        const auto hs = Hotspot::state();
+        hotspotBtn.setEnabled (true);
+        hotspotBtn.setButtonText (hs.active ? "Stop the wifi network" : "Create a wifi network");
+        editBtn.setToggleState (owner.settings.getBoolValue ("remoteEditing", true), dontSendNotification);
+        join.reset();
+        if (on)
+        {
+            /* The network's password with its name: on a computer with one wifi adapter
+               nothing was asked, the password was made up, and this is the only place
+               a player can read it to type into the tablet. */
+            const auto wifiPassword = owner.settings.getValue ("hotspotPassword");
+            join = std::make_unique<TabletJoinView> (owner.remote->getUrl(), owner.remote->getToken(),
+                       hs.active ? "\"" + hs.networkName + "\"" + (wifiPassword.isNotEmpty() ? " (password: " + wifiPassword + ")" : String()) : String());
+            addAndMakeVisible (*join);
+        }
+        layout();
+    }
+
+private:
+    struct Row
+    {
+        std::unique_ptr<TextEditor> name, url;
+        std::unique_ptr<ToggleButton> tab;
+        std::unique_ptr<TextButton> remove;
     };
-    perf::theme::launchDialog (new Editor (engine, [this] (const String& t) { showStatus (t); }), "Bookmarks on the tablets", 0, 0);
+
+    void addRow (const Setup::Bookmark& b)
+    {
+        Row r;
+        r.name = std::make_unique<TextEditor>();
+        r.name->setText (b.name, false);
+        r.name->setTextToShowWhenEmpty ("My in-ears", textDim);
+        r.url = std::make_unique<TextEditor>();
+        r.url->setText (b.url, false);
+        r.url->setTextToShowWhenEmpty ("http://10.10.1.1", textDim);
+        for (auto* t : { r.name.get(), r.url.get() })
+        {
+            // Saved as it is typed: when the box is left, or Return pressed.
+            t->onFocusLost = [this] { commit(); };
+            t->onReturnKey = [this] { commit(); };
+        }
+        r.tab = std::make_unique<ToggleButton>();
+        r.tab->setToggleState (b.ownTab, dontSendNotification);
+        r.tab->setTooltip ("Opened in a tab of its own, for a page that stays blank over StageRig");
+        r.tab->onClick = [this] { commit(); };
+        r.remove = std::make_unique<TextButton> ("Remove");
+        auto* raw = r.remove.get();
+        r.remove->onClick = [this, raw]
+        {
+            // After the click: the button is one of the things removed.
+            MessageManager::callAsync ([safe = Component::SafePointer<TabletsPanel> (this), raw]
+            {
+                if (safe == nullptr) return;
+                auto& rs = safe->rows;
+                for (size_t i = 0; i < rs.size(); ++i)
+                    if (rs[i].remove.get() == raw) { rs.erase (rs.begin() + (long) i); break; }
+                safe->commit();
+                safe->layout();
+            });
+        };
+        for (Component* c : { (Component*) r.name.get(), (Component*) r.url.get(), (Component*) r.tab.get(), (Component*) r.remove.get() })
+            addAndMakeVisible (c);
+        rows.push_back (std::move (r));
+    }
+
+    /** The rows, from the setup: when the window opens, and when the bookmarks
+        change elsewhere (a tablet, another setup opened) while none is being typed in. */
+    void loadMarks()
+    {
+        rows.clear();
+        for (const auto& b : owner.engine.getSetup().bookmarks) addRow (b);
+        if (rows.empty()) addRow ({});
+        marksNote.setText ({}, dontSendNotification);
+    }
+
+    /** The rows into the setup, every tablet seeing them at once. A row with no
+        address is one being filled in; one that is not a web page is held back,
+        said, and the rest kept. */
+    void commit()
+    {
+        std::vector<Setup::Bookmark> list;
+        String wrong;
+        for (auto& row : rows)
+        {
+            const auto typed = row.url->getText().trim();
+            const bool bad = typed.isNotEmpty() && Setup::cleanBookmarkUrl (typed).isEmpty();
+            row.url->setColour (TextEditor::outlineColourId, bad ? Colours::red : findColour (TextEditor::outlineColourId));
+            row.url->repaint();
+            if (typed.isEmpty()) continue;
+            if (bad) { if (wrong.isEmpty()) wrong = "\"" + typed + "\" is not a web page's address. Type it as the browser shows it, such as http://10.10.1.1"; continue; }
+            list.push_back ({ row.name->getText(), typed, row.tab->getToggleState() });
+        }
+        marksNote.setText (wrong, dontSendNotification);
+        if (! same (list, owner.engine.getSetup().bookmarks))
+            owner.engine.setBookmarks (list);
+    }
+
+    static bool same (const std::vector<Setup::Bookmark>& a, const std::vector<Setup::Bookmark>& b)
+    {
+        if (a.size() != b.size()) return false;
+        for (size_t i = 0; i < a.size(); ++i)
+            if (a[i].name.trim() != b[i].name || Setup::cleanBookmarkUrl (a[i].url) != b[i].url || a[i].ownTab != b[i].ownTab) return false;
+        return true;
+    }
+
+    // Engine::Listener: the setup changed -- maybe the bookmarks, from a tablet or another setup opened.
+    void setupChanged() override
+    {
+        for (auto& row : rows)
+            if (row.name->hasKeyboardFocus (false) || row.url->hasKeyboardFocus (false)) return;   // not under someone's typing
+        std::vector<Setup::Bookmark> shown;
+        for (auto& row : rows)
+            if (row.url->getText().trim().isNotEmpty()) shown.push_back ({ row.name->getText(), row.url->getText().trim(), row.tab->getToggleState() });
+        if (same (shown, owner.engine.getSetup().bookmarks)) return;
+        loadMarks();
+        layout();
+    }
+
+    void layout()
+    {
+        addBtn.setEnabled ((int) rows.size() < Setup::maxBookmarks);
+        int h = 16 + 32 + (owner.tabletControlOn() ? 300 : 56) + 8;
+        if (hotspotBtn.isVisible()) h += 38;
+        h += 30 + 16 + 22 + 42 + 22 + (int) rows.size() * 34 + 40 + 24 + 12;
+        setSize (600, h);
+        resized();
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (16, 16);
+        onBtn.setBounds (r.removeFromTop (32));
+        if (join != nullptr) join->setBounds (r.removeFromTop (300).withX (0).withWidth (getWidth()));
+        else                 offNote.setBounds (r.removeFromTop (56));
+        r.removeFromTop (8);
+        if (hotspotBtn.isVisible()) { hotspotBtn.setBounds (r.removeFromTop (30)); r.removeFromTop (8); }
+        editBtn.setBounds (r.removeFromTop (30));
+        r.removeFromTop (16);
+        marksHead.setBounds (r.removeFromTop (22));
+        marksAbout.setBounds (r.removeFromTop (42));
+        auto hd = r.removeFromTop (22);
+        heads[0]->setBounds (hd.removeFromLeft (160));
+        hd.removeFromLeft (8);
+        hd.removeFromRight (88);
+        heads[2]->setBounds (hd.removeFromRight (82));
+        heads[1]->setBounds (hd);
+        for (auto& row : rows)
+        {
+            auto line = r.removeFromTop (34).reduced (0, 3);
+            row.name->setBounds (line.removeFromLeft (160));
+            line.removeFromLeft (8);
+            row.remove->setBounds (line.removeFromRight (80));
+            line.removeFromRight (8);
+            row.tab->setBounds (line.removeFromRight (82).withTrimmedLeft (28));
+            row.url->setBounds (line);
+        }
+        r.removeFromTop (6);
+        addBtn.setBounds (r.removeFromTop (30).removeFromLeft (160));
+        marksNote.setBounds (r.removeFromTop (24));
+    }
+
+    void paint (Graphics& g) override { g.fillAll (bgDark); }
+
+    MainComponent& owner;
+    ToggleButton onBtn, editBtn { "Allow editing from the tablet  (set lists, parts, bookmarks)" };
+    Label offNote, marksHead, marksAbout, marksNote;
+    TextButton hotspotBtn, addBtn { "Add a bookmark" };
+    std::unique_ptr<TabletJoinView> join;
+    OwnedArray<Label> heads;
+    std::vector<Row> rows;
+};
+
+/** The toolbar's Tablet button: the Tablets window, or the open one to the front. */
+void MainComponent::showTablets()
+{
+    if (tabletsPanel != nullptr)
+    {
+        if (auto* dw = tabletsPanel->findParentComponentOfClass<DialogWindow>()) { dw->toFront (true); return; }
+    }
+    auto* panel = new TabletsPanel (*this);
+    tabletsPanel = panel;
+    perf::theme::launchDialog (panel, "Tablets", 0, 0, false);
+}
+
+void MainComponent::refreshTablets()
+{
+    if (auto* p = dynamic_cast<TabletsPanel*> (tabletsPanel.getComponent())) p->refresh();
 }
 
 /** The soundfont backing-track MIDI files play through. FluidR3_GM is found
