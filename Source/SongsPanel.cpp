@@ -917,9 +917,11 @@ void SongsPanel::showKeyBox()
 String SongsPanel::keyButtonText (const SongDef& sg)
 {
     if (! sg.hasKey()) return sg.transpose == 0 ? String ("Key...") : "Key: " + String (sg.transpose > 0 ? "+" : "") + String (sg.transpose);
-    const auto written = MidiFx::keyName (sg.keyRoot, sg.keyMode);
+    // Short, to fit the button: "Key: Eb (C +3)", "Key: Fm (Dm +3)"; the box itself says the scale in full.
+    const auto shortName = [&sg] (int root) { return String (MidiFx::noteNames[jlimit (0, 11, root)]) + (MidiFx::keyIsMinor (sg.keyMode) ? "m" : ""); };
+    const auto written = shortName (sg.keyRoot);
     if (sg.transpose == 0) return "Key: " + written;
-    return "Key: " + MidiFx::keyName (sg.playRoot(), sg.keyMode) + " (" + written + (sg.transpose > 0 ? " +" : " ") + String (sg.transpose) + ")";
+    return "Key: " + shortName (sg.playRoot()) + " (" + written + (sg.transpose > 0 ? " +" : " ") + String (sg.transpose) + ")";
 }
 
 //==============================================================================
@@ -1520,6 +1522,18 @@ public:
     }
 
     int getSongIndex() const { return songIndex; }
+
+    /** The height that shows everything without squeezing: the timeline at its least, every
+        file's row, and the tempo, click and transpose rows under them. */
+    int neededHeight() const
+    {
+        const int stemsHeight = [this] { int h = 0; for (auto& row : rows) h += row->preferredHeight(); return h; }();
+        const int trackBelow = 12 + 20 + stemsHeight + 6 + 26 + (byHand ? 6 + 24 + 6 + 34 : 12 + 24 + 6 + 24 + 6 + 24 + 10 + 60);
+        const int partsHeight = partRows.empty() ? 30 : (int) partRows.size() * 32;
+        int h = 10 + 20 + 46 + 4;
+        if (! byHand && timeline != nullptr) h += timeline->preferredHeight() + 4 + 26 + 6;
+        return h + (byHand ? 30 : jmin (partsHeight, 6 * 32)) + 6 + 26 + trackBelow + 10;
+    }
 
     ~TracksComponent() override
     {
@@ -2518,7 +2532,11 @@ void SongsPanel::showSongWindow (int songIndex)
             if (auto* c = dynamic_cast<TracksComponent*> (w->getContentComponent()); c != nullptr && c->getSongIndex() == songIndex && w->isVisible())
                 { w->toFront (true); return; }
     auto* content = new TracksComponent (engine, *this, songIndex);
-    content->setSize (900, songs[(size_t) songIndex].isPlayedByHand() ? 560 : 800);
+    // Tall enough for all of it (a song with several files needs more), within the screen.
+    const int screenH = Desktop::getInstance().getDisplays().getPrimaryDisplay() != nullptr
+                          ? Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea.getHeight() : 1000;
+    const int wanted = jmax (songs[(size_t) songIndex].isPlayedByHand() ? 560 : 800, content->neededHeight());
+    content->setSize (900, jmin (wanted, screenH - 60));
     new TracksWindow ("Song: " + (songs[(size_t) songIndex].name.isNotEmpty() ? songs[(size_t) songIndex].name : String ("this song")), content);  // deletes itself when closed
 }
 
