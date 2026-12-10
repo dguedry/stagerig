@@ -137,6 +137,7 @@ struct Engine::SlotRuntime : public PluginNode
         lowVelocity.store (d.lowVelocity);
         highVelocity.store (d.highVelocity);
         velocityCurve.store (d.velocityCurve);
+        setVelocityPoints (d.velocityPoints);
         pan.store (d.pan);
         outChannel.store (d.outChannel);
         listensTo.store (d.listensTo);
@@ -154,6 +155,13 @@ struct Engine::SlotRuntime : public PluginNode
         }
         gmDirty.store (true);
     }
+    /** The drawn curve as a table the audio thread reads, one entry per velocity; off: the curve bar. */
+    void setVelocityPoints (const std::vector<SlotDef::VelocityPoint>& pts)
+    {
+        if (pts.empty()) { velocityMapOn.store (false); return; }
+        for (int v = 0; v < 128; ++v) velocityMap[(size_t) v].store ((uint8) SlotDef::velocityThrough (pts, jmax (1, v)));
+        velocityMapOn.store (true);
+    }
     bool hears (int channel) const
     {
         return channel < 1 || channel > 16 || (listensTo.load (std::memory_order_relaxed) & (1 << (channel - 1))) != 0;
@@ -161,6 +169,8 @@ struct Engine::SlotRuntime : public PluginNode
 
     std::atomic<bool> enabled { true };
     std::atomic<float> gain { 1.0f }, velocityCurve { 0.0f }, pan { 0.0f };
+    std::atomic<bool> velocityMapOn { false };
+    std::array<std::atomic<uint8>, 128> velocityMap {};
     std::atomic<int> transpose { 0 }, lowKey { 0 }, highKey { 127 }, lowVelocity { 1 }, highVelocity { 127 }, outChannel { 0 }, listensTo { SlotDef::kAllChannels };
     /* What each key held down was sent on as (channel and note, plus one;
        0 = not held), so its release lets go of that very note: a transpose,
@@ -5592,6 +5602,7 @@ int Engine::shareSlot (int inputIndex, int program, int slotIndex)
     moved.lowKey = 0; moved.highKey = 127;
     moved.lowVelocity = 1; moved.highVelocity = 127;
     moved.velocityCurve = 0.0f;
+    moved.velocityPoints.clear();
     moved.outChannel = 0;
     moved.listensTo = SlotDef::kAllChannels;
     moved.midiEffects.clear();          // the notes' chain stays with the row: it shapes what this sound sends
@@ -5650,6 +5661,7 @@ int Engine::shareSlot (int inputIndex, int program, int slotIndex)
         was->lowKey.store (0); was->highKey.store (127);
         was->lowVelocity.store (1); was->highVelocity.store (127);
         was->velocityCurve.store (0.0f);
+        was->velocityMapOn.store (false);
         was->enabled.store (true);
         for (auto& e : was->effects) { e->inputIndex.store (sharedAddress); e->program.store (k); e->slotIndex.store (0); }
         shared->slots.push_back (std::move (was));
@@ -5739,6 +5751,7 @@ void Engine::followShared (int& inputIndex, int& program, int& slot, int effect)
     slot = 0;
 }
 PERF_SLOT_SETTER (setSlotVelocityCurve, velocityCurve, velocityCurve.store (jlimit (-1.0f, 1.0f, v)))
+PERF_SLOT_SETTER (setSlotVelocityPoints, velocityPoints, setVelocityPoints (v))
 PERF_SLOT_SETTER (setSlotPan,        pan,        pan.store (jlimit (-1.0f, 1.0f, v)))
 #undef PERF_SLOT_SETTER
 
@@ -8286,8 +8299,10 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
                     // Note-offs always pass, so nothing can hang.
                     const int v = mm.getVelocity();
                     if (v < slot->lowVelocity.load() || v > slot->highVelocity.load()) continue;
-                    const float curve = slot->velocityCurve.load();
-                    if (curve != 0.0f) mm.setVelocity ((float) curveVelocity (v, curve) / 127.0f);
+                    if (slot->velocityMapOn.load (std::memory_order_relaxed))
+                        mm.setVelocity ((float) slot->velocityMap[(size_t) jlimit (0, 127, v)].load (std::memory_order_relaxed) / 127.0f);     // the drawn curve
+                    else if (const float curve = slot->velocityCurve.load(); curve != 0.0f)
+                        mm.setVelocity ((float) curveVelocity (v, curve) / 127.0f);
                     if (sent != 0 && sent - 1 != ((mm.getChannel() << 7) | note))
                     {
                         // The key again before its release got here, and the settings moved between: the first note is let go.

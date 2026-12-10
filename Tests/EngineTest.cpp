@@ -1816,6 +1816,7 @@ int main()
     CHECK (Engine::curveVelocity (64, 1.0f) > 100 && Engine::curveVelocity (64, -1.0f) < 20);
     for (int v = 2; v <= 127; ++v) CHECK (Engine::curveVelocity (v, 0.5f) >= Engine::curveVelocity (v - 1, 0.5f));   // monotonic
 
+
     {
         float l = 0, r = 0;
         Engine::panGains (0.0f, l, r);  CHECK (l == 1.0f && r == 1.0f);
@@ -7291,6 +7292,31 @@ int main()
                 engine.removeSlot (0, 91, 0);
                 CHECK (engine.getPlugin (0, 91, midiChain, 0) == nullptr);
                 engine.clearProgram (0, 91);
+            }
+            // --- a velocity curve drawn by points: an external synth is sent what the curve says ---
+            {
+                engine.clearProgram (0, 93);
+                engine.selectProgram (0, 93); settle();
+                CHECK (engine.addExternalSlot (0, 93, port));
+                renderAndWait();
+                std::vector<SlotDef::VelocityPoint> pts;
+                CHECK (SlotDef::parseVelocityPoints ("0,0;10,10;60,60;80,75;100,85;127,100", pts));
+                engine.setSlotVelocityPoints (0, 93, 0, pts);
+                auto sentAs = [&] (int played)
+                {
+                    engine.injectMidi (0, MidiMessage::noteOn (1, 60, (uint8) played));
+                    int vel = -1;
+                    for (const auto& m : renderAndWait()) if (m.isNoteOn() && m.getNoteNumber() == 60) vel = m.getVelocity();
+                    engine.injectMidi (0, MidiMessage::noteOff (1, 60));
+                    renderAndWait();
+                    return vel;
+                };
+                const int a = sentAs (127), b = sentAs (90), c = sentAs (40);
+                std::printf ("     drawn velocity curve: played 127 -> %d, 90 -> %d, 40 -> %d\n", a, b, c);
+                CHECK (a == 100 && b == 80 && c == 40);
+                engine.setSlotVelocityPoints (0, 93, 0, {});                // back to the bar: as played
+                CHECK (sentAs (127) == 127 && engine.getSetup().inputs[0].programs[93].slots[0].velocityPoints.empty());
+                engine.clearProgram (0, 93);
             }
             // --- a built-in run before the sound, as on a rig: the last note holds while the key is held ---
             {

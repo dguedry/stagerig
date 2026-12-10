@@ -694,6 +694,8 @@ public:
     void setSlotKeyRange  (int inputIndex, int program, int slot, int low, int high);
     void setSlotVelocityRange (int inputIndex, int program, int slot, int low, int high);
     void setSlotVelocityCurve (int inputIndex, int program, int slot, float curve);   // -1..1
+    /** A curve drawn by points (SlotDef::velocityPoints), in place of the one above; empty goes back to it. */
+    void setSlotVelocityPoints (int inputIndex, int program, int slot, std::vector<SlotDef::VelocityPoint> points);
     void setSlotPan       (int inputIndex, int program, int slot, float pan);         // -1..1
     /** The parameters on the Stage view's front panel for this instrument, by id; empty picks them by name. */
     void setSlotPanelParams (int inputIndex, int program, int slot, const std::vector<juce::String>& ids);

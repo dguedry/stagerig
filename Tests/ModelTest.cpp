@@ -379,6 +379,21 @@ int main()
     CHECK (std::abs (loaded.songs[0].trackBpm - 117.4) < 1e-9 && loaded.songs[0].transposeTrack);
     CHECK (loaded.songs[0].jumpAt == SongDef::JumpAt::nextBar);
     CHECK (loaded.songs[0].hasKey() && loaded.songs[0].keyRoot == 2 && loaded.songs[0].keyMode == 1);
+    {
+        // Velocity points: Laurent's text, a spreadsheet's two columns, and what is refused.
+        std::vector<SlotDef::VelocityPoint> pts;
+        juce::String why;
+        CHECK (SlotDef::parseVelocityPoints ("0,0;10,10;60,60;80,75;100,85;127,100", pts) && pts.size() == 6 && pts[3].in == 80 && pts[3].out == 75);
+        CHECK (SlotDef::velocityThrough (pts, 90) == 80 && SlotDef::velocityThrough (pts, 127) == 100 && SlotDef::velocityThrough (pts, 5) == 5);
+        CHECK (SlotDef::parseVelocityPoints ("Played\tSent\r\n127\t100\r\n0\t0\r\n", pts) && pts.size() == 2 && pts[0].in == 0 && pts[1].out == 100);
+        CHECK (SlotDef::velocityThrough ({ { 20, 0 }, { 127, 127 } }, 10) == 1);           // never a note-on of 0
+        CHECK (! SlotDef::parseVelocityPoints ("0,0;130,100", pts, &why) && why.contains ("127"));
+        CHECK (! SlotDef::parseVelocityPoints ("0,0;0,10", pts, &why) && ! SlotDef::parseVelocityPoints ("64,64", pts));
+        CHECK (SlotDef::parseVelocityPoints ("", pts) && pts.empty());
+        SlotDef sd; sd.velocityPoints = { { 0, 0 }, { 60, 60 }, { 127, 100 } };
+        const auto back = SlotDef::fromVar (sd.toVar());
+        CHECK (back.velocityPoints.size() == 3 && back.velocityPoints[2].out == 100 && SlotDef::fromVar (SlotDef().toVar()).velocityPoints.empty());
+    }
     CHECK (loaded.songs[0].transpose == -2 && loaded.songs[0].movesChart() && loaded.songs[0].playRoot() == 0
            && loaded.songs[0].chartRoot() == 0 && loaded.songs[0].keyboardShift() == 0);
     {

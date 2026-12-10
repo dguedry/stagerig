@@ -46,7 +46,7 @@ other plugin, and it plays sampled instruments itself.
   same way. Group sounds by kind -- organs, strings, brass -- to find things
   quickly.
 - **Keyboards play instruments**, with splits and layers: per-instrument key range,
-  velocity range, velocity curve, transpose, gain and pan, and the MIDI
+  velocity range, velocity curve (a bar, or drawn by points: `0,0;60,60;100,85;127,100`), transpose, gain and pan, and the MIDI
   channels each instrument takes notes from, so one sound can sort a
   multi-channel keyboard or a MIDI file into its parts.
 - **One Kontakt, many sounds.** A shared instrument is a plugin loaded once

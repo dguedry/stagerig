@@ -672,7 +672,7 @@ transpose, curve and channels decide which notes enter at all. Left to right:
 | **TO CHANNEL** | Which channel the instrument itself is on: *Same channel* as the notes came in on, normally. Set one for a hardware synth, or a multitimbral plugin such as Kontakt with a sound per channel. A shared instrument is always on a channel of its own. |
 | **KEY RANGE** | Two handles: the lowest and highest key that reach this instrument. The caption spells the range out. |
 | **VELOCITY** | Two handles: the softest and loudest note-on that reach this instrument. |
-| **VELOCITY CURVE** | Reshapes how hard your playing appears to the plugin, from `100 % softer` through `linear` to `+100 % louder`. |
+| **VELOCITY CURVE** | Reshapes how hard your playing appears to the plugin, from `100 % softer` through `linear` to `+100 % louder`. **Draw...** beside it draws the curve by points instead (see below). |
 
 ### A plugin's own presets
 
@@ -1082,6 +1082,22 @@ pass, so nothing hangs when you change ranges while holding a chord.
 library's programming. If a sound needs to be hammered to speak, move the curve
 towards *louder*; if it blasts at the slightest touch, move it towards *softer*.
 The extremes of your playing are untouched, only the feel in between changes.
+
+**A curve by points**, for when a bar is not enough -- a synth that reaches
+full volume too soon, a keyboard that never sends above 110. **Draw...**
+beside the bar opens a graph: what you play across, what is sent up. Press on
+it and drag, and the bar's curve becomes points to move; double-click to add
+a point or take one away. Or type the points, played then sent, in pairs:
+
+    0,0;10,10;60,60;80,75;100,85;127,100
+
+Between two points the velocity follows a straight line; before the first and
+after the last it stays at their value. Two columns pasted from a
+spreadsheet work too, a heading row and all. Every change is heard at once,
+and the pointer on the graph shows what a velocity is sent as. While a curve
+is drawn the bar is dimmed and the button says **Drawn**; **Use the curve
+bar** in the graph goes back to it. Each instrument has its own, an external
+synth played over MIDI included, and it is saved with the sound.
 
 ## Effects
 

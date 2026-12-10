@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "VelocityCurveEditor.h"
 #include "OptionsWindow.h"
 #include "VstenvFlow.h"
 #include "SystemVolume.h"
@@ -2205,6 +2206,8 @@ public:
             addAndMakeVisible (pan);
             addAndMakeVisible (velRange);
             addAndMakeVisible (velCurve);
+            addAndMakeVisible (curveBtn);
+            curveBtn.setTooltip ("Draw the velocity curve by points, or type them (0,0;60,60;100,85;127,100), or paste two columns from a spreadsheet");
             for (auto* c : { &gainCap, &transposeCap, &keysCap, &chCap, &inChCap, &panCap, &velCap, &curveCap })
             {
                 addAndMakeVisible (c);
@@ -2297,6 +2300,18 @@ public:
                                                        updateKeyCaption(); o.markDirty(); };
             pan.onValueChange       = [this, &e, &o] { e.setSlotPan (o.getSelectedInput(), o.getEditedProgram(), index, (float) pan.getValue()); o.markDirty(); };
             velCurve.onValueChange  = [this, &e, &o] { e.setSlotVelocityCurve (o.getSelectedInput(), o.getEditedProgram(), index, (float) velCurve.getValue()); o.markDirty(); };
+            curveBtn.onClick = [this, &e, &o]
+            {
+                auto editor = std::make_unique<VelocityCurveEditor> (e, o.getSelectedInput(), o.getEditedProgram(), index,
+                    [self = SafePointer<Component> (this), this, &e, &o, in = o.getSelectedInput(), prog = o.getEditedProgram()]
+                    {
+                        o.markDirty();
+                        if (self == nullptr) return;
+                        if (const auto* d = e.programAt (in, prog); d != nullptr && index < (int) d->slots.size())
+                            showCurveState (d->slots[(size_t) index]);
+                    });
+                CallOutBox::launchAsynchronously (std::move (editor), curveBtn.getScreenBounds(), nullptr);
+            };
             velRange.onValueChange  = [this, &e, &o] { e.setSlotVelocityRange (o.getSelectedInput(), o.getEditedProgram(), index, (int) velRange.getMinValue(), (int) velRange.getMaxValue());
                                                        updateVelCaption(); o.markDirty(); };
             outCh.onChange    = [this, &e, &o] { e.setSlotOutChannel (o.getSelectedInput(), o.getEditedProgram(), index, outCh.getSelectedId() - 1); o.markDirty(); };
@@ -2406,6 +2421,7 @@ public:
             updateKeyCaption();
             pan.setValue (def.pan, dontSendNotification);
             velCurve.setValue (def.velocityCurve, dontSendNotification);
+            showCurveState (def);
             velRange.setMinAndMaxValues (def.lowVelocity, def.highVelocity, dontSendNotification);
             updateVelCaption();
             outCh.setSelectedId (def.outChannel + 1, dontSendNotification);
@@ -2523,6 +2539,7 @@ public:
             column (38, keysCap, keyRange);
             column (36, velCap, velRange);
             curveCap.setBounds (caps.reduced (2, 0));
+            curveBtn.setBounds (bottom.removeFromRight (62).reduced (2, 0));
             velCurve.setBounds (bottom.reduced (2, 0));
 
             // In signal order: the notes' MIDI chain, then (the sound, above) its effects.
@@ -2530,6 +2547,18 @@ public:
             if (const int mh = midiChainHeight(); mh > 0)
                 midiChain.setBounds (r.removeFromTop (mh).withTrimmedLeft (24).withTrimmedBottom (2));
             chain.setBounds (r.withTrimmedLeft (24));
+        }
+
+        /** A drawn velocity curve takes the bar's place: the bar is dimmed and the button says so. */
+        void showCurveState (const SlotDef& d)
+        {
+            const bool drawn = ! d.velocityPoints.empty();
+            velCurve.setEnabled (! drawn);
+            velCurve.setAlpha (drawn ? 0.35f : 1.0f);
+            curveBtn.setButtonText (drawn ? "Drawn" : "Draw...");
+            curveBtn.setColour (TextButton::buttonColourId, drawn ? accentDim : bgRaised);
+            velCurve.setTooltip (drawn ? "A drawn curve shapes the velocity: " + SlotDef::velocityPointsText (d.velocityPoints) + "  (Drawn... to change it, or Use the curve bar)"
+                                       : "Reshapes incoming velocities: louder makes soft playing come out stronger (for a stiff keyboard or a quiet library), softer does the opposite. Double-click for linear.");
         }
 
         /** Which channels this instrument plays: all, or any set of them. */
@@ -2697,6 +2726,7 @@ public:
         ImageComponent icon;
         ToggleButton enabled;
         Label name;
+        TextButton curveBtn { "Draw..." };
         Slider gain, transpose, pan, velCurve, keyRange { Slider::TwoValueHorizontal, Slider::NoTextBox }, velRange { Slider::TwoValueHorizontal, Slider::NoTextBox };
         Label gainCap, transposeCap, keysCap, chCap, inChCap, panCap, velCap, curveCap;
         ComboBox outCh;

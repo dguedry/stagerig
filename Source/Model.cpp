@@ -252,6 +252,7 @@ var SlotDef::toVar() const
     o->setProperty ("lowVelocity", lowVelocity);
     o->setProperty ("highVelocity", highVelocity);
     o->setProperty ("velocityCurve", velocityCurve);
+    if (! velocityPoints.empty()) o->setProperty ("velocityPoints", velocityPointsText (velocityPoints));
     o->setProperty ("pan", pan);
     if (! panelParams.empty()) { Array<var> ids; for (const auto& id : panelParams) ids.add (id); o->setProperty ("panel", var (ids)); }
     if (controlMap.isNotEmpty()) o->setProperty ("controlMap", controlMap);
@@ -334,6 +335,7 @@ SlotDef SlotDef::fromVar (const var& v)
     s.lowVelocity   = juce::jlimit (1, 127, prop<int> (v, "lowVelocity", 1));
     s.highVelocity  = juce::jlimit (s.lowVelocity, 127, prop<int> (v, "highVelocity", 127));
     s.velocityCurve = juce::jlimit (-1.0f, 1.0f, prop<float> (v, "velocityCurve", 0.0f));
+    if (! parseVelocityPoints (propStr (v, "velocityPoints"), s.velocityPoints)) s.velocityPoints.clear();
     s.pan           = juce::jlimit (-1.0f, 1.0f, prop<float> (v, "pan", 0.0f));
     s.outChannel = prop<int>   (v, "outChannel", 0);
     if (auto* ids = obj (v) != nullptr ? obj (v)->getProperty ("panel").getArray() : nullptr)
@@ -1443,6 +1445,62 @@ Setup Setup::makeDefault()
     s.inputs.push_back (upper);
     s.inputs.push_back (lower);
     return s;
+}
+
+//==============================================================================
+bool SlotDef::parseVelocityPoints (const juce::String& text, std::vector<VelocityPoint>& out, juce::String* problem)
+{
+    using namespace juce;
+    auto fail = [problem] (const String& why) { if (problem != nullptr) *problem = why; return false; };
+    out.clear();
+    auto rows = StringArray::fromTokens (text.replace ("\r", "\n"), ";\n", "");
+    rows.trim();
+    rows.removeEmptyStrings();
+    std::vector<VelocityPoint> pts;
+    for (int r = 0; r < rows.size(); ++r)
+    {
+        auto nums = StringArray::fromTokens (rows[r], ", \t", "");
+        nums.removeEmptyStrings();
+        const auto isNumber = [] (const String& t) { return t.containsOnly ("0123456789.+-") && t.containsAnyOf ("0123456789"); };
+        if (nums.size() != 2 || ! isNumber (nums[0]) || ! isNumber (nums[1]))
+        {
+            if (r == 0 && pts.empty() && ! rows[r].containsAnyOf ("0123456789")) continue;     // a spreadsheet's heading row
+            return fail ("\"" + rows[r] + "\" is not a pair of numbers, like 60,75");
+        }
+        const int in = roundToInt (nums[0].getDoubleValue()), o = roundToInt (nums[1].getDoubleValue());
+        if (in < 0 || in > 127 || o < 0 || o > 127) return fail ("\"" + rows[r] + "\": velocities go from 0 to 127");
+        pts.push_back ({ in, o });
+    }
+    if (pts.empty()) return true;
+    if (pts.size() < 2) return fail ("A curve needs at least two points");
+    std::stable_sort (pts.begin(), pts.end(), [] (const VelocityPoint& a, const VelocityPoint& b) { return a.in < b.in; });
+    for (size_t i = 1; i < pts.size(); ++i)
+        if (pts[i].in == pts[i - 1].in) return fail ("Two points for " + String (pts[i].in) + ": each played velocity once");
+    out = std::move (pts);
+    return true;
+}
+
+juce::String SlotDef::velocityPointsText (const std::vector<VelocityPoint>& pts)
+{
+    juce::StringArray parts;
+    for (const auto& p : pts) parts.add (juce::String (p.in) + "," + juce::String (p.out));
+    return parts.joinIntoString (";");
+}
+
+int SlotDef::velocityThrough (const std::vector<VelocityPoint>& pts, int velocity)
+{
+    if (pts.empty()) return velocity;
+    int out;
+    if (velocity <= pts.front().in)     out = pts.front().out;
+    else if (velocity >= pts.back().in) out = pts.back().out;
+    else
+    {
+        size_t i = 1;
+        while (pts[i].in < velocity) ++i;
+        const auto& a = pts[i - 1]; const auto& b = pts[i];
+        out = (int) std::lround (a.out + (double) (b.out - a.out) * (velocity - a.in) / (double) (b.in - a.in));
+    }
+    return juce::jlimit (1, 127, out);
 }
 
 } // namespace perf

@@ -118,6 +118,20 @@ struct SlotDef
     int lowKey = 0, highKey = 127;    // key zone
     int lowVelocity = 1, highVelocity = 127;   // note-ons outside are dropped (velocity layers)
     float velocityCurve = 0.0f;       // -1..1: <0 softer, 0 linear, >0 louder for the same touch
+    /** A velocity curve drawn by points instead: what each played velocity
+        (in) comes out as (out), straight lines between them, the first and last
+        holding beyond their ends. Two or more points, in order of `in`; empty
+        means the curve above. "0,0;10,10;60,60;80,75;100,85;127,100" in the file. */
+    struct VelocityPoint { int in = 0, out = 0; };
+    std::vector<VelocityPoint> velocityPoints;
+    /** Reads points from text: "in,out" pairs split by ';' or lines, a pair's
+        two numbers by ',', a tab or spaces -- typed, or two columns pasted from
+        a spreadsheet (a heading row is skipped). False, with a reason, when
+        it makes no curve; an empty text is an empty list and true. */
+    static bool parseVelocityPoints (const juce::String& text, std::vector<VelocityPoint>& out, juce::String* problem = nullptr);
+    static juce::String velocityPointsText (const std::vector<VelocityPoint>&);
+    /** What `velocity` (1..127) comes out as through the points: 1..127, never 0 (a note-on of 0 is a release). */
+    static int velocityThrough (const std::vector<VelocityPoint>&, int velocity);
     float pan = 0.0f;                 // -1 (left) .. 1 (right); a balance on the stereo output, unity at centre
     int outChannel = 0;               // 0 = keep incoming channel, 1..16 = force
     /** The plugin parameters on the Stage view's front panel for this

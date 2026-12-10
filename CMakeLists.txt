@@ -119,6 +119,7 @@ target_sources(StageRig PRIVATE
     Source/TrackTimeline.cpp
     Source/TempoDetect.cpp
     Source/ChartViewer.cpp
+    Source/VelocityCurveEditor.cpp
     Source/SectionActions.cpp
     Source/Recorder.cpp
     Source/Stretch.cpp

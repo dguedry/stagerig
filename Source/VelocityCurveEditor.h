@@ -1,0 +1,50 @@
+#pragma once
+
+#include "Engine.h"
+#include <functional>
+
+namespace perf
+{
+/** An instrument's velocity curve drawn by points (SlotDef::velocityPoints):
+    a graph to drag them on -- double-click to add one or take one away -- and
+    the same points as text, to type or paste ("0,0;10,10;60,60;80,75;100,85;127,100",
+    or two columns from a spreadsheet). Every change is heard at once. With no
+    points the instrument's curve bar shapes the velocity, and the graph shows
+    that curve, ready to be drawn over. Opened in a call-out from the instrument's row. */
+class VelocityCurveEditor : public juce::Component
+{
+public:
+    VelocityCurveEditor (Engine&, int inputIndex, int program, int slot, std::function<void()> onChanged);
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+
+private:
+    using Point = SlotDef::VelocityPoint;
+    const SlotDef* slot() const;
+    void load();
+    void apply (std::vector<Point>);            // to the engine, the text and the graph
+    void fromText();
+    std::vector<Point> seedFromBar() const;     // the bar's curve as points, to start a drawing from
+    juce::Rectangle<float> graphArea() const;
+    juce::Point<float> toScreen (Point) const;
+    Point fromScreen (juce::Point<float>) const;
+    int pointAt (juce::Point<float>) const;
+
+    Engine& engine;
+    const int input, program, slotIndex;
+    std::function<void()> changed;
+    std::vector<Point> points;                  // as drawn; empty = the bar's curve
+    int dragging = -1;
+    juce::Point<float> hover { -1.0f, -1.0f };
+    juce::Label title, help, problem;
+    juce::TextEditor text;
+    juce::TextButton straight { "Straight line" }, useBar { "Use the curve bar" };
+};
+}
