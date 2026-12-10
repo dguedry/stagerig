@@ -30,6 +30,7 @@ works inside, see the [README](../README.md).
 - [MIDI mappings: knobs and pedals](#midi-mappings-knobs-and-pedals)
 - [Keyboards: knobs, buttons, screens and lights](#keyboards-knobs-buttons-screens-and-lights)
 - [Outputs and master effects](#outputs-and-master-effects)
+  - [More outputs than one interface has](#more-outputs-than-one-interface-has)
   - [The mixer](#the-mixer)
 - [Songs and set lists](#songs-and-set-lists)
   - [Making a song](#making-a-song)
@@ -1555,6 +1556,31 @@ can be more:
 The tablet's **GUI** chooser lists an output's master effects under every input
 that lands on it, along with the input's own effects and the send effects its
 sound is sending to.
+
+### More outputs than one interface has
+
+StageRig plays through one audio interface, the one chosen in **Audio...**,
+and every output is a pair of its channels (or one channel, for mono): up
+to the first 64. If you need more outputs, get **one interface with enough
+outputs** -- an 8-output interface gives four stereo pairs, and a digital
+mixer that works as a USB interface often gives 16 or more.
+
+Linux's sound system can join two interfaces into one device, and StageRig
+would see all their channels. For a show, we advise against it:
+
+- **Two interfaces keep two clocks**, and the clocks drift apart. The
+  sound system keeps them in step by resampling one of them all the time,
+  which adds delay on that interface and takes processor time the plugins
+  could use.
+- **Twice the things that can fail.** A USB lock-up or a loose cable on
+  either interface can take the joined device down, and every output with
+  it, not just the outputs on that interface.
+- **StageRig is not tested this way**, so a problem on stage would be one
+  nobody has seen before.
+
+If you already have two interfaces that share a clock -- one set to follow
+the other through a word clock or S/PDIF cable -- the drift goes away, but
+the other two reasons remain.
 
 ### The mixer
 
