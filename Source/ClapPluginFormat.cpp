@@ -557,6 +557,7 @@ private:
     const clap_plugin_note_ports_t* notePorts = nullptr;
 
     bool active = false, hasNoteInput = false, hasNoteOutput = false;
+    bool activatedBefore = false;       // a later prepareToPlay is a reactivation, not the first load
     std::atomic<bool> processing { false };     // set by the audio thread
     std::atomic<bool> wantProcessing { false }; // set by whoever prepares us
 
@@ -771,10 +772,15 @@ void ClapInstance::prepareToPlay (double sampleRate, int blockSize)
     /* Reactivating resets the plugin to its own defaults, so anything the host
        had set is gone. Queue every current value to be re-sent at the first
        block -- otherwise preparing to play silently undoes a sound, which is
-       exactly what happens when the audio device changes mid-session. */
-    if (params != nullptr)
+       exactly what happens when the audio device changes mid-session.
+
+       Not on the first activation: the values here are still the plugin's
+       defaults, setState comes next, and re-sending them at the first block
+       would undo it. */
+    if (activatedBefore && params != nullptr)
         for (auto* cp : clapParams)
             queueParameterChange (cp->getClapId(), cp->toPlain (cp->getValue()));
+    activatedBefore = true;
 }
 
 void ClapInstance::releaseResources()
