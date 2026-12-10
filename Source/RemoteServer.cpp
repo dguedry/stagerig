@@ -233,6 +233,10 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
   .now .gui:disabled { opacity:.6; }
   .now .title { font-size:26px; font-weight:800; }
   .now .gui { background:var(--raise); border:1px solid var(--border); }
+  /* Panel folds the keyboard's front panel away, so four keyboards fit on one
+     screen; lit while the panel shows. Big enough to hit while playing. */
+  .now .fold + .gui { margin-left:8px; }
+  .now .gui.fold.on { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
   /* An audio input's meter: two bars on a dB scale, and a clip mark that stays
      lit a moment, so a hot microphone is seen from the stand. */
   .meter { display:flex; align-items:center; gap:6px; margin-top:10px; }
@@ -1767,6 +1771,25 @@ function render(s) {
       if (list.length === 1) { openPluginWindow(i, list[0].slot, list[0].effect, list[0].name, gui, "GUI", list[0].bus); return; }
       pickSlot(i, list, gui);
     };
+    /* Panel: the front panel shown or folded away, remembered on this tablet
+       for this keyboard. Folded, every keyboard fits on one screen. */
+    const fold = document.createElement("button");
+    fold.className = "gui fold";
+    fold.textContent = "Panel";
+    fold.title = "Show or hide this keyboard's front panel";
+    const syncFold = () => {
+      const shown = !panelFolded(inp.name);
+      fold.classList.toggle("on", shown);
+      const k = root.querySelector('.knobs[data-input="' + i + '"]');
+      if (k) k.style.display = shown ? "" : "none";
+    };
+    fold.onclick = () => {
+      const folding = !panelFolded(inp.name);
+      try { localStorage.setItem("panelFolded:" + inp.name, folding ? "1" : ""); } catch (e) {}
+      syncFold();
+      if (!folding) loadPanel(i);
+    };
+    now.querySelector(".prog").appendChild(fold);
     now.querySelector(".prog").appendChild(gui);
     guiButtons[i] = gui;
     syncGuiButton(i);
@@ -1824,8 +1847,9 @@ function render(s) {
     if (!knobs) { knobs = document.createElement("div"); knobs.className = "knobs"; knobs.dataset.input = i; }
     wrap.appendChild(knobs);
     root.appendChild(wrap);
+    syncFold();
     loadSlots(i);
-    loadPanel(i);
+    if (!panelFolded(inp.name)) loadPanel(i);
   });
 
   renderSets(s);
@@ -1960,9 +1984,14 @@ async function loadPanel(i) {
 }
 const dbText = v => { const db = -60 + v * 72; return db <= -59.9 ? "off" : (db >= 0 ? "+" : "") + db.toFixed(1) + " dB"; };
 const panText = v => { const p = Math.round((v * 2 - 1) * 50); return p === 0 ? "C" : p < 0 ? "L " + (-p) : "R " + p; };
+/* Whether this tablet keeps a keyboard's front panel folded away, by the
+   keyboard's name so it survives a reload and another setup's order. */
+function panelFolded(name) {
+  try { return localStorage.getItem("panelFolded:" + name) === "1"; } catch (e) { return false; }
+}
 function pollPanels() {
   if (tab !== "programs" || document.visibilityState !== "visible" || !lastState) return;
-  lastState.inputs.forEach((inp, i) => { if (!inp.track) loadPanel(i); });
+  lastState.inputs.forEach((inp, i) => { if (!inp.track && !panelFolded(inp.name)) loadPanel(i); });
 }
 
 // ---- controls ---------------------------------------------------------------

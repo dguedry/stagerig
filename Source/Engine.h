@@ -706,6 +706,8 @@ public:
     /** Left/right gains for a pan position: a balance law, unity in the centre. */
     static void panGains (float pan, float& left, float& right);
     void setSlotOutChannel(int inputIndex, int program, int slot, int);
+    /** An output of its own for an instrument (-1: its keyboard's): it goes there straight, past the sound's and the keyboard's effects. */
+    void setSlotOutput    (int inputIndex, int program, int slot, int output);
     /** Which incoming channels the slot listens to: a mask, bit 0 = channel 1 (SlotDef::listensTo). */
     void setSlotListensTo (int inputIndex, int program, int slot, int channelMask);
     void setSlotHears (int inputIndex, int program, int slot, int channel, bool hears);

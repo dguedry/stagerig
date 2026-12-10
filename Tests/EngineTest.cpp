@@ -4819,8 +4819,28 @@ int main()
             pump (60);
         }
 
+        /* An instrument on an output of its own: the keyboard is on Monitors,
+           the instrument goes to Main straight, and back to the keyboard's
+           when told. Saved with the sound. */
+        {
+            engine.setSlotOutput (0, 70, 0, 0);
+            const auto own = levels (8);
+            std::printf ("     instrument on Main, keyboard on Monitors: ch1 %.3f ch3 %.3f\n", own[0], own[2]);
+            CHECK (own[0] > 0.02f && own[1] > 0.02f && own[2] < 1e-4f && own[3] < 1e-4f);
+            const auto saved = Setup::fromVar (engine.captureSetup().toVar());
+            CHECK (saved.inputs[0].programs[70].slots[0].output == 0);
+            engine.setSlotOutput (0, 70, 0, -1);
+            const auto kb = levels (8);
+            CHECK (kb[2] > 0.02f && kb[0] < 1e-4f);
+            CHECK (Setup::fromVar (engine.captureSetup().toVar()).inputs[0].programs[70].slots[0].output == -1);
+            engine.setSlotOutput (0, 70, 0, 7);            // not an output: the keyboard's
+            CHECK (engine.getSetup().inputs[0].programs[70].slots[0].output == -1);
+            engine.setSlotOutput (0, 70, 0, mon);          // on the output about to go: back to the keyboard's with it
+        }
+
         // Removing the output puts its input back on Main (1+2).
         engine.removeOutput (mon); settle();
+        CHECK (engine.getSetup().inputs[0].programs[70].slots[0].output == -1);
         CHECK (engine.getSetup().outputs.size() == 1 && engine.getSetup().inputs[0].output == 0);
         const auto back = levels (8);
         std::printf ("     after removing Monitors: ch1 %.3f ch3 %.3f\n", back[0], back[2]);

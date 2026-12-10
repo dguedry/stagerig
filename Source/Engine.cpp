@@ -140,6 +140,7 @@ struct Engine::SlotRuntime : public PluginNode
         setVelocityPoints (d.velocityPoints);
         pan.store (d.pan);
         outChannel.store (d.outChannel);
+        output.store (d.output);
         listensTo.store (d.listensTo);
         returnLeft.store (d.returnLeft);
         returnRight.store (d.returnRight);
@@ -172,6 +173,7 @@ struct Engine::SlotRuntime : public PluginNode
     std::atomic<bool> velocityMapOn { false };
     std::array<std::atomic<uint8>, 128> velocityMap {};
     std::atomic<int> transpose { 0 }, lowKey { 0 }, highKey { 127 }, lowVelocity { 1 }, highVelocity { 127 }, outChannel { 0 }, listensTo { SlotDef::kAllChannels };
+    std::atomic<int> output { -1 };              // an output of its own, straight; -1: the keyboard's, through the sound's effects
     /* What each key held down was sent on as (channel and note, plus one;
        0 = not held), so its release lets go of that very note: a transpose,
        key range or channel moved while a key is down must not strand it.
@@ -2369,6 +2371,19 @@ void Engine::removeOutput (int output)
             if (def.output == output) def.output = 0;
             else if (def.output > output) --def.output;
             runtimes[(size_t) i]->output.store (def.output);
+            // An instrument on it plays on its keyboard's output again; those on later ones follow.
+            for (int p = 0; p < (int) def.programs.size(); ++p)
+            {
+                auto& slots = def.programs[(size_t) p].slots;
+                auto* rt = runtimes[(size_t) i]->loaded.count (p) > 0 ? runtimes[(size_t) i]->loaded[p].get() : nullptr;
+                for (int s = 0; s < (int) slots.size(); ++s)
+                {
+                    auto& o = slots[(size_t) s].output;
+                    if (o == output) o = -1;
+                    else if (o > output) --o;
+                    if (rt != nullptr && s < (int) rt->slots.size()) rt->slots[(size_t) s]->output.store (o);
+                }
+            }
         }
         for (int o = output; o < (int) outputs.size(); ++o)
             for (auto& e : outputs[(size_t) o]->chain.effects)
@@ -5419,6 +5434,18 @@ void Engine::setSlotOutChannel (int inputIndex, int program, int slotIndex, int 
 }
 PERF_SLOT_SETTER (setSlotListensTo, listensTo, listensTo.store (v & SlotDef::kAllChannels))
 
+void Engine::setSlotOutput (int inputIndex, int program, int slotIndex, int output)
+{
+    if (! validInput (inputIndex) || ! validProgram (program)) return;
+    auto& def = setup.inputs[(size_t) inputIndex].programs[(size_t) program];
+    if (slotIndex < 0 || slotIndex >= (int) def.slots.size()) return;
+    auto& sd = def.slots[(size_t) slotIndex];
+    sd.output = output >= 0 && output < (int) setup.outputs.size() ? output : -1;
+    if (auto* rt = getLoaded (inputIndex, program))
+        if (slotIndex < (int) rt->slots.size())
+            rt->slots[(size_t) slotIndex]->output.store (sd.output);
+}
+
 void Engine::setSlotHears (int inputIndex, int program, int slotIndex, int channel, bool hears)
 {
     if (! validInput (inputIndex) || ! validProgram (program)) return;
@@ -8466,16 +8493,35 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
         notePeak (slot->peak, stereo.getMagnitude (0, numSamples) * jmax (from, to));
         float pl = 1.0f, pr = 1.0f;
         panGains (slot->pan.load(), pl, pr);
-        if (from == to)
+        auto addInto = [&] (AudioBuffer<float>& dest, float scale)
         {
-            mix.addFrom (0, 0, stereo, 0, 0, numSamples, to * pl);
-            mix.addFrom (1, 0, stereo, 1, 0, numSamples, to * pr);
-        }
-        else
+            if (from == to)
+            {
+                dest.addFrom (0, 0, stereo, 0, 0, numSamples, to * pl * scale);
+                dest.addFrom (1, 0, stereo, 1, 0, numSamples, to * pr * scale);
+            }
+            else
+            {
+                dest.addFromWithRamp (0, 0, stereo.getReadPointer (0), numSamples, from * pl * scale, to * pl * scale);
+                dest.addFromWithRamp (1, 0, stereo.getReadPointer (1), numSamples, from * pr * scale, to * pr * scale);
+            }
+        };
+        /* On an output of its own it goes there now, past the sound's and the
+           keyboard's effects, and to the sound's sends from here: the piano on
+           1-2, the organ on 3-4, both in the one reverb. */
+        if (const int own = slot->output.load (std::memory_order_relaxed); own >= 0 && own < (int) outputs.size()
+                && outputs[(size_t) own]->mix.getNumSamples() >= numSamples)
         {
-            mix.addFromWithRamp (0, 0, stereo.getReadPointer (0), numSamples, from * pl, to * pl);
-            mix.addFromWithRamp (1, 0, stereo.getReadPointer (1), numSamples, from * pr, to * pr);
+            addInto (outputs[(size_t) own]->mix, 1.0f);
+            for (int k = 0; k < (int) sends.size() && k < Setup::maxSends; ++k)
+            {
+                if (! prog.sendOn[(size_t) k].load (std::memory_order_relaxed)) continue;
+                const float g = prog.sendGain[(size_t) k].load (std::memory_order_relaxed);
+                if (g > 0.0f && sends[(size_t) k]->mix.getNumSamples() >= numSamples) addInto (sends[(size_t) k]->mix, g);
+            }
+            continue;
         }
+        addInto (mix, 1.0f);
     }
 
     runChain (prog.effects, prog.programMidi, mix, numSamples);

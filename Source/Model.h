@@ -134,6 +134,12 @@ struct SlotDef
     static int velocityThrough (const std::vector<VelocityPoint>&, int velocity);
     float pan = 0.0f;                 // -1 (left) .. 1 (right); a balance on the stereo output, unity at centre
     int outChannel = 0;               // 0 = keep incoming channel, 1..16 = force
+    /** Which of the setup's outputs this instrument plays on: -1, the
+        keyboard's own, through the sound's and the keyboard's effects. One of
+        its own takes it there straight after its own effects, level and pan
+        (and its sends): the piano on 1-2 and the organ on 3-4 from one
+        keyboard, for the desk to balance. */
+    int output = -1;
     /** The plugin parameters on the Stage view's front panel for this
         instrument, by id, in order; empty means the ones a player reaches
         for are picked by name (cutoff, resonance, attack, release...). */

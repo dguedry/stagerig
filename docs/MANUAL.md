@@ -671,6 +671,7 @@ transpose, curve and channels decide which notes enter at all. Left to right:
 | **TRANSPOSE** | Shifts this instrument's incoming notes in semitones, up to three octaves either way; `+12 st` is an octave up. (A song's **Transpose** is a different thing: it shifts every keyboard for that number. See *Making a song*.) |
 | **FROM CHANNEL** | Which MIDI channels this instrument takes notes from: *All channels*, normally, or any set of them: the first channel you pick means that one alone, each pick after it adds or removes one, and unticking the last goes back to all. With the input on *All channels*, one sound can give each channel its own instruments -- see *Routing by channel* below. |
 | **TO CHANNEL** | Which channel the instrument itself is on: *Same channel* as the notes came in on, normally. Set one for a hardware synth, or a multitimbral plugin such as Kontakt with a sound per channel. A shared instrument is always on a channel of its own. |
+| **TO OUTPUT** | Shown when the setup has more than one output. Which output the instrument plays on: *The keyboard's*, normally, or one of its own -- the piano on 1-2 and the organ on 3-4 from one keyboard, so the desk balances them. On its own output it goes there straight after its own effects, level and pan: the sound's effects and the keyboard's input effects are not on it, though its sends still reach the send effects. |
 | **KEY RANGE** | Two handles: the lowest and highest key that reach this instrument. The caption spells the range out. |
 | **VELOCITY** | Two handles: the softest and loudest note-on that reach this instrument. |
 | **VELOCITY CURVE** | Reshapes how hard your playing appears to the plugin, from `100 % softer` through `linear` to `+100 % louder`. **Draw...** beside it draws the curve by points (see below); the bar then bends that drawing, for a quick softer or harder, and its middle reads `drawn curve` instead of `linear`. |
@@ -1542,6 +1543,14 @@ can be more:
 - Each input has an **Output** chooser below the inputs list. Put the lower
   manual on its own output and the desk gets it on its own channels; put a
   click track on the in-ear pair.
+- Each instrument in a sound can have an output of its own too: **TO OUTPUT**
+  on its row (shown once there is a second output). Layer a piano and an
+  organ on one keyboard, send the piano to 1-2 and the organ to 3-4, and the
+  front-of-house engineer balances them apart, with no second keyboard input
+  to set up. An instrument on its own output skips the sound's effects and the
+  keyboard's input effects (its own effects, and the sends, still apply); put
+  an effect it needs on the instrument itself. A ready sound brought in from
+  elsewhere plays every instrument on its keyboard's output.
 - Every output has a **Master volume** and **MASTER EFFECTS**, applied to
   everything that lands on it: a limiter or EQ on the way to the desk. These
   effects are not part of any sound, so a program change never restarts
@@ -2420,6 +2429,10 @@ The current sound for each input is highlighted, and the big number at the top
 of each block is what a keyboard would send as a Program Change. Tapping a
 sound switches to it immediately, and the page follows along if you change
 sounds at the laptop instead.
+
+**Panel**, beside **GUI** in each keyboard's header, folds that keyboard's
+front panel away, and back. Folded, four keyboards fit on one screen; the
+tablet remembers it for each keyboard, across reloads.
 
 Under each keyboard's program list sits its **front panel**: the same knobs
 the Stage view shows on the computer and the keyboard shows on its screens,

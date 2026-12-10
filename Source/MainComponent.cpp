@@ -2208,7 +2208,12 @@ public:
             addAndMakeVisible (velCurve);
             addAndMakeVisible (curveBtn);
             curveBtn.setTooltip ("Draw the velocity curve by points, or type them (0,0;60,60;100,85;127,100), or paste two columns from a spreadsheet");
-            for (auto* c : { &gainCap, &transposeCap, &keysCap, &chCap, &inChCap, &panCap, &velCap, &curveCap })
+            addChildComponent (outputBox);
+            addChildComponent (outputCap);
+            outputBox.setTooltip ("Which output this instrument plays on. Normally its keyboard's. One of its own takes it there "
+                                  "straight after its own effects, level and pan, past the sound's and the keyboard's effects (its sends still reach the send effects): "
+                                  "the piano on 1-2 and the organ on 3-4 from one keyboard, for the desk to balance.");
+            for (auto* c : { &gainCap, &transposeCap, &keysCap, &chCap, &inChCap, &panCap, &velCap, &curveCap, &outputCap })
             {
                 addAndMakeVisible (c);
                 c->setFont (FontOptions (10.5f, Font::bold));
@@ -2222,6 +2227,7 @@ public:
             inChCap.setText ("FROM CHANNEL", dontSendNotification);
             panCap.setText ("PAN", dontSendNotification);
             curveCap.setText ("VELOCITY CURVE", dontSendNotification);
+            outputCap.setText ("TO OUTPUT", dontSendNotification);
 
             pan.setRange (-1.0, 1.0, 0.01);
             pan.setScrollWheelEnabled (false);
@@ -2322,6 +2328,7 @@ public:
             velRange.onValueChange  = [this, &e, &o] { e.setSlotVelocityRange (o.getSelectedInput(), o.getEditedProgram(), index, (int) velRange.getMinValue(), (int) velRange.getMaxValue());
                                                        updateVelCaption(); o.markDirty(); };
             outCh.onChange    = [this, &e, &o] { e.setSlotOutChannel (o.getSelectedInput(), o.getEditedProgram(), index, outCh.getSelectedId() - 1); o.markDirty(); };
+            outputBox.onChange = [this, &e, &o] { e.setSlotOutput (o.getSelectedInput(), o.getEditedProgram(), index, outputBox.getSelectedId() - 2); o.markDirty(); };
             inCh.onClick      = [this] { showListensToMenu(); };
             guiBtn.onClick    = [this, &e, &o] { if (external)    showExternalMenu();
                                                  else if (gm && alive) showGmSoundMenu();
@@ -2432,6 +2439,36 @@ public:
             velRange.setMinAndMaxValues (def.lowVelocity, def.highVelocity, dontSendNotification);
             updateVelCaption();
             outCh.setSelectedId (def.outChannel + 1, dontSendNotification);
+            {
+                /* The output: its keyboard's, or one of its own. Only worth a
+                   column when there is more than one, and only for what makes
+                   sound here (another keyboard's or a shared instrument's
+                   sound is played, and placed, where that one is). */
+                const auto& setup = panel.engine.getSetup();
+                const bool want = setup.outputs.size() > 1 && ! inputSlot && ! shared;
+                if (want)
+                {
+                    outputBox.clear (dontSendNotification);
+                    const auto channels = [] (const OutputDef& od) { return String (od.left + 1) + (od.right >= 0 ? "+" + String (od.right + 1) : String()); };
+                    const int kb = inputIndex >= 0 && inputIndex < (int) setup.inputs.size() ? setup.inputs[(size_t) inputIndex].output : 0;
+                    if (kb >= 0 && kb < (int) setup.outputs.size())
+                        outputBox.addItem ("The keyboard's: " + setup.outputs[(size_t) kb].name + "  (" + channels (setup.outputs[(size_t) kb]) + ")", 1);
+                    else
+                        outputBox.addItem ("The keyboard's", 1);
+                    outputBox.addSeparator();
+                    for (int k = 0; k < (int) setup.outputs.size(); ++k)
+                        outputBox.addItem (setup.outputs[(size_t) k].name + "  (" + channels (setup.outputs[(size_t) k]) + ")", k + 2);
+                    outputBox.setSelectedId (def.output >= 0 && def.output < (int) setup.outputs.size() ? def.output + 2 : 1, dontSendNotification);
+                    outputBox.setColour (ComboBox::textColourId, def.output >= 0 ? Colours::white : textDim);
+                }
+                if (want != showsOutput)
+                {
+                    showsOutput = want;
+                    outputBox.setVisible (want);
+                    outputCap.setVisible (want);
+                    resized();
+                }
+            }
             inCh.setButtonText (def.listensToText());
             // A keyboard's instruments rarely need the channel controls; they stay for the multi-channel cases.
             inCh.setColour (TextButton::textColourOffId, def.hearsAll() ? textDim : Colours::white);
@@ -2533,12 +2570,25 @@ public:
                 cap.setBounds (caps.removeFromLeft (cw).reduced (2, 0));
                 control.setBounds (bottom.removeFromLeft (cw).reduced (2, 0));
             };
-            column (20, gainCap, gain);
-            column (12, panCap, pan);
-            column (14, transposeCap, transpose);
-            column (27, inChCap, inCh);
-            chCap.setBounds (caps.reduced (2, 0));
-            outCh.setBounds (bottom.reduced (2, 0));
+            if (showsOutput)
+            {
+                column (16, gainCap, gain);
+                column (10, panCap, pan);
+                column (11, transposeCap, transpose);
+                column (20, inChCap, inCh);
+                column (17, chCap, outCh);
+                outputCap.setBounds (caps.reduced (2, 0));
+                outputBox.setBounds (bottom.reduced (2, 0));
+            }
+            else
+            {
+                column (20, gainCap, gain);
+                column (12, panCap, pan);
+                column (14, transposeCap, transpose);
+                column (27, inChCap, inCh);
+                chCap.setBounds (caps.reduced (2, 0));
+                outCh.setBounds (bottom.reduced (2, 0));
+            }
 
             r.removeFromTop (4);
             caps = r.removeFromTop (14);
@@ -2737,8 +2787,9 @@ public:
         TextButton curveBtn { "Draw..." };
         bool curveDrawn = false;                    // the bar's text: "drawn curve" in the middle, not "linear"
         Slider gain, transpose, pan, velCurve, keyRange { Slider::TwoValueHorizontal, Slider::NoTextBox }, velRange { Slider::TwoValueHorizontal, Slider::NoTextBox };
-        Label gainCap, transposeCap, keysCap, chCap, inChCap, panCap, velCap, curveCap;
-        ComboBox outCh;
+        Label gainCap, transposeCap, keysCap, chCap, inChCap, panCap, velCap, curveCap, outputCap;
+        ComboBox outCh, outputBox;
+        bool showsOutput = false;      // only with more than one output to choose from
         TextButton inCh { "All channels" };
         TextButton guiBtn { "Window" }, knobsBtn { "Knobs" }, soundsBtn { "Presets..." }, removeBtn { "X" };
         EffectChainComponent midiChain, chain;
@@ -6408,7 +6459,12 @@ void MainComponent::inputEffectsChanged (int)
 void MainComponent::outputsChanged()
 {
     markDirty();
-    MessageManager::callAsync ([self = SafePointer<MainComponent> (this)] { if (self != nullptr) self->inputsPanel->refresh(); });
+    MessageManager::callAsync ([self = SafePointer<MainComponent> (this)]
+    {
+        if (self == nullptr) return;
+        self->inputsPanel->refresh();
+        if (self->slotsPanel != nullptr) self->slotsPanel->refresh();     // the instruments' TO OUTPUT shows with a second output
+    });
 }
 
 //==============================================================================

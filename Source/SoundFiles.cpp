@@ -279,6 +279,8 @@ void SoundFiles::resolveProgram (const var& asWritten, const File& here, const F
             }
     }
 
+    // Outputs are the setup's, not the sound's: in this one, each instrument plays on its keyboard's.
+    for (auto& s : program.slots) s.output = -1;
     for (auto& s : program.slots)
     {
         if (s.kind != SlotDef::Kind::plugin) continue;

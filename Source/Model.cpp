@@ -257,6 +257,7 @@ var SlotDef::toVar() const
     if (! panelParams.empty()) { Array<var> ids; for (const auto& id : panelParams) ids.add (id); o->setProperty ("panel", var (ids)); }
     if (controlMap.isNotEmpty()) o->setProperty ("controlMap", controlMap);
     o->setProperty ("outChannel", outChannel);
+    if (output >= 0) o->setProperty ("output", output);
     if (! hearsAll())
     {
         Array<var> chans;
@@ -338,6 +339,7 @@ SlotDef SlotDef::fromVar (const var& v)
     if (! parseVelocityPoints (propStr (v, "velocityPoints"), s.velocityPoints)) s.velocityPoints.clear();
     s.pan           = juce::jlimit (-1.0f, 1.0f, prop<float> (v, "pan", 0.0f));
     s.outChannel = prop<int>   (v, "outChannel", 0);
+    s.output     = juce::jmax (-1, prop<int> (v, "output", -1));
     if (auto* ids = obj (v) != nullptr ? obj (v)->getProperty ("panel").getArray() : nullptr)
         for (const auto& id : *ids) if (s.panelParams.size() < 16) s.panelParams.push_back (id.toString());
     s.controlMap = propStr (v, "controlMap");
@@ -1201,6 +1203,11 @@ Setup Setup::fromVar (const var& v)
         if (in.output >= (int) s.outputs.size()) in.output = 0;
     for (auto& sd : s.sends)
         if (sd.output >= (int) s.outputs.size()) sd.output = 0;
+    // An instrument on an output that is not there plays on its keyboard's.
+    for (auto& in : s.inputs)
+        for (auto& pd : in.programs)
+            for (auto& sd : pd.slots)
+                if (sd.output >= (int) s.outputs.size()) sd.output = -1;
 
     s.nextSongCC = prop<int> (v, "nextSongCC", 0);
     s.prevSongCC = prop<int> (v, "prevSongCC", 0);

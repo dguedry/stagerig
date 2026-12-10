@@ -365,7 +365,7 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy-again.outputs.page_url }}
     concurrency:
       group: pages
       cancel-in-progress: false
@@ -400,5 +400,13 @@ jobs:
           scripts/build-package-repo pkgs site "https://$OWNER.github.io/$REPO"
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }
+      # deploy-pages sometimes asks for the artifact before GitHub has it listed
+      # ("No artifacts named github-pages were found"): wait, and ask once more.
       - id: deploy
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 45
+      - id: deploy-again
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v4
