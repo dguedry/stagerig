@@ -818,7 +818,11 @@ chosen per sound).
   hold one at a time, in time with the rig's tempo (rate, pattern, octaves,
   note length and latch under **Settings...**); **Chord** makes every note a
   chord of the kind you pick; **Scale** moves any note off the scale down to
-  the nearest note on it, so a wrong note is never wrong; **Run** turns each
+  the nearest note on it, so a wrong note is never wrong (the scales: major,
+  natural, harmonic and melodic minor, the modes from dorian to locrian,
+  lydian and phrygian dominant, double harmonic major and minor -- the
+  Byzantine and gypsy scales -- major and minor pentatonic, blues, whole tone,
+  and the two diminished); **Run** turns each
   key into a scale run, as a string section plays one: press the third and
   the notes climb the scale from it, in time, and the last one sits there
   while the key is held. A tap plays the whole run too: let go early and it

@@ -7709,6 +7709,8 @@ int main()
                 CHECK (transposeChordPro ("{key: Am}\n[Am]x [E7]y", 11, false) == "{key: Bm}\n[Bm]x [F#7]y");
                 CHECK (MidiFx::keyPrefersFlats (10, 0) && MidiFx::keyPrefersFlats (7, 1) && ! MidiFx::keyPrefersFlats (7, 0) && ! MidiFx::keyPrefersFlats (9, 1));
                 CHECK (MidiFx::keyName (2, 1) == "D natural minor" && MidiFx::keyIsMinor (1) && ! MidiFx::keyIsMinor (0));
+                CHECK (MidiFx::numScaleModes() == 19 && MidiFx::keyName (9, 16) == "A double harmonic minor (gypsy)" && MidiFx::keyIsMinor (16)
+                       && ! MidiFx::keyIsMinor (15) && MidiFx::bandMajorRoot (9, 16) == 0);
             }
             // --- a MIDI file part to a MIDI device: an instrument in the track's program listens to the file's channel ---
             {

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#include <iterator>
 #include <bitset>
 #include <cstring>
 
@@ -15,13 +16,17 @@ const char* const MidiFx::arpRates[]   = { "1/4", "1/8", "1/16", "1/8 triplet", 
 const char* const MidiFx::arpModes[]   = { "Up", "Down", "Up and down", "Random", "As played" };
 const char* const MidiFx::chordTypes[] = { "Major", "Minor", "Dominant 7th", "Major 7th", "Minor 7th", "Sus 2", "Sus 4", "Power chord (5th)", "Octave", "Octaves above and below" };
 const char* const MidiFx::scaleModes[] = { "Major", "Natural minor", "Harmonic minor", "Dorian", "Mixolydian", "Lydian", "Phrygian",
-                                           "Major pentatonic", "Minor pentatonic", "Blues", "Whole tone" };
+                                           "Major pentatonic", "Minor pentatonic", "Blues", "Whole tone",
+                                           // New ones go on the end: setups store a scale by its place in this list.
+                                           "Melodic minor", "Locrian", "Lydian dominant", "Phrygian dominant",
+                                           "Double harmonic major (Byzantine)", "Double harmonic minor (gypsy)",
+                                           "Diminished (whole-half)", "Diminished (half-whole)" };
 const char* const MidiFx::noteNames[]  = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
 const char* const MidiFx::bandDegrees[] = { "I", "bII", "II", "bIII", "III", "IV", "#IV", "V", "bVI", "VI", "bVII", "VII" };
 int MidiFx::numArpRates()   { return 5; }
 int MidiFx::numArpModes()   { return 5; }
 int MidiFx::numChordTypes() { return 10; }
-int MidiFx::numScaleModes() { return 11; }
+int MidiFx::numScaleModes() { return 19; }
 
 namespace
 {
@@ -34,7 +39,11 @@ namespace
     const std::vector<int> kScaleSteps[] = {
         { 0, 2, 4, 5, 7, 9, 11 }, { 0, 2, 3, 5, 7, 8, 10 }, { 0, 2, 3, 5, 7, 8, 11 }, { 0, 2, 3, 5, 7, 9, 10 },
         { 0, 2, 4, 5, 7, 9, 10 }, { 0, 2, 4, 6, 7, 9, 11 }, { 0, 1, 3, 5, 7, 8, 10 },
-        { 0, 2, 4, 7, 9 }, { 0, 3, 5, 7, 10 }, { 0, 3, 5, 6, 7, 10 }, { 0, 2, 4, 6, 8, 10 } };
+        { 0, 2, 4, 7, 9 }, { 0, 3, 5, 7, 10 }, { 0, 3, 5, 6, 7, 10 }, { 0, 2, 4, 6, 8, 10 },
+        { 0, 2, 3, 5, 7, 9, 11 }, { 0, 1, 3, 5, 6, 8, 10 }, { 0, 2, 4, 6, 7, 9, 10 }, { 0, 1, 4, 5, 7, 8, 10 },
+        { 0, 1, 4, 5, 7, 8, 11 }, { 0, 2, 3, 6, 7, 8, 11 },
+        { 0, 2, 3, 5, 6, 8, 9, 11 }, { 0, 1, 3, 4, 6, 7, 9, 10 } };
+    static_assert (std::size (kScaleSteps) == 19, "a scale's steps for every name in MidiFx::scaleModes");
 
     //==========================================================================
     class Arpeggiator : public MidiFx
@@ -570,8 +579,10 @@ namespace
 
 int MidiFx::bandMajorRoot (int root, int mode)
 {
-    static const int up[] = { 0, 3, 3, 10, 5, 7, 8, 0, 3, 3, 0 };    // major, natural minor, harmonic minor, dorian, mixolydian, lydian, phrygian, major pent, minor pent, blues, whole tone
-    return (root + up[jlimit (0, 10, mode)]) % 12;
+    static const int up[] = { 0, 3, 3, 10, 5, 7, 8, 0, 3, 3, 0,     // major, natural minor, harmonic minor, dorian, mixolydian, lydian, phrygian, major pent, minor pent, blues, whole tone
+                              3, 1, 0, 0, 0, 3, 3, 0 };          // melodic minor, locrian, lydian dominant, phrygian dominant, double harmonic major and minor, diminished x2
+    static_assert (std::size (up) == 19, "a major root for every scale");
+    return (root + up[jlimit (0, (int) std::size (up) - 1, mode)]) % 12;
 }
 
 bool MidiFx::parseBandChord (const String& text, int rowRoot, std::vector<int>& offsets)
@@ -1162,7 +1173,8 @@ String MidiFx::keyName (int root, int mode)
 
 bool MidiFx::keyIsMinor (int mode)
 {
-    return mode == 1 || mode == 2 || mode == 3 || mode == 6 || mode == 8 || mode == 9;    // natural and harmonic minor, dorian, phrygian, minor pentatonic, blues
+    return mode == 1 || mode == 2 || mode == 3 || mode == 6 || mode == 8 || mode == 9      // natural and harmonic minor, dorian, phrygian, minor pentatonic, blues
+        || mode == 11 || mode == 12 || mode == 16 || mode == 17;                          // melodic minor, locrian, double harmonic minor, whole-half diminished
 }
 
 bool MidiFx::keyPrefersFlats (int root, int mode)
