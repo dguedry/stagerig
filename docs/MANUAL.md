@@ -1096,7 +1096,8 @@ after the last it stays at their value. Two columns pasted from a
 spreadsheet work too, a heading row and all. Every change is heard at once,
 and the pointer on the graph shows what a velocity is sent as. While a curve
 is drawn the bar is dimmed and the button says **Drawn**; **Use the curve
-bar** in the graph goes back to it. Each instrument has its own, an external
+bar** in the graph goes back to it. **Done**, Escape or a click outside
+closes the graph. Each instrument has its own, an external
 synth played over MIDI included, and it is saved with the sound.
 
 ## Effects

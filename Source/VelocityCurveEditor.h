@@ -30,7 +30,8 @@ private:
     const SlotDef* slot() const;
     void load();
     void apply (std::vector<Point>);            // to the engine, the text and the graph
-    void fromText();
+    bool fromText();                            // false: the text has a problem, shown
+    void showProblem (const juce::String&);     // empty = the typing example
     std::vector<Point> seedFromBar() const;     // the bar's curve as points, to start a drawing from
     juce::Rectangle<float> graphArea() const;
     juce::Point<float> toScreen (Point) const;
@@ -45,6 +46,6 @@ private:
     juce::Point<float> hover { -1.0f, -1.0f };
     juce::Label title, help, problem;
     juce::TextEditor text;
-    juce::TextButton straight { "Straight line" }, useBar { "Use the curve bar" };
+    juce::TextButton straight { "Straight line" }, useBar { "Use the curve bar" }, done { "Done" };
 };
 }

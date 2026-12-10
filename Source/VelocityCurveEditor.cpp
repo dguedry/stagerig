@@ -15,20 +15,26 @@ VelocityCurveEditor::VelocityCurveEditor (Engine& e, int inputIndex, int prog, i
     help.setColour (Label::textColourId, theme::textDim);
     help.setJustificationType (Justification::topLeft);
     problem.setFont (FontOptions (12.5f));
-    problem.setColour (Label::textColourId, Colours::orangered);
     text.setFont (FontOptions (14.0f));
-    text.setTextToShowWhenEmpty ("played,sent;...  e.g. 0,0;60,60;100,85;127,100", theme::textDim);
+    text.setTextToShowWhenEmpty ("Type played,sent pairs, e.g. 0,0; 60,60; 100,85; 127,100", theme::textDim);
     text.onReturnKey = [this] { fromText(); };
     text.onFocusLost = [this] { fromText(); };
-    text.onTextChange = [this] { problem.setText ({}, dontSendNotification); };
+    text.onTextChange = [this] { showProblem ({}); };
+    done.setTooltip ("Close this box. Every change is already in use; save the setup as usual to keep it");
+    done.onClick = [this]
+    {
+        if (! fromText()) return;              // typed points with a problem: say so, stay open
+        if (auto* box = findParentComponentOfClass<CallOutBox>()) box->dismiss();
+    };
     straight.setTooltip ("Two points, 0,0 and 127,127: every velocity as played, to draw from");
     straight.onClick = [this] { apply ({ { 0, 0 }, { 127, 127 } }); };
     useBar.setTooltip ("No drawn curve: the instrument's curve bar shapes the velocity again");
     useBar.onClick = [this] { apply ({}); };
-    for (auto* c : std::initializer_list<Component*> { &title, &help, &problem, &text, &straight, &useBar })
+    for (auto* c : std::initializer_list<Component*> { &title, &help, &problem, &text, &straight, &useBar, &done })
         addAndMakeVisible (c);
+    showProblem ({});
     load();
-    setSize (360, 470);
+    setSize (360, 506);
 }
 
 const SlotDef* VelocityCurveEditor::slot() const
@@ -55,18 +61,25 @@ void VelocityCurveEditor::load()
 void VelocityCurveEditor::apply (std::vector<Point> pts)
 {
     engine.setSlotVelocityPoints (input, program, slotIndex, pts);
-    problem.setText ({}, dontSendNotification);
+    showProblem ({});
     load();
     if (changed) changed();
 }
 
-void VelocityCurveEditor::fromText()
+bool VelocityCurveEditor::fromText()
 {
     std::vector<Point> pts;
     String why;
-    if (! SlotDef::parseVelocityPoints (text.getText(), pts, &why)) { problem.setText (why, dontSendNotification); return; }
-    if (SlotDef::velocityPointsText (pts) == SlotDef::velocityPointsText (points)) return;
-    apply (pts);
+    if (! SlotDef::parseVelocityPoints (text.getText(), pts, &why)) { showProblem (why); return false; }
+    if (SlotDef::velocityPointsText (pts) != SlotDef::velocityPointsText (points)) apply (pts);
+    return true;
+}
+
+void VelocityCurveEditor::showProblem (const String& why)
+{
+    // Under the box: what was wrong with the typed points, or else how they are typed.
+    problem.setColour (Label::textColourId, why.isEmpty() ? theme::textDim : Colours::orangered);
+    problem.setText (why.isEmpty() ? String ("Typed: played,sent pairs, e.g. 0,0; 60,60; 100,85; 127,100") : why, dontSendNotification);
 }
 
 std::vector<SlotDef::VelocityPoint> VelocityCurveEditor::seedFromBar() const
@@ -191,6 +204,8 @@ void VelocityCurveEditor::resized()
     straight.setBounds (row.removeFromLeft (row.getWidth() / 2 - 3));
     row.removeFromLeft (6);
     useBar.setBounds (row);
+    r.removeFromTop (10);
+    done.setBounds (r.removeFromTop (26).removeFromRight (90));
 }
 
 void VelocityCurveEditor::mouseDown (const MouseEvent& e)
