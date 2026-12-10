@@ -250,7 +250,8 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
            padding-bottom:calc(16px + env(safe-area-inset-bottom)); }
   .sheet .card { background:var(--panel); border-radius:16px; padding:14px; width:100%;
                  max-width:420px; display:flex; flex-direction:column; gap:8px;
-                 max-height:100%; overflow-y:auto; overscroll-behavior:contain; }
+                 max-height:100%; overflow-y:auto; overscroll-behavior:contain;
+                 scrollbar-width:thin; scrollbar-color:var(--border) transparent; }
   .sheet .sheet-title { color:var(--dim); font-size:12px; font-weight:700;
                         letter-spacing:.08em; text-transform:uppercase; padding:4px 4px 6px; }
   .sheet button { background:var(--row); color:var(--text); border:0; border-radius:12px;
@@ -462,10 +463,14 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
                 border:1px solid color-mix(in srgb, var(--gold) 40%, transparent); cursor:pointer; }
   .song.on .notes .key { background:color-mix(in srgb, var(--on-amber) 10%, transparent); border-color:color-mix(in srgb, var(--on-amber) 40%, transparent); }
   .sheet .keys { display:grid; grid-template-columns:repeat(7, 1fr); gap:6px; }
-  .sheet .scales { display:grid; grid-template-columns:repeat(2, 1fr); gap:6px; margin-top:6px; }
-  .sheet .keys button, .sheet .scales button { padding:12px 6px; text-align:center; font-size:15px; }
+  .sheet .keys button { padding:12px 6px; text-align:center; font-size:15px; }
   .sheet .keys button.none { grid-column: span 2; }
-  .sheet .keys button.on, .sheet .scales button.on { background:var(--accent); color:var(--on-accent); }
+  .sheet .keys button.on { background:var(--accent); color:var(--on-accent); }
+  .sheet .scalepick { width:100%; margin-top:6px; padding:12px 40px 12px 14px; font-size:16px; font-weight:700; font-family:inherit;
+                      color:var(--text); background:var(--row); border:1px solid var(--border); border-radius:10px; appearance:none;
+                      background-image:linear-gradient(45deg, transparent 50%, var(--dim) 50%), linear-gradient(135deg, var(--dim) 50%, transparent 50%);
+                      background-position:calc(100% - 20px) 50%, calc(100% - 14px) 50%; background-size:6px 6px; background-repeat:no-repeat; }
+  .sheet .scalepick:focus { outline:none; border-color:var(--accent); }
   .sheet .keyhead { color:var(--dim); font-size:11px; font-weight:800; letter-spacing:.1em; margin:14px 0 6px; }
   .sheet .keyhead:first-of-type { margin-top:4px; }
   .sheet .keys button.written { box-shadow:inset 0 0 0 2px var(--dim); }
@@ -1224,12 +1229,13 @@ function showKeyPicker(songIndex) {
     roots.appendChild(none);
     body.appendChild(roots);
     if (root >= 0) {
-      const scales = document.createElement("div"); scales.className = "scales";
+      // A dropdown: there are too many scales for a grid of buttons.
+      const scales = document.createElement("select"); scales.className = "scalepick";
       (s.scales || []).forEach((name, i) => {
-        const b = document.createElement("button"); b.textContent = name; if (i === mode) b.className = "on";
-        b.onclick = () => setKey(root, i);
-        scales.appendChild(b);
+        const o = document.createElement("option"); o.value = i; o.textContent = name; if (i === mode) o.selected = true;
+        scales.appendChild(o);
       });
+      scales.onchange = () => setKey(root, +scales.value);
       body.appendChild(scales);
     }
 
