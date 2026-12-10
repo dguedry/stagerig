@@ -7192,6 +7192,51 @@ int main()
                     CHECK (std::abs (octave->getCachedParameterValue (0) * 127.0f - 64.0f) < 0.01f);
                 }
 
+                /* A sound given to a CLAP plugin is what it plays: the settings
+                   queued when it was prepared to play (its defaults on a first
+                   load, the old sound's after the audio device changed) are not
+                   sent over it at the next block. Run in this process, so what is
+                   checked is the plugin's own state, not the host's cached copy,
+                   which reads right either way (PR #9). */
+                {
+                    String err;
+                    auto clap = perf::ClapPluginFormat::createInstance (*found[0], 48000.0, kBlock, err);
+                    CHECK (clap != nullptr);
+                    if (clap != nullptr)
+                    {
+                        auto sound = [] (double note) { MemoryBlock m; m.append (&note, sizeof (note)); return m; };
+                        auto lastNote = [&] { MemoryBlock m; clap->getStateInformation (m); double v = -1.0;
+                                              if (m.getSize() == sizeof (v)) std::memcpy (&v, m.getData(), sizeof (v)); return v; };
+                        AudioBuffer<float> b (2, kBlock);
+                        MidiBuffer none;
+                        auto block = [&] { b.clear(); clap->processBlock (b, none); };
+
+                        // First load: prepared, given a sound, then played.
+                        clap->prepareToPlay (48000.0, kBlock);
+                        const auto first = sound (50.0);
+                        clap->setStateInformation (first.getData(), (int) first.getSize());
+                        block();
+                        std::printf ("     a CLAP sound loaded before its first block: Last note = %.0f\n", lastNote());
+                        CHECK (lastNote() == 50.0);
+
+                        // The audio device changes (prepared again), then another sound, then played.
+                        clap->releaseResources();
+                        clap->prepareToPlay (44100.0, kBlock);
+                        const auto second = sound (70.0);
+                        clap->setStateInformation (second.getData(), (int) second.getSize());
+                        block();
+                        std::printf ("     a CLAP sound loaded after the device changed: Last note = %.0f\n", lastNote());
+                        CHECK (lastNote() == 70.0);
+
+                        // And a device change alone keeps the sound it has.
+                        clap->releaseResources();
+                        clap->prepareToPlay (48000.0, kBlock);
+                        block();
+                        CHECK (lastNote() == 70.0);
+                        clap->releaseResources();
+                    }
+                }
+
                 // Bypassed, the notes go past it.
                 engine.setEffectBypassed (0, 91, midiChain, 0, true);
                 got = play (60);

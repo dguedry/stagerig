@@ -186,6 +186,9 @@ public:
     }
 
     clap_id getClapId() const { return id; }
+    /** The value in the plugin's own units, exactly: going through getValue()'s
+        0..1 float turned 70 into 69.99999, which a stepped setting reads as 69. */
+    double getPlain() const { return currentPlain.load(); }
 
 private:
     float toNormalised (double plain) const
@@ -779,7 +782,7 @@ void ClapInstance::prepareToPlay (double sampleRate, int blockSize)
        would undo it. */
     if (activatedBefore && params != nullptr)
         for (auto* cp : clapParams)
-            queueParameterChange (cp->getClapId(), cp->toPlain (cp->getValue()));
+            queueParameterChange (cp->getClapId(), cp->getPlain());
     activatedBefore = true;
 }
 
@@ -1118,12 +1121,20 @@ void ClapInstance::setStateInformation (const void* data, int size)
     };
     state->load (plugin, &is);
 
-    // The plugin's parameters have moved underneath us; tell the UI.
+    /* The plugin's parameters have moved underneath us; tell the UI. And queue
+       the sound's own values: anything still queued from before -- what
+       prepareToPlay re-sends after the audio device changed, which is the old
+       sound -- goes to the plugin at the next block, and would undo this one.
+       These follow it in the queue, so the sound is what the plugin ends on. */
     if (params != nullptr && params->get_value != nullptr)
         for (auto* cp : clapParams)
         {
             double v = 0.0;
-            if (params->get_value (plugin, cp->getClapId(), &v)) cp->setFromPlugin (v);
+            if (params->get_value (plugin, cp->getClapId(), &v))
+            {
+                cp->setFromPlugin (v);
+                queueParameterChange (cp->getClapId(), v);
+            }
         }
 }
 

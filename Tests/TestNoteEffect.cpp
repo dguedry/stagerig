@@ -4,7 +4,8 @@
     a plugin's MIDI output makes it back from the host process at all.
 
     It has one setting, "Last note", which it changes itself as it renders
-    (a CLAP output event), the way a plugin's own edits reach the host. */
+    (a CLAP output event), the way a plugin's own edits reach the host. Its
+    saved state is that setting, as the 8 bytes of a double. */
 
 #include <clap/clap.h>
 #include <atomic>
@@ -85,6 +86,20 @@ void takeParamEvents (const clap_plugin_t* p, const clap_input_events_t* in)
 void paramFlush (const clap_plugin_t* p, const clap_input_events_t* in, const clap_output_events_t*) { takeParamEvents (p, in); }
 const clap_plugin_params_t paramsExt = { paramCount, paramInfo, paramValue, paramToText, paramFromText, paramFlush };
 
+bool stateSave (const clap_plugin_t* p, const clap_ostream_t* out)
+{
+    const double v = stateOf (p).lastNote.load();
+    return out->write (out, &v, sizeof (v)) == (int64_t) sizeof (v);
+}
+bool stateLoad (const clap_plugin_t* p, const clap_istream_t* in)
+{
+    double v = 0.0;
+    if (in->read (in, &v, sizeof (v)) != (int64_t) sizeof (v)) return false;
+    stateOf (p).lastNote.store (v);
+    return true;
+}
+const clap_plugin_state_t stateExt = { stateSave, stateLoad };
+
 // The plugin changes its own setting and tells the host, as it renders.
 void lastNoteFromPlugin (const clap_plugin_t* plugin, const clap_process_t* p, int key, uint32_t time)
 {
@@ -136,6 +151,7 @@ const void* getExtension (const clap_plugin_t*, const char* id)
     if (std::strcmp (id, CLAP_EXT_NOTE_PORTS) == 0)  return &notePorts;
     if (std::strcmp (id, CLAP_EXT_AUDIO_PORTS) == 0) return &audioPorts;
     if (std::strcmp (id, CLAP_EXT_PARAMS) == 0)      return &paramsExt;
+    if (std::strcmp (id, CLAP_EXT_STATE) == 0)       return &stateExt;
     return nullptr;
 }
 
