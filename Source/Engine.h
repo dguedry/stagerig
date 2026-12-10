@@ -782,6 +782,9 @@ public:
     std::vector<PanelKnob> getPanel (int inputIndex, int program, int slot) const;
     void setPanel (int inputIndex, int program, int slot, const std::vector<PanelKnob>& knobs);
     void setPanelKnob (int inputIndex, int program, int slot, int knob, float value);
+    /** A panel knob moved from outside the screen (a keyboard knob, the tablet):
+        the screens showing that program's panel are told, shortly, once. */
+    void panelKnobsMoved (int address, int program);
     /** Which of its plugin's parameters a panel knob's target is, found by id then by name; -1: not there (or not loaded). */
     int panelTargetParam (int inputIndex, int program, int slot, const PanelKnob::Target&) const;
     /** What an address holds, as the setup has it: a sound, or the one program

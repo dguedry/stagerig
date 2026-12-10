@@ -6557,6 +6557,22 @@ std::vector<PanelKnob> Engine::getPanel (int inputIndex, int program, int slot) 
     return out;
 }
 
+void Engine::panelKnobsMoved (int address, int program)
+{
+    // Gathered for a moment: a knob turned steadily redraws the screen's a few times a second, not on every step.
+    panelMovedAt.insert ({ address, program });
+    if (panelNotifyQueued) return;
+    panelNotifyQueued = true;
+    Timer::callAfterDelay (60, [this, here = stillHere]
+    {
+        if (! *here) return;
+        panelNotifyQueued = false;
+        const auto at = std::move (panelMovedAt);
+        panelMovedAt.clear();
+        for (const auto& [a, p] : at) notifyContent (a, p);
+    });
+}
+
 void Engine::setPanelKnob (int inputIndex, int program, int slot, int knob, float value)
 {
     auto* defPtr = defFor (inputIndex, program);
@@ -6780,19 +6796,7 @@ void Engine::handleAsyncUpdate()
                         if (k.isSwitch) k.value = k.value >= 0.5f ? 1.0f : 0.0f;
                         break;
                     }
-                panelMovedAt.insert ({ e.input, e.a });
-                if (! panelNotifyQueued)
-                {
-                    panelNotifyQueued = true;
-                    Timer::callAfterDelay (60, [this, here = stillHere]
-                    {
-                        if (! *here) return;
-                        panelNotifyQueued = false;
-                        const auto at = std::move (panelMovedAt);
-                        panelMovedAt.clear();
-                        for (const auto& [address, program] : at) notifyContent (address, program);
-                    });
-                }
+                panelKnobsMoved (e.input, e.a);
                 break;
             }
 

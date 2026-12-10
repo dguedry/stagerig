@@ -3989,7 +3989,11 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
             {
                 // A knob or switch of an effect chain's own panel: c:<chain>:<its place among that chain's knobs>.
                 const auto parts = StringArray::fromTokens (id.substring (2), ":", "");
-                if (parts.size() == 2) engine.setPanelKnob (input, program, parts[0].getIntValue(), parts[1].getIntValue(), (float) value);
+                if (parts.size() == 2)
+                {
+                    engine.setPanelKnob (input, program, parts[0].getIntValue(), parts[1].getIntValue(), (float) value);
+                    engine.panelKnobsMoved (input, program);     // the knob on the laptop's screen goes with it
+                }
             }
         });
         sendJson (sock, "200 OK", "{\"ok\":true}");
