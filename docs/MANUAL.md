@@ -2467,6 +2467,10 @@ another one. For those, tick **Opens in a tab of its own**: the button then
 opens the page in a new browser tab, and you come back by switching tabs.
 **Open in a tab**, in the bar above a page, does the same once.
 
+To try bookmarks without a mixer, Soundcraft's online demo of the Ui24R's
+page works: `https://www.soundcraft.com/ui24-software-demo/mixer.html`. The
+**?** beside **Bookmarks** in the Tablets window explains them in short.
+
 The tablet has to reach the page as well as StageRig: a mixer on a network of
 its own is out of reach of a tablet on another one. Put the mixer, the computer
 and the tablets on the same network.

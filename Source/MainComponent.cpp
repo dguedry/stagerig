@@ -6817,12 +6817,27 @@ struct TabletsPanel : public Component, private Engine::Listener
         marksHead.setFont (FontOptions (13.0f, Font::bold));
         marksHead.setColour (Label::textColourId, textDim);
         addAndMakeVisible (marksHead);
-        marksAbout.setText ("Web pages a tap opens on every tablet, over StageRig, such as the mixer's page where each player "
-                            "sets their in-ear mix. \"StageRig\" above the page comes back. Saved with this setup.",
-                            dontSendNotification);
-        marksAbout.setColour (Label::textColourId, textDim);
-        marksAbout.setJustificationType (Justification::topLeft);
-        addAndMakeVisible (marksAbout);
+        // What a bookmark is, a click away rather than a paragraph always in the way.
+        marksHelp.setTooltip ("What bookmarks are");
+        marksHelp.onClick = [this]
+        {
+            auto text = std::make_unique<Label>();
+            text->setText (String::fromUTF8 (
+                "A bookmark puts another web page one tap away on every tablet: usually the mixer's page, "
+                "where each player sets their own in-ear mix in the middle of a song.\n\n"
+                "On the tablet, each bookmark is a button beside the setup's name. A tap opens the page over "
+                "StageRig; \xe2\x97\x80 StageRig above it, or the tablet's back gesture, comes back to the same song "
+                "and the same place in the chart.\n\n"
+                "Type the address as the browser shows it, such as http://10.10.1.1. Tick \"Its own tab\" for a "
+                "page that stays blank over StageRig.\n\n"
+                "Bookmarks are saved with the setup, so every tablet has them."), dontSendNotification);
+            text->setJustificationType (Justification::topLeft);
+            text->setColour (Label::textColourId, Colours::white);
+            text->setBorderSize ({ 10, 12, 10, 12 });
+            text->setSize (400, 230);
+            CallOutBox::launchAsynchronously (std::move (text), marksHelp.getScreenBounds(), nullptr);
+        };
+        addAndMakeVisible (marksHelp);
         for (const char* h : { "Name", "Address", "Its own tab" })
         {
             auto* l = heads.add (new Label ({}, h));
@@ -6925,7 +6940,6 @@ private:
     {
         rows.clear();
         for (const auto& b : owner.engine.getSetup().bookmarks) addRow (b);
-        if (rows.empty()) addRow ({});
         marksNote.setText ({}, dontSendNotification);
     }
 
@@ -6977,7 +6991,8 @@ private:
         addBtn.setEnabled ((int) rows.size() < Setup::maxBookmarks);
         int h = 16 + 32 + (owner.tabletControlOn() ? 300 : 56) + 8;
         if (hotspotBtn.isVisible()) h += 38;
-        h += 30 + 16 + 22 + 42 + 22 + (int) rows.size() * 34 + 40 + 24 + 12;
+        for (auto* l : heads) l->setVisible (! rows.empty());      // no column titles over no rows
+        h += 30 + 16 + 26 + (rows.empty() ? 0 : 22) + (int) rows.size() * 34 + 40 + 24 + 12;
         setSize (600, h);
         resized();
     }
@@ -6992,9 +7007,12 @@ private:
         if (hotspotBtn.isVisible()) { hotspotBtn.setBounds (r.removeFromTop (30)); r.removeFromTop (8); }
         editBtn.setBounds (r.removeFromTop (30));
         r.removeFromTop (16);
-        marksHead.setBounds (r.removeFromTop (22));
-        marksAbout.setBounds (r.removeFromTop (42));
-        auto hd = r.removeFromTop (22);
+        {
+            auto line = r.removeFromTop (26);
+            marksHead.setBounds (line.removeFromLeft (96));
+            marksHelp.setBounds (line.removeFromLeft (22).withSizeKeepingCentre (22, 22));
+        }
+        auto hd = rows.empty() ? Rectangle<int>() : r.removeFromTop (22);
         heads[0]->setBounds (hd.removeFromLeft (160));
         hd.removeFromLeft (8);
         hd.removeFromRight (88);
@@ -7019,8 +7037,8 @@ private:
 
     MainComponent& owner;
     ToggleButton onBtn, editBtn { "Allow editing from the tablet  (set lists, parts, bookmarks)" };
-    Label offNote, marksHead, marksAbout, marksNote;
-    TextButton hotspotBtn, addBtn { "Add a bookmark" };
+    Label offNote, marksHead, marksNote;
+    TextButton hotspotBtn, addBtn { "Add a bookmark" }, marksHelp { "?" };
     std::unique_ptr<TabletJoinView> join;
     OwnedArray<Label> heads;
     std::vector<Row> rows;

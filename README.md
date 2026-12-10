@@ -192,6 +192,9 @@ other plugin, and it plays sampled instruments itself.
   you like. StageRig can serve its own wifi network when the venue has none.
   A **Mixer** tab puts every level on the stand with meters, and a guitar or
   bass is tuned from it: the tuner silences the input while you tune.
+  **Bookmarks** put other web pages one tap away on every tablet -- a digital
+  mixer's own page, where each player sets their in-ear mix mid-song -- with
+  one tap back to StageRig and the chart where it was.
 - **Backing tracks.** A song can carry audio files -- a full mix, or drums,
   bass and pads apart, plus a click and cues for the in-ears -- each on its
   own output, and MIDI files whose parts each play on what you choose: the
@@ -451,9 +454,33 @@ six-character code. The code survives a restart, so a home-screen shortcut keeps
 working, and **Options ▸ The show ▸ Print the sound list...** puts the same scannable code on the printed sound
 sheet.
 
-**Bookmarks** in the same window put other web pages one tap away on every
-tablet: the mixer's page, say, where each player sets their own in-ear mix
-mid-song, with one tap back to StageRig and the chart where it was.
+### Bookmarks: the mixer one tap away
+
+A band that reads charts on its tablets often sets its in-ear mixes on the
+same tablets, from a digital mixer's web page (a Soundcraft Ui24R, say). A
+bookmark makes that one tap, without leaving StageRig:
+
+- Each bookmark is a button beside the setup's name, on the tablet's main page
+  and on its chart page.
+- A tap opens the page over StageRig, under a slim bar. **◀ StageRig** in the
+  bar, or the tablet's back gesture, comes back to the same song and the same
+  place in the chart. The bar sits above the page, so none of a mixer's own
+  controls are covered.
+- The page stays loaded while it is hidden, so a mixer does not reconnect
+  every time, and StageRig keeps playing underneath.
+
+Make them in the **Tablets** window (**Tablet** in the toolbar), under
+**Bookmarks**: a name, such as *My in-ears*, and the page's address as the
+browser shows it, such as `http://10.10.1.1`. A tablet can add, change and
+reorder them too, from the Setup sheet (tap the setup's name), while
+**Allow editing from the tablet** is on. They are saved with the setup, so
+every tablet the band uses has them.
+
+Only web addresses (`http://` or `https://`) are accepted; a bare `10.10.1.1`
+is taken as `http://10.10.1.1`. A few pages refuse to be shown inside another
+one: tick **Its own tab** for those, and the button opens them in a browser tab
+instead. To try it without a mixer, Soundcraft's online demo of the Ui24R's
+page works: `https://www.soundcraft.com/ui24-software-demo/mixer.html`.
 
 ### The plugin itself, on the stand
 
