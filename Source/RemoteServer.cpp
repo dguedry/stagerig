@@ -470,7 +470,12 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
                       color:var(--text); background:var(--row); border:1px solid var(--border); border-radius:10px; appearance:none;
                       background-image:linear-gradient(45deg, transparent 50%, var(--dim) 50%), linear-gradient(135deg, var(--dim) 50%, transparent 50%);
                       background-position:calc(100% - 20px) 50%, calc(100% - 14px) 50%; background-size:6px 6px; background-repeat:no-repeat; }
-  .sheet .scalepick:focus { outline:none; border-color:var(--accent); }
+  .sheet .scalepick { text-align:left; }
+  .sheet .scalepick.open { border-color:var(--accent); background-image:linear-gradient(135deg, transparent 50%, var(--dim) 50%), linear-gradient(45deg, var(--dim) 50%, transparent 50%); }
+  .sheet .scalelist { display:flex; flex-direction:column; gap:4px; max-height:240px; overflow-y:auto; overscroll-behavior:contain; margin-top:6px;
+                      padding:4px; border:1px solid var(--border); border-radius:10px; scrollbar-width:thin; scrollbar-color:var(--border) transparent; }
+  .sheet .scalelist button { text-align:left; padding:12px 14px; font-size:15px; }
+  .sheet .scalelist button.on { background:var(--accent); color:var(--on-accent); }
   .sheet .keyhead { color:var(--dim); font-size:11px; font-weight:800; letter-spacing:.1em; margin:14px 0 6px; }
   .sheet .keyhead:first-of-type { margin-top:4px; }
   .sheet .keys button.written { box-shadow:inset 0 0 0 2px var(--dim); }
@@ -1207,6 +1212,7 @@ function showKeyPicker(songIndex) {
   };
   const setKey = (root, mode) => call("/api/songkey?song=" + songIndex + "&root=" + root + "&mode=" + mode);
   const setShift = (st, chart) => call("/api/songshift?song=" + songIndex + "&st=" + Math.max(-24, Math.min(24, st)) + "&chart=" + (chart ? 1 : 0));
+  let scalesOpen = false;
   const head = (text) => { const h = document.createElement("div"); h.className = "keyhead"; h.textContent = text; body.appendChild(h); };
   const draw = () => {
     const s = lastState; const sg = s && s.songs && s.songs[songIndex];
@@ -1214,6 +1220,7 @@ function showKeyPicker(songIndex) {
     const root = sg.key ? sg.keyRoot : -1, mode = sg.key ? sg.keyMode : 0;
     const shift = sg.shift || 0, chart = !!sg.movesChart;
     t.textContent = (sg.name || "This song") + (sg.key ? " — " + (shift ? "plays in " + sg.playKey : sg.key) : "");
+    const oldList = body.querySelector(".scalelist"), keepTop = oldList ? oldList.scrollTop : 0;
     body.innerHTML = "";
 
     head(sg.key ? "WRITTEN IN" : "WRITTEN IN — NOT SET");
@@ -1229,14 +1236,27 @@ function showKeyPicker(songIndex) {
     roots.appendChild(none);
     body.appendChild(roots);
     if (root >= 0) {
-      // A dropdown: there are too many scales for a grid of buttons.
-      const scales = document.createElement("select"); scales.className = "scalepick";
-      (s.scales || []).forEach((name, i) => {
-        const o = document.createElement("option"); o.value = i; o.textContent = name; if (i === mode) o.selected = true;
-        scales.appendChild(o);
-      });
-      scales.onchange = () => setKey(root, +scales.value);
-      body.appendChild(scales);
+      /* The scale: one line that opens a list in the sheet -- too many for a
+         grid of buttons. Not a <select>: the sheet is redrawn whenever the
+         state moves, which shuts a native list under the player's finger.
+         This one stays open across a redraw, scrolled where it was. */
+      const pick = document.createElement("button"); pick.className = "scalepick" + (scalesOpen ? " open" : "");
+      pick.textContent = (s.scales || [])[mode] || "Scale";
+      pick.onclick = () => { scalesOpen = !scalesOpen; draw(); };
+      body.appendChild(pick);
+      if (scalesOpen) {
+        const list = document.createElement("div"); list.className = "scalelist";
+        (s.scales || []).forEach((name, i) => {
+          const b = document.createElement("button"); b.textContent = name; if (i === mode) b.className = "on";
+          b.onclick = () => { scalesOpen = false; setKey(root, i); };
+          list.appendChild(b);
+        });
+        body.appendChild(list);
+        list.scrollTop = keepTop;
+      }
+      const note = document.createElement("div"); note.className = "keyhint"; note.style.marginTop = "4px";
+      note.textContent = "The scale is for the MIDI effects that follow the song's key: Scale, Run and Big band.";
+      body.appendChild(note);
     }
 
     head("PLAY IN");

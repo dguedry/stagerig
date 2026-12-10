@@ -738,7 +738,7 @@ void SongsPanel::editSelectedSong()
     for (int i = 0; i < 12; ++i) roots.add (MidiFx::noteNames[i]);
     for (int i = 0; i < MidiFx::numScaleModes(); ++i) scales.add (MidiFx::scaleModes[i]);
     w->addComboBox ("key", roots, "Written in (the chord chart's key; the Scale and Run effects follow it)");
-    w->addComboBox ("scale", scales, "Scale");
+    w->addComboBox ("scale", scales, "Scale (for the MIDI effects that follow the song's key: Scale, Run, Big band)");
     w->addComboBox ("moves", { "The keyboards (the chart stays as written)", "The chart (needs a key, and a chord chart with a {key:} line)" }, "The transpose moves");
     w->getComboBoxComponent ("moves")->setSelectedItemIndex (sg.transposeMovesChart ? 1 : 0, dontSendNotification);
     w->getComboBoxComponent ("key")->setSelectedItemIndex (jlimit (0, 12, sg.keyRoot + 1), dontSendNotification);
@@ -812,6 +812,9 @@ struct SongKeyBox : public Component, private Engine::Listener
             l->setColour (Label::textColourId, perf::theme::textDim);
             addAndMakeVisible (*l);
         }
+        scaleNote.setFont (FontOptions (11.5f));
+        scaleNote.setColour (Label::textColourId, perf::theme::textDim);
+        addAndMakeVisible (scaleNote);
         hint.setFont (FontOptions (13.0f));
         hint.setColour (Label::textColourId, perf::theme::textDim);
         hint.setJustificationType (Justification::topLeft);
@@ -834,7 +837,7 @@ struct SongKeyBox : public Component, private Engine::Listener
 
         engine.addListener (this);
         load();
-        setSize (380, 238);
+        setSize (380, 250);
     }
     ~SongKeyBox() override { engine.removeListener (this); }
 
@@ -880,7 +883,8 @@ struct SongKeyBox : public Component, private Engine::Listener
         auto row = r.removeFromTop (26);
         written.setBounds (row.removeFromLeft (110)); row.removeFromLeft (6);
         scale.setBounds (row);
-        r.removeFromTop (8);
+        scaleNote.setBounds (r.removeFromTop (16));
+        r.removeFromTop (4);
         playLabel.setBounds (r.removeFromTop (16));
         row = r.removeFromTop (26);
         if (play.isVisible()) { play.setBounds (row.removeFromLeft (70)); row.removeFromLeft (6); }
@@ -897,6 +901,7 @@ struct SongKeyBox : public Component, private Engine::Listener
 
     Engine& engine;
     const int songIndex;
+    Label scaleNote { {}, "The scale is for the MIDI effects: Scale, Run and Big band." };
     Label writtenLabel { {}, "WRITTEN IN" }, playLabel { {}, "PLAY IN" }, movesLabel { {}, "THE SHIFT MOVES" }, amount, hint;
     ComboBox written, scale, play, moves;
     TextButton down { "-" }, up { "+" }, backBtn { "Back to written" };
