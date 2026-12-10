@@ -568,6 +568,10 @@ struct StemDef
     juce::String name;            // shown in the list; the file name when empty
     int output = 0;               // which of the setup's outputs it plays on
     float gainDb = 0.0f;
+    /** With the song's "Shift the files too", this file moves with the key; off
+        for one that must stay as it is (drums not on channel 10, an audio drum
+        loop, a part already in the new key). A MIDI file's channel 10 never moves. */
+    bool followsKey = true;
     /** A MIDI file (.mid) plays into the backing-track input, every channel
         as it is in the file; the song's program there decides what each part
         plays. Nothing else to set: `output` and `gainDb` are an audio stem's. */

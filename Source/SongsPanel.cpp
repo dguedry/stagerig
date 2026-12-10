@@ -1358,7 +1358,8 @@ public:
         };
         addAndMakeVisible (transposeTrackBtn);
         transposeTrackBtn.setTooltip ("A song can be transposed, up or down a number of semitones (Edit... on the song), to suit a singer. "
-                                      "Ticked, these files move by the same amount: the audio's pitch, and the MIDI files' notes (drums aside). "
+                                      "Ticked, these files move by the same amount: the audio's pitch, and the MIDI files' notes (channel 10, the drums, aside). "
+                                      "A file with Moves with the key unticked stays as it is. "
                                       "Nothing needs to know what key the files are in. With the song not transposed, this does nothing.");
         transposeTrackBtn.onClick = [this] { engine.setSongTransposeTrack (songIndex, transposeTrackBtn.getToggleState()); refreshTempoRow(); };
         addAndMakeVisible (halfBtn);
@@ -1763,6 +1764,12 @@ private:
                 gain.setValue (d.gainDb, dontSendNotification);
                 gain.onValueChange = [this] { def.gainDb = (float) gain.getValue(); owner.engine.setSongStem (owner.songIndex, index, def); };
             }
+            addAndMakeVisible (followsKey);
+            followsKey.setToggleState (d.followsKey, dontSendNotification);
+            followsKey.setTooltip (String ("With \"Shift the files too\" ticked, this file moves with the song's transpose. ")
+                                   + (d.isMidi() ? "Channel 10, the drums, never moves. Untick it for drums on another channel, or a part already in the key you want."
+                                                 : "Untick it for a drum loop, a sound effect, or a part already in the key you want: it plays as it is."));
+            followsKey.onClick = [this] { def.followsKey = followsKey.getToggleState(); owner.engine.setSongStem (owner.songIndex, index, def); };
             addAndMakeVisible (remove);
             remove.setTooltip ("Take this file off the song. It stays in the setup's folder.");
             remove.onClick = [this] { owner.engine.removeSongStem (owner.songIndex, index); MessageManager::callAsync ([o = &owner] { o->rebuild(); }); };
@@ -1775,6 +1782,7 @@ private:
             auto all = getLocalBounds();
             auto r = all.removeFromTop (30).reduced (0, 2);
             remove.setBounds (r.removeFromRight (28));     r.removeFromRight (6);
+            followsKey.setBounds (r.removeFromRight (150)); r.removeFromRight (6);
             if (def.isMidi())
                 notes.setBounds (r.removeFromRight (100));
             else
@@ -2068,6 +2076,7 @@ private:
         TextButton notes { "Edit notes..." };
         Slider gain;
         TextButton remove { "X" };
+        ToggleButton followsKey { "Moves with the key" };
         std::vector<std::unique_ptr<Part>> parts;
     };
 

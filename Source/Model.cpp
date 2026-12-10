@@ -867,6 +867,7 @@ var StemDef::toVar() const
     auto* o = new DynamicObject();
     o->setProperty ("file", file);
     if (name.isNotEmpty()) o->setProperty ("name", name);
+    if (! followsKey) o->setProperty ("staysInKey", true);
     if (! isMidi())
     {
         o->setProperty ("output", output);
@@ -882,6 +883,7 @@ StemDef StemDef::fromVar (const var& v)
     d.name   = propStr (v, "name");
     d.output = jmax (0, prop<int> (v, "output", 0));
     d.gainDb = (float) prop<double> (v, "gainDb", 0.0);
+    d.followsKey = ! (bool) prop<bool> (v, "staysInKey", false);
     if (! d.isMidi()) return d;
 
     /* Older setups: either a per-channel table, or before that one input

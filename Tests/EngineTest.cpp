@@ -7782,6 +7782,33 @@ int main()
                 engine.stopTrack();
                 renderAndWait(); pump (50);
 
+                // The song up 3 with "Shift the files too": the file's notes move; a file that stays in key does not.
+                auto playedNote = [&]
+                {
+                    for (int i = 0; i < 400 && ! engine.isTrackReady(); ++i) pump (10);
+                    settle(); renderAndWait();
+                    engine.startTrack();
+                    int n = -1;
+                    for (const auto& m : renderAndWait()) if (m.isNoteOn() && m.getChannel() == 3) n = m.getNoteNumber();
+                    engine.stopTrack();
+                    renderAndWait(); pump (50);
+                    return n;
+                };
+                engine.setSongShift (song, 3, false);
+                engine.setSongTransposeTrack (song, true);
+                const int moved = playedNote();
+                auto stayDef = engine.getSongs()[(size_t) song].stems[0];
+                stayDef.followsKey = false;
+                engine.setSongStem (song, 0, stayDef);
+                const int stayed = playedNote();
+                std::printf ("     the files shifted +3: a file that moves plays %d, one that stays in key %d\n", moved, stayed);
+                CHECK (moved == 70 && stayed == 67);
+                stayDef.followsKey = true;
+                engine.setSongStem (song, 0, stayDef);
+                engine.setSongTransposeTrack (song, false);
+                engine.setSongShift (song, 0, false);
+                for (int i = 0; i < 400 && ! engine.isTrackReady(); ++i) pump (10);
+
                 TemporaryFile sf (".stagerig.json");
                 CHECK (engine.captureSetup().saveToFile (sf.getFile()).wasOk());
                 Setup back4;

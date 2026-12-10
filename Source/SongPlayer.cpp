@@ -28,6 +28,7 @@ SongPlayer::SongPlayer (AudioFormatManager& f, const File& folder, const SongDef
         stem->output.store (jmax (0, def.output));
         stem->gain.store (Decibels::decibelsToGain (def.gainDb, -60.0f));
         stem->midi = def.isMidi();
+        stem->shift = def.followsKey ? pitchSemitones : 0;
         stems.push_back (std::move (stem));
     }
     numStemDefs = (int) stems.size();
@@ -186,8 +187,8 @@ bool SongPlayer::loadStem (Stem& s)
     }
     s.left.resize ((size_t) written);
     s.right.resize ((size_t) written);
-    if (std::abs (timeScale - 1.0) > 1e-6 || pitchSemitones != 0)
-        stretchAndShift (s.left, s.right, timeScale, pitchSemitones, sampleRate, [this] { return loaderStop.load(); });
+    if (std::abs (timeScale - 1.0) > 1e-6 || s.shift != 0)
+        stretchAndShift (s.left, s.right, timeScale, s.shift, sampleRate, [this] { return loaderStop.load(); });
 
     // The first sample above -45 dBFS on either side: the head of the file up to there is silence.
     s.firstSound = (int64) s.left.size();
@@ -226,9 +227,9 @@ bool SongPlayer::loadMidiStem (Stem& s)
                 ev.at = (int64) (m.getTimeStamp() * sampleRate * timeScale);
                 ev.size = (uint8_t) jmin (3, m.getRawDataSize());
                 std::memcpy (ev.data, m.getRawData(), ev.size);
-                if (pitchSemitones != 0 && m.isNoteOnOrOff() && m.getChannel() != 10)      // the drums stay where they are
+                if (s.shift != 0 && m.isNoteOnOrOff() && m.getChannel() != 10)      // the drums stay where they are
                 {
-                    const int note = m.getNoteNumber() + pitchSemitones;
+                    const int note = m.getNoteNumber() + s.shift;
                     if (note < 0 || note > 127) continue;
                     ev.data[1] = (uint8_t) note;
                 }

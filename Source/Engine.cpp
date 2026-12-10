@@ -3823,12 +3823,15 @@ void Engine::setSongStem (int songIndex, int stemIndex, const StemDef& d)
     if (songIndex < 0 || songIndex >= (int) setup.songs.size()) return;
     auto& stems = setup.songs[(size_t) songIndex].stems;
     if (stemIndex < 0 || stemIndex >= (int) stems.size()) return;
+    const auto& song = setup.songs[(size_t) songIndex];
     const bool fileChanged = stems[(size_t) stemIndex].file != d.file;
+    const bool keyChanged = stems[(size_t) stemIndex].followsKey != d.followsKey && song.transposeTrack && song.transpose != 0;
     stems[(size_t) stemIndex] = d;
     if (songIndex != trackSong) return;
     /* A new output or level takes effect at once, even mid-song; only a
-       different file needs the track loaded again. */
-    if (! fileChanged && player != nullptr)
+       different file, or one now moved with the key or no longer, needs the
+       track loaded again (the shift is baked in). */
+    if (! fileChanged && ! keyChanged && player != nullptr)
         player->setStemMix (stemIndex, d.output, d.gainDb);
     else
         armTrack (songIndex);

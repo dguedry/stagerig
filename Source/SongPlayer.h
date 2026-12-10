@@ -123,6 +123,7 @@ private:
         std::vector<int16_t> left, right;         // at the device rate; filled by the loader
         std::atomic<int> output { 0 };
         std::atomic<float> gain { 1.0f };
+        int shift = 0;                            // semitones this file is moved by: the song's, or 0 if it stays in key
 
         // A MIDI stem: its events at device-rate sample positions, in order.
         bool midi = false;

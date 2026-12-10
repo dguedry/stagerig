@@ -94,7 +94,7 @@ int main()
         SongDef sg; sg.name = "With a track"; sg.transpose = -2;
         sg.stems.push_back ({ "mix.wav", "Mix", 0, -3.0f });
         sg.stems.push_back ({ "click.wav", {}, 1, 0.0f });
-        StemDef midiStem; midiStem.file = "bass.mid";
+        StemDef midiStem; midiStem.file = "bass.mid"; midiStem.followsKey = false;     // stays in key when the files shift
         sg.stems.push_back (midiStem);
         sg.programs = { 5, -1, -1, 0 };
         sg.countInBeats = 4; sg.countInOutput = 1;
@@ -377,6 +377,7 @@ int main()
     CHECK (loaded.songs[0].click && loaded.songs[0].beatsPerBar == 3 && std::abs (loaded.songs[0].firstBeat - 0.25) < 1e-9);
     CHECK (std::abs (loaded.songs[0].startSeconds - 1.79) < 1e-9);
     CHECK (std::abs (loaded.songs[0].trackBpm - 117.4) < 1e-9 && loaded.songs[0].transposeTrack);
+    CHECK (loaded.songs[0].stems.size() == 3 && loaded.songs[0].stems[0].followsKey && ! loaded.songs[0].stems[2].followsKey);
     CHECK (loaded.songs[0].jumpAt == SongDef::JumpAt::nextBar);
     CHECK (loaded.songs[0].hasKey() && loaded.songs[0].keyRoot == 2 && loaded.songs[0].keyMode == 1);
     {

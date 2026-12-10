@@ -2033,8 +2033,11 @@ stretched to 110, drums, bass and all, with the click and the bar lines
 along. The window says so (*files stretched -6%*). **Shift the files too, by
 the song's transpose** moves the files by the number of semitones the song is
 transposed by (**Edit...** on the song): the audio's pitch, and the MIDI
-files' notes (drums aside), so one setting takes the whole band down a step
-for the singer. It is a shift from wherever the files are, so nothing needs
+files' notes (channel 10, the drums, aside), so one setting takes the whole
+band down a step for the singer. Each file has a **Moves with the key** tick,
+on unless you untick it: untick it for a file that must stay as it is -- drums
+in a MIDI file on another channel, an audio drum loop, a sound effect, a part
+already recorded in the new key. It is a shift from wherever the files are, so nothing needs
 to know their key; with the song not transposed it does nothing, and says so. Either change re-reads the files, which takes a few seconds,
 so make it at the sound check, not between the verse and the chorus.
 
