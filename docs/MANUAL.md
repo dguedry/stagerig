@@ -672,7 +672,7 @@ transpose, curve and channels decide which notes enter at all. Left to right:
 | **TO CHANNEL** | Which channel the instrument itself is on: *Same channel* as the notes came in on, normally. Set one for a hardware synth, or a multitimbral plugin such as Kontakt with a sound per channel. A shared instrument is always on a channel of its own. |
 | **KEY RANGE** | Two handles: the lowest and highest key that reach this instrument. The caption spells the range out. |
 | **VELOCITY** | Two handles: the softest and loudest note-on that reach this instrument. |
-| **VELOCITY CURVE** | Reshapes how hard your playing appears to the plugin, from `100 % softer` through `linear` to `+100 % louder`. **Draw...** beside it draws the curve by points instead (see below). |
+| **VELOCITY CURVE** | Reshapes how hard your playing appears to the plugin, from `100 % softer` through `linear` to `+100 % louder`. **Draw...** beside it draws the curve by points (see below); the bar then bends that drawing, for a quick softer or harder. |
 
 ### A plugin's own presets
 
@@ -1095,8 +1095,12 @@ Between two points the velocity follows a straight line; before the first and
 after the last it stays at their value. Two columns pasted from a
 spreadsheet work too, a heading row and all. Every change is heard at once,
 and the pointer on the graph shows what a velocity is sent as. While a curve
-is drawn the bar is dimmed and the button says **Drawn**; **Use the curve
-bar** in the graph goes back to it. **Done**, Escape or a click outside
+is drawn the button says **Drawn**, and the bar still works: it bends the
+drawing softer or harder, for a quick change in a room where the keyboard
+feels heavy, without redrawing anything. The graph then shows your points as
+a dashed line and what is sent as a solid one. Starting a drawing takes in
+the bar's bend and puts the bar back in the middle, so nothing you hear jumps.
+**Remove the drawn curve** goes back to the bar alone. **Done**, Escape or a click outside
 closes the graph. Each instrument has its own, an external
 synth played over MIDI included, and it is saved with the sound.
 

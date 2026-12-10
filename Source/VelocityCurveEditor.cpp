@@ -28,7 +28,7 @@ VelocityCurveEditor::VelocityCurveEditor (Engine& e, int inputIndex, int prog, i
     };
     straight.setTooltip ("Two points, 0,0 and 127,127: every velocity as played, to draw from");
     straight.onClick = [this] { apply ({ { 0, 0 }, { 127, 127 } }); };
-    useBar.setTooltip ("No drawn curve: the instrument's curve bar shapes the velocity again");
+    useBar.setTooltip ("Take the drawn points away: only the instrument's curve bar shapes the velocity again");
     useBar.onClick = [this] { apply ({}); };
     for (auto* c : std::initializer_list<Component*> { &title, &help, &problem, &text, &straight, &useBar, &done })
         addAndMakeVisible (c);
@@ -51,15 +51,49 @@ void VelocityCurveEditor::load()
 {
     if (const auto* s = slot()) points = s->velocityPoints;
     text.setText (SlotDef::velocityPointsText (points), dontSendNotification);
-    help.setText (points.empty() ? "No drawn curve: the curve bar shapes it (the dashed line). Press on the graph and drag to draw over it, or type points below."
-                                 : "Drag a point; double-click to add one or to take one away. Played across, sent up.",
+    help.setText (points.empty() ? "No drawn curve: the line is the curve bar's bend. Press on the graph and drag to draw your own, or type points below."
+                  : barBend() != 0.0f ? "Drag a point; double-click to add one or take one away. The dashed line is yours; the curve bar bends it into the solid one."
+                                      : "Drag a point; double-click to add one or take one away. The curve bar on the row bends it further, softer or harder.",
                   dontSendNotification);
     useBar.setEnabled (! points.empty());
     repaint();
 }
 
+float VelocityCurveEditor::barBend() const
+{
+    return slot() != nullptr ? slot()->velocityCurve : 0.0f;
+}
+
+float VelocityCurveEditor::sentFor (float played) const
+{
+    // What reaches the synth: the drawn points (or as played), then the bar's bend.
+    // (Unrounded, for a smooth line; the engine's whole numbers follow it within one.)
+    float v = played;
+    if (! points.empty())
+    {
+        if (played <= (float) points.front().in)      v = (float) points.front().out;
+        else if (played >= (float) points.back().in)  v = (float) points.back().out;
+        else
+            for (size_t i = 1; i < points.size(); ++i)
+                if (played <= (float) points[i].in)
+                {
+                    const auto& a = points[i - 1]; const auto& b = points[i];
+                    v = (float) a.out + (float) (b.out - a.out) * (played - (float) a.in) / (float) (b.in - a.in);
+                    break;
+                }
+    }
+    if (const float curve = barBend(); curve != 0.0f)
+        v = 127.0f * std::pow (jlimit (0.0f, 1.0f, v / 127.0f), std::pow (4.0f, -jlimit (-1.0f, 1.0f, curve)));
+    return v;
+}
+
 void VelocityCurveEditor::apply (std::vector<Point> pts)
 {
+    // A first drawing takes in the bar's bend (it starts from it, or the typed
+    // points say exactly what is sent): the bar goes back to the middle, from where
+    // it bends the drawing.
+    if (points.empty() && ! pts.empty() && barBend() != 0.0f)
+        engine.setSlotVelocityCurve (input, program, slotIndex, 0.0f);
     engine.setSlotVelocityPoints (input, program, slotIndex, pts);
     showProblem ({});
     load();
@@ -84,7 +118,7 @@ void VelocityCurveEditor::showProblem (const String& why)
 
 std::vector<SlotDef::VelocityPoint> VelocityCurveEditor::seedFromBar() const
 {
-    const float curve = slot() != nullptr ? slot()->velocityCurve : 0.0f;
+    const float curve = barBend();
     if (curve == 0.0f) return { { 0, 0 }, { 127, 127 } };
     std::vector<Point> pts { { 0, 0 } };
     for (int v : { 16, 32, 64, 96 }) pts.push_back ({ v, Engine::curveVelocity (v, curve) });
@@ -134,40 +168,42 @@ void VelocityCurveEditor::paint (Graphics& g)
     g.setColour (theme::textDim.withAlpha (0.35f));
     g.drawLine ({ toScreen ({ 0, 0 }), toScreen ({ 127, 127 }) }, 1.0f);       // as played
 
-    // The curve as heard: straight through the points, flat past the ends; or the bar's, smooth.
-    Path p;
-    const float curve = slot() != nullptr ? slot()->velocityCurve : 0.0f;
+    // What is sent, solid: the drawn points (straight between them, flat past the
+    // ends) bent by the curve bar. With a bend, the points' own line is dashed.
+    const float curve = barBend();
     const auto at = [&r] (float in, float out) { return juce::Point<float> (r.getX() + r.getWidth() * in / 127.0f, r.getBottom() - r.getHeight() * out / 127.0f); };
-    if (points.empty())
-        for (int i = 0; i <= 127; ++i)
-        {
-            const float x = (float) i / 127.0f;
-            const auto s = at ((float) i, 127.0f * std::pow (x, std::pow (4.0f, -curve)));
-            if (i == 0) p.startNewSubPath (s); else p.lineTo (s);
-        }
-    else
+    Path sent;
+    if (curve == 0.0f && ! points.empty())
     {
-        p.startNewSubPath (at (0.0f, (float) points.front().out));
-        for (const auto& q : points) p.lineTo (at ((float) q.in, (float) q.out));
-        p.lineTo (at (127.0f, (float) points.back().out));
+        sent.startNewSubPath (at (0.0f, (float) points.front().out));
+        for (const auto& q : points) sent.lineTo (at ((float) q.in, (float) q.out));
+        sent.lineTo (at (127.0f, (float) points.back().out));
     }
-    g.setColour (theme::accent);
-    if (points.empty())
+    else
+        for (int i = 0; i <= 254; ++i)
+        {
+            const float in = (float) i / 2.0f;
+            const auto s = at (in, sentFor (in));
+            if (i == 0) sent.startNewSubPath (s); else sent.lineTo (s);
+        }
+    if (! points.empty() && curve != 0.0f)
     {
-        Path dashed;
+        Path drawn, dashed;
+        drawn.startNewSubPath (at (0.0f, (float) points.front().out));
+        for (const auto& q : points) drawn.lineTo (at ((float) q.in, (float) q.out));
+        drawn.lineTo (at (127.0f, (float) points.back().out));
         const float dashes[] = { 5.0f, 4.0f };
-        PathStrokeType (2.0f).createDashedStroke (dashed, p, dashes, 2);
+        PathStrokeType (1.5f).createDashedStroke (dashed, drawn, dashes, 2);
+        g.setColour (theme::accent.withAlpha (0.55f));
         g.fillPath (dashed);
     }
-    else
+    g.setColour (theme::accent);
+    g.strokePath (sent, PathStrokeType (2.0f));
+    for (int i = 0; i < (int) points.size(); ++i)
     {
-        g.strokePath (p, PathStrokeType (2.0f));
-        for (int i = 0; i < (int) points.size(); ++i)
-        {
-            const auto s = toScreen (points[(size_t) i]);
-            g.setColour (i == dragging ? Colours::white : theme::accent);
-            g.fillEllipse (s.x - 5.0f, s.y - 5.0f, 10.0f, 10.0f);
-        }
+        const auto s = toScreen (points[(size_t) i]);
+        g.setColour (i == dragging ? Colours::white : theme::accent);
+        g.fillEllipse (s.x - 5.0f, s.y - 5.0f, 10.0f, 10.0f);
     }
 
     g.setColour (theme::textDim);
@@ -182,7 +218,8 @@ void VelocityCurveEditor::paint (Graphics& g)
         // Where the pointer is: what that played velocity is sent as.
         const auto at = fromScreen (hover);
         const int in = jmax (1, at.in);
-        const int out = points.empty() ? (curve == 0.0f ? in : Engine::curveVelocity (in, curve)) : SlotDef::velocityThrough (points, in);
+        const int out = points.empty() ? (curve == 0.0f ? in : Engine::curveVelocity (in, curve))
+                                       : (curve == 0.0f ? SlotDef::velocityThrough (points, in) : Engine::curveVelocity (SlotDef::velocityThrough (points, in), curve));
         g.setColour (Colours::white);
         g.setFont (FontOptions (12.0f, Font::bold));
         g.drawText ("played " + String (in) + String::fromUTF8 ("  \xe2\x86\x92  sent ") + String (out), r.reduced (6).removeFromTop (16), Justification::topLeft);

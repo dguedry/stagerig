@@ -8299,10 +8299,15 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
                     // Note-offs always pass, so nothing can hang.
                     const int v = mm.getVelocity();
                     if (v < slot->lowVelocity.load() || v > slot->highVelocity.load()) continue;
-                    if (slot->velocityMapOn.load (std::memory_order_relaxed))
-                        mm.setVelocity ((float) slot->velocityMap[(size_t) jlimit (0, 127, v)].load (std::memory_order_relaxed) / 127.0f);     // the drawn curve
-                    else if (const float curve = slot->velocityCurve.load(); curve != 0.0f)
-                        mm.setVelocity ((float) curveVelocity (v, curve) / 127.0f);
+                    // The drawn curve, then the bar's bend on top of it: a quick softer or harder.
+                    const bool mapped = slot->velocityMapOn.load (std::memory_order_relaxed);
+                    const float curve = slot->velocityCurve.load (std::memory_order_relaxed);
+                    if (mapped || curve != 0.0f)
+                    {
+                        int out = mapped ? (int) slot->velocityMap[(size_t) jlimit (0, 127, v)].load (std::memory_order_relaxed) : v;
+                        if (curve != 0.0f) out = curveVelocity (out, curve);
+                        mm.setVelocity ((float) out / 127.0f);
+                    }
                     if (sent != 0 && sent - 1 != ((mm.getChannel() << 7) | note))
                     {
                         // The key again before its release got here, and the settings moved between: the first note is let go.

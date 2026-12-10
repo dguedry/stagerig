@@ -7314,6 +7314,11 @@ int main()
                 const int a = sentAs (127), b = sentAs (90), c = sentAs (40);
                 std::printf ("     drawn velocity curve: played 127 -> %d, 90 -> %d, 40 -> %d\n", a, b, c);
                 CHECK (a == 100 && b == 80 && c == 40);
+                engine.setSlotVelocityCurve (0, 93, 0, -0.5f);              // the bar bends the drawn curve
+                const int d = sentAs (127), f = sentAs (90);
+                std::printf ("     ... bent softer by the bar: played 127 -> %d, 90 -> %d\n", d, f);
+                CHECK (d == Engine::curveVelocity (100, -0.5f) && f == Engine::curveVelocity (80, -0.5f) && d < 100);
+                engine.setSlotVelocityCurve (0, 93, 0, 0.0f);
                 engine.setSlotVelocityPoints (0, 93, 0, {});                // back to the bar: as played
                 CHECK (sentAs (127) == 127 && engine.getSetup().inputs[0].programs[93].slots[0].velocityPoints.empty());
                 engine.clearProgram (0, 93);

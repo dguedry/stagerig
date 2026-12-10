@@ -2549,16 +2549,16 @@ public:
             chain.setBounds (r.withTrimmedLeft (24));
         }
 
-        /** A drawn velocity curve takes the bar's place: the bar is dimmed and the button says so. */
+        /** The button says whether a curve is drawn; the bar bends it either way. */
         void showCurveState (const SlotDef& d)
         {
             const bool drawn = ! d.velocityPoints.empty();
-            velCurve.setEnabled (! drawn);
-            velCurve.setAlpha (drawn ? 0.35f : 1.0f);
+            velCurve.setValue (d.velocityCurve, dontSendNotification);      // a first drawing takes in the bar's bend
             curveBtn.setButtonText (drawn ? "Drawn" : "Draw...");
             curveBtn.setColour (TextButton::buttonColourId, drawn ? accentDim : bgRaised);
-            velCurve.setTooltip (drawn ? "A drawn curve shapes the velocity: " + SlotDef::velocityPointsText (d.velocityPoints) + "  (Drawn... to change it, or Use the curve bar)"
-                                       : "Reshapes incoming velocities: louder makes soft playing come out stronger (for a stiff keyboard or a quiet library), softer does the opposite. Double-click for linear.");
+            velCurve.setTooltip (String (drawn ? "Bends the drawn curve (" + SlotDef::velocityPointsText (d.velocityPoints) + ") softer or harder, for a quick change. "
+                                               : "Reshapes incoming velocities: louder makes soft playing come out stronger (for a stiff keyboard or a quiet library), softer does the opposite. ")
+                                 + "Double-click for linear.");
         }
 
         /** Which channels this instrument plays: all, or any set of them. */
