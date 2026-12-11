@@ -363,6 +363,11 @@ Each keyboard input has, below the list:
   not getting through and you do not know what the keyboard sends.
   A named channel also applies to the keyboard's added controllers: only
   program changes they send on that channel get through.
+- **Hide on Stage, Perform and tablet** -- for an input with nothing to read
+  or turn on stage: one that only passes program changes on to a pedal board
+  or a switcher, say. It still works exactly as before; it is only left out
+  of the Stage and Perform views, the line at the top of the window and the
+  tablet. The list of inputs marks it *not on stage*.
 - **A light on each input** in the list blinks whenever MIDI arrives on it,
   from the keyboard or from a controller added to it. No blink when you play:
   the keyboard is not reaching this input -- look at its **MIDI device**. A

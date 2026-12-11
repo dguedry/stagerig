@@ -396,6 +396,8 @@ public:
     /** Which of them are plugged in and heard now. */
     juce::StringArray getInputExtraDevicesHeard (int inputIndex) const;
     void setInputRespondToProgramChange (int inputIndex, bool);
+    /** Left out of the Stage and Perform views and the tablet (InputDef::hiddenOnStage). */
+    void setInputHiddenOnStage (int inputIndex, bool);
     /** The input's keyboard has been told to send SurfaceControls::autoKnobCC.. for
         its untaught knobs (MIDI-CI): those controllers turn the knobs. Not saved. */
     void setInputAutoKnobs (int inputIndex, bool);

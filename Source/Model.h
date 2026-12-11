@@ -501,6 +501,10 @@ struct InputDef
     juce::StringArray extraDeviceNames;
     int channel = 0;                  // 0 = omni
     bool respondToProgramChange = true;
+    /** Left out of the Stage and Perform views and the tablet: an input that
+        only passes something on (program changes to a pedal board) and has
+        nothing to read or turn there. It works as before. */
+    bool hiddenOnStage = false;
     /** A keyboard that speaks MIDI 2.0 is heard as MIDI 2.0, its controllers
         at full resolution (Midi2Inputs.h); this hears it as MIDI 1.0 instead,
         for one that misbehaves. */

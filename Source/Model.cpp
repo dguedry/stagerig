@@ -644,6 +644,7 @@ var InputDef::toVar() const
     }
     o->setProperty ("channel", channel);
     o->setProperty ("respondToProgramChange", respondToProgramChange);
+    if (hiddenOnStage) o->setProperty ("hiddenOnStage", true);
     if (midi1Only) o->setProperty ("midi1Only", true);
     o->setProperty ("programChangeChannel", programChangeChannel);
     o->setProperty ("currentProgram", currentProgram);
@@ -716,6 +717,7 @@ InputDef InputDef::fromVar (const var& v)
             if (e.toString().isNotEmpty()) in.extraDeviceNames.addIfNotAlreadyThere (e.toString());
     in.channel                = prop<int>  (v, "channel", 0);
     in.respondToProgramChange = prop<bool> (v, "respondToProgramChange", true);
+    in.hiddenOnStage = prop<bool> (v, "hiddenOnStage", false);
     in.midi1Only              = prop<bool> (v, "midi1Only", false);
     in.programChangeChannel   = juce::jlimit (-1, 16, prop<int> (v, "programChangeChannel", InputDef::pcChannelSameAsNotes));
     in.currentProgram         = jlimit (0, numPrograms - 1, prop<int> (v, "currentProgram", 0));

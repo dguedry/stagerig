@@ -2780,6 +2780,13 @@ void Engine::setInputProgramChangeChannel (int inputIndex, int channel)
     runtimes[(size_t) inputIndex]->programChangeChannel.store (channel);
 }
 
+void Engine::setInputHiddenOnStage (int inputIndex, bool hidden)
+{
+    if (! validInput (inputIndex)) return;
+    setup.inputs[(size_t) inputIndex].hiddenOnStage = hidden;
+    listeners.call ([] (Listener& l) { l.setupChanged(); });
+}
+
 void Engine::setInputRespondToProgramChange (int inputIndex, bool b)
 {
     if (! validInput (inputIndex)) return;

@@ -1710,7 +1710,7 @@ function render(s) {
   marks.render(document.getElementById("bmHost"), s.bookmarks);
   if (s.tempo) showTempo(s.tempo);
   const root = document.getElementById("inputs");
-  const made = JSON.stringify([s.inputs.map(inp => [inp.name, !!inp.track, !!inp.audio, inp.programs.map(p => [p.index, p.name, p.what || "", p.group || ""])]), filters]);
+  const made = JSON.stringify([s.inputs.map(inp => [inp.name, !!inp.track, !!inp.hidden, !!inp.audio, inp.programs.map(p => [p.index, p.name, p.what || "", p.group || ""])]), filters]);
   if (made === progKey) {
     s.inputs.forEach((inp, i) => {
       const e = progEls[i];
@@ -1738,13 +1738,13 @@ function render(s) {
     cap.textContent = "Each keyboard's current sound is highlighted. Tap another to switch to it now; the number is its program change. GUI opens the plugin's own window on this tablet.";
     root.appendChild(cap);
   }
-  if (!s.inputs.some(inp => !inp.track)) {
+  if (!s.inputs.some(inp => !inp.track && !inp.hidden)) {
     const e = document.createElement("div"); e.className = "empty";
     e.textContent = "No keyboards or audio inputs are set up on the computer yet.";
     root.appendChild(e);
   }
   s.inputs.forEach((inp, i) => {
-    if (inp.track) return;
+    if (inp.track || inp.hidden) return;
     const wrap = document.createElement("div"); wrap.className = "input";
     wrap.style.setProperty("--accent", hue(i));
     const now = document.createElement("div"); now.className = "now";
@@ -1991,7 +1991,7 @@ function panelFolded(name) {
 }
 function pollPanels() {
   if (tab !== "programs" || document.visibilityState !== "visible" || !lastState) return;
-  lastState.inputs.forEach((inp, i) => { if (!inp.track && !panelFolded(inp.name)) loadPanel(i); });
+  lastState.inputs.forEach((inp, i) => { if (!inp.track && !inp.hidden && !panelFolded(inp.name)) loadPanel(i); });
 }
 
 // ---- controls ---------------------------------------------------------------
@@ -2907,6 +2907,7 @@ String RemoteServer::stateJson() const
         o->setProperty ("loading", loading);
         if (in.isAudio()) o->setProperty ("audio", true);
         if (in.isTrack()) o->setProperty ("track", true);     // its program follows the song: nothing to pick
+        if (in.hiddenOnStage) o->setProperty ("hidden", true);   // only passes something on: not shown
         Array<var> progs;
         for (int p = 0; p < InputDef::numPrograms; ++p)
         {
@@ -2980,7 +2981,7 @@ String RemoteServer::stateJson() const
             for (int i = 0; i < (int) setup.inputs.size(); ++i)
             {
                 const int prog = sg.programFor (i);
-                if (setup.inputs[(size_t) i].isTrack()) continue;     // the track's program is the song itself
+                if (setup.inputs[(size_t) i].isTrack() || setup.inputs[(size_t) i].hiddenOnStage) continue;     // the track's program is the song itself; a hidden input is not shown
                 if (prog < 0) continue;
                 DynamicObject::Ptr pd (new DynamicObject());
                 pd->setProperty ("input", setup.inputs[(size_t) i].name);

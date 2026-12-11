@@ -1082,6 +1082,13 @@ int main()
         CHECK (back.controls.buttons[SurfaceControls::programDown].isEmpty() && ! back.controls.isEmpty());
         CHECK (SurfaceControls::ccOf ("cc:104") == 104 && SurfaceControls::ccOf ("kk:b12") == 0 && SurfaceControls::ccOf ({}) == 0);
 
+        // Hidden on stage: saved only when hidden.
+        CHECK (! back.hiddenOnStage && ! in.toVar().getDynamicObject()->hasProperty ("hiddenOnStage"));
+        {
+            InputDef h; h.name = "Lehle"; h.hiddenOnStage = true;
+            CHECK (InputDef::fromVar (juce::JSON::parse (juce::JSON::toString (h.toVar()))).hiddenOnStage);
+        }
+
         // How its knobs take a value over: the rig's unless it says; saved only when it says.
         CHECK (back.controls.takeover == -1);
         {

@@ -221,6 +221,15 @@ public:
             pcChannelBox.setEnabled (pcToggle.getToggleState());
         };
 
+        addAndMakeVisible (hideToggle);
+        hideToggle.setTooltip ("Leave this input out of the Stage and Perform views and the tablet: for one that only passes "
+                               "something on, such as program changes to a pedal board. It keeps working.");
+        hideToggle.onClick = [this]
+        {
+            int sel = selectedInput();
+            if (sel >= 0) { engine.setInputHiddenOnStage (sel, hideToggle.getToggleState()); owner.markDirty(); list.repaint(); }
+        };
+
         addAndMakeVisible (outputBox);
         outputBox.setTooltip ("Which output this input's sound goes to. An output is a pair of interface channels with its own master effects and volume. Set them up under Options > Audio and sync > Outputs and master effects.");
         outputBox.onChange = [this]
@@ -280,7 +289,7 @@ public:
         int sel = selectedInput();
         auto& inputs = engine.getSetup().inputs;
         const bool valid = sel >= 0 && sel < (int) inputs.size();
-        for (auto* c : std::initializer_list<Component*> { &nameEditor, &deviceBox, &channelBox, &pcToggle, &removeBtn })
+        for (auto* c : std::initializer_list<Component*> { &nameEditor, &deviceBox, &channelBox, &pcToggle, &hideToggle, &removeBtn })
             c->setEnabled (valid);
         if (! valid) return;
 
@@ -360,6 +369,8 @@ public:
         deviceBox.setSelectedId (selectedId, dontSendNotification);
         channelBox.setSelectedId (def.channel + 1, dontSendNotification);
         pcToggle.setToggleState (def.respondToProgramChange, dontSendNotification);
+        hideToggle.setToggleState (def.hiddenOnStage, dontSendNotification);
+        hideToggle.setVisible (! def.isTrack());
         pcChannelBox.setSelectedId (def.programChangeChannel == InputDef::pcChannelSameAsNotes ? 1
                                     : (def.programChangeChannel == InputDef::pcChannelAny ? 2 : def.programChangeChannel + 2),
                                     dontSendNotification);
@@ -417,6 +428,7 @@ public:
         outputLabel.setBounds (outRow.removeFromLeft (56));
         outputBox.setBounds (outRow);
         if (effectsBtn.isVisible()) { editor.removeFromTop (6); effectsBtn.setBounds (editor.removeFromTop (24)); }
+        if (hideToggle.isVisible()) { editor.removeFromTop (6); hideToggle.setBounds (editor.removeFromTop (22)); }
     }
 
     // ListBoxModel
@@ -459,6 +471,7 @@ public:
         else
             info = def.midiDeviceName.isNotEmpty() ? def.midiDeviceName : "no MIDI device";
         if (def.channel > 0 && ! def.isTrack()) info << "  ch " << def.channel;
+        if (def.hiddenOnStage) info << "  \xc2\xb7  not on stage";
         g.drawText (info, 8, 22, def.isTrack() ? w - 16 : w - 80, 16, Justification::centredLeft, true);
 
         if (! def.isTrack())      // its program follows the song, not a number anyone sends
@@ -562,6 +575,7 @@ private:
     Label deviceLabel { {}, "MIDI device" }, channelLabel { {}, "Channel" };
     ComboBox deviceBox, channelBox;
     ToggleButton pcToggle { "Respond to Program Change" };
+    ToggleButton hideToggle { "Hide on Stage, Perform and tablet" };
     Label pcChannelLabel { {}, "Arrive on" };
     ComboBox pcChannelBox;
     Label audioLabel { {}, "Audio channels" };
@@ -4643,7 +4657,7 @@ String MainComponent::whereText() const
     StringArray playing;
     for (const auto& in : s.inputs)
     {
-        if (in.isTrack()) continue;
+        if (in.isTrack() || in.hiddenOnStage) continue;
         const auto& p = in.programs[(size_t) jlimit (0, InputDef::numPrograms - 1, in.currentProgram)];
         playing.add (in.name + ": " + String (in.currentProgram).paddedLeft ('0', 3) + (p.name.isNotEmpty() ? " " + p.name : p.isEmpty() ? String (" (empty)") : String()));
     }

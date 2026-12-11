@@ -415,7 +415,8 @@ private:
         const auto& inputs = engine.getSetup().inputs;
         std::vector<std::pair<size_t, juce::Rectangle<int>>> out;
         std::vector<size_t> shown;
-        for (size_t i = 0; i < inputs.size(); ++i) if (! inputs[i].isTrack()) shown.push_back (i);   // the track's program follows the song
+        // The track's program follows the song; an input hidden on stage only passes something on.
+        for (size_t i = 0; i < inputs.size(); ++i) if (! inputs[i].isTrack() && ! inputs[i].hiddenOnStage) shown.push_back (i);
         if (shown.empty()) return out;
         auto r = getLocalBounds().reduced (10, 0);
         const int each = r.getWidth() / (int) shown.size();
@@ -617,7 +618,7 @@ private:
             const int p = inputs[i].currentProgram;
             // Empty or not too: a shared instrument added to an empty sound loads nothing, so "L" never flickers.
             now << inputs[i].name << "|" << p << "|" << inputs[i].programs[(size_t) p].name << "|" << (isLoading ((int) i, p) ? "L" : "-")
-                << (inputs[i].programs[(size_t) p].isEmpty() ? "E" : "-");
+                << (inputs[i].programs[(size_t) p].isEmpty() ? "E" : "-") << (inputs[i].hiddenOnStage ? "H" : "-");
             if (inputs[i].isAudio())
             {
                 const auto l = engine.getInputLevel ((int) i);
