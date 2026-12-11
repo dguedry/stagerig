@@ -180,6 +180,25 @@ private:
             set (level >= 0.0f ? level : 0.0);
         }
         void showValue()                            { value.setText (format ? format (slider.getValue()) : text, juce::dontSendNotification); }
+        /** Where the keyboard's own knob is while it waits to reach this value (-1: it has it): a mark on the dial. */
+        void showHeld (float where)
+        {
+            if (std::abs (where - held) < 1.0e-4f) return;
+            held = where;
+            repaint();
+        }
+        void paintOverChildren (juce::Graphics& g) override
+        {
+            if (held < 0.0f || ! slider.isVisible()) return;
+            const auto r = slider.getBounds().toFloat().reduced (2.0f);
+            const auto rp = slider.getRotaryParameters();
+            const float angle = rp.startAngleRadians + held * (rp.endAngleRadians - rp.startAngleRadians);
+            const float radius = juce::jmin (r.getWidth(), r.getHeight()) / 2.0f;
+            const auto c = r.getCentre();
+            const auto at = [&] (float d) { return c + juce::Point<float> (d * std::sin (angle), -d * std::cos (angle)); };
+            g.setColour (juce::Colour (0xffe0a030));          // amber: the hand on the keyboard is not on the value yet
+            g.drawLine ({ at (radius * 0.55f), at (radius + 1.0f) }, 2.5f);
+        }
         void setBig (bool big)
         {
             name.setFont (juce::FontOptions (big ? 16.0f : 11.0f, juce::Font::bold));
@@ -198,6 +217,7 @@ private:
         juce::TextButton sw;
         juce::Label name, value;
         juce::String text;                          // the value in the keyboard's words, when there is no format
+        float held = -1.0f;
         std::function<void (double)> onMove;
         std::function<void()> onMenu;               // a right-click: knob or button, and what the knobs turn
         std::function<juce::String (double)> format;
@@ -563,7 +583,10 @@ private:
         if (hasPage)
         {
             for (int k = 0; k < SurfaceView::numKnobs && (size_t) k + 2 < p.knobs.size(); ++k)
+            {
                 p.knobs[(size_t) k + 2]->show (view.knobNames[(size_t) k], view.knobValues[(size_t) k], view.knobLevels[(size_t) k], view.knobSwitches[(size_t) k]);
+                p.knobs[(size_t) k + 2]->showHeld (view.knobHeld[(size_t) k]);
+            }
             p.pageLabel.setText (view.pageCount > 1 ? "Page " + juce::String (view.page + 1) + "/" + juce::String (view.pageCount) + ": " + view.pageName : view.pageName,
                                  juce::dontSendNotification);
             for (auto* b : { &p.pagePrev, &p.pageNext }) b->setVisible (view.pageCount > 1);

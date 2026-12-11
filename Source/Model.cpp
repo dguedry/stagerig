@@ -676,6 +676,7 @@ var SurfaceControls::toVar() const
     for (int cc : knobCC) knobs.add (cc);
     o->setProperty ("knobs", var (knobs));
     if (knobsRelative) o->setProperty ("relative", true);
+    if (takeover >= 0) o->setProperty ("takeover", takeover);
     static const char* const keys[] = { "programUp", "programDown", "pageUp", "pageDown", "instrumentNext", "programBankUp", "programBankDown" };
     for (int a = 0; a < numActions; ++a)
         if (buttons[(size_t) a].isNotEmpty()) o->setProperty (keys[a], buttons[(size_t) a]);
@@ -690,6 +691,7 @@ SurfaceControls SurfaceControls::fromVar (const var& v)
         for (int k = 0; k < numKnobs && k < knobs->size(); ++k)
             c.knobCC[(size_t) k] = jlimit (0, 127, (int) knobs->getReference (k));
     c.knobsRelative = prop<bool> (v, "relative", false);
+    c.takeover = jlimit (-1, 2, prop<int> (v, "takeover", -1));
     static const char* const keys[] = { "programUp", "programDown", "pageUp", "pageDown", "instrumentNext", "programBankUp", "programBankDown" };
     for (int a = 0; a < numActions; ++a)
         c.buttons[(size_t) a] = propStr (v, keys[a]);
@@ -1131,6 +1133,7 @@ var Setup::toVar() const
     if (prevSongCC > 0) o->setProperty ("prevSongCC", prevSongCC);
     if (transportCC > 0) o->setProperty ("transportCC", transportCC);
     if (sectionCC > 0)   o->setProperty ("sectionCC", sectionCC);
+    if (knobTakeover != 0) o->setProperty ("knobTakeover", knobTakeover);
     if (looperCC > 0)    o->setProperty ("looperCC", looperCC);
     if (looperClearCC > 0) o->setProperty ("looperClearCC", looperClearCC);
     if (tunerCC > 0)     o->setProperty ("tunerCC", tunerCC);
@@ -1213,6 +1216,7 @@ Setup Setup::fromVar (const var& v)
     s.prevSongCC = prop<int> (v, "prevSongCC", 0);
     s.transportCC = jlimit (0, 127, prop<int> (v, "transportCC", 0));
     s.sectionCC   = jlimit (0, 127, prop<int> (v, "sectionCC", 0));
+    s.knobTakeover = jlimit (0, 2, prop<int> (v, "knobTakeover", 0));
     s.looperCC    = jlimit (0, 127, prop<int> (v, "looperCC", 0));
     s.looperClearCC = jlimit (0, 127, prop<int> (v, "looperClearCC", 0));
     s.tunerCC     = jlimit (0, 127, prop<int> (v, "tunerCC", 0));

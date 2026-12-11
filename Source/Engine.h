@@ -3,6 +3,7 @@
 #include <array>
 
 #include "Tuner.h"
+#include "Takeover.h"
 #include "Model.h"
 #include "PluginHost.h"
 #include "RemotePlugin.h"
@@ -185,6 +186,13 @@ public:
     static constexpr int numPedals = (int) Pedal::count;
     static const char* pedalName (Pedal);                   // as the Pedals window says it: "Tap tempo", "Next song"...
     int  getPedalCC (Pedal) const;
+    /** What a knob that reports where it is does when the value it turns is
+        elsewhere (perf::TakeoverMode as 0 pickup, 1 scale, 2 jump): the rig's,
+        for every keyboard that does not choose its own (SurfaceControls::takeover). */
+    int  getKnobTakeover() const                    { return setup.knobTakeover; }
+    void setKnobTakeover (int mode);
+    /** The mode a keyboard's knobs work in: its own, or the rig's. Any thread. */
+    perf::TakeoverMode takeoverOf (int inputIndex) const;
     void setPedalCC (Pedal, int cc);                        // 0 forgets
     /** The tablets' bookmarks (Setup::bookmarks): each address checked and
         made one a tablet can open, any that cannot be left out; at most
@@ -1155,6 +1163,7 @@ private:
     std::vector<double> tapTimes;      // milliseconds, message thread only
     // The rig's pedals (Pedal): the setup's controllers, copied for the MIDI and audio threads, and the one waiting to learn.
     std::array<std::atomic<int>, numPedals> pedalCC {};
+    std::atomic<int> rigTakeover { 0 };        // Setup::knobTakeover, for the MIDI and audio threads
     std::atomic<int> pedalLearning { -1 };
     /** When each pedal last acted (ms): one press reaches every keyboard on its device, and counts once. */
     std::array<std::atomic<double>, numPedals> pedalPressedAt {};

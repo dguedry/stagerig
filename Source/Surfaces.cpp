@@ -495,6 +495,13 @@ SurfaceView SurfaceHub::viewFor (int input)
                 v.knobSwitches[(size_t) k] = p.boolean || p.numSteps == 2 || knob.isSwitch;
                 v.knobValues[(size_t) k] = v.knobSwitches[(size_t) k] ? String (value >= 0.5f ? "On" : "Off")
                                                                         : String (roundToInt (value * 100.0f)) + "%";
+                // The keyboard's knob, waiting to reach the value: which way to turn it.
+                if (auto h = holds.find ({ input, k }); h != holds.end() && h->second.takeover.waiting() && ! v.knobSwitches[(size_t) k]
+                    && h->second.program == program && h->second.slot == slot && h->second.paramIndex == knob.paramIndex)
+                {
+                    v.knobHeld[(size_t) k] = h->second.takeover.prev;
+                    v.knobValues[(size_t) k] = (h->second.takeover.prev < value ? "up to " : "down to ") + v.knobValues[(size_t) k];
+                }
             }
         }
     }
@@ -555,7 +562,7 @@ void SurfaceHub::turnKnob (int input, int knob, float delta)
     editedSinceTick = true;
 }
 
-void SurfaceHub::setKnob (int input, int knob, float value)
+void SurfaceHub::setKnob (int input, int knob, float value, bool turnedOnKeyboard)
 {
     if (input < 0 || input >= (int) engine.getSetup().inputs.size()) return;
     if (knob >= 0 && knob < SurfaceView::numKnobs) lastTurn[input] = { knob, Time::getMillisecondCounter() };
@@ -567,7 +574,23 @@ void SurfaceHub::setKnob (int input, int knob, float value)
     if (idx < 0 || ! engine.isPluginAlive (input, program, slot)) return;
     if (auto* plugin = engine.getPlugin (input, program, slot))
     {
-        const float v = jlimit (0.0f, 1.0f, value);
+        float v = jlimit (0.0f, 1.0f, value);
+        if (turnedOnKeyboard && idx < (int) plugin->getParameters().size())
+        {
+            /* A knob that reports where it is, and the value somewhere else (a
+               new sound, page or instrument, or a move on the screen): it waits
+               for the value, closes the gap, or jumps, as the keyboard says. A
+               switch always goes where the knob is. */
+            auto& hold = holds[{ input, knob }];
+            if (hold.program != program || hold.slot != slot || hold.paramIndex != idx)
+                hold = { program, slot, idx, {} };
+            const auto& p = plugin->getParameters()[(size_t) idx];
+            const bool isSwitch = p.boolean || p.numSteps == 2 || layout.pages[(size_t) page].knobs[(size_t) knob].isSwitch;
+            v = hold.takeover.move (v, plugin->getCachedParameterValue (idx), perf::takeoverTolerance (p.numSteps),
+                                    isSwitch ? perf::TakeoverMode::jump : engine.takeoverOf (input), Time::getMillisecondCounter());
+            if (v < 0.0f) { editedSinceTick = true; return; }      // waiting: the screens say which way to turn
+        }
+        else holds.erase ({ input, knob });          // set from the screen: the keyboard's knob waits for it again
         plugin->setParameterValue (idx, v, 50);
         lastSet[{ input, knob }] = { idx, v, Time::getMillisecondCounter() };
         editedSinceTick = true;
@@ -1058,7 +1081,7 @@ void SurfaceHub::tick()
     for (const auto& [key, p] : turns)
     {
         if (key.first < 0 || key.first >= (int) engine.getSetup().inputs.size()) continue;
-        if (p.absolute >= 0.0f) setKnob (key.first, key.second, p.absolute);
+        if (p.absolute >= 0.0f) setKnob (key.first, key.second, p.absolute, true);
         else if (p.delta != 0.0f) turnKnob (key.first, key.second, p.delta);
     }
 

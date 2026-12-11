@@ -6,6 +6,7 @@
 #include "Liveness.h"
 #include "DeviceReservation.h"
 #include "ControlMaps.h"
+#include "Takeover.h"
 #include "Charts.h"
 #if JUCE_LINUX
  #include <dlfcn.h>
@@ -201,6 +202,14 @@ struct Engine::MappingRuntime
     MappingDef def;
     RemotePlugin* plugin = nullptr;
     int paramIndex = -1;
+    int paramSteps = 0;            // the parameter's steps (2 = a switch, which never waits for the knob)
+
+    void resolveSteps()
+    {
+        if (plugin == nullptr || paramIndex < 0) return;
+        for (const auto& p : plugin->getParameters())
+            if (p.index == paramIndex) { paramSteps = p.boolean ? 2 : p.numSteps; return; }
+    }
 
     /* A built-in target instead of a plugin parameter: the instrument or
        effect itself -- on or off from a pedal, a level from a knob -- so a
@@ -212,6 +221,7 @@ struct Engine::MappingRuntime
     int sendIndex = -1;            // the sound's send to Setup::sends[sendIndex] instead
     bool wasHigh = false;          // audio thread: for the toggle's edge
     int panelKnob = -1;            // a panel knob's controller: which of its chain's knobs, on the first thing it turns
+    perf::Takeover takeover;       // audio thread: a knob's hold on the value, when it is not where the value is
 };
 
 /* A keyboard speaking MIDI 2.0 sends each controller, channel pressure and
@@ -357,6 +367,7 @@ struct Engine::InputRuntime
     std::array<std::atomic<int>, SurfaceControls::numKnobs> knobCC {};    // taught
     std::array<std::atomic<int>, SurfaceControls::numKnobs> heardCC {};   // taught, or the spare the keyboard was told: SurfaceControls::heardCC()
     std::atomic<bool> knobsRelative { false };
+    std::atomic<int> takeover { -1 };           // its own TakeoverMode, or -1 for the rig's
     std::atomic<bool> autoKnobs { false };      // untaught knobs answer to the spares, on a keyboard told what to send
     std::array<std::atomic<int>, SurfaceControls::numActions> buttonCC {};
     ExactValues exact;             // a MIDI 2.0 keyboard's full values
@@ -411,6 +422,7 @@ struct Engine::OutputRuntime
     std::atomic<float> peak { 0.0f };            // for the mixer's meter
     std::atomic<int> left { 0 }, right { 1 }, volumeCC { 0 };
     AudioBuffer<float> mix;
+    perf::Takeover volumeTakeover;               // the MIDI thread's: a fader's hold on the volume
 };
 
 /** A send effect: what the sounds send it, through its chain, onto an output. */
@@ -1612,6 +1624,8 @@ void Engine::loadSetup (Setup newSetup)
         pedalField ((Pedal) p) = jlimit (0, 127, pedalField ((Pedal) p));
         pedalCC[(size_t) p].store (pedalField ((Pedal) p), std::memory_order_relaxed);
     }
+    setup.knobTakeover = jlimit (0, 2, setup.knobTakeover);
+    rigTakeover.store (setup.knobTakeover, std::memory_order_relaxed);
     pedalLearning.store (-1);
     tapTimes.clear();
     rebuildRuntimes();
@@ -2115,6 +2129,7 @@ void Engine::applyInputDef (InputRuntime& rt, const InputDef& def)
         rt.heardCC[(size_t) k].store (heard[(size_t) k]);
     }
     rt.knobsRelative.store (def.controls.knobsRelative);
+    rt.takeover.store (def.controls.takeover);
     for (int a = 0; a < SurfaceControls::numActions; ++a) rt.buttonCC[(size_t) a].store (SurfaceControls::ccOf (def.controls.buttons[(size_t) a]));
 }
 
@@ -4647,6 +4662,8 @@ void Engine::selectProgram (int inputIndex, int program)
             in.stopReleasing (next);
             next->holding = false;
             next->releaseSamplesLeft = 0;
+            // Its knobs start again: wherever they are now, the sound's values are where it left them.
+            for (auto& mp : next->mappings) mp.takeover.reset();
             in.active = next;
         }
     }
@@ -6502,6 +6519,7 @@ void Engine::resolveMappings (ProgramRuntime& rt, const ProgramDef& def)
         {
             mr.plugin = node->plugin.get();
             mr.paramIndex = node->plugin->findParameterIndex (m.paramId);
+            mr.resolveSteps();
         }
         resolved.push_back (mr);
     }
@@ -6540,6 +6558,7 @@ void Engine::resolveMappings (ProgramRuntime& rt, const ProgramDef& def)
             {
                 mr.plugin = node->plugin.get();
                 mr.paramIndex = panelParamIndex (*node->plugin, t);
+                mr.resolveSteps();
             }
             resolved.push_back (mr);
         }
@@ -7437,9 +7456,14 @@ void Engine::routeMidi (InputRuntime& in, int i, const MidiMessage& m, int64 exa
         for (int o = 0; o < (int) outputs.size(); ++o)
             if (cc > 0 && outputs[(size_t) o]->volumeCC.load (std::memory_order_relaxed) == cc)
             {
-                const float f = exactValue >= 0.0f ? exactValue : (float) m.getControllerValue() / 127.0f;
-                outputs[(size_t) o]->gain.store (f * f);          // a fader's taper: half way is -12 dB
-                postEvent ({ Event::outputVolume, o, m.getControllerValue(), exact >= 0 ? (int) (exact >> 8) + 1 : 0, 0, 0 });
+                auto& out = *outputs[(size_t) o];
+                const float knob = exactValue >= 0.0f ? exactValue : (float) m.getControllerValue() / 127.0f;
+                // Where the fader is now, in the fader's terms: the volume may have been moved on the screen or by a part.
+                const float f = out.volumeTakeover.move (knob, std::sqrt (jmax (0.0f, out.gain.load (std::memory_order_relaxed))),
+                                                         perf::takeoverTolerance (0), takeoverOf (i), Time::getMillisecondCounter());
+                if (f < 0.0f) return;                              // waiting for the fader to reach the volume
+                out.gain.store (f * f);          // a fader's taper: half way is -12 dB
+                postEvent ({ Event::outputVolume, o, roundToInt (f * 127.0f), (int) (f * 16777215.0f) + 1, 0, 0 });
                 return;
             }
     }
@@ -8178,17 +8202,50 @@ void Engine::runMidiChains (ProgramRuntime& prog, int numSamples, bool notesOffN
     }
 }
 
+/* How a keyboard's knobs take over a value that is somewhere else: its own
+   choice, or the rig's. */
+perf::TakeoverMode Engine::takeoverOf (int address) const
+{
+    if (address >= 0 && address < (int) runtimes.size())
+        if (const int own = runtimes[(size_t) address]->takeover.load (std::memory_order_relaxed); own >= 0)
+            return perf::takeoverModeOf (own);
+    return perf::takeoverModeOf (rigTakeover.load (std::memory_order_relaxed));
+}
+
+void Engine::setKnobTakeover (int mode)
+{
+    setup.knobTakeover = jlimit (0, 2, mode);
+    rigTakeover.store (setup.knobTakeover, std::memory_order_relaxed);
+    listeners.call ([] (Listener& l) { l.setupChanged(); });
+}
+
 /* A program's mappings, for one message: what they move is moved, and the
    answer is whether one of them took the message for itself. */
 bool Engine::applyMappings (ProgramRuntime& prog, const MidiMessage& m)
 {
     bool consumed = false;
+    const auto mode = takeoverOf (prog.address.load (std::memory_order_relaxed));
+    const auto ms = Time::getMillisecondCounter();
     for (auto& map : prog.mappings)
     {
         if (! mappingMatches (map.def, m)) continue;
-        if (map.panelKnob >= 0)         // the knob on the screen goes where the controller put it
-            postEvent ({ Event::panelMoved, prog.address.load (std::memory_order_relaxed), prog.program, map.def.slot, map.panelKnob,
-                         roundToInt (normalisedValueOf (m, map.def.source, prog.exact) * 16383.0f) });
+        /* A knob or fader that is not where the value is waits for it (or
+           closes the gap, or jumps: the keyboard's TakeoverMode). `now` is
+           the value as it stands, 0..1 in the value's own terms; the knob's
+           place in the mapping's range is compared with it. A pedal's switch,
+           the wheels and pressure go straight through. */
+        auto taken = [&] (float norm, float now, int steps) -> float
+        {
+            const float span = map.def.maxValue - map.def.minValue;
+            if (map.def.source != MappingDef::Source::CC || std::abs (span) < 1.0e-4f) return norm;
+            return map.takeover.move (norm, (now - map.def.minValue) / span, perf::takeoverTolerance (steps), mode, ms);
+        };
+        auto moved = [&] (float norm)        // the knob on the screen goes where the controller put it
+        {
+            if (map.panelKnob >= 0)
+                postEvent ({ Event::panelMoved, prog.address.load (std::memory_order_relaxed), prog.program, map.def.slot, map.panelKnob,
+                             roundToInt (norm * 16383.0f) });
+        };
         if (map.builtIn != MappingRuntime::none)
         {
             /* The instrument or effect itself. Changed here, at once, and
@@ -8197,7 +8254,14 @@ bool Engine::applyMappings (ProgramRuntime& prog, const MidiMessage& m)
             {
                 // The sound's send to a send effect: switched, or its level.
                 const auto k = (size_t) map.sendIndex;
-                const float norm = normalisedValueOf (m, map.def.source, prog.exact);
+                float norm = normalisedValueOf (m, map.def.source, prog.exact);
+                if (map.builtIn == MappingRuntime::level)
+                {
+                    const float g = prog.sendGain[k].load (std::memory_order_relaxed);
+                    norm = taken (norm, g <= 0.0f ? 0.0f : (Decibels::gainToDecibels (g, -60.0f) + 60.0f) / 72.0f, 0);
+                    if (norm < 0.0f) { if (! map.def.passThrough) consumed = true; continue; }
+                }
+                moved (norm);
                 const float value = jlimit (0.0f, 1.0f, map.def.minValue + (map.def.maxValue - map.def.minValue) * norm);
                 const bool high = value >= 0.5f;
                 int d = -1;
@@ -8218,7 +8282,14 @@ bool Engine::applyMappings (ProgramRuntime& prog, const MidiMessage& m)
                 continue;
             }
             if (map.slotNode == nullptr && map.effectNode == nullptr) continue;
-            const float norm = normalisedValueOf (m, map.def.source, prog.exact);
+            float norm = normalisedValueOf (m, map.def.source, prog.exact);
+            if (map.builtIn == MappingRuntime::level && map.slotNode != nullptr)
+            {
+                const float g = map.slotNode->gain.load (std::memory_order_relaxed);
+                norm = taken (norm, g <= 0.0f ? 0.0f : (Decibels::gainToDecibels (g, -60.0f) + 60.0f) / 72.0f, 0);
+                if (norm < 0.0f) { if (! map.def.passThrough) consumed = true; continue; }
+            }
+            moved (norm);
             const float value = jlimit (0.0f, 1.0f, map.def.minValue + (map.def.maxValue - map.def.minValue) * norm);
             const bool high = value >= 0.5f;
             bool apply = false, on = false;
@@ -8250,8 +8321,12 @@ bool Engine::applyMappings (ProgramRuntime& prog, const MidiMessage& m)
             if (! map.def.passThrough) consumed = true;
             continue;
         }
-        if (map.plugin == nullptr || map.paramIndex < 0 || ! map.plugin->isAlive()) continue;
-        const float norm = normalisedValueOf (m, map.def.source, prog.exact);
+        if (map.plugin == nullptr || map.paramIndex < 0 || ! map.plugin->isAlive()) { moved (normalisedValueOf (m, map.def.source, prog.exact)); continue; }
+        float norm = normalisedValueOf (m, map.def.source, prog.exact);
+        if (map.paramSteps != 2)       // a two-state parameter is a switch: it never waits
+            norm = taken (norm, map.plugin->getCachedParameterValue (map.paramIndex), map.paramSteps);
+        if (norm < 0.0f) { if (! map.def.passThrough) consumed = true; continue; }
+        moved (norm);
         const float value = map.def.minValue + (map.def.maxValue - map.def.minValue) * norm;
         map.plugin->queueParameterChange (map.paramIndex, jlimit (0.0f, 1.0f, value));
         if (! map.def.passThrough) consumed = true;

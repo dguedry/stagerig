@@ -32,6 +32,9 @@ struct SurfaceView
     std::array<juce::String, numKnobs> knobNames, knobValues;
     std::array<float, numKnobs> knobLevels;        // 0..1, or -1 for no parameter
     std::array<bool, numKnobs> knobSwitches {};     // a two-state parameter (a Leslie's slow/fast): shown as a switch, not a dial
+    /** Where the keyboard's knob is, 0..1, while it waits to reach the value it
+        turns (Pickup or Scale); -1 when it has it. knobValues then says which way. */
+    std::array<float, numKnobs> knobHeld;
     /** The instrument's buttons (its layout's on/off controls), in order: their names and whether each is on. */
     juce::StringArray buttonNames;
     std::vector<bool> buttonOn;
@@ -54,13 +57,13 @@ struct SurfaceView
         keyboard that is told which to send (SurfaceControls::autoKnobCC). */
     std::array<int, numKnobs> knobControllers {};
 
-    SurfaceView()                                   { knobLevels.fill (-1.0f); }
+    SurfaceView()                                   { knobLevels.fill (-1.0f); knobHeld.fill (-1.0f); }
 
     bool sameText (const SurfaceView& o) const
     {
         return inputName == o.inputName && program == o.program && programName == o.programName && instrument == o.instrument
             && pageName == o.pageName && page == o.page && pageCount == o.pageCount && knobNames == o.knobNames && knobValues == o.knobValues
-            && knobLevels == o.knobLevels && knobSwitches == o.knobSwitches && buttonNames == o.buttonNames && buttonOn == o.buttonOn && bankFirst == o.bankFirst && bankNames == o.bankNames && programBefore == o.programBefore
+            && knobLevels == o.knobLevels && knobHeld == o.knobHeld && knobSwitches == o.knobSwitches && buttonNames == o.buttonNames && buttonOn == o.buttonOn && bankFirst == o.bankFirst && bankNames == o.bankNames && programBefore == o.programBefore
             && programAfter == o.programAfter && bankBefore == o.bankBefore && bankAfter == o.bankAfter && pluginNames == o.pluginNames && focusPlugin == o.focusPlugin
             && programs == o.programs && channel == o.channel && knobControllers == o.knobControllers;
     }
@@ -193,7 +196,10 @@ public:
     /** Turns a knob of the page in play by a fraction of the parameter's range. */
     void turnKnob (int input, int knob, float delta);
     /** Puts a knob's parameter at a value, 0..1. */
-    void setKnob (int input, int knob, float value);
+    /** Knob `knob` of `input`'s page set to `value`. `turnedOnKeyboard`: by the
+        keyboard's own knob, which takes the value over as the keyboard's
+        TakeoverMode says; from the screen or the tablet it is set at once. */
+    void setKnob (int input, int knob, float value, bool turnedOnKeyboard = false);
     /** One of SurfaceControls::Action. */
     void doAction (int input, int action);
     /** The knob last turned on the input, and when (Time::getMillisecondCounter()); knob -1 for none yet. */
@@ -279,7 +285,7 @@ private:
         not send the knobs back to the first instrument. */
     void setupChanged() override                                    { layouts.clear(); }
     void midiDevicesReconnected() override;
-    void programChanged (int, int) override                         { layouts.clear(); }
+    void programChanged (int input, int) override                   { layouts.clear(); forgetHolds (input); }
     void programContentChanged (int, int) override                  { layouts.clear(); }
     void slotLiveChanged (int, int, int) override                   { layouts.clear(); }
     void surfaceKnob (int input, int knob, int value, bool relative, float exact) override;
@@ -289,6 +295,9 @@ private:
     struct Focus { int program = -1; int slot = -1; int page = 0; };
     struct Pending { float delta = 0.0f; float absolute = -1.0f; };
     struct LastSet { int paramIndex = -1; float value = 0.0f; juce::uint32 at = 0; };
+    /** A keyboard knob's hold on the value it turns: what that is, and the takeover. */
+    struct Hold { int program = -1, slot = -1, paramIndex = -1; perf::Takeover takeover; };
+    void forgetHolds (int input)    { for (auto it = holds.begin(); it != holds.end();) it = it->first.first == input ? holds.erase (it) : std::next (it); }
     struct Learning { int input = -1; int what = -1; std::function<void (const juce::String&)> done; };
 
     Engine& engine;
@@ -303,6 +312,7 @@ private:
     int nksGeneration = 0;                 // the library's, when the layouts were made
     std::map<std::pair<int, int>, Pending> pending;
     std::map<std::pair<int, int>, LastSet> lastSet;
+    std::map<std::pair<int, int>, Hold> holds;
     Learning learning;
     std::map<int, Turn> lastTurn;
     juce::StringArray problems;

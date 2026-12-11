@@ -10,6 +10,7 @@
 #include "ClapPluginFormat.h"
 #include <clap/clap.h>
 #include "ControlMaps.h"
+#include "Takeover.h"
 #include "Charts.h"
 
 using namespace perf;
@@ -1034,6 +1035,34 @@ int main()
         root.deleteRecursively();
     }
 
+    // ---- a knob taking over a value that is somewhere else -----------------
+    {
+        using perf::Takeover; using perf::TakeoverMode;
+        const float tol = perf::takeoverTolerance (0);
+        // Pickup: the value at 0.5, the knob coming up from below. Nothing until it gets there.
+        Takeover t;
+        CHECK (t.move (0.1f, 0.5f, tol, TakeoverMode::pickup, 0) < 0.0f && t.waiting());
+        CHECK (t.move (0.3f, 0.5f, tol, TakeoverMode::pickup, 10) < 0.0f);
+        CHECK (std::abs (t.move (0.6f, 0.5f, tol, TakeoverMode::pickup, 20) - 0.6f) < 1e-6f && ! t.waiting());     // passed it: has it
+        CHECK (std::abs (t.move (0.2f, 0.6f, tol, TakeoverMode::pickup, 30) - 0.2f) < 1e-6f);                    // the value lags its own move: still has it
+        // The value moved by something else, a moment after the knob's last move: the knob waits again.
+        CHECK (t.move (0.25f, 0.9f, tol, TakeoverMode::pickup, 2000) < 0.0f && t.waiting());
+        // Right on it counts, from the first move.
+        Takeover on;
+        CHECK (std::abs (on.move (0.505f, 0.5f, tol, TakeoverMode::pickup, 0) - 0.505f) < 1e-6f);
+        // Scale: the knob at 0.5, the value at 1; turned down to 0.25, the value comes half the way to 0.
+        Takeover s;
+        CHECK (s.move (0.5f, 1.0f, tol, TakeoverMode::scale, 0) < 0.0f);           // where the knob is, first
+        CHECK (std::abs (s.move (0.25f, 1.0f, tol, TakeoverMode::scale, 10) - 0.5f) < 1e-5f);
+        CHECK (std::abs (s.move (0.0f, 0.5f, tol, TakeoverMode::scale, 20) - 0.0f) < 1e-5f && ! s.waiting());   // they meet at the end
+        // Jump: always where the knob is.
+        Takeover j;
+        CHECK (std::abs (j.move (0.1f, 0.9f, tol, TakeoverMode::jump, 0) - 0.1f) < 1e-6f);
+        // A stepped value (5 steps) is taken within half a step.
+        CHECK (std::abs (perf::takeoverTolerance (5) - 0.125f) < 1e-6f && std::abs (perf::takeoverTolerance (0) - 1.5f / 127.0f) < 1e-6f);
+        CHECK (perf::takeoverModeOf (7) == TakeoverMode::pickup && perf::takeoverModeOf (1) == TakeoverMode::scale);
+    }
+
     // ---- an instrument's setup, an input's knobs and buttons --------------
     {
         SlotDef sd; sd.plugin.name = "Kontakt 8"; sd.controlMap = "Alicia's Keys";
@@ -1052,6 +1081,18 @@ int main()
         CHECK (back.controls.buttons[SurfaceControls::programUp] == "cc:104" && back.controls.buttons[SurfaceControls::pageDown] == "kk:b12");
         CHECK (back.controls.buttons[SurfaceControls::programDown].isEmpty() && ! back.controls.isEmpty());
         CHECK (SurfaceControls::ccOf ("cc:104") == 104 && SurfaceControls::ccOf ("kk:b12") == 0 && SurfaceControls::ccOf ({}) == 0);
+
+        // How its knobs take a value over: the rig's unless it says; saved only when it says.
+        CHECK (back.controls.takeover == -1);
+        {
+            InputDef t; t.name = "T"; t.controls.takeover = 1;
+            CHECK (! t.controls.isEmpty());
+            CHECK (InputDef::fromVar (juce::JSON::parse (juce::JSON::toString (t.toVar()))).controls.takeover == 1);
+            Setup s;
+            CHECK (s.knobTakeover == 0 && ! s.toVar().getDynamicObject()->hasProperty ("knobTakeover"));
+            s.knobTakeover = 2;
+            CHECK (Setup::fromVar (juce::JSON::parse (juce::JSON::toString (s.toVar()))).knobTakeover == 2);
+        }
 
         // What each knob is heard on: taught ones as taught; untaught ones nothing, or on a keyboard told
         // what to send, the first spare from 102 + k that no knob already has -- one answer for everyone.

@@ -437,6 +437,9 @@ struct SurfaceControls
     /** The knobs send steps around 64 (65 = one to the right, 63 = one to
         the left) rather than where they are: endless encoders. */
     bool knobsRelative = false;
+    /** This keyboard's own TakeoverMode (0 pickup, 1 scale, 2 jump), or -1
+        for the rig's (Setup::knobTakeover). */
+    int takeover = -1;
 
     enum Action { programUp, programDown, pageUp, pageDown, instrumentNext, programBankUp, programBankDown, numActions };
     static const char* actionName (int a)
@@ -450,7 +453,7 @@ struct SurfaceControls
     {
         for (int cc : knobCC) if (cc > 0) return false;
         for (const auto& b : buttons) if (b.isNotEmpty()) return false;
-        return ! knobsRelative;
+        return ! knobsRelative && takeover < 0;
     }
     /** The controller a button is, or 0 when it is not one ("cc:<n>"). */
     static int ccOf (const juce::String& id)   { return id.startsWith ("cc:") ? juce::jlimit (0, 127, id.substring (3).getIntValue()) : 0; }
@@ -822,6 +825,10 @@ struct Setup
     int transportCC = 0;
     /** Controller that releases a vamp, or else queues the next section. */
     int sectionCC = 0;
+    /** What a knob that reports where it is does when the value it turns is
+        somewhere else (TakeoverMode: 0 pickup, 1 scale, 2 jump), for every
+        keyboard that does not say otherwise (SurfaceControls::takeover). */
+    int knobTakeover = 0;
     /** The looper's pedals: one that records, plays and stops a loop on the
         keyboard it is pressed on, and one that clears it. 0 for none. */
     int looperCC = 0;

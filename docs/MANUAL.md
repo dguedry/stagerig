@@ -1455,6 +1455,31 @@ can be one of its own buttons. **Next sound** passes over empty sounds.
 anything in them, to the same place among them if that one has something,
 else to the first that does: for a long set list.
 
+**When a knob is not where the value is.** A knob or fader that sends
+where it is (not an endless one) is often somewhere else than what it
+turns: you changed sound or knob page, or moved the value on the screen or
+the tablet. Turned as it is, it would make the value jump. **When a knob is
+not where the value is**, under **Knobs and faders** in the same list,
+says what happens instead:
+
+- **Pickup** (the first choice, and what every rig has until you change it): nothing
+  changes until the knob reaches the value or passes it; from then on it
+  has it. While it waits, the knob's value reads **up to 64%** or **down
+  to 64%** on the keyboard's screen, the Stage view and the tablet, and the
+  Stage view's dial has an amber mark where the knob is.
+- **Scale**: the knob works at once and the gap closes as you turn it, so
+  knob and value meet at the end of its travel.
+- **Jump**: the value goes wherever the knob is, as before.
+
+Each keyboard can have its own choice (**When its knob is not where the
+value is**, under its name), or follow the rig's. It covers a keyboard's
+eight knobs, MIDI mappings from a knob or fader to a parameter, an
+instrument's level or a send's level, and an output's volume pedal. Switches
+(a Leslie's slow and fast, an effect on or off), the wheels and aftertouch
+always go straight through. The knobs and dials on the screen are never
+held back. A knob that has the value lets go of it when something else
+moves it, and waits again.
+
 **The Knobs window.** The **Knobs** button on an instrument shows the
 eight knobs as eight boxes, in the order they sit on any keyboard, each
 with the parameter it turns, its value, and a bar of how far up it is; the

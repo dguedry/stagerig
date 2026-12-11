@@ -1308,7 +1308,7 @@ public:
 private:
     struct Row : public Component
     {
-        enum Kind { job, header, note, toggle } kind = job;   // a Learn/Forget row; a section heading; a line of text; a tick
+        enum Kind { job, header, note, toggle, choice } kind = job;   // a Learn/Forget row; a section heading; a line of text; a tick; a list to pick from
         String where;
         std::function<int()> get;                     // the controller taught, 0 for none (rig-wide jobs)
         std::function<String()> describe;             // a keyboard's own job: what it is, in words, or empty
@@ -1316,10 +1316,13 @@ private:
         std::function<bool()> armed;
         std::function<bool()> getTick;                // a toggle row: its state
         std::function<void (bool)> setTick;
+        std::function<int()> getChoice;               // a choice row: the item id chosen
+        std::function<void (int)> setChoice;
         bool learning = false;
         Label name, what;
         TextButton learn { "Learn" }, forgetBtn { "Forget" };
         ToggleButton tick;
+        ComboBox box;
 
         Row()
         {
@@ -1330,12 +1333,27 @@ private:
             addAndMakeVisible (forgetBtn);
             addChildComponent (tick);
             tick.onClick = [this] { if (setTick) setTick (tick.getToggleState()); };
+            addChildComponent (box);
+            box.onChange = [this] { if (setChoice && box.getSelectedId() > 0) setChoice (box.getSelectedId()); };
         }
         void resized() override
         {
+            // Only what this kind of row has is seen.
+            what.setVisible (kind == job);
+            learn.setVisible (kind == job);
+            forgetBtn.setVisible (kind == job);
+            tick.setVisible (kind == toggle);
+            box.setVisible (kind == choice);
+            name.setVisible (kind != toggle);
             auto r = getLocalBounds().reduced (6, 2);
             if (kind == header || kind == note) { name.setBounds (r); return; }
             if (kind == toggle) { tick.setBounds (r); return; }
+            if (kind == choice)
+            {
+                box.setBounds (r.removeFromRight (jmin (260, r.getWidth() / 2)));
+                name.setBounds (r);
+                return;
+            }
             forgetBtn.setBounds (r.removeFromRight (64)); r.removeFromRight (4);
             learn.setBounds (r.removeFromRight (70)); r.removeFromRight (8);
             name.setBounds (r.removeFromLeft (jmin (300, r.getWidth() / 2)));
@@ -1356,6 +1374,7 @@ private:
         void show()
         {
             if (kind == toggle) { tick.setToggleState (getTick ? getTick() : false, dontSendNotification); return; }
+            if (kind == choice) { if (getChoice) box.setSelectedId (getChoice(), dontSendNotification); return; }
             if (kind != job) return;
             const auto t = taught();
             what.setText (learning ? String ("Waiting: press it now...") : t.isNotEmpty() ? t : String ("not taught"), dontSendNotification);
@@ -1420,6 +1439,23 @@ private:
                      [&e, o] { const auto& outs = e.getSetup().outputs; return o < (int) outs.size() ? outs[(size_t) o].volumeCC : 0; },
                      [&e, o] { e.armOutputVolumeLearn (o); }, [&e, o] { e.setOutputVolumeCC (o, 0); }, [&e] { return e.isOutputVolumeLearnArmed(); });
         }
+        /* A knob or fader that reports where it is, when the value it turns is
+           somewhere else: after a change of sound or page, or a move on the screen. */
+        addHeader ("KNOBS AND FADERS  (that send where they are)");
+        auto takeoverRow = [this] (const String& job, bool rigs, std::function<int()> get, std::function<void (int)> set)
+        {
+            auto& r = add (job);
+            r.kind = Row::choice;
+            if (rigs) r.box.addItem ("As the rig's", 1);
+            r.box.addItem ("Pickup: wait until the knob reaches the value", 2);
+            r.box.addItem ("Scale: the gap closes as the knob turns", 3);
+            r.box.addItem ("Jump: the value goes where the knob is", 4);
+            r.getChoice = std::move (get);
+            r.setChoice = [this, set = std::move (set)] (int id) { set (id); if (changed) changed(); };
+        };
+        takeoverRow ("When a knob is not where the value is", false,
+                     [&e] { return e.getKnobTakeover() + 2; }, [&e] (int id) { e.setKnobTakeover (id - 2); });
+
         // Each keyboard's own jobs.
         const auto& inputs = engine.getSetup().inputs;
         for (int i = 0; i < (int) inputs.size(); ++i)
@@ -1484,6 +1520,15 @@ private:
                     if (changed) changed();
                 };
             }
+            takeoverRow ("When its knob is not where the value is", true,
+                         [&e, i] { const auto& ins = e.getSetup().inputs; return i < (int) ins.size() ? ins[(size_t) i].controls.takeover + 2 : 1; },
+                         [&e, i] (int id)
+                         {
+                             if (i >= (int) e.getSetup().inputs.size()) return;
+                             auto c = e.getSetup().inputs[(size_t) i].controls;
+                             c.takeover = id - 2;
+                             e.setInputControls (i, c);
+                         });
             for (int a = 0; a < SurfaceControls::numActions; ++a)
             {
                 auto& r = add (SurfaceControls::actionName (a));

@@ -1605,6 +1605,8 @@ int main()
     TestListener listener;
     engine.addListener (&listener);
     engine.setReleaseTailSeconds (0.1);
+    CHECK (engine.getKnobTakeover() == 0);  // Pickup unless told otherwise
+    engine.setKnobTakeover (2);             // the mapping checks below send the value where the knob is; takeover has its own
 
     // Plugins load on a background thread; wait for them (pumping the message loop so
     // the loaded processes get attached) before checking anything that needs them.
@@ -1886,6 +1888,51 @@ int main()
         render (engine, 2);
         CHECK (inst->fetchParameterValue (target->index, v));
         CHECK (std::abs (v - 0.25f) < 0.02f);
+
+        /* Takeover. The value moved elsewhere (here, as the screen would): in
+           Pickup the knob does nothing until it reaches the value, then has it. */
+        {
+            auto cc74 = [&] (int value) { engine.injectMidi (0, MidiMessage::controllerEvent (1, 74, value)); render (engine, 2); pump (20);
+                                          float got = -1.0f; CHECK (inst->fetchParameterValue (target->index, got)); return got; };
+            engine.setKnobTakeover (0);
+            CHECK (inst->setParameterValue (target->index, 0.5f));       // half way in the mapping's 0.25..0.75
+            Thread::sleep (1100); pump (20);        // the knob's own last move is a moment old: this is another's
+            const float a = cc74 (10), b = cc74 (40);
+            std::printf ("     pickup: knob 10 -> %f, 40 -> %f (the value stays at 0.5)\n", a, b);
+            CHECK (std::abs (a - 0.5f) < 0.01f && std::abs (b - 0.5f) < 0.01f);
+            const float c = cc74 (70);
+            std::printf ("     pickup: knob 70 (past it) -> %f\n", c);
+            CHECK (std::abs (c - (0.25f + 0.5f * 70.0f / 127.0f)) < 0.01f);
+            CHECK (std::abs (cc74 (60) - (0.25f + 0.5f * 60.0f / 127.0f)) < 0.01f);   // and has it from then on
+
+            // Scale: the value at the top, the knob at 60 turned down to 40: the value comes down with it, ahead of the knob.
+            engine.setKnobTakeover (1);
+            CHECK (inst->setParameterValue (target->index, 0.75f));
+            Thread::sleep (1100); pump (20);
+            const float s = cc74 (40);
+            const float k60 = 60.0f / 127.0f, k40 = 40.0f / 127.0f;
+            const float want = 0.25f + 0.5f * (1.0f + (k40 - k60) / k60);
+            std::printf ("     scale: knob 60 -> 40 with the value at the top: %f (want %f)\n", s, want);
+            CHECK (std::abs (s - want) < 0.01f && s > 0.25f + 0.5f * k40 + 0.05f);
+            const float s0 = cc74 (0);
+            CHECK (std::abs (s0 - 0.25f) < 0.01f);                   // the ends meet
+
+            // Jump, the old way: wherever the knob is.
+            engine.setKnobTakeover (2);
+            CHECK (inst->setParameterValue (target->index, 0.75f));
+            Thread::sleep (1100); pump (20);
+            CHECK (std::abs (cc74 (10) - (0.25f + 0.5f * 10.0f / 127.0f)) < 0.01f);
+
+            // A keyboard's own choice is over the rig's; saved with it.
+            auto c2 = engine.getSetup().inputs[0].controls;
+            c2.takeover = 0;
+            engine.setInputControls (0, c2);
+            CHECK (engine.takeoverOf (0) == perf::TakeoverMode::pickup);
+            CHECK (engine.captureSetup().inputs[0].controls.takeover == 0 && engine.captureSetup().knobTakeover == 2);
+            c2.takeover = -1;
+            engine.setInputControls (0, c2);
+            CHECK (engine.takeoverOf (0) == perf::TakeoverMode::jump);
+        }
 
         // The spare controllers a MIDI-CI keyboard is told to send are its knobs only while it is there.
         listener.knobTurned = -1;
@@ -4817,6 +4864,22 @@ int main()
             CHECK (std::abs (gotDb - Decibels::gainToDecibels (seven * seven, -60.0f)) > 0.1f);
             engine.injectMidi (1, MidiMessage::controllerEvent (3, 7, 127));
             pump (60);
+        }
+
+        /* The volume set on the screen, then the pedal in Pickup: nothing until it
+           reaches the volume, so the room never jumps to where the pedal was. */
+        {
+            engine.setKnobTakeover (0);
+            engine.setOutputGainDb (mon, -12.0f);                 // a fader's half way
+            Thread::sleep (1100);
+            auto pedal = [&] (int v) { engine.injectMidi (1, MidiMessage::controllerEvent (3, 7, v)); pump (60); return engine.getSetup().outputs[(size_t) mon].gainDb; };
+            const float a = pedal (120), b = pedal (100);
+            std::printf ("     volume pickup: pedal 120 -> %.2f dB, 100 -> %.2f dB (stays at -12)\n", a, b);
+            CHECK (std::abs (a + 12.0f) < 0.05f && std::abs (b + 12.0f) < 0.05f);
+            const float c = pedal (50);                            // past half way: it has it
+            CHECK (std::abs (c - Decibels::gainToDecibels (std::pow (50.0f / 127.0f, 2.0f), -60.0f)) < 0.1f);
+            CHECK (std::abs (pedal (127)) < 0.01f);
+            engine.setKnobTakeover (2);
         }
 
         /* An instrument on an output of its own: the keyboard is on Monitors,
