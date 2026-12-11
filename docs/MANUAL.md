@@ -1073,9 +1073,14 @@ value, or a **Note** (a press, let go a tenth of a second later, for a pedal
 board or a lighting desk that takes notes). Its **Device** is first one of
 the sound's own: a MIDI device instrument, or a *Send to a MIDI device too*
 on an instrument. Such a line follows that instrument -- its port and its
-channel -- if you change them, and goes when the instrument is removed. Any
-other MIDI port can be picked too, with a channel of its own: a pedal board, a
-lighting desk, a second synth. **Send** on a line sends it now, to check the
+channel -- if you change them, and goes when the instrument is removed. So to
+send a device the sound plays anything besides its patch, open
+**Device... ▸ Patch and MIDI messages...** on its row: a new line starts on
+that instrument. A device the sound does not play -- a pedal board, a
+lighting desk -- is picked from the MIDI ports, with a channel of its own; the
+ports the sound's instruments already play through are not offered there, as
+the line belongs on the instrument. To play a device, add it as an instrument
+first (**+ Add instrument... ▸ MIDI device**). **Send** on a line sends it now, to check the
 device answers.
 
 A device's first bank-and-program line is its patch, and goes with the

@@ -1357,7 +1357,7 @@ private:
             else if (r == 200)
             {
                 // Its patch is one line of the sound's MIDI messages, beside what else the sound sends.
-                showSoundMessages (engine, a.first, a.second, [&owner] { owner.markDirty(); });
+                showSoundMessages (engine, a.first, a.second, [&owner] { owner.markDirty(); }, s, index);
                 return;
             }
             else return;
@@ -2827,7 +2827,7 @@ public:
             m.showMenuAsync (PopupMenu::Options().withTargetComponent (guiBtn), [p = SafePointer<SlotsPanel> (&panel), &e, &o, in, prog, index = index, ports] (int r)
             {
                 if (r >= 100 && r < 100 + ports.size()) e.setSlotMidiOut (in, prog, index, ports[r - 100]);
-                else if (r == 200) { if (p != nullptr) p->showMessages(); return; }
+                else if (r == 200) { if (p != nullptr) p->showMessages (index); return; }
                 else if (r == 300) e.setSlotReturn (in, prog, index, -1, -1);
                 else if (r >= 400 && r < 500) e.setSlotReturn (in, prog, index, r - 400, -1);
                 else if (r >= 500) e.setSlotReturn (in, prog, index, r - 500, r - 500 + 1);
@@ -3107,7 +3107,7 @@ public:
 
 public:
     /** The sound's MIDI messages (SoundMessages): its devices' patches, and what goes out as it is chosen and left. */
-    void showMessages()
+    void showMessages (int slot = -1)
     {
         SafePointer<SlotsPanel> self (this);
         auto& o = owner;
@@ -3115,7 +3115,7 @@ public:
         {
             o.markDirty();
             if (self != nullptr) self->refresh();
-        });
+        }, slot, -1);
     }
 
 private:

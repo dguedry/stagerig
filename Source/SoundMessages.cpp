@@ -21,8 +21,8 @@ namespace
     class MessagesComponent : public Component
     {
     public:
-        MessagesComponent (Engine& e, int in, int prog, std::function<void()> ch)
-            : engine (e), input (in), program (prog), changed (std::move (ch))
+        MessagesComponent (Engine& e, int in, int prog, std::function<void()> ch, int slot, int effect)
+            : engine (e), input (in), program (prog), changed (std::move (ch)), startSlot (slot), startEffect (effect)
         {
             addAndMakeVisible (intro);
             intro.setColour (Label::textColourId, textDim);
@@ -30,7 +30,8 @@ namespace
             intro.setJustificationType (Justification::topLeft);
             intro.setText ("MIDI this sound sends to devices: switch a hardware synth to its patch and set its volume as the sound is chosen, "
                            "or turn a pedal board's effect on with it and off again when another sound takes over. However the sound is "
-                           "changed: the keyboard, a footswitch, the tablet, a song or the set list.", dontSendNotification);
+                           "changed: the keyboard, a footswitch, the tablet, a song or the set list. To play a device, add it under "
+                           "+ Add instrument > MIDI device; its bank and program, and anything else it is sent, are set here.", dontSendNotification);
             for (int w = 0; w < 2; ++w)
             {
                 auto& s = sections[w];
@@ -67,7 +68,7 @@ namespace
         void resized() override
         {
             auto r = getLocalBounds().reduced (12);
-            intro.setBounds (r.removeFromTop (58));
+            intro.setBounds (r.removeFromTop (72));
             for (auto& s : sections)
             {
                 r.removeFromTop (8);
@@ -82,7 +83,7 @@ namespace
 
         int preferredHeight() const
         {
-            int h = 12 + 58 + 12;
+            int h = 12 + 72 + 12;
             for (auto& s : sections) h += 8 + 24 + 4 + (s.rows.empty() ? 26 : (int) s.rows.size() * 34);
             return h;
         }
@@ -149,7 +150,24 @@ namespace
         {
             const SoundMessage was = index >= 0 && index < (int) list.size() ? list[(size_t) index] : SoundMessage();
             const auto own = engine.ownMidiDevices (input, program);
-            const auto ports = Engine::midiOutputDevices();
+            // A port the sound's own instruments play through is reached through the instrument, not twice.
+            Array<MidiDeviceInfo> ports;
+            {
+                const auto& pd = engine.getSetup().inputs[(size_t) input].programs[(size_t) program];
+                auto ownPort = [&pd] (const MidiDeviceInfo& p)
+                {
+                    auto same = [&p] (const String& id, const String& name) { return (id.isNotEmpty() && id == p.identifier) || (name.isNotEmpty() && name == p.name); };
+                    for (const auto& sd : pd.slots)
+                    {
+                        if (sd.isExternal() && same (sd.midiOutIdentifier, sd.midiOutName)) return true;
+                        for (const auto& md : sd.midiEffects)
+                            if (md.isSend() && same (md.portIdentifier, md.portName)) return true;
+                    }
+                    return false;
+                };
+                for (const auto& p : Engine::midiOutputDevices())
+                    if (! ownPort (p)) ports.add (p);
+            }
 
             auto* w = new AlertWindow (index >= 0 ? "Edit a MIDI message" : (whenLeft ? "Send MIDI when another sound takes over" : "Send MIDI when this sound is chosen"),
                                        "A device of this sound's plays it on its own port and channel. Leave a bank box empty to send no bank. "
@@ -169,8 +187,10 @@ namespace
                               "Program (1-128), or the controller or note number (0-127)");
             w->addTextEditor ("data2", String (was.data2), "Value, or the note's velocity (0-127)");
 
-            // Where it went before; a new one goes to the sound's own device first.
+            // Where it went before; a new one goes to the device the window was opened from, else the sound's first.
             int pick = 0;
+            for (int i = 0; i < (int) own.size(); ++i)
+                if (own[(size_t) i].slot == startSlot && own[(size_t) i].effect == startEffect) pick = i;
             if (index >= 0)
             {
                 pick = -1;
@@ -229,18 +249,19 @@ namespace
         Engine& engine;
         const int input, program;
         std::function<void()> changed;
+        const int startSlot, startEffect;
         std::vector<SoundMessage> list;
         Label intro;
         Section sections[2];
     };
 }
 
-void showSoundMessages (Engine& engine, int inputIndex, int program, std::function<void()> changed)
+void showSoundMessages (Engine& engine, int inputIndex, int program, std::function<void()> changed, int slot, int effect)
 {
     const auto& inputs = engine.getSetup().inputs;
     if (inputIndex < 0 || inputIndex >= (int) inputs.size() || program < 0 || program >= InputDef::numPrograms) return;
     const auto& pd = inputs[(size_t) inputIndex].programs[(size_t) program];
-    auto* content = new MessagesComponent (engine, inputIndex, program, std::move (changed));
+    auto* content = new MessagesComponent (engine, inputIndex, program, std::move (changed), slot, effect);
     content->setSize (680, jmax (300, content->preferredHeight()));
     perf::theme::launchDialog (content, "MIDI messages: " + String (program).paddedLeft ('0', 3) + (pd.name.isNotEmpty() ? " " + pd.name : String()), 0, 0);
 }
