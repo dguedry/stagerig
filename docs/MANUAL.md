@@ -1043,33 +1043,39 @@ to it:
 - **MIDI port** -- which port, if it changes (a different USB socket, say).
   The instrument's row turns red while the port is missing and comes back by
   itself after **Options ▸ Inputs ▸ Rescan MIDI devices**.
-- **Patch and MIDI messages...** -- the bank (MSB, LSB) and program the
-  instrument is switched to when the sound is chosen, on the channel it plays
-  on, so a sound called *Montage Pad* also switches the Montage to its pad.
-  This opens the sound's **MIDI messages** (below), where the patch is a
-  line of its own beside anything else the sound sends.
+- **Patch recall...** -- bank select (MSB, LSB) and a program number, sent to
+  the instrument when the sound is selected, on the channel the instrument
+  plays on. So a sound called *Montage Pad* also switches the Montage to its
+  pad. Leave a box empty to send nothing.
 - **Audio comes back on** -- the interface inputs the instrument's outputs are
   plugged into. Then what it plays joins the sound: its effects, gain, pan and
   output, like a plugin. *None* leaves it to go to the desk on its own.
 
-### MIDI messages: as a sound is chosen, and as it is left
+### A sound's actions: as it is chosen, and as it is left
 
-**MIDI messages...**, beside **+ Add instrument...**, holds the MIDI a sound
-sends to devices, in two lists:
+**Actions...**, beside **+ Add instrument...**, is what happens as the sound
+changes -- the same kind of list a song's part has (*On going to a part*),
+in two parts:
 
-- **When this sound is chosen** -- a hardware synth's bank and program, then
-  its volume (CC 7) or anything else, so the volume lands on the new patch; a
-  pedal board's chorus switched on.
+- **When this sound is chosen** -- a pedal board's chorus switched on; a
+  lighting cue; a hardware synth's volume (CC 7), sent after its patch so it
+  lands on the new one.
 - **When another sound takes over** -- what is sent as you leave the sound:
   the pedal board's chorus off again, a hardware layer told all notes off.
 
-They are sent however the sound changes: the keyboard's program change, a
+They happen however the sound changes: the keyboard's program change, a
 footswitch, the tablet, a song or the set list. The sound left goes first,
-then the sound chosen. Choosing the sound you are already on sends its
-*chosen* list again (as a patch always has), and nothing is left.
+then the sound chosen. Choosing the sound you are already on does its
+*chosen* list again (as a patch is sent again), and nothing is left.
 
-**+ Add...** asks where to send it (**Send to**) and **What to send**, and
-shows only the boxes that kind needs:
+Instruments are what you play; actions are what happens when you switch. A
+hardware synth you play is added as an instrument (**+ Add instrument... ▸
+MIDI device**), and its patch is set on its row (**Device... ▸ Patch
+recall...**). Actions are for the rest.
+
+**+ Add... ▸ Send MIDI to a device** opens the MIDI editor, the same one a
+song part's MIDI cue uses. It asks where to send it (**Send to**) and **What
+to send**, and shows only the boxes that kind needs:
 
 - **Choose a sound on it (program change)** -- the **Program** (1-128, as the
   device shows it) and, only if the device has banks, **Bank MSB** (CC 0)
@@ -1081,24 +1087,20 @@ shows only the boxes that kind needs:
   desk that takes notes.
 
 The line under the boxes says exactly what will go out, and **Send now**
-tries it on the device before you keep it. The **Send to** list is first one of
-the sound's own: a MIDI device instrument, or a *Send to a MIDI device too*
-on an instrument. Such a line follows that instrument -- its port and its
-channel -- if you change them, and goes when the instrument is removed. So to
-send a device the sound plays anything besides its patch, open
-**Device... ▸ Patch and MIDI messages...** on its row: a new line starts on
-that instrument. A device the sound does not play -- a pedal board, a
-lighting desk -- is picked from the MIDI ports, with a channel of its own; the
-ports the sound's instruments already play through are not offered there, as
-the line belongs on the instrument. To play a device, add it as an instrument
-first (**+ Add instrument... ▸ MIDI device**). **Send** on a line in the list
-sends it again at any time.
+tries it on the device before you keep it. **Send to** lists the sound's own
+MIDI instruments first (a MIDI device instrument, or a *Send to a MIDI
+device too* on an instrument): a line to one of them goes on its port and
+channel, follows them if you change them, and goes when the instrument is
+removed. Then the other MIDI ports, each with a channel of your choosing; a
+port the sound's instruments already play through is reached through the
+instrument instead. **Send** on a line sends it again at any time; **Edit...**
+changes it.
 
-A device's first bank-and-program line is its patch, and goes with the
-instrument into ready sounds and the community library. Lines to other ports
-name a port on your computer, so they stay with the sound in your setup and
-are left out of a ready sound or a shared one. A sound can have messages and
-no instrument: an input that only switches a pedal board.
+Lines to a sound's own instruments go with it into ready sounds and the
+community library. Lines to other ports name a port on your computer, so
+they stay with the sound in your setup and are left out of a ready sound or
+a shared one. A sound can have actions and no instrument: an input that only
+switches a pedal board.
 
 ### An instrument's MIDI chain
 
@@ -1114,9 +1116,9 @@ effects with a coloured line. Add them with the instrument's **+ Add...**:
 - **Send to a MIDI device too** -- a copy of the notes at that point goes
   out of a MIDI port, and they carry on unchanged. **Device...** chooses the
   port, the channel it sends on (**On channel**, or *Same channel as it
-  arrives*), and **Patch and MIDI messages...**: the patch it is switched to
-  when the sound is chosen, and what else it is sent (*MIDI messages*,
-  below). So one keyboard can play a
+  arrives*), and **Patch recall...**: the patch it is switched to when the
+  sound is chosen (anything else it should be sent goes in the sound's
+  **Actions...**, above). So one keyboard can play a
   plugin piano and double it on a hardware synth; with the send after an
   arpeggiator, the synth gets the arpeggio.
 
@@ -2254,7 +2256,9 @@ own words:
 - **Change the tempo** -- for delays and arpeggios; the parts without a
   tempo of their own go back to the song's.
 - **Send MIDI to a device** -- a program change, controller or note to a
-  lighting desk or a hardware synth: part 5 when the bridge starts.
+  lighting desk or a hardware synth: part 5 when the bridge starts. The
+  editor is the same as a sound's actions use (*A sound's actions*);
+  **Edit...** on the line changes it.
 
 They fire the moment the song enters the part: at Play, at a jump, or by
 playing into it. A vamp going round does not fire them again. In a song played by hand, **Go** on the

@@ -7281,14 +7281,14 @@ int main()
                 engine.clearProgram (0, 92);
                 engine.clearProgram (0, 93);
                 CHECK (engine.addExternalSlot (0, 92, port));
-                SoundMessage patch; patch.slot = 0; patch.type = SoundMessage::Type::patch; patch.bankMsb = 5; patch.data1 = 20;
+                engine.setSlotPatch (0, 92, 0, 5, -1, 20);                   // the instrument's own patch recall
                 SoundMessage vol; vol.slot = 0; vol.data1 = 7; vol.data2 = 99;
                 SoundMessage off; off.whenLeft = true; off.portIdentifier = port.identifier; off.portName = port.name; off.channel = 6; off.data1 = 80; off.data2 = 0;
-                engine.setSoundMessages (0, 92, { vol, off, patch });        // the patch is the instrument's recall, whatever its place
+                engine.setSoundMessages (0, 92, { vol, off });              // the sound's actions, kept as given
                 const auto& d92 = engine.getSetup().inputs[0].programs[92];
-                CHECK (d92.slots[0].bankMsb == 5 && d92.slots[0].patch == 20 && d92.slots[0].bankLsb == -1 && d92.messages.size() == 2);
+                CHECK (d92.slots[0].bankMsb == 5 && d92.slots[0].patch == 20 && d92.messages.size() == 2);
                 const auto shown = engine.soundMessages (0, 92);
-                CHECK (shown.size() == 3 && shown[0].type == SoundMessage::Type::patch && shown[0].data1 == 20 && shown[1].data1 == 7 && shown[2].whenLeft);
+                CHECK (shown.size() == 2 && shown[0].data1 == 7 && shown[1].whenLeft);
                 SoundMessage pedal; pedal.portIdentifier = port.identifier; pedal.portName = port.name; pedal.channel = 6; pedal.data1 = 81; pedal.data2 = 127;
                 engine.setSoundMessages (0, 93, { pedal });                   // a sound with nothing but a message
                 renderAndWait();

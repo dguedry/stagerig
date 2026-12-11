@@ -4030,6 +4030,38 @@ void Engine::performAction (int songIndex, const ActionDef& a, float fadeSeconds
     }
 }
 
+/** "program 5, bank MSB 0", "controller 7 (volume) set to 100", "note C3 (60), velocity 100":
+    the words a sound's actions and a song part's actions both use. */
+static String describeMidiWhat (SoundMessage::Type type, int data1, int data2, int bankMsb, int bankLsb)
+{
+    switch (type)
+    {
+        case SoundMessage::Type::patch:
+        {
+            StringArray parts;
+            if (data1 >= 0) parts.add ("program " + String (data1 + 1));
+            if (bankMsb >= 0) parts.add ("bank MSB " + String (bankMsb));
+            if (bankLsb >= 0) parts.add ("bank LSB " + String (bankLsb));
+            return parts.joinIntoString (", ");
+        }
+        case SoundMessage::Type::controller:
+        {
+            String name;
+            switch (data1)
+            {
+                case 1: name = " (mod wheel)"; break;   case 7: name = " (volume)"; break;
+                case 10: name = " (pan)"; break;        case 11: name = " (expression)"; break;
+                case 64: name = " (sustain)"; break;    case 91: name = " (reverb)"; break;
+                case 93: name = " (chorus)"; break;     default: break;
+            }
+            return "controller " + String (data1) + name + " set to " + String (data2);
+        }
+        case SoundMessage::Type::note:
+            return "note " + MidiMessage::getMidiNoteName (data1, true, true, 4) + " (" + String (data1) + "), velocity " + String (data2);
+    }
+    return {};
+}
+
 String Engine::describeAction (const ActionDef& a) const
 {
     switch (a.kind)
@@ -4079,10 +4111,10 @@ String Engine::describeAction (const ActionDef& a) const
         }
         case ActionDef::Kind::midi:
         {
-            const String what = a.midiType == ActionDef::MidiType::programChange ? "program " + String (a.data1 + 1)
-                              : a.midiType == ActionDef::MidiType::controller    ? "controller " + String (a.data1) + " = " + String (a.data2)
-                                                                                 : "note " + MidiMessage::getMidiNoteName (a.data1, true, true, 4) + " (" + String (a.data2) + ")";
-            return "Send " + what + " on channel " + String (a.channel) + " to " + a.portName;
+            const auto type = a.midiType == ActionDef::MidiType::programChange ? SoundMessage::Type::patch
+                            : a.midiType == ActionDef::MidiType::controller    ? SoundMessage::Type::controller
+                                                                               : SoundMessage::Type::note;
+            return "Send " + describeMidiWhat (type, a.data1, a.data2, -1, -1) + " on channel " + String (a.channel) + " to " + a.portName;
         }
     }
     return {};
@@ -6482,64 +6514,15 @@ std::vector<Engine::OwnDevice> Engine::ownMidiDevices (int inputIndex, int progr
 
 std::vector<SoundMessage> Engine::soundMessages (int inputIndex, int program) const
 {
-    std::vector<SoundMessage> out;
-    if (! validInput (inputIndex) || ! validProgram (program)) return out;
-    const auto& def = setup.inputs[(size_t) inputIndex].programs[(size_t) program];
-    auto recall = [&out] (int s, int e, int msb, int lsb, int patch)
-    {
-        if (msb < 0 && lsb < 0 && patch < 0) return;
-        SoundMessage m;
-        m.slot = s; m.effect = e; m.type = SoundMessage::Type::patch;
-        m.bankMsb = msb; m.bankLsb = lsb; m.data1 = jmax (0, patch);
-        if (patch < 0) m.data1 = -1;        // banks alone: shown and kept as they are
-        out.push_back (m);
-    };
-    for (int s = 0; s < (int) def.slots.size(); ++s)
-    {
-        const auto& sd = def.slots[(size_t) s];
-        if (sd.isExternal()) recall (s, -1, sd.bankMsb, sd.bankLsb, sd.patch);
-        for (int e = 0; e < (int) sd.midiEffects.size(); ++e)
-            if (const auto& md = sd.midiEffects[(size_t) e]; md.isSend()) recall (s, e, md.bankMsb, md.bankLsb, md.patch);
-    }
-    out.insert (out.end(), def.messages.begin(), def.messages.end());
-    return out;
+    if (! validInput (inputIndex) || ! validProgram (program)) return {};
+    return setup.inputs[(size_t) inputIndex].programs[(size_t) program].messages;
 }
 
 void Engine::setSoundMessages (int inputIndex, int program, const std::vector<SoundMessage>& list)
 {
     if (! validInput (inputIndex) || ! validProgram (program)) return;
     auto& def = setup.inputs[(size_t) inputIndex].programs[(size_t) program];
-    auto patchOf = [&def] (int s, int e) -> std::tuple<int*, int*, int*>
-    {
-        if (s < 0 || s >= (int) def.slots.size()) return { nullptr, nullptr, nullptr };
-        auto& sd = def.slots[(size_t) s];
-        if (e < 0) return sd.isExternal() ? std::tuple<int*, int*, int*> { &sd.bankMsb, &sd.bankLsb, &sd.patch } : std::tuple<int*, int*, int*> { nullptr, nullptr, nullptr };
-        if (e >= (int) sd.midiEffects.size() || ! sd.midiEffects[(size_t) e].isSend()) return { nullptr, nullptr, nullptr };
-        auto& md = sd.midiEffects[(size_t) e];
-        return { &md.bankMsb, &md.bankLsb, &md.patch };
-    };
-    // Every own device's patch recall is cleared, then given back by the first bank-and-program line for it.
-    for (const auto& d : ownMidiDevices (inputIndex, program))
-        if (auto [msb, lsb, patch] = patchOf (d.slot, d.effect); msb != nullptr) { *msb = *lsb = *patch = -1; }
-    std::set<std::pair<int, int>> recalled;
-    def.messages.clear();
-    for (const auto& m : list)
-    {
-        if (m.ownDevice() && ! m.whenLeft && m.type == SoundMessage::Type::patch && ! recalled.count ({ m.slot, m.effect }))
-            if (auto [msb, lsb, patch] = patchOf (m.slot, m.effect); msb != nullptr)
-            {
-                *msb = jlimit (-1, 127, m.bankMsb); *lsb = jlimit (-1, 127, m.bankLsb); *patch = jlimit (-1, 127, m.data1);
-                recalled.insert ({ m.slot, m.effect });
-                continue;
-            }
-        def.messages.push_back (m);
-    }
-    // Playing now: what it sends when chosen goes at once, the way a patch recall always has.
-    if (auto* rt = getLoaded (inputIndex, program); rt != nullptr && runtimes[(size_t) inputIndex]->active == rt)
-    {
-        sendPatches (*rt, def);
-        sendSoundMessages (*rt, def, false);
-    }
+    def.messages = list;
     notifyContent (inputIndex, program);
 }
 
@@ -6596,42 +6579,12 @@ void Engine::sendSoundMessageNow (int inputIndex, int program, const SoundMessag
 
 String Engine::describeSoundMessage (int inputIndex, int program, const SoundMessage& m) const
 {
-    String to;
-    if (m.ownDevice())
-    {
-        for (const auto& d : ownMidiDevices (inputIndex, program))
-            if (d.slot == m.slot && d.effect == m.effect) to = d.name;
-        if (to.isEmpty()) to = "(an instrument no longer here)";
-    }
-    else to = (m.portName.isNotEmpty() ? m.portName : String ("(no device)")) + ", channel " + String (m.channel);
-    String what;
-    switch (m.type)
-    {
-        case SoundMessage::Type::patch:
-        {
-            StringArray parts;
-            if (m.data1 >= 0) parts.add ("program " + String (m.data1 + 1));
-            if (m.bankMsb >= 0) parts.add ("bank MSB " + String (m.bankMsb));
-            if (m.bankLsb >= 0) parts.add ("bank LSB " + String (m.bankLsb));
-            what = parts.joinIntoString (", ");
-            break;
-        }
-        case SoundMessage::Type::controller:
-        {
-            String name;
-            switch (m.data1)
-            {
-                case 1: name = " (mod wheel)"; break;   case 7: name = " (volume)"; break;
-                case 10: name = " (pan)"; break;        case 11: name = " (expression)"; break;
-                case 64: name = " (sustain)"; break;    case 91: name = " (reverb)"; break;
-                case 93: name = " (chorus)"; break;     default: break;
-            }
-            what = "controller " + String (m.data1) + name + " set to " + String (m.data2);
-            break;
-        }
-        case SoundMessage::Type::note: what = "note " + MidiMessage::getMidiNoteName (m.data1, true, true, 4) + " (" + String (m.data1) + "), velocity " + String (m.data2); break;
-    }
-    return to + ": " + what;
+    const String what = describeMidiWhat (m.type, m.data1, m.data2, m.bankMsb, m.bankLsb);
+    if (! m.ownDevice())
+        return "Send " + what + " on channel " + String (m.channel) + " to " + (m.portName.isNotEmpty() ? m.portName : String ("(no device)"));
+    for (const auto& d : ownMidiDevices (inputIndex, program))
+        if (d.slot == m.slot && d.effect == m.effect) return "Send " + what + " to " + d.name;
+    return "Send " + what + " to (an instrument no longer here)";
 }
 
 bool Engine::isPluginLoading (int inputIndex, int program, int slot, int effect) const

@@ -123,6 +123,7 @@ target_sources(StageRig PRIVATE
     Source/VelocityCurveEditor.cpp
     Source/SectionActions.cpp
     Source/SoundMessages.cpp
+    Source/MidiMessageEditor.cpp
     Source/Recorder.cpp
     Source/Stretch.cpp
     Source/MidiFx.cpp

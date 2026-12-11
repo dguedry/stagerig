@@ -1282,7 +1282,7 @@ private:
                 name.setTooltip (loaded ? "A copy of the notes at this point also goes to this MIDI device; the notes carry on to what follows, unchanged"
                                         : error);
                 guiBtn.setButtonText ("Device...");
-                guiBtn.setTooltip ("MIDI port, channel, and its patch and other MIDI messages");
+                guiBtn.setTooltip ("MIDI port, channel and patch recall");
                 guiBtn.setEnabled (true);
                 guiBtn.setColour (TextButton::buttonColourId, getLookAndFeel().findColour (TextButton::buttonColourId));
             }
@@ -1345,7 +1345,7 @@ private:
         PopupMenu m;
         m.addSubMenu ("MIDI port", portMenu);
         m.addSubMenu ("On channel", chMenu);
-        m.addItem (200, "Patch and MIDI messages...");
+        m.addItem (200, "Patch recall...");
         const auto a = address();
         const int s = ProgramDef::slotOfChain (slot);
         /* Engine and owner outlive this row; the row itself may not outlive the menu or the
@@ -1356,8 +1356,11 @@ private:
             else if (r >= 300 && r <= 316)        engine.setMidiSendChannel (a.first, a.second, s, index, r - 300);
             else if (r == 200)
             {
-                // Its patch is one line of the sound's MIDI messages, beside what else the sound sends.
-                showSoundMessages (engine, a.first, a.second, [&owner] { owner.markDirty(); }, s, index);
+                showPatchRecallDialog (def.portName, def.bankMsb, def.bankLsb, def.patch, [&engine, &owner, a, s, index] (int msb, int lsb, int patch)
+                {
+                    engine.setMidiSendPatch (a.first, a.second, s, index, msb, lsb, patch);
+                    owner.markDirty();
+                });
                 return;
             }
             else return;
@@ -2549,7 +2552,7 @@ public:
             if (external)
             {
                 guiBtn.setButtonText ("Device...");
-                guiBtn.setTooltip ("MIDI port, its patch and other MIDI messages, and audio return");
+                guiBtn.setTooltip ("MIDI port, patch recall and audio return");
                 guiBtn.setEnabled (true);
                 guiBtn.setColour (TextButton::buttonColourId, getLookAndFeel().findColour (TextButton::buttonColourId));
             }
@@ -2818,7 +2821,7 @@ public:
 
             PopupMenu m;
             m.addSubMenu ("MIDI port", portMenu);
-            m.addItem (200, "Patch and MIDI messages...");
+            m.addItem (200, "Patch recall...");
             m.addSubMenu ("Audio comes back on", returnMenu);
             /* The row may be rebuilt while the menu or the dialog is open (a refresh follows any
                change to the program, a port that just connected among them): the engine, the
@@ -2827,11 +2830,24 @@ public:
             m.showMenuAsync (PopupMenu::Options().withTargetComponent (guiBtn), [p = SafePointer<SlotsPanel> (&panel), &e, &o, in, prog, index = index, ports] (int r)
             {
                 if (r >= 100 && r < 100 + ports.size()) e.setSlotMidiOut (in, prog, index, ports[r - 100]);
-                else if (r == 200) { if (p != nullptr) p->showMessages (index); return; }
+                else if (r == 200) { if (p != nullptr && index < (int) p->rows.size()) p->rows[(size_t) index]->showPatchDialog(); return; }
                 else if (r == 300) e.setSlotReturn (in, prog, index, -1, -1);
                 else if (r >= 400 && r < 500) e.setSlotReturn (in, prog, index, r - 400, -1);
                 else if (r >= 500) e.setSlotReturn (in, prog, index, r - 500, r - 500 + 1);
                 else return;
+                o.markDirty();
+                if (p != nullptr) p->refresh();
+            });
+        }
+
+        void showPatchDialog()
+        {
+            auto& e = panel.engine;
+            auto& o = panel.owner;
+            const int in = o.getSelectedInput(), prog = o.getEditedProgram();
+            showPatchRecallDialog (slotDef.midiOutName, slotDef.bankMsb, slotDef.bankLsb, slotDef.patch, [p = SafePointer<SlotsPanel> (&panel), &e, &o, in, prog, index = index] (int msb, int lsb, int patch)
+            {
+                e.setSlotPatch (in, prog, index, msb, lsb, patch);
                 o.markDirty();
                 if (p != nullptr) p->refresh();
             });
@@ -2980,8 +2996,8 @@ public:
         addBtn.setTooltip ("A plugin, a MIDI device, the built-in General MIDI player, or another keyboard's sound");
         addBtn.onClick = [this] { showAddMenu(); };
         addAndMakeVisible (msgBtn);
-        msgBtn.setTooltip ("MIDI this sound sends to devices as it is chosen and as another sound takes over: "
-                           "a hardware synth's patch and volume, a pedal board's effect on and off");
+        msgBtn.setTooltip ("What happens as this sound is chosen, and as another sound takes over: "
+                           "MIDI to a device -- a pedal board's effect on and off, a lighting cue, a hardware synth's volume");
         msgBtn.onClick = [this] { showMessages(); };
         addAndMakeVisible (viewport);
         viewport.setViewedComponent (&container, false);
@@ -3031,7 +3047,7 @@ public:
         {
             const auto& def = inputs[(size_t) in].programs[(size_t) prog];
             const int messages = (int) engine.soundMessages (in, prog).size();
-            msgBtn.setButtonText (messages > 0 ? "MIDI messages (" + String (messages) + ")..." : String ("MIDI messages..."));
+            msgBtn.setButtonText (messages == 0 ? String ("Actions...") : String (messages) + (messages == 1 ? " action..." : " actions..."));
             if (! audioInput)
                 for (int s = 0; s < (int) def.slots.size(); ++s)
                 {
@@ -3106,8 +3122,8 @@ public:
     }
 
 public:
-    /** The sound's MIDI messages (SoundMessages): its devices' patches, and what goes out as it is chosen and left. */
-    void showMessages (int slot = -1)
+    /** The sound's actions (SoundMessages): what goes out as it is chosen and as it is left. */
+    void showMessages()
     {
         SafePointer<SlotsPanel> self (this);
         auto& o = owner;
@@ -3115,7 +3131,7 @@ public:
         {
             o.markDirty();
             if (self != nullptr) self->refresh();
-        }, slot, -1);
+        });
     }
 
 private:
@@ -3436,7 +3452,7 @@ private:
     MainComponent& owner;
     Label header { {}, "INSTRUMENTS" };
     TextButton addBtn { "+ Add instrument..." };
-    TextButton msgBtn { "MIDI messages..." };
+    TextButton msgBtn { "Actions..." };
     Viewport viewport;
     Component container;
     std::vector<std::unique_ptr<SlotRow>> rows;

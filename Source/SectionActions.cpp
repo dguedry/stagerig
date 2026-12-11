@@ -1,4 +1,5 @@
 #include "SectionActions.h"
+#include "MidiMessageEditor.h"
 #include "Theme.h"
 #include <memory>
 #include <vector>
@@ -78,6 +79,9 @@ namespace
                 tryBtn.setVisible (a.kind == ActionDef::Kind::midi);
                 tryBtn.setTooltip ("Send this to the device now, to check the lighting desk or synth answers");
                 tryBtn.onClick = [this] { owner.engine.performAction (owner.songIndex, def); };
+                addChildComponent (editBtn);
+                editBtn.setVisible (a.kind == ActionDef::Kind::midi);
+                editBtn.onClick = [this] { owner.askMidiAction (index); };
                 addAndMakeVisible (remove);
                 remove.setTooltip ("Take this off the part");
                 remove.onClick = [this] { owner.removeAction (index); };
@@ -88,6 +92,7 @@ namespace
                 auto r = getLocalBounds().reduced (6, 2);
                 num.setBounds (r.removeFromLeft (26));
                 remove.setBounds (r.removeFromRight (28));  r.removeFromRight (6);
+                if (editBtn.isVisible()) { editBtn.setBounds (r.removeFromRight (56)); r.removeFromRight (6); }
                 tryBtn.setBounds (r.removeFromRight (50));  r.removeFromRight (8);
                 text.setBounds (r);
             }
@@ -95,7 +100,7 @@ namespace
             int index;
             ActionDef def;
             Label num, text;
-            TextButton tryBtn { "Send" }, remove { "X" };
+            TextButton tryBtn { "Send" }, editBtn { "Edit..." }, remove { "X" };
         };
 
         const MarkerDef* marker() const
@@ -342,41 +347,60 @@ namespace
                        [] (ActionDef& d, double v) { d.bpm = jlimit (20.0, 300.0, v); }, a);
         }
 
-        void askMidiAction()
+        /** Adds a MIDI cue (index -1), or changes the one at `index`: the same editor as a sound's actions. */
+        void askMidiAction (int index = -1)
         {
+            const auto* mk = marker();
+            const ActionDef was = mk != nullptr && index >= 0 && index < (int) mk->actions.size() ? mk->actions[(size_t) index] : ActionDef();
             const auto devices = engine.midiOutputDevices();
-            auto* w = new AlertWindow ("Send MIDI to a device",
-                                       "A program change recalls a scene on a lighting desk or a patch on a synth; "
-                                       "a controller or a note is a cue button on most desks.", MessageBoxIconType::NoIcon);
-            StringArray names;
-            for (const auto& d : devices) names.add (d.name);
-            if (names.isEmpty()) names.add ("(no MIDI devices found)");
-            w->addComboBox ("device", names, "Device");
-            w->addComboBox ("type", { "Program change", "Controller", "Note" }, "What to send");
-            w->addTextEditor ("channel", "1", "Channel (1-16)");
-            w->addTextEditor ("data1", "1", "Program (1-128), or controller / note number (0-127)");
-            w->addTextEditor ("data2", "127", "Value or velocity (0-127)");
-            perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
-            w->addButton ("Add", 1, KeyPress (KeyPress::returnKey));
-            w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
-            SafePointer<ActionsComponent> self (this);
-            w->enterModalState (true, ModalCallbackFunction::create ([self, w, devices] (int r)
+
+            MidiEditorOptions o;
+            o.title = index >= 0 ? "Change what is sent" : "Send MIDI to a device";
+            for (const auto& d : devices) o.targets.push_back ({ d.name, 0 });
+            o.banks = false;
+            o.editing = index >= 0;
+            if (index >= 0)
             {
-                std::unique_ptr<AlertWindow> owned (w);
-                if (r == 0 || self == nullptr || devices.isEmpty()) return;
+                o.start.type = was.midiType == ActionDef::MidiType::controller ? SoundMessage::Type::controller
+                             : was.midiType == ActionDef::MidiType::noteOn     ? SoundMessage::Type::note
+                                                                               : SoundMessage::Type::patch;
+                o.start.channel = was.channel;
+                o.start.data1 = was.data1;
+                o.start.data2 = was.data2;
+                for (int i = 0; i < devices.size(); ++i)
+                    if (devices[i].identifier == was.portIdentifier || devices[i].name == was.portName) o.target = i;
+            }
+            else o.start.type = SoundMessage::Type::patch;
+
+            auto toAction = [devices] (int t, const SoundMessage& m)
+            {
                 ActionDef a;
                 a.kind = ActionDef::Kind::midi;
-                const int d = jlimit (0, devices.size() - 1, w->getComboBoxComponent ("device")->getSelectedItemIndex());
-                a.portIdentifier = devices[d].identifier;
-                a.portName = devices[d].name;
-                const int t = w->getComboBoxComponent ("type")->getSelectedItemIndex();
-                a.midiType = t == 1 ? ActionDef::MidiType::controller : t == 2 ? ActionDef::MidiType::noteOn : ActionDef::MidiType::programChange;
-                a.channel = jlimit (1, 16, w->getTextEditorContents ("channel").getIntValue());
-                const int d1 = w->getTextEditorContents ("data1").getIntValue();
-                a.data1 = a.midiType == ActionDef::MidiType::programChange ? jlimit (0, 127, d1 - 1) : jlimit (0, 127, d1);
-                a.data2 = jlimit (0, 127, w->getTextEditorContents ("data2").getIntValue());
-                self->addAction (a);
-            }));
+                if (t >= 0 && t < devices.size()) { a.portIdentifier = devices[t].identifier; a.portName = devices[t].name; }
+                a.midiType = m.type == SoundMessage::Type::controller ? ActionDef::MidiType::controller
+                           : m.type == SoundMessage::Type::note       ? ActionDef::MidiType::noteOn
+                                                                      : ActionDef::MidiType::programChange;
+                a.channel = jlimit (1, 16, m.channel);
+                a.data1 = jlimit (0, 127, m.data1);
+                a.data2 = jlimit (0, 127, m.data2);
+                return a;
+            };
+            Engine* e = &engine;
+            const int song = songIndex;
+            o.describe = [e, toAction] (int t, const SoundMessage& m) { return e->describeAction (toAction (t, m)); };
+            o.tryIt = [e, song, toAction] (int t, const SoundMessage& m) { e->performAction (song, toAction (t, m)); };
+            SafePointer<ActionsComponent> self (this);
+            o.done = [self, index, toAction] (int t, const SoundMessage& m)
+            {
+                if (self == nullptr) return;
+                if (index < 0) { self->addAction (toAction (t, m)); return; }
+                const auto* mk2 = self->marker();
+                if (mk2 == nullptr || index >= (int) mk2->actions.size()) return;
+                auto actions = mk2->actions;
+                actions[(size_t) index] = toAction (t, m);
+                self->store (std::move (actions));
+            };
+            showMidiMessageEditor (std::move (o));
         }
 
         Engine& engine;
