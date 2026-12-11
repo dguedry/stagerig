@@ -2286,6 +2286,12 @@ public:
             curveBtn.setTooltip ("Draw the velocity curve by points, or type them (0,0;60,60;100,85;127,100), or paste two columns from a spreadsheet");
             addChildComponent (outputBox);
             addChildComponent (outputCap);
+            addChildComponent (noAudioNote);
+            noAudioNote.setColour (Label::textColourId, textDim);
+            noAudioNote.setFont (FontOptions (12.5f, Font::italic));
+            noAudioNote.setMinimumHorizontalScale (0.8f);
+            noAudioNote.setText ("Its sound goes from the device to your mixer. To bring it in here for effects, level and pan: "
+                                 "Device... > Audio comes back on.", dontSendNotification);
             outputBox.setTooltip ("Which output this instrument plays on. Normally its keyboard's. One of its own takes it there "
                                   "straight after its own effects, level and pan, past the sound's and the keyboard's effects (its sends still reach the send effects): "
                                   "the piano on 1-2 and the organ on 3-4 from one keyboard, for the desk to balance.");
@@ -2521,7 +2527,7 @@ public:
                    sound here (another keyboard's or a shared instrument's
                    sound is played, and placed, where that one is). */
                 const auto& setup = panel.engine.getSetup();
-                const bool want = setup.outputs.size() > 1 && ! inputSlot && ! shared;
+                const bool want = setup.outputs.size() > 1 && ! inputSlot && ! shared && ! (external && def.returnLeft < 0);
                 if (want)
                 {
                     outputBox.clear (dontSendNotification);
@@ -2580,7 +2586,17 @@ public:
             gain.setTooltip (shared ? "A shared instrument's level is set in its own window, for each channel" : "Level of this instrument, after its effects. Drag, or double-click for 0 dB.");
             pan.setTooltip (shared ? "A shared instrument's pan is set in its own window, for each channel" : "Where this instrument sits left to right. Double-click for centre.");
             outCh.setItemEnabled (1, ! shared);         // a shared instrument is always played on a channel of its own
-            chain.setVisible (! shared);
+            /* A MIDI device's sound is StageRig's only once it comes back on interface inputs:
+               till then level, pan and effects would do nothing, so they are not shown. */
+            if (const bool none = external && def.returnLeft < 0; none != noAudio)
+            {
+                noAudio = none;
+                for (auto* c : std::initializer_list<Component*> { &gain, &gainCap, &pan, &panCap })
+                    c->setVisible (! none);
+                noAudioNote.setVisible (none);
+                resized();
+            }
+            chain.setVisible (! shared && ! noAudio);
             knobsBtn.setVisible (def.isPlugin());
             soundsBtn.setVisible (def.isPlugin() && loaded);
             if (def.isPlugin())
@@ -2603,7 +2619,7 @@ public:
         void mouseDown (const MouseEvent&) override { panel.owner.playInstrumentFromKeyboard (index); }
 
         int midiChainHeight() const { const int h = midiChain.preferredHeight(); return h > 0 ? h + 2 : 0; }
-        int preferredHeight() const { return slotHeaderHeight + midiChainHeight() + (chain.isVisible() ? chain.preferredHeight() : 0) + 4; }
+        int preferredHeight() const { return slotHeaderHeight + midiChainHeight() + (chain.isVisible() ? chain.preferredHeight() : 0) + (noAudio ? 22 : 0) + 4; }
 
         void updateVelCaption()
         {
@@ -2646,7 +2662,15 @@ public:
                 cap.setBounds (caps.removeFromLeft (cw).reduced (2, 0));
                 control.setBounds (bottom.removeFromLeft (cw).reduced (2, 0));
             };
-            if (showsOutput)
+            if (noAudio)
+            {
+                // Notes only: what reaches the device, nothing about a sound that is not here.
+                column (16, transposeCap, transpose);
+                column (34, inChCap, inCh);
+                chCap.setBounds (caps.removeFromLeft (w * 25 / 100).reduced (2, 0));
+                outCh.setBounds (bottom.removeFromLeft (w * 25 / 100).reduced (2, 0));
+            }
+            else if (showsOutput)
             {
                 column (16, gainCap, gain);
                 column (10, panCap, pan);
@@ -2679,6 +2703,7 @@ public:
             r.removeFromTop (6);
             if (const int mh = midiChainHeight(); mh > 0)
                 midiChain.setBounds (r.removeFromTop (mh).withTrimmedLeft (24).withTrimmedBottom (2));
+            if (noAudio) noAudioNote.setBounds (r.removeFromTop (20).withTrimmedLeft (24));
             chain.setBounds (r.withTrimmedLeft (24));
         }
 
@@ -2866,6 +2891,8 @@ public:
         Label gainCap, transposeCap, keysCap, chCap, inChCap, panCap, velCap, curveCap, outputCap;
         ComboBox outCh, outputBox;
         bool showsOutput = false;      // only with more than one output to choose from
+        bool noAudio = false;          // a MIDI device whose sound does not come back: notes only
+        Label noAudioNote;
         TextButton inCh { "All channels" };
         TextButton guiBtn { "Window" }, knobsBtn { "Knobs" }, soundsBtn { "Presets..." }, removeBtn { "X" };
         EffectChainComponent midiChain, chain;

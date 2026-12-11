@@ -683,7 +683,7 @@ transpose, curve and channels decide which notes enter at all. Left to right:
 | **Knobs** | What the keyboard's eight knobs turn on this plugin, shown as the eight knobs, and how its keys light. The same on any keyboard and in every sound with the plugin (see *Keyboards: knobs, buttons, screens and lights*). Plugins only. |
 | **Window** | Opens the plugin's own window. Shows **Reload** instead if the plugin crashed and was left off (see *When something fails on stage*); a MIDI device has **Device...** here, the General MIDI player **Presets...**. |
 | **X** | Removes the instrument, and asks first. |
-| **LEVEL** | Level of this instrument, applied after its effects, from -60 to +12 dB. Double-click for 0 dB. |
+| **LEVEL** | Level of this instrument, applied after its effects, from -60 to +12 dB. Double-click for 0 dB. A MIDI device shows it (with **PAN**, **TO OUTPUT** and its effects) only once its audio comes back on interface inputs (see *MIDI devices*). |
 | **PAN** | Stereo position, `centre`, `L 40`, `R 25`. Double-click for centre. |
 | **TRANSPOSE** | Shifts this instrument's incoming notes in semitones, up to three octaves either way; `+12 st` is an octave up. (A song's **Transpose** is a different thing: it shifts every keyboard for that number. See *Making a song*.) |
 | **FROM CHANNEL** | Which MIDI channels this instrument takes notes from: *All channels*, normally, or any set of them: the first channel you pick means that one alone, each pick after it adds or removes one, and unticking the last goes back to all. With the input on *All channels*, one sound can give each channel its own instruments -- see *Routing by channel* below. |
@@ -1050,6 +1050,13 @@ to it:
 - **Audio comes back on** -- the interface inputs the instrument's outputs are
   plugged into. Then what it plays joins the sound: its effects, gain, pan and
   output, like a plugin. *None* leaves it to go to the desk on its own.
+
+Until its audio comes back, a MIDI device's row shows only what reaches the
+device -- transpose, channels, key and velocity ranges, the velocity curve
+and its MIDI chain -- and a line saying its sound goes from the device to
+your mixer. **LEVEL**, **PAN**, **TO OUTPUT** and its effects appear once
+**Audio comes back on** names the inputs, because only then is there a sound
+in StageRig for them to work on.
 
 ### A sound's actions: as it is chosen, and as it is left
 
