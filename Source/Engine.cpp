@@ -421,6 +421,7 @@ struct Engine::OutputRuntime
     std::atomic<float> gain { 1.0f };
     std::atomic<float> peak { 0.0f };            // for the mixer's meter
     std::atomic<int> left { 0 }, right { 1 }, volumeCC { 0 };
+    std::atomic<float> pedalTop { 1.0f };        // the gain with the volume pedal all the way up
     AudioBuffer<float> mix;
     perf::Takeover volumeTakeover;               // the MIDI thread's: a fader's hold on the volume
 };
@@ -2182,6 +2183,7 @@ void Engine::buildOutputs()
         rt->left.store (def.left);
         rt->right.store (def.right);
         rt->volumeCC.store (def.volumeCC);
+        rt->pedalTop.store (Decibels::decibelsToGain (def.pedalTopDb));
         for (int e = 0; e < (int) def.chain.effects.size(); ++e)
             rt->chain.effects.push_back (buildEffect (outputAddress (o), 0, -1, e, def.chain.effects[(size_t) e]));
         built.push_back (std::move (rt));
@@ -2473,6 +2475,15 @@ void Engine::setOutputVolumeCC (int output, int cc)
     }
     setup.outputs[(size_t) output].volumeCC = cc;
     outputs[(size_t) output]->volumeCC.store (cc);
+    listeners.call ([] (Listener& l) { l.outputsChanged(); l.setupChanged(); });
+}
+
+void Engine::setOutputPedalTopDb (int output, float dB)
+{
+    if (output < 0 || output >= (int) setup.outputs.size()) return;
+    dB = jlimit (0.0f, 12.0f, dB);
+    setup.outputs[(size_t) output].pedalTopDb = dB;
+    outputs[(size_t) output]->pedalTop.store (Decibels::decibelsToGain (dB));
     listeners.call ([] (Listener& l) { l.outputsChanged(); l.setupChanged(); });
 }
 
@@ -4745,6 +4756,45 @@ void Engine::copyProgram (int inputIndex, int from, int to)
     notifyContent (inputIndex, to);
 }
 
+void Engine::moveProgram (int inputIndex, int from, int to)
+{
+    if (! validInput (inputIndex) || ! validProgram (from) || ! validProgram (to) || from == to) return;
+    auto& rt = *runtimes[(size_t) inputIndex];
+    auto& in = setup.inputs[(size_t) inputIndex];
+    const auto other = [from, to] (int p) { return p == from ? to : p == to ? from : p; };
+
+    // Both as they sound now, then out of the way: their plugins are made again at their new numbers.
+    const bool loadedFrom = getLoaded (inputIndex, from) != nullptr, loadedTo = getLoaded (inputIndex, to) != nullptr;
+    const int active = rt.active != nullptr ? rt.active->program : -1;
+    unloadProgram (rt, from);       // each keeps what was changed in it (unloadProgram captures it)
+    unloadProgram (rt, to);
+    std::swap (in.programs[(size_t) from], in.programs[(size_t) to]);
+
+    // Everything that names them by number follows: the songs, their parts' actions, and the sound the keyboard is on.
+    for (auto& song : setup.songs)
+    {
+        if (inputIndex < (int) song.programs.size()) song.programs[(size_t) inputIndex] = other (song.programs[(size_t) inputIndex]);
+        for (auto& marker : song.markers)
+            for (auto& a : marker.actions)
+                if ((a.kind == ActionDef::Kind::program || a.kind == ActionDef::Kind::effect || a.kind == ActionDef::Kind::instrument
+                     || a.kind == ActionDef::Kind::preset) && a.input == inputIndex && a.program >= 0)
+                    a.program = other (a.program);
+    }
+    in.currentProgram = other (in.currentProgram);
+
+    if (loadedFrom || active == from) ensureProgramLoaded (inputIndex, to);
+    if (loadedTo || active == to)     ensureProgramLoaded (inputIndex, from);
+    if (active == from || active == to)
+    {
+        auto* now = getLoaded (inputIndex, other (active));
+        const ScopedLock sl (lock);
+        rt.active = now;
+    }
+    notifyContent (inputIndex, from);
+    notifyContent (inputIndex, to);
+    listeners.call ([&] (Listener& l) { l.programChanged (inputIndex, in.currentProgram); l.setupChanged(); });
+}
+
 ProgramDef Engine::captureProgram (int inputIndex, int program)
 {
     if (! validInput (inputIndex) || ! validProgram (program)) return {};
@@ -6887,7 +6937,8 @@ void Engine::handleAsyncUpdate()
                 {
                     // b: the exact place from a MIDI 2.0 keyboard, in 24 bits plus one, so the model lands where the gain did.
                     const float f = e.b > 0 ? (float) (e.b - 1) / 16777215.0f : (float) e.a / 127.0f;
-                    setup.outputs[(size_t) e.input].gainDb = Decibels::gainToDecibels (f * f, -60.0f);
+                    auto& od = setup.outputs[(size_t) e.input];
+                    od.gainDb = Decibels::gainToDecibels (f * f * Decibels::decibelsToGain (od.pedalTopDb), -60.0f);
                     listeners.call ([] (Listener& l) { l.outputsChanged(); });
                 }
                 break;
@@ -7458,11 +7509,12 @@ void Engine::routeMidi (InputRuntime& in, int i, const MidiMessage& m, int64 exa
             {
                 auto& out = *outputs[(size_t) o];
                 const float knob = exactValue >= 0.0f ? exactValue : (float) m.getControllerValue() / 127.0f;
-                // Where the fader is now, in the fader's terms: the volume may have been moved on the screen or by a part.
-                const float f = out.volumeTakeover.move (knob, std::sqrt (jmax (0.0f, out.gain.load (std::memory_order_relaxed))),
+                // Where the pedal's travel has the volume now: it may have been moved on the screen or by a part.
+                const float top = jmax (1.0f, out.pedalTop.load (std::memory_order_relaxed));
+                const float f = out.volumeTakeover.move (knob, std::sqrt (jmax (0.0f, out.gain.load (std::memory_order_relaxed)) / top),
                                                          perf::takeoverTolerance (0), takeoverOf (i), Time::getMillisecondCounter());
                 if (f < 0.0f) return;                              // waiting for the fader to reach the volume
-                out.gain.store (f * f);          // a fader's taper: half way is -12 dB
+                out.gain.store (f * f * top);    // a fader's taper (half way is 12 dB under the top), up to the pedal's top
                 postEvent ({ Event::outputVolume, o, roundToInt (f * 127.0f), (int) (f * 16777215.0f) + 1, 0, 0 });
                 return;
             }

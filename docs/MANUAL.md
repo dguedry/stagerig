@@ -159,7 +159,7 @@ everything** (Ctrl+A).
 | **Toolbar** (top) | **New**, **Open...**, **Save**, **Save As...**, **Tablet**, **Help**, **Audio...**, **Plugins...**, **Options**, the tempo and **Tap**, **Tail** with its seconds bar, the **Songs**, **Perform**, **Stage** and **Keys** toggles, **PANIC**. |
 | **Songs** (far left, on by default) | Every song on top, the running order of the chosen set list below, and the backing track's **Play**. |
 | **Inputs** (left) | Your keyboards and audio inputs. Select one to edit its sounds; its name, device, channel and Program Change settings are below the list. |
-| **Sounds** (middle) | The 128 sounds of the selected input. Clicking one activates it. The name box, the group box, **Copy**, **Paste** and **Clear** are below. |
+| **Sounds** (middle) | The 128 sounds of the selected input. Clicking one activates it. The name box, the group box, **Copy**, **Paste**, **Move...** and **Clear** are below. |
 | **Instruments** (right, top) | The instruments of the current sound, each with its controls, MIDI chain and effects, then **EFFECTS ON THE WHOLE SOUND** and **SENDS**. |
 | **Controls** (right, bottom) | Two tabs. **This sound**: knobs and pedals mapped to plugin parameters in this sound, with Learn and Suggest. **Everywhere, and each keyboard**: every pedal and button job, and each keyboard's knobs. |
 | **Keys** (bottom, optional) | An on-screen keyboard for trying sounds without a controller. |
@@ -465,9 +465,14 @@ sound says *straight through* or how many effects it has.
 - **Name** it in the box below the list. Names appear in the list and make a
   set list readable from a distance.
 - **Copy** / **Paste** duplicate a whole sound, including plugin state, to
-  another number. This is the fast way to make a variation of a sound. To move
-  a sound to another number: **Copy**, click the new number, **Paste**, then
-  **Clear** the old one.
+  another number. This is the fast way to make a variation of a sound.
+- **Move...** puts the sound at another number, to put a sound set in order.
+  Choose the number: an empty one takes it, and a sound already there swaps
+  places with it. The songs and their parts follow, so every song still
+  plays what it did, and the keyboard stays on the sound. A program change
+  from a keyboard or a sheet-music app picks by number, so send the new
+  number to get it there. Moving reloads the two sounds as they are saved:
+  a level changed only for the part in play goes back to the sound's own.
 - **Clear** empties a sound, and asks first. **Paste** does not ask: it
   replaces whatever was at that number.
 
@@ -1585,7 +1590,13 @@ can be more:
   **Everywhere, and each keyboard** tab in the main window (behind this
   window, if it is in the way), whose **OUTPUT VOLUME** rows have **Learn** and **Forget** for
   each output. It works on any keyboard and channel, and any value counts
-  (a fader is not a press). A fader taper: half way is -12 dB.
+  (a fader is not a press). A fader taper: half way is -12 dB under the
+  top. The top is 0 dB unless you choose more: once a pedal is taught, the
+  box beside it (**Pedal up: 0 dB**) goes up to +12 dB, for a quiet room or
+  an interface that needs the push. The pedal takes over the volume as the
+  rig's **When a knob is not where the value is** says (Pickup unless you
+  change it), so after a move of the volume on the screen it waits until
+  it gets there.
 
 The tablet's **GUI** chooser lists an output's master effects under every input
 that lands on it, along with the input's own effects and the send effects its
@@ -3646,6 +3657,7 @@ tempo and first beat and quits.
 | Action | Where |
 |---|---|
 | Double-click a level, pan, transpose or curve bar | Resets it to its neutral value. So do a master volume, a return level and an input trim (0 dB), the on-screen pitch wheel (centre) and a sound's send (-12 dB). |
+| Click a bar without dragging | Opens its number for typing, a moment later (a second click in that moment is a double-click, which resets it instead). |
 | Drag a range slider's handles | Sets the low and high ends of a key or velocity range. |
 | Type in the parameter picker | Filters thousands of parameters; arrows and Page keys move, Return picks, Escape cancels. Return, Space or Down opens it from the keyboard. |
 | `A S D F G H J K` / `W E T Y U` | White and black keys on the on-screen keyboard. |

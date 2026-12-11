@@ -4880,6 +4880,17 @@ int main()
             CHECK (std::abs (c - Decibels::gainToDecibels (std::pow (50.0f / 127.0f, 2.0f), -60.0f)) < 0.1f);
             CHECK (std::abs (pedal (127)) < 0.01f);
             engine.setKnobTakeover (2);
+
+            // A pedal whose top is +3 dB: all the way up is +3, half way 12 dB under that; saved with the output.
+            engine.setOutputPedalTopDb (mon, 3.0f);
+            const float up = pedal (127);
+            const float half = pedal (64);
+            std::printf ("     pedal's top +3 dB: up %.2f dB, half way %.2f dB\n", up, half);
+            CHECK (std::abs (up - 3.0f) < 0.05f);
+            CHECK (std::abs (half - (3.0f + Decibels::gainToDecibels (std::pow (64.0f / 127.0f, 2.0f)))) < 0.1f);
+            CHECK (std::abs (Setup::fromVar (engine.captureSetup().toVar()).outputs[(size_t) mon].pedalTopDb - 3.0f) < 1e-4f);
+            engine.setOutputPedalTopDb (mon, 0.0f);
+            CHECK (std::abs (pedal (127)) < 0.01f);
         }
 
         /* An instrument on an output of its own: the keyboard is on Monitors,
@@ -4899,6 +4910,40 @@ int main()
             engine.setSlotOutput (0, 70, 0, 7);            // not an output: the keyboard's
             CHECK (engine.getSetup().inputs[0].programs[70].slots[0].output == -1);
             engine.setSlotOutput (0, 70, 0, mon);          // on the output about to go: back to the keyboard's with it
+        }
+
+        /* Moving a sound: to an empty number it goes, the songs and their parts'
+           actions follow, the keyboard stays on it, and it still plays. Onto a
+           number with a sound, the two swap. */
+        {
+            const int song = engine.addSong ("Move me");
+            engine.setSongProgram (song, 0, 70);
+            MarkerDef mk; mk.name = "Verse";
+            ActionDef act; act.kind = ActionDef::Kind::program; act.input = 0; act.program = 70;
+            mk.actions.push_back (act);
+            engine.setSongMarkers (song, { mk });
+            engine.clearProgram (0, 71);
+            engine.setProgramName (0, 72, "Other");
+            CHECK (engine.getSetup().inputs[0].currentProgram == 70);
+            engine.moveProgram (0, 70, 71); settle();
+            const auto& s1 = engine.getSetup();
+            CHECK (s1.inputs[0].programs[71].slots.size() == 1 && s1.inputs[0].programs[70].isEmpty());
+            CHECK (s1.inputs[0].currentProgram == 71 && engine.isProgramLoaded (0, 71));
+            CHECK (s1.songs[(size_t) song].programFor (0) == 71 && s1.songs[(size_t) song].markers[0].actions[0].program == 71);
+            engine.injectMidi (0, MidiMessage::noteOn (1, 60, (uint8) 100));   // the held note went with the plugin it was in
+            const auto moved = levels (8);
+            std::printf ("     moved to 71: still plays, ch3 %.3f\n", moved[2]);
+            CHECK (moved[2] > 0.02f);
+            engine.moveProgram (0, 71, 72); settle();
+            const auto& s2 = engine.getSetup();
+            CHECK (s2.inputs[0].programs[72].slots.size() == 1 && s2.inputs[0].programs[71].name == "Other");
+            CHECK (s2.inputs[0].currentProgram == 72 && s2.songs[(size_t) song].programFor (0) == 72);
+            engine.moveProgram (0, 72, 70); settle();
+            engine.clearProgram (0, 72);
+            CHECK (engine.getSetup().inputs[0].currentProgram == 70 && engine.getSetup().inputs[0].programs[70].slots.size() == 1);
+            engine.injectMidi (0, MidiMessage::noteOn (1, 60, (uint8) 100));   // held again, as the checks after this one expect
+            CHECK (levels (8)[2] > 0.02f);
+            engine.removeSong (song);
         }
 
         // Removing the output puts its input back on Main (1+2).

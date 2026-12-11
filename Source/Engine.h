@@ -341,6 +341,8 @@ public:
     float takeOutputPeak (int output);
     /** A controller, on any input and channel, that moves this output's volume; 0 = none. */
     void setOutputVolumeCC (int output, int cc);
+    /** How loud the output is with its volume pedal all the way up: 0 dB (as before) to +12 dB. */
+    void setOutputPedalTopDb (int output, float dB);
     /** The next controller to arrive becomes that output's volume control. -1 cancels. */
     void armOutputVolumeLearn (int output);
     bool isOutputVolumeLearnArmed() const        { return outputLearn.load() >= 0; }
@@ -671,6 +673,10 @@ public:
     /** Whether the input's program in play holds a key or the sustain pedal (as the audio thread last saw it; for tests). */
     bool isHoldingNotes (int inputIndex) const;
     void copyProgram (int inputIndex, int from, int to);
+    /** Sound `from` to number `to`, and whatever was at `to` to `from` (nothing,
+        for an empty one): a move. The songs, their parts' actions and the
+        sound the keyboard is on follow it, so nothing plays anything else. */
+    void moveProgram (int inputIndex, int from, int to);
     void clearProgram (int inputIndex, int program);
     /** The program as it sounds now, its plugins' state pulled in: to save it as a sound. */
     ProgramDef captureProgram (int inputIndex, int program);

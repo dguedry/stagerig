@@ -748,6 +748,47 @@ public:
                        + "?\n\nIts instruments, effects and mappings go. There is no undo.", "Empty", [this, in, p] { engine.clearProgram (in, p); });
         };
         pasteBtn.setEnabled (false);
+
+        addAndMakeVisible (moveBtn);
+        moveBtn.setTooltip ("Move this sound to another number; a sound already there takes this one's place. Songs and their parts follow it.");
+        moveBtn.onClick = [this] { askMove(); };
+    }
+
+    /** Where to move the sound being edited: every number, with what is there. */
+    void askMove()
+    {
+        const int in = owner.getSelectedInput(), from = owner.getEditedProgram();
+        const auto& inputs = engine.getSetup().inputs;
+        if (in < 0 || in >= (int) inputs.size() || from < 0 || from >= InputDef::numPrograms) return;
+        const auto& progs = inputs[(size_t) in].programs;
+        auto* w = new AlertWindow ("Move sound",
+                                   "Move " + programTitle (from, progs[(size_t) from]) + " to number:\n\n"
+                                   "A sound already there swaps places with it. Songs and their parts follow both, "
+                                   "but a program change from a keyboard or a sheet-music app picks by number: "
+                                   "send the new number to get it.",
+                                   MessageBoxIconType::NoIcon);
+        StringArray choices;
+        int firstEmpty = -1;
+        for (int p = 0; p < InputDef::numPrograms; ++p)
+        {
+            const bool empty = progs[(size_t) p].isEmpty() && progs[(size_t) p].name.isEmpty();
+            if (empty && firstEmpty < 0 && p > from) firstEmpty = p;
+            choices.add (String (p).paddedLeft ('0', 3) + (p == from ? "  (this one)" : empty ? "  (empty)" : "  " + progs[(size_t) p].name + "  (swaps)"));
+        }
+        w->addComboBox ("to", choices, "Number");
+        if (auto* box = w->getComboBoxComponent ("to")) box->setSelectedItemIndex (firstEmpty >= 0 ? firstEmpty : from);
+        w->addButton ("Move", 1, KeyPress (KeyPress::returnKey));
+        w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+        w->enterModalState (true, ModalCallbackFunction::create ([&engine = engine, &owner = owner, w, in, from] (int r)
+        {
+            std::unique_ptr<AlertWindow> owned (w);
+            if (r == 0) return;
+            const int to = w->getComboBoxComponent ("to") != nullptr ? w->getComboBoxComponent ("to")->getSelectedItemIndex() : -1;
+            if (to < 0 || to == from || in >= (int) engine.getSetup().inputs.size()) return;
+            engine.moveProgram (in, from, to);
+            owner.markDirty();
+            owner.showStatus ("Sound " + String (from).paddedLeft ('0', 3) + " is now " + String (to).paddedLeft ('0', 3) + ".");
+        }));
     }
 
     void refresh()
@@ -756,6 +797,7 @@ public:
         const int in = owner.getSelectedInput();
         const bool valid = in >= 0 && in < (int) inputs.size();
         list.setEnabled (valid);
+        moveBtn.setEnabled (valid && ! inputs[(size_t) in].isTrack());
         nameEditor.setEnabled (valid);
         header.setText (valid && inputs[(size_t) in].isTrack() ? "SOUNDS  (the backing track gets one per song; the song chooses it)" : "SOUNDS  (click one to switch)", dontSendNotification);
         if (valid)
@@ -785,9 +827,10 @@ public:
         nameEditor.setBounds (r.removeFromBottom (24));
         r.removeFromBottom (4);
         list.setBounds (r);
-        const int w = bottom.getWidth() / 3;
+        const int w = bottom.getWidth() / 4;
         copyBtn.setBounds (bottom.removeFromLeft (w).reduced (2, 0));
         pasteBtn.setBounds (bottom.removeFromLeft (w).reduced (2, 0));
+        moveBtn.setBounds (bottom.removeFromLeft (w).reduced (2, 0));
         clearBtn.setBounds (bottom.reduced (2, 0));
     }
 
@@ -859,7 +902,7 @@ private:
     ListBox list;
     TextEditor nameEditor, groupEditor;
     TextButton groupBtn { "v" };
-    TextButton copyBtn { "Copy" }, pasteBtn { "Paste" }, clearBtn { "Clear" };
+    TextButton copyBtn { "Copy" }, pasteBtn { "Paste" }, moveBtn { "Move..." }, clearBtn { "Clear" };
     int clipboard = -1;
 };
 
@@ -1779,6 +1822,16 @@ public:
         pedalsBtn.setTooltip ("Teach a pedal or knob to move this output's volume: it shows the Controls panel's list of every pedal and button job, in the main window");
         pedalsBtn.onClick = [this] { owner.showPedals(); };
 
+        // How loud the pedal takes it at the top: 0 dB as always, or more, for a quiet room or a quiet interface.
+        addAndMakeVisible (topBox);
+        for (int db : { 0, 1, 2, 3, 4, 6, 9, 12 })
+            topBox.addItem ("Pedal up: " + (db == 0 ? String ("0 dB") : "+" + String (db) + " dB"), 100 + db);
+        topBox.setTooltip ("How loud this output is with its volume pedal or knob all the way up");
+        topBox.onChange = [this]
+        {
+            if (int s = list.getSelectedRow(); s >= 0 && topBox.getSelectedId() >= 100) { engine.setOutputPedalTopDb (s, (float) (topBox.getSelectedId() - 100)); owner.markDirty(); }
+        };
+
         for (auto* l : { &nameLabel, &channelsLabel, &volumeLabel, &ccLabel, &chainLabel })
         {
             addAndMakeVisible (l);
@@ -1803,14 +1856,20 @@ public:
         const auto& outs = engine.getSetup().outputs;
         const int s = list.getSelectedRow();
         const bool valid = s >= 0 && s < (int) outs.size();
-        for (auto* c : std::initializer_list<Component*> { &nameEditor, &channelsBox, &volume, &pedalsBtn, &chain })
+        for (auto* c : std::initializer_list<Component*> { &nameEditor, &channelsBox, &volume, &pedalsBtn, &topBox, &chain })
             c->setEnabled (valid);
         removeBtn.setEnabled (valid && outs.size() > 1);
         if (! valid) return;
         const auto& def = outs[(size_t) s];
         if (nameEditor.getText() != def.name) nameEditor.setText (def.name, dontSendNotification);
         volume.setValue (def.gainDb, dontSendNotification);
-        ccLabel.setText (def.volumeCC > 0 ? "Volume follows CC " + String (def.volumeCC) : "No pedal or knob moves this volume yet", dontSendNotification);
+        ccLabel.setText (def.volumeCC > 0 ? "Follows CC " + String (def.volumeCC) : "No pedal or knob moves this volume yet", dontSendNotification);
+        {
+            const int id = 100 + roundToInt (def.pedalTopDb);
+            if (topBox.indexOfItemId (id) >= 0) topBox.setSelectedId (id, dontSendNotification);
+            else topBox.setText ("Pedal up: +" + String (def.pedalTopDb, 1) + " dB", dontSendNotification);
+            topBox.setVisible (def.volumeCC > 0);
+        }
 
         const auto names = engine.getAudioOutputChannelNames();
         channelsBox.clear (dontSendNotification);
@@ -1843,8 +1902,9 @@ public:
         channelsBox.setBounds (r.removeFromTop (24)); r.removeFromTop (8);
         volumeLabel.setBounds (r.removeFromTop (16));
         auto vr = r.removeFromTop (24);
-        volume.setBounds (vr.removeFromLeft (jmax (120, vr.getWidth() - 300))); vr.removeFromLeft (8);
+        volume.setBounds (vr.removeFromLeft (jmax (120, vr.getWidth() - 450))); vr.removeFromLeft (8);
         pedalsBtn.setBounds (vr.removeFromLeft (90)); vr.removeFromLeft (8);
+        if (topBox.isVisible()) { topBox.setBounds (vr.removeFromRight (150)); vr.removeFromRight (8); }
         ccLabel.setBounds (vr);
         r.removeFromTop (12);
         chainLabel.setBounds (r.removeFromTop (20));
@@ -1894,6 +1954,7 @@ private:
     ComboBox channelsBox;
     Slider volume;
     TextButton pedalsBtn { "Pedals..." };
+    ComboBox topBox;
     EffectChainComponent chain;
 };
 

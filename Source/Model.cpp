@@ -576,6 +576,7 @@ var OutputDef::toVar() const
     o->setProperty ("right", right);
     if (gainDb != 0.0f) o->setProperty ("gainDb", gainDb);
     if (volumeCC > 0)   o->setProperty ("volumeCC", volumeCC);
+    if (pedalTopDb != 0.0f) o->setProperty ("pedalTopDb", pedalTopDb);
     o->setProperty ("effects", effectsToVar (chain.effects));
     panelToVar (*o, chain.panel);
     return var (o);
@@ -589,6 +590,7 @@ OutputDef OutputDef::fromVar (const var& v)
     d.right    = jlimit (-1, 63, prop<int> (v, "right", 1));
     d.gainDb   = (float) prop<double> (v, "gainDb", 0.0);
     d.volumeCC = jlimit (0, 127, prop<int> (v, "volumeCC", 0));
+    d.pedalTopDb = jlimit (0.0f, 12.0f, (float) prop<double> (v, "pedalTopDb", 0.0));
     d.chain.effects = effectsFromVar (v);
     d.chain.panel = panelFromVar (v);
     return d;

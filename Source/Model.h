@@ -375,9 +375,10 @@ struct OutputDef
     int left = 0, right = 1;          // device output channels, 0-based
     float gainDb = 0.0f;              // the master volume
     int volumeCC = 0;                 // controller that moves it, on any input and channel; 0 = none
+    float pedalTopDb = 0.0f;          // the volume with that pedal all the way up, 0..+12 dB
     ProgramDef chain;
 
-    bool isDefault() const { return name == "Main" && left == 0 && right == 1 && gainDb == 0.0f && volumeCC == 0 && chain.effects.empty(); }
+    bool isDefault() const { return name == "Main" && left == 0 && right == 1 && gainDb == 0.0f && volumeCC == 0 && pedalTopDb == 0.0f && chain.effects.empty(); }
 
     juce::var toVar() const;
     static OutputDef fromVar (const juce::var&);

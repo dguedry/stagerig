@@ -7,6 +7,7 @@
 #include "HelpWindow.h"
 #include "LowLatency.h"
 #include "Theme.h"
+#include "BarLook.h"
 #include "Liveness.h"
 #include "BinaryData.h"
 #include <cstdio>
@@ -58,6 +59,8 @@ public:
            is a plain send(), and SIGPIPE's default is to terminate, silently,
            with no core. Treat it as the write error it is. */
         std::signal (SIGPIPE, SIG_IGN);
+
+        juce::LookAndFeel::setDefaultLookAndFeel (&barLook);     // before any window: every bar's double-click resets it (BarLook.h)
 
         // StageRig's own colours for everything JUCE draws by itself (Theme.h).
         if (auto* look = dynamic_cast<juce::LookAndFeel_V4*> (&juce::LookAndFeel::getDefaultLookAndFeel()))
@@ -236,6 +239,7 @@ public:
         perf::HelpWindow::close();   // a help window must not outlive the app
         mainWindow.reset();     // closes plugin editors and autosaves
         engine.reset();
+        juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
         host.reset();
         /* Put back whatever is held now: taken at start, or ticked in the Audio window
            since (which saved the clock as it was); unticked there, it is back already. */
@@ -328,6 +332,7 @@ public:
     };
 
 private:
+    perf::BarLook barLook;          // declared first: it outlives every window
     std::unique_ptr<juce::PropertiesFile> settings;
     perf::LowLatency::ClockState previousClock;
     bool clockTakenOver = false;
