@@ -504,6 +504,51 @@ PanelKnob PanelKnob::fromVar (const var& v)
 }
 
 //==============================================================================
+var SoundMessage::toVar() const
+{
+    auto* o = new DynamicObject();
+    if (whenLeft) o->setProperty ("whenLeft", true);
+    if (slot >= 0)
+    {
+        o->setProperty ("slot", slot);
+        if (effect >= 0) o->setProperty ("effect", effect);
+    }
+    else
+    {
+        o->setProperty ("port", portIdentifier);
+        o->setProperty ("portName", portName);
+        o->setProperty ("channel", channel);
+    }
+    o->setProperty ("type", type == Type::patch ? "patch" : type == Type::note ? "note" : "cc");
+    if (type == Type::patch)
+    {
+        if (bankMsb >= 0) o->setProperty ("bankMsb", bankMsb);
+        if (bankLsb >= 0) o->setProperty ("bankLsb", bankLsb);
+    }
+    o->setProperty ("data1", data1);
+    if (type != Type::patch) o->setProperty ("data2", data2);
+    return var (o);
+}
+
+SoundMessage SoundMessage::fromVar (const var& v)
+{
+    SoundMessage m;
+    m.whenLeft = prop<bool> (v, "whenLeft", false);
+    m.slot = jmax (-1, prop<int> (v, "slot", -1));
+    m.effect = m.slot >= 0 ? jmax (-1, prop<int> (v, "effect", -1)) : -1;
+    m.portIdentifier = propStr (v, "port");
+    m.portName = propStr (v, "portName");
+    m.channel = jlimit (1, 16, prop<int> (v, "channel", 1));
+    const auto t = propStr (v, "type");
+    m.type = t == "patch" ? Type::patch : t == "note" ? Type::note : Type::controller;
+    m.bankMsb = jlimit (-1, 127, prop<int> (v, "bankMsb", -1));
+    m.bankLsb = jlimit (-1, 127, prop<int> (v, "bankLsb", -1));
+    m.data1 = jlimit (m.type == Type::patch ? -1 : 0, 127, prop<int> (v, "data1", 0));   // a patch may be banks alone
+    m.data2 = jlimit (0, 127, prop<int> (v, "data2", 127));
+    return m;
+}
+
+//==============================================================================
 var ProgramDef::toVar() const
 {
     auto* o = new DynamicObject();
@@ -540,6 +585,12 @@ var ProgramDef::toVar() const
         }
         o->setProperty ("sends", sendArr);
     }
+    if (! messages.empty())     // only written when there are some
+    {
+        Array<var> arr;
+        for (auto& m : messages) arr.add (m.toVar());
+        o->setProperty ("messages", arr);
+    }
     return var (o);
 }
 
@@ -564,6 +615,8 @@ ProgramDef ProgramDef::fromVar (const var& v)
             sl.on = prop<bool> (sv, "on", true);
             p.sends.push_back (sl);
         }
+    if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("messages").getArray() : nullptr)
+        for (auto& mv : *arr) p.messages.push_back (SoundMessage::fromVar (mv));
     return p;
 }
 
@@ -1312,8 +1365,11 @@ ProgramDef Setup::standalone (const ProgramDef& def) const
         sd.sharedName.clear();
         if (sd.outChannel <= 0) sd.outChannel = 1;
     }
-    // Its sends name this setup's send effects, which another setup does not have.
+    // Its sends name this setup's send effects, which another setup does not have;
+    // a message to a port names this computer's, where its own devices' go with them.
     out.sends.clear();
+    out.messages.erase (std::remove_if (out.messages.begin(), out.messages.end(),
+                                        [] (const SoundMessage& m) { return ! m.ownDevice(); }), out.messages.end());
     out.mappings.erase (std::remove_if (out.mappings.begin(), out.mappings.end(),
                                         [] (const MappingDef& m) { return MappingDef::sendOf (m.slot) >= 0; }), out.mappings.end());
     return out;

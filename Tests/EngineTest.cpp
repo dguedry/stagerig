@@ -7276,6 +7276,71 @@ int main()
 
             engine.clearProgram (0, 90);
 
+            // --- a sound's MIDI messages: as it is chosen, after its patch, and as it is left ---
+            {
+                engine.clearProgram (0, 92);
+                engine.clearProgram (0, 93);
+                CHECK (engine.addExternalSlot (0, 92, port));
+                SoundMessage patch; patch.slot = 0; patch.type = SoundMessage::Type::patch; patch.bankMsb = 5; patch.data1 = 20;
+                SoundMessage vol; vol.slot = 0; vol.data1 = 7; vol.data2 = 99;
+                SoundMessage off; off.whenLeft = true; off.portIdentifier = port.identifier; off.portName = port.name; off.channel = 6; off.data1 = 80; off.data2 = 0;
+                engine.setSoundMessages (0, 92, { vol, off, patch });        // the patch is the instrument's recall, whatever its place
+                const auto& d92 = engine.getSetup().inputs[0].programs[92];
+                CHECK (d92.slots[0].bankMsb == 5 && d92.slots[0].patch == 20 && d92.slots[0].bankLsb == -1 && d92.messages.size() == 2);
+                const auto shown = engine.soundMessages (0, 92);
+                CHECK (shown.size() == 3 && shown[0].type == SoundMessage::Type::patch && shown[0].data1 == 20 && shown[1].data1 == 7 && shown[2].whenLeft);
+                SoundMessage pedal; pedal.portIdentifier = port.identifier; pedal.portName = port.name; pedal.channel = 6; pedal.data1 = 81; pedal.data2 = 127;
+                engine.setSoundMessages (0, 93, { pedal });                   // a sound with nothing but a message
+                renderAndWait();
+
+                engine.selectProgram (0, 92);
+                auto chosen = renderAndWait();
+                int pcAt = -1, volAt = -1;
+                for (int i = 0; i < (int) chosen.size(); ++i)
+                {
+                    if (chosen[(size_t) i].isProgramChange() && chosen[(size_t) i].getProgramChangeNumber() == 20) pcAt = i;
+                    if (chosen[(size_t) i].isController() && chosen[(size_t) i].getControllerNumber() == 7 && chosen[(size_t) i].getControllerValue() == 99) volAt = i;
+                }
+                std::printf ("     sound chosen: %d messages, program at %d, volume at %d\n", (int) chosen.size(), pcAt, volAt);
+                CHECK (pcAt >= 0 && volAt > pcAt);                            // the volume lands on the patch
+                CHECK (! has (chosen, [] (const MidiMessage& m) { return m.isController() && m.getControllerNumber() == 80; }));
+
+                engine.selectProgram (0, 93);
+                auto left = renderAndWait();
+                CHECK (has (left, [] (const MidiMessage& m) { return m.isController() && m.getControllerNumber() == 80 && m.getControllerValue() == 0 && m.getChannel() == 6; }));
+                CHECK (has (left, [] (const MidiMessage& m) { return m.isController() && m.getControllerNumber() == 81 && m.getChannel() == 6; }));
+                int offAt = -1, onAt = -1;
+                for (int i = 0; i < (int) left.size(); ++i)
+                {
+                    if (left[(size_t) i].isController() && left[(size_t) i].getControllerNumber() == 80) offAt = i;
+                    if (left[(size_t) i].isController() && left[(size_t) i].getControllerNumber() == 81) onAt = i;
+                }
+                CHECK (offAt >= 0 && onAt > offAt);                           // the sound left goes first
+                CHECK (! has (left, [] (const MidiMessage& m) { return m.isProgramChange(); }));
+
+                engine.selectProgram (0, 93);                                 // the same sound again: nothing is left
+                CHECK (! has (renderAndWait(), [] (const MidiMessage& m) { return m.isController() && m.getControllerNumber() == 80; }));
+
+                // A note is a press, let go a moment later.
+                SoundMessage tap; tap.portIdentifier = port.identifier; tap.portName = port.name; tap.channel = 2; tap.type = SoundMessage::Type::note; tap.data1 = 40; tap.data2 = 90;
+                engine.sendSoundMessageNow (0, 93, tap);
+                auto pressed = renderAndWait();
+                CHECK (has (pressed, [] (const MidiMessage& m) { return m.isNoteOn() && m.getNoteNumber() == 40 && m.getChannel() == 2; }));
+                CHECK (has (pressed, [] (const MidiMessage& m) { return m.isNoteOff() && m.getNoteNumber() == 40; }));
+
+                // Saved and read back; the instrument removed takes its messages with it.
+                TemporaryFile mf (".stagerig.json");
+                CHECK (engine.captureSetup().saveToFile (mf.getFile()).wasOk());
+                Setup back3;
+                CHECK (Setup::loadFromFile (mf.getFile(), back3).wasOk());
+                CHECK (back3.inputs[0].programs[92].messages.size() == 2 && back3.inputs[0].programs[92].slots[0].patch == 20
+                       && back3.inputs[0].programs[93].messages.size() == 1);
+                engine.removeSlot (0, 92, 0);
+                CHECK (d92.messages.size() == 1 && d92.messages[0].whenLeft && ! d92.messages[0].ownDevice());
+                engine.clearProgram (0, 92);
+                engine.clearProgram (0, 93);
+            }
+
             // --- a slot's MIDI chain: a processor plugin and a send, before the sound ---
             perf::ClapPluginFormat clapFmt;
             OwnedArray<PluginDescription> found;

@@ -312,6 +312,33 @@ struct SendLevel
     bool isUsed() const { return gainDb > offDb; }
 };
 
+/** A MIDI message a sound sends as it is chosen or as it is left: a hardware
+    synth's volume after its patch, a pedal board's effect switched on with the
+    sound and off again after it. To one of the sound's own MIDI devices --
+    `slot` (an external instrument), or with `effect` a send block in that
+    instrument's MIDI chain -- on its port and channel, so it follows the
+    instrument; or to any port, named, on a channel of its own.
+
+    The bank and program an own device is switched to as the sound is chosen
+    are that instrument's patch recall (SlotDef / EffectDef bankMsb, bankLsb,
+    patch), which travels with it into ready sounds and the library;
+    Engine::soundMessages shows both as one list. */
+struct SoundMessage
+{
+    bool whenLeft = false;
+    int slot = -1, effect = -1;                // slot >= 0: the sound's own device
+    juce::String portIdentifier, portName;     // slot < 0: a port
+    int channel = 1;                           // slot < 0: 1-16
+    enum class Type { patch, controller, note };
+    Type type = Type::controller;
+    int bankMsb = -1, bankLsb = -1;            // patch: -1 = not sent
+    int data1 = 0, data2 = 127;                // patch: the program (0-127, -1 banks alone); controller: number, value; note: number, velocity
+
+    bool ownDevice() const { return slot >= 0; }
+    juce::var toVar() const;
+    static SoundMessage fromVar (const juce::var&);
+};
+
 //==============================================================================
 struct ProgramDef
 {
@@ -334,8 +361,11 @@ struct ProgramDef
         index; missing ones send nothing. */
     std::vector<SendLevel> sends;
     SendLevel sendLevel (int k) const { return k >= 0 && k < (int) sends.size() ? sends[(size_t) k] : SendLevel(); }
+    /** MIDI sent as it is chosen and as it is left (SoundMessage), in order;
+        an own device's bank and program are its instrument's patch recall. */
+    std::vector<SoundMessage> messages;
 
-    bool isEmpty() const { return slots.empty() && effects.empty(); }
+    bool isEmpty() const { return slots.empty() && effects.empty() && messages.empty(); }
 
     /** Chains are addressed by a slot number: -1 is the program's own chain,
         a slot's index its effects, and midiChainOf (slot) that slot's MIDI

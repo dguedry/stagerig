@@ -72,6 +72,16 @@ int main()
         ext.midiEffects = { arp, send };
         upper.programs[7].slots.push_back (ext);
 
+        // The sound's own MIDI messages: one to its own device, one to a pedal board as it is left.
+        SoundMessage vol; vol.slot = 0; vol.data1 = 7; vol.data2 = 100;
+        SoundMessage off; off.whenLeft = true; off.portIdentifier = "28-0"; off.portName = "Pedal board"; off.channel = 5; off.data1 = 80; off.data2 = 0;
+        SoundMessage pc; pc.portIdentifier = "28-0"; pc.portName = "Pedal board"; pc.type = SoundMessage::Type::patch; pc.bankMsb = 2; pc.data1 = -1;
+        SoundMessage tap; tap.slot = 0; tap.effect = 1; tap.type = SoundMessage::Type::note; tap.data1 = 36; tap.data2 = 90;
+        upper.programs[7].messages = { vol, off, pc, tap };
+        // A sound with messages alone is something: it is saved, and stepped to.
+        SoundMessage only; only.portIdentifier = "28-0"; only.portName = "Pedal board"; only.data1 = 81;
+        upper.programs[11].messages = { only };
+
         // The built-in MIDI effects, with their settings, on a GM instrument in program 9.
         SlotDef gm; gm.kind = SlotDef::Kind::gm;
         EffectDef arpB; arpB.kind = EffectDef::Kind::arpeggio; arpB.arpRate = 3; arpB.arpMode = 2; arpB.arpOctaves = 2; arpB.arpGate = 50; arpB.arpLatch = true;
@@ -249,6 +259,20 @@ int main()
                && ext.midiEffects[1].isSend() && ext.midiEffects[1].portIdentifier == "24-0" && ext.midiEffects[1].portName == "MicroFreak"
                && ext.midiEffects[1].channel == 4 && ext.midiEffects[1].patch == 12 && ext.midiEffects[1].bankMsb == -1 && ext.midiEffects[1].bypassed);
         CHECK (loaded.inputs[0].programs[5].slots[0].midiEffects.empty());
+        const auto& ms = loaded.inputs[0].programs[7].messages;
+        CHECK (ms.size() == 4);
+        if (ms.size() == 4)
+        {
+            CHECK (ms[0].ownDevice() && ms[0].slot == 0 && ms[0].effect == -1 && ! ms[0].whenLeft && ms[0].type == SoundMessage::Type::controller && ms[0].data1 == 7 && ms[0].data2 == 100);
+            CHECK (! ms[1].ownDevice() && ms[1].whenLeft && ms[1].portIdentifier == "28-0" && ms[1].portName == "Pedal board" && ms[1].channel == 5 && ms[1].data1 == 80 && ms[1].data2 == 0);
+            CHECK (ms[2].type == SoundMessage::Type::patch && ms[2].bankMsb == 2 && ms[2].bankLsb == -1 && ms[2].data1 == -1);
+            CHECK (ms[3].slot == 0 && ms[3].effect == 1 && ms[3].type == SoundMessage::Type::note && ms[3].data1 == 36 && ms[3].data2 == 90);
+        }
+        CHECK (! loaded.inputs[0].programs[11].isEmpty() && loaded.inputs[0].programs[11].messages.size() == 1 && loaded.inputs[0].programs[11].messages[0].data1 == 81);
+        // A sound taken out of the setup keeps the messages to its own devices, not those to this computer's ports.
+        const auto alone = loaded.standalone (loaded.inputs[0].programs[7]);
+        CHECK (alone.messages.size() == 2 && alone.messages[0].ownDevice() && alone.messages[1].ownDevice()
+               && alone.slots[0].bankMsb == 63 && alone.slots[0].patch == 9);
         // The MIDI chain is addressed through the slot number.
         CHECK (loaded.inputs[0].programs[7].chainFor (ProgramDef::midiChainOf (0)) == &ext.midiEffects);
         CHECK (ProgramDef::slotOfChain (ProgramDef::midiChainOf (3)) == 3 && ! ProgramDef::isMidiChain (3));

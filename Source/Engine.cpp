@@ -4685,8 +4685,13 @@ void Engine::selectProgram (int inputIndex, int program)
             in.active = next;
         }
     }
-    // External instruments switch to their patch with the program.
+    /* The sound left says goodbye first -- a pedal board's effect off --, then the
+       sound chosen: its devices to their patches, then its own messages after them,
+       so a synth's volume lands on the patch and not before it. */
+    if (outgoing != nullptr && validProgram (outgoing->program))
+        sendSoundMessages (*outgoing, setup.inputs[(size_t) inputIndex].programs[(size_t) outgoing->program], true);
     sendPatches (*next, setup.inputs[(size_t) inputIndex].programs[(size_t) program]);
+    sendSoundMessages (*next, setup.inputs[(size_t) inputIndex].programs[(size_t) program], false);
     ensureLentLoaded();                 // the programs its slots name on other inputs
 
     /* The outgoing program's state into the model, now that the new sound has
@@ -5339,6 +5344,11 @@ void Engine::removeSlot (int inputIndex, int program, int slotIndex)
     for (auto it = def.panel.begin(); it != def.panel.end();)      // its panel goes with it
     {
         if (it->slot == slotIndex)       it = def.panel.erase (it);
+        else { if (it->slot > slotIndex) --it->slot; ++it; }
+    }
+    for (auto it = def.messages.begin(); it != def.messages.end();)  // messages to its device go with it
+    {
+        if (it->ownDevice() && it->slot == slotIndex) it = def.messages.erase (it);
         else { if (it->slot > slotIndex) --it->slot; ++it; }
     }
     def.slots.erase (def.slots.begin() + slotIndex);
@@ -6042,6 +6052,13 @@ void Engine::removeEffect (int inputIndex, int program, int slot, int effect)
             ts.erase (std::remove_if (ts.begin(), ts.end(), [effect] (const PanelKnob::Target& t) { return t.effect == effect; }), ts.end());
             for (auto& t : ts) if (t.effect > effect) --t.effect;
         }
+    if (ProgramDef::isMidiChain (slot))     // messages to a send block go with it
+    {
+        const int owner = ProgramDef::slotOfChain (slot);
+        auto& ms = def.messages;
+        ms.erase (std::remove_if (ms.begin(), ms.end(), [&] (const SoundMessage& m) { return m.slot == owner && m.effect == effect; }), ms.end());
+        for (auto& m : ms) if (m.slot == owner && m.effect > effect) --m.effect;
+    }
     chainDef->erase (chainDef->begin() + effect);
     if (chainDef->empty())
         def.panel.erase (std::remove_if (def.panel.begin(), def.panel.end(), [slot] (const PanelKnob& k) { return k.slot == slot; }), def.panel.end());
@@ -6097,6 +6114,14 @@ void Engine::moveEffect (int inputIndex, int program, int slot, int from, int to
                 if (t.effect == from)                       t.effect = to;
                 else if (from < to && t.effect > from && t.effect <= to) --t.effect;
                 else if (to < from && t.effect >= to && t.effect < from) ++t.effect;
+            }
+    if (ProgramDef::isMidiChain (slot))
+        for (auto& m : def.messages)
+            if (m.ownDevice() && m.slot == ProgramDef::slotOfChain (slot) && m.effect >= 0)
+            {
+                if (m.effect == from)                       m.effect = to;
+                else if (from < to && m.effect > from && m.effect <= to) --m.effect;
+                else if (to < from && m.effect >= to && m.effect < from) ++m.effect;
             }
 
     if (auto* rt = getLoaded (inputIndex, program))
@@ -6434,6 +6459,167 @@ void Engine::sendPatches (ProgramRuntime& rt, const ProgramDef& def)
         if (sd.bankLsb >= 0) midiOuts.sendNow (port, MidiMessage::controllerEvent (ch, 32, sd.bankLsb));
         if (sd.patch >= 0)   midiOuts.sendNow (port, MidiMessage::programChange (ch, sd.patch));
     }
+}
+
+//==============================================================================
+std::vector<Engine::OwnDevice> Engine::ownMidiDevices (int inputIndex, int program) const
+{
+    std::vector<OwnDevice> out;
+    if (! validInput (inputIndex) || ! validProgram (program)) return out;
+    const auto& def = setup.inputs[(size_t) inputIndex].programs[(size_t) program];
+    for (int s = 0; s < (int) def.slots.size(); ++s)
+    {
+        const auto& sd = def.slots[(size_t) s];
+        const int ch = sd.outChannel > 0 ? sd.outChannel : 1;
+        if (sd.isExternal())
+            out.push_back ({ s, -1, sd.midiOutName + " (instrument " + String (s + 1) + ")", ch });
+        for (int e = 0; e < (int) sd.midiEffects.size(); ++e)
+            if (const auto& md = sd.midiEffects[(size_t) e]; md.isSend())
+                out.push_back ({ s, e, md.portName + " (instrument " + String (s + 1) + ", also plays)", md.channel > 0 ? md.channel : ch });
+    }
+    return out;
+}
+
+std::vector<SoundMessage> Engine::soundMessages (int inputIndex, int program) const
+{
+    std::vector<SoundMessage> out;
+    if (! validInput (inputIndex) || ! validProgram (program)) return out;
+    const auto& def = setup.inputs[(size_t) inputIndex].programs[(size_t) program];
+    auto recall = [&out] (int s, int e, int msb, int lsb, int patch)
+    {
+        if (msb < 0 && lsb < 0 && patch < 0) return;
+        SoundMessage m;
+        m.slot = s; m.effect = e; m.type = SoundMessage::Type::patch;
+        m.bankMsb = msb; m.bankLsb = lsb; m.data1 = jmax (0, patch);
+        if (patch < 0) m.data1 = -1;        // banks alone: shown and kept as they are
+        out.push_back (m);
+    };
+    for (int s = 0; s < (int) def.slots.size(); ++s)
+    {
+        const auto& sd = def.slots[(size_t) s];
+        if (sd.isExternal()) recall (s, -1, sd.bankMsb, sd.bankLsb, sd.patch);
+        for (int e = 0; e < (int) sd.midiEffects.size(); ++e)
+            if (const auto& md = sd.midiEffects[(size_t) e]; md.isSend()) recall (s, e, md.bankMsb, md.bankLsb, md.patch);
+    }
+    out.insert (out.end(), def.messages.begin(), def.messages.end());
+    return out;
+}
+
+void Engine::setSoundMessages (int inputIndex, int program, const std::vector<SoundMessage>& list)
+{
+    if (! validInput (inputIndex) || ! validProgram (program)) return;
+    auto& def = setup.inputs[(size_t) inputIndex].programs[(size_t) program];
+    auto patchOf = [&def] (int s, int e) -> std::tuple<int*, int*, int*>
+    {
+        if (s < 0 || s >= (int) def.slots.size()) return { nullptr, nullptr, nullptr };
+        auto& sd = def.slots[(size_t) s];
+        if (e < 0) return sd.isExternal() ? std::tuple<int*, int*, int*> { &sd.bankMsb, &sd.bankLsb, &sd.patch } : std::tuple<int*, int*, int*> { nullptr, nullptr, nullptr };
+        if (e >= (int) sd.midiEffects.size() || ! sd.midiEffects[(size_t) e].isSend()) return { nullptr, nullptr, nullptr };
+        auto& md = sd.midiEffects[(size_t) e];
+        return { &md.bankMsb, &md.bankLsb, &md.patch };
+    };
+    // Every own device's patch recall is cleared, then given back by the first bank-and-program line for it.
+    for (const auto& d : ownMidiDevices (inputIndex, program))
+        if (auto [msb, lsb, patch] = patchOf (d.slot, d.effect); msb != nullptr) { *msb = *lsb = *patch = -1; }
+    std::set<std::pair<int, int>> recalled;
+    def.messages.clear();
+    for (const auto& m : list)
+    {
+        if (m.ownDevice() && ! m.whenLeft && m.type == SoundMessage::Type::patch && ! recalled.count ({ m.slot, m.effect }))
+            if (auto [msb, lsb, patch] = patchOf (m.slot, m.effect); msb != nullptr)
+            {
+                *msb = jlimit (-1, 127, m.bankMsb); *lsb = jlimit (-1, 127, m.bankLsb); *patch = jlimit (-1, 127, m.data1);
+                recalled.insert ({ m.slot, m.effect });
+                continue;
+            }
+        def.messages.push_back (m);
+    }
+    // Playing now: what it sends when chosen goes at once, the way a patch recall always has.
+    if (auto* rt = getLoaded (inputIndex, program); rt != nullptr && runtimes[(size_t) inputIndex]->active == rt)
+    {
+        sendPatches (*rt, def);
+        sendSoundMessages (*rt, def, false);
+    }
+    notifyContent (inputIndex, program);
+}
+
+std::pair<int, int> Engine::portAndChannelOf (ProgramRuntime*, const ProgramDef& def, const SoundMessage& m)
+{
+    if (! m.ownDevice()) return { midiOuts.portFor (m.portIdentifier, m.portName), jlimit (1, 16, m.channel) };
+    if (m.slot >= (int) def.slots.size()) return { -1, 1 };
+    const auto& sd = def.slots[(size_t) m.slot];
+    const int ch = sd.outChannel > 0 ? sd.outChannel : 1;
+    if (m.effect < 0)
+        return sd.isExternal() ? std::pair<int, int> { midiOuts.portFor (sd.midiOutIdentifier, sd.midiOutName), ch } : std::pair<int, int> { -1, 1 };
+    if (m.effect >= (int) sd.midiEffects.size()) return { -1, 1 };
+    const auto& md = sd.midiEffects[(size_t) m.effect];
+    if (! md.isSend() || md.bypassed) return { -1, 1 };     // a send switched off sends nothing
+    return { midiOuts.portFor (md.portIdentifier, md.portName), md.channel > 0 ? md.channel : ch };
+}
+
+void Engine::sendSoundMessage (ProgramRuntime* rt, const ProgramDef& def, const SoundMessage& m)
+{
+    const auto [port, ch] = portAndChannelOf (rt, def, m);
+    if (port < 0) return;
+    switch (m.type)
+    {
+        case SoundMessage::Type::patch:
+            if (m.bankMsb >= 0) midiOuts.sendNow (port, MidiMessage::controllerEvent (ch, 0, m.bankMsb));
+            if (m.bankLsb >= 0) midiOuts.sendNow (port, MidiMessage::controllerEvent (ch, 32, m.bankLsb));
+            if (m.data1 >= 0)   midiOuts.sendNow (port, MidiMessage::programChange (ch, m.data1));
+            break;
+        case SoundMessage::Type::controller:
+            midiOuts.sendNow (port, MidiMessage::controllerEvent (ch, m.data1, m.data2));
+            break;
+        case SoundMessage::Type::note:
+        {
+            midiOuts.sendNow (port, MidiMessage::noteOn (ch, m.data1, (uint8) jmax (1, m.data2)));
+            // A press, let go a moment later, so a pedal board or a desk sees a key and not a stuck one.
+            const ScopedLock sl (lock);     // the queue's one writer is the audio thread, under the lock
+            midiOuts.push (port, MidiMessage::noteOff (ch, m.data1), Time::getMillisecondCounterHiRes() + 100.0);
+            break;
+        }
+    }
+}
+
+void Engine::sendSoundMessages (ProgramRuntime& rt, const ProgramDef& def, bool whenLeft)
+{
+    for (const auto& m : def.messages)
+        if (m.whenLeft == whenLeft) sendSoundMessage (&rt, def, m);
+}
+
+void Engine::sendSoundMessageNow (int inputIndex, int program, const SoundMessage& m)
+{
+    if (! validInput (inputIndex) || ! validProgram (program)) return;
+    sendSoundMessage (getLoaded (inputIndex, program), setup.inputs[(size_t) inputIndex].programs[(size_t) program], m);
+}
+
+String Engine::describeSoundMessage (int inputIndex, int program, const SoundMessage& m) const
+{
+    String to;
+    if (m.ownDevice())
+    {
+        for (const auto& d : ownMidiDevices (inputIndex, program))
+            if (d.slot == m.slot && d.effect == m.effect) to = d.name;
+        if (to.isEmpty()) to = "(an instrument no longer here)";
+    }
+    else to = (m.portName.isNotEmpty() ? m.portName : String ("(no device)")) + ", channel " + String (m.channel);
+    String what;
+    switch (m.type)
+    {
+        case SoundMessage::Type::patch:
+        {
+            StringArray parts;
+            if (m.bankMsb >= 0 || m.bankLsb >= 0)
+                parts.add ("bank " + (m.bankMsb >= 0 ? String (m.bankMsb) : String ("-")) + "/" + (m.bankLsb >= 0 ? String (m.bankLsb) : String ("-")));
+            if (m.data1 >= 0) parts.add ("program " + String (m.data1 + 1));
+            what = parts.joinIntoString (", ");
+            break;
+        }
+        case SoundMessage::Type::controller: what = "controller " + String (m.data1) + " = " + String (m.data2); break;
+        case SoundMessage::Type::note:       what = "note " + MidiMessage::getMidiNoteName (m.data1, true, true, 4) + " (" + String (m.data1) + "), velocity " + String (m.data2); break;
+    }
+    return to + ": " + what;
 }
 
 bool Engine::isPluginLoading (int inputIndex, int program, int slot, int effect) const

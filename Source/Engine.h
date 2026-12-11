@@ -780,6 +780,19 @@ public:
     void setBuiltInMidiEffect (int inputIndex, int program, int slot, int effect, const EffectDef& def);
     /** Sent from the port when the program is selected, as an external instrument's patch; -1 = not sent. */
     void setMidiSendPatch (int inputIndex, int program, int slot, int effect, int bankMsb, int bankLsb, int patch);
+    /** The MIDI a sound sends as it is chosen and as it is left (SoundMessage), as
+        one list: its own devices' bank and program first (their patch recall), then
+        the rest in order. setSoundMessages stores such a list back the same way
+        and, the sound playing, sends what it sends when chosen at once. */
+    std::vector<SoundMessage> soundMessages (int inputIndex, int program) const;
+    void setSoundMessages (int inputIndex, int program, const std::vector<SoundMessage>&);
+    /** The sound's own MIDI devices a message can go to: (slot, effect) with a name. */
+    struct OwnDevice { int slot = -1, effect = -1; juce::String name; int channel = 1; };
+    std::vector<OwnDevice> ownMidiDevices (int inputIndex, int program) const;
+    /** "Montage (instrument 2): bank 63/1, program 10" */
+    juce::String describeSoundMessage (int inputIndex, int program, const SoundMessage&) const;
+    /** Sends one message now, to check the device answers. */
+    void sendSoundMessageNow (int inputIndex, int program, const SoundMessage&);
 
 
     //==============================================================================
@@ -1271,6 +1284,11 @@ private:
     const float* const* chunkIn = nullptr;        // audio thread: this chunk's device inputs
     int chunkNumIn = 0;
     void sendPatches (ProgramRuntime&, const ProgramDef&);
+    /** A sound's own messages (SoundMessage, not the patch recalls): those sent as it is chosen, or as it is left. */
+    void sendSoundMessages (ProgramRuntime&, const ProgramDef&, bool whenLeft);
+    void sendSoundMessage (ProgramRuntime*, const ProgramDef&, const SoundMessage&);
+    /** A message's port and channel: its own device's, or its own; port -1 when there is none. */
+    std::pair<int, int> portAndChannelOf (ProgramRuntime*, const ProgramDef&, const SoundMessage&);
     /** Arms the song the set is on (not started), so Play works after a load. */
     void armCurrentSong();
     EffectDef* sendDefFor (int inputIndex, int program, int slot, int effect);
