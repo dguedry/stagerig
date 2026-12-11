@@ -8,6 +8,7 @@
 #include "LowLatency.h"
 #include "Theme.h"
 #include "BarLook.h"
+#include "I18n.h"
 #include "Liveness.h"
 #include "BinaryData.h"
 #include <cstdio>
@@ -117,6 +118,14 @@ public:
                           f.getFullPathName().toRawUTF8(), aside.getFileName().toRawUTF8());
         }
         settings = std::make_unique<juce::PropertiesFile> (opts);
+
+        // The language chosen in Options (or the computer's), before any window is made: every word is read once, as it is made.
+        {
+            const auto language = perf::i18n::resolve (settings->getValue ("language"));
+            int size = 0;
+            const char* data = BinaryData::getNamedResource ((language + "_txt").toRawUTF8(), size);
+            perf::i18n::use (language, data != nullptr ? juce::String::fromUTF8 (data, size) : juce::String());
+        }
 
         // The look the player chose (Options), before any window is made.
         perf::theme::applyLook (perf::theme::findLook (settings->getFile().getParentDirectory(), settings->getValue ("look")));

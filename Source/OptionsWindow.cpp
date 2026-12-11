@@ -9,6 +9,7 @@
 #include "Theme.h"
 #include <memory>
 #include <vector>
+#include "I18n.h"
 
 namespace perf
 {
@@ -321,6 +322,26 @@ namespace
                 if (s <= most) { if (s <= chosen) index = sizes.size(); sizes.add (String (s) + "%" + (s == 100 ? "  (normal)" : "")); }
             p.choice (sizes, index, "How big everything in StageRig is drawn: words, buttons, lists. Bigger for a small screen, or one that is far away. "
                                     "Only the sizes this screen has room for are offered. Plugins' own windows keep their size.", 7100);
+        }
+
+        p.header (tr ("Language"));
+        {
+            // Automatic, each language by its own name, and the test language for finding words not yet translated.
+            const auto chosen = settings.getValue ("language");
+            const auto automatic = perf::i18n::resolve ({});
+            String automaticName = "English";
+            for (const auto& l : perf::i18n::languages) if (automatic == l.code) automaticName = String::fromUTF8 (l.name);
+            StringArray items { tr ("Automatic: the computer's ({language})", { { "language", automaticName } }) };
+            int index = 0;
+            for (const auto& l : perf::i18n::languages)
+            {
+                if (chosen == l.code) index = items.size();
+                items.add (String::fromUTF8 (l.name));
+            }
+            if (chosen == perf::i18n::testLanguage) index = items.size();
+            items.add (tr ("Test language: shows the words not yet translated"));
+            p.choice (items, index, tr ("The language StageRig's windows and the tablet speak, from the next start. "
+                                        "Words not translated yet stay in English."), 7200);
         }
 
         p.header ("Colours");

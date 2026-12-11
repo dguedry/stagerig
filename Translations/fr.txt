@@ -1,0 +1,32 @@
+language: French
+countries: fr be ch lu mc ca
+
+"OK" = "OK"
+"Cancel" = "Annuler"
+
+"New" = "Nouveau"
+"Open..." = "Ouvrir..."
+"Save" = "Enregistrer"
+"Save As..." = "Enregistrer sous..."
+"Tablet" = "Tablette"
+"Help" = "Aide"
+"Audio..." = "Audio..."
+"Plugins..." = "Plugins..."
+"Options" = "Options"
+"Tap" = "Tap"
+"Songs" = "Morceaux"
+"Perform" = "Concert"
+"Stage" = "Scène"
+"Keys" = "Clavier"
+"PANIC" = "PANIQUE"
+
+"Set list" = "Set list"
+"Sounds" = "Sons"
+"Controls" = "Contrôles"
+"Mixer" = "Mixage"
+
+"Language" = "Langue"
+"Automatic: the computer's ({language})" = "Automatique : celle de l'ordinateur ({language})"
+"Test language: shows the words not yet translated" = "Langue de test : montre les mots pas encore traduits"
+"The language StageRig's windows and the tablet speak, from the next start. Words not translated yet stay in English." = "La langue des fenêtres de StageRig et de la tablette, à partir du prochain démarrage. Les mots pas encore traduits restent en anglais."
+"The new language takes over the next time StageRig starts." = "La nouvelle langue s'appliquera au prochain démarrage de StageRig."

@@ -1,4 +1,5 @@
 #include "RemoteServer.h"
+#include "I18n.h"
 #include "Surfaces.h"
 #include "PanelParams.h"
 #include "MidiEditor.h"
@@ -50,6 +51,41 @@ async function api(path, opts) {
   }
   return r.json();
 }
+/* Words in the rig's language (I18n.h): T(english) is the translation, or
+   the English when the language has none; T(english, { name: value }) fills in
+   a {name} place. An element marked data-tr has its English text translated once the
+   words are here. The test language shows every word it reaches longer and
+   accented, as on the computer. Asked for without the code: the code's own
+   prompt is in the language too. */
+let STR = {}, PSEUDO = false;
+function pseudoText(s) {
+  const plain = "aceinorsuyACEINORSUY", acc = "åçéîñöŕšüýÅÇÉÎÑÖŔŠÜÝ";
+  let out = "", depth = 0, letters = 0;
+  for (const c of s) {
+    if (c === "{") depth++;
+    if (depth === 0 && /\p{L}/u.test(c)) letters++;
+    const k = depth === 0 ? plain.indexOf(c) : -1;
+    out += k >= 0 ? acc[k] : c;
+    if (c === "}" && depth > 0) depth--;
+  }
+  return "[" + out + " " + "~".repeat(Math.max(1, Math.floor(letters / 3))) + "]";
+}
+function T(s, places) {
+  let t = Object.prototype.hasOwnProperty.call(STR, s) ? STR[s] : s;
+  if (PSEUDO) t = pseudoText(t);
+  if (places) for (const k in places) t = t.split("{" + k + "}").join(String(places[k]));
+  return t;
+}
+function translatePage(root) {
+  (root || document).querySelectorAll("[data-tr]").forEach(el => {
+    if (el.dataset.en === undefined) el.dataset.en = el.textContent;
+    el.textContent = T(el.dataset.en);
+  });
+}
+const stringsReady = fetch("/api/strings").then(r => r.ok ? r.json() : null).then(j => {
+  if (j) { STR = j.strings || {}; PSEUDO = !!j.pseudo; document.documentElement.lang = j.language || "en"; }
+  translatePage();
+}).catch(() => {});
 )JS"
 
 // Both the main page and the chart page carry the bookmarks, after the API.
@@ -570,10 +606,10 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
   </form>
 </div>
 <div class="tabs">
-  <button id="tabSongs" class="on">Set list</button>
-  <button id="tabProgs">Sounds</button>
-  <button id="tabCtrl">Controls</button>
-  <button id="tabMix">Mixer</button>
+  <button id="tabSongs" class="on" data-tr>Set list</button>
+  <button id="tabProgs" data-tr>Sounds</button>
+  <button id="tabCtrl" data-tr>Controls</button>
+  <button id="tabMix" data-tr>Mixer</button>
 </div>
 <div id="setview"></div>
 <div id="inputs"></div>
@@ -2119,7 +2155,7 @@ document.getElementById("panic").onclick = async () => {
   try { await api("/api/panic", { method: "POST" }); show("PANIC sent: every note stopped, and the backing track.", 2000); }
   catch (e) { if (!e.gate) show(e.message); }
 };
-if (token) refresh(true); else askForCode("");
+stringsReady.then(() => { if (token) refresh(true); else askForCode(""); });
 setInterval(() => { if (token) refresh(false); }, 1000);
 
 // Registering this is what makes a browser offer "install" / "Add to Home
@@ -2377,7 +2413,7 @@ async function refresh() {
     document.getElementById("title").textContent = e.message;
   }
 }
-refresh();
+stringsReady.then(() => refresh());
 setInterval(refresh, 1000);
 </script>
 </body></html>
@@ -3659,6 +3695,9 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         send (sock, "200 OK", "image/png", png.getData(), (int) png.getDataSize());
         return;
     }
+
+    // The words in the rig's language: no secret, and the code's own prompt needs them.
+    if (path.startsWith ("/api/strings")) { sendJson (sock, "200 OK", JSON::toString (perf::i18n::forTablet(), true)); return; }
 
     if (! authorised (path))
     {

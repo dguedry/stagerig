@@ -8302,6 +8302,17 @@ void MainComponent::runOption (int r)
         });
         return;
     }
+    if (r >= 7200 && r <= 7200 + (int) std::size (perf::i18n::languages) + 1)
+    {
+        // 7200 automatic, then each language, then the test language. Words are read as windows are made: at the next start.
+        const int k = r - 7200;
+        const String code = k == 0 ? String() : k <= (int) std::size (perf::i18n::languages) ? String (perf::i18n::languages[k - 1].code)
+                                                                                         : String (perf::i18n::testLanguage);
+        settings.setValue ("language", code);
+        settings.saveIfNeeded();
+        showStatus (tr ("The new language takes over the next time StageRig starts."));
+        return;
+    }
     if (r >= 7000 && r <= 7002)
     {
         engine.setProgramChangesPick ((Setup::PcPicks) (r - 7000));

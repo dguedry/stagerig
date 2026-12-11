@@ -14,6 +14,7 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <map>
 #include <mutex>
+#include "I18n.h"
 
 namespace perf
 {
@@ -249,13 +250,13 @@ private:
     int selectedInput = 0;
 
     // toolbar
-    juce::TextButton newBtn { "New" }, openBtn { "Open..." }, saveBtn { "Save" }, saveAsBtn { "Save As..." },
-                     audioBtn { "Audio..." }, pluginsBtn { "Plugins..." },
-                     panicBtn { "PANIC" };
-    juce::TextButton optionsBtn { "Options" };
-    juce::TextButton keyboardBtn { "Keys" };
-    juce::TextButton stageBtn { "Stage" };
-    juce::TextButton performBtn { "Perform" };
+    juce::TextButton newBtn { tr ("New") }, openBtn { tr ("Open...") }, saveBtn { tr ("Save") }, saveAsBtn { tr ("Save As...") },
+                     audioBtn { tr ("Audio...") }, pluginsBtn { tr ("Plugins...") },
+                     panicBtn { tr ("PANIC") };
+    juce::TextButton optionsBtn { tr ("Options") };
+    juce::TextButton keyboardBtn { tr ("Keys") };
+    juce::TextButton stageBtn { tr ("Stage") };
+    juce::TextButton performBtn { tr ("Perform") };
     juce::String lastLivePosition;                        // what the settings last heard of where the show is
     bool newerFile = false, overwriteWarned = false;     // the open file was saved by a newer StageRig
     /** A setup was there at start and could not be read: the autosave on disk
@@ -263,9 +264,9 @@ private:
     bool autosaveToKeep = false;
     void keepAutosaveAside();
     juce::String livePositionOwner() const;
-    juce::TextButton songsBtn { "Songs" };
-    juce::TextButton remoteBtn { "Tablet" };
-    juce::TextButton helpBtn { "Help" };
+    juce::TextButton songsBtn { tr ("Songs") };
+    juce::TextButton remoteBtn { tr ("Tablet") };
+    juce::TextButton helpBtn { tr ("Help") };
     std::unique_ptr<KeyboardPanel> keyboardPanel;
     std::unique_ptr<StagePanel> stagePanel;
     std::unique_ptr<SongsPanel> songsPanel;
@@ -305,7 +306,7 @@ private:
     /** Shows or hides the songs and set list panel; under Options, and a
         drag of its divider all the way left hides it too. */
     void setSongsPanelShown (bool show, bool byDrag = false);
-    juce::TextButton tapButton { "Tap" };
+    juce::TextButton tapButton { tr ("Tap") };
     juce::Label tempoLabel;
     juce::Label statusLabel, cpuLabel, fileLabel;
 

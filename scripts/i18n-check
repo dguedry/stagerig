@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""What is translated, and what is not (Source/I18n.h).
+
+    scripts/i18n-check            every language: how many marked strings it lacks, and entries nothing uses
+    scripts/i18n-check fr         the French file's missing strings, one per line, ready to paste and translate
+    scripts/i18n-check --unmarked the strings that look like words for a player but are not marked yet, by file
+
+Marked strings are tr ("...") and trn (n, "...", "...") in the C++, and in the
+tablet's page T("...") and elements with data-tr. Exits 1 when a language file
+has a line nothing uses, so a renamed string is noticed."""
+import glob, os, re, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LIT = r'"((?:[^"\\\n]|\\.)*)"'
+# Literals side by side are one string to C++: "one " "two" is "one two".
+LITS = r'((?:"(?:[^"\\\n]|\\.)*"\s*)+)'
+
+def joined(lits):
+    return "".join(re.findall(LIT, lits))
+
+def sources():
+    for f in sorted(glob.glob(os.path.join(ROOT, "Source", "**", "*.*"), recursive=True)):
+        if f.endswith((".cpp", ".h")) and not f.endswith("I18n.h"):
+            yield f, open(f, encoding="utf-8", errors="replace").read()
+
+def marked():
+    found = {}
+    for f, s in sources():
+        rel = os.path.relpath(f, ROOT)
+        # tr ("..."), possibly with places after; trn (n, "...", "...")
+        for m in re.finditer(r'\btr\s*\(\s*' + LITS, s):
+            found.setdefault(joined(m.group(1)), rel)
+        for m in re.finditer(r'\btrn\s*\([^,]+,\s*' + LITS + r',\s*' + LITS, s):
+            found.setdefault(joined(m.group(1)), rel); found.setdefault(joined(m.group(2)), rel)
+        # the tablet's page: T("...") and <x data-tr>...</x>
+        for m in re.finditer(r'\bT\(\s*"((?:[^"\\\n]|\\.)*)"', s):
+            found.setdefault(m.group(1), rel)
+        for m in re.finditer(r'<(\w+)[^>]*\bdata-tr\b[^>]*>([^<]+)</\1>', s):
+            found.setdefault(m.group(2), rel)
+    return found
+
+def language_file(code):
+    path = os.path.join(ROOT, "Translations", code + ".txt")
+    entries = {}
+    for line in open(path, encoding="utf-8"):
+        m = re.match(r'\s*' + LIT + r'\s*=\s*' + LIT, line)
+        if m: entries[m.group(1)] = m.group(2)
+    return entries
+
+def languages():
+    return sorted(os.path.splitext(os.path.basename(f))[0] for f in glob.glob(os.path.join(ROOT, "Translations", "*.txt")))
+
+# JUCE's own dialogs translate these through TRANS: kept in the files though no StageRig source names them.
+JUCE_OWN = {"OK", "Cancel", "Yes", "No"}
+
+def unmarked():
+    words = re.compile(r'[A-Za-z]{2,}[ ,.:;?!]+[A-Za-z]{2,}')
+    for f, s in sources():
+        rel = os.path.relpath(f, ROOT)
+        n = 0
+        for line in s.splitlines():
+            t = line.strip()
+            if t.startswith(("//", "/*", "*", "#", "std::fprintf", "DBG", "Logger::")) or "log (" in t or "logMessage" in t:
+                continue
+            for m in re.finditer(LIT, line):
+                lit, before = m.group(1), line[:m.start()]
+                if re.search(r'\b(tr|trn|T)\s*\([^()]*$', before):
+                    continue
+                if words.search(lit) and not lit.startswith(("/api", "http", "<", "{", "#")):
+                    n += 1
+        if n: yield rel, n
+
+def main():
+    args = sys.argv[1:]
+    if args == ["--unmarked"]:
+        total = 0
+        for rel, n in sorted(unmarked(), key=lambda x: -x[1]):
+            print(f"{n:5}  {rel}"); total += n
+        print(f"{total:5}  not marked yet (a rough count: some are not words a player reads)")
+        return 0
+    found = marked()
+    if args:
+        have = language_file(args[0])
+        for k in sorted(found):
+            if k not in have: print(f'"{k}" = ""')
+        return 0
+    bad = 0
+    print(f"{len(found)} strings marked")
+    for code in languages():
+        have = language_file(code)
+        missing = [k for k in found if k not in have]
+        unused = [k for k in have if k not in found and k not in JUCE_OWN]
+        print(f"  {code}: {len(found) - len(missing)} translated, {len(missing)} missing, {len(unused)} unused")
+        for k in unused: print(f'      unused: "{k}"')
+        bad += len(unused)
+    return 1 if bad else 0
+
+sys.exit(main())

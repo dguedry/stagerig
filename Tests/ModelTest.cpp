@@ -11,6 +11,7 @@
 #include <clap/clap.h>
 #include "ControlMaps.h"
 #include "Takeover.h"
+#include "I18n.h"
 #include "Charts.h"
 
 using namespace perf;
@@ -1033,6 +1034,28 @@ int main()
             CHECK (lib.findNks (swam) != nullptr && lib.findNks (swam)->vst3Ids && lib.findNks (viola) == nullptr);
         }
         root.deleteRecursively();
+    }
+
+    // ---- other languages ------------------------------------------------------
+    {
+        // English: as written, places filled, one or many.
+        perf::i18n::use ("en", {});
+        CHECK (tr ("Sound {from} is now {to}", { { "from", "005" }, { "to", "030" } }) == "Sound 005 is now 030");
+        CHECK (trn (1, "{n} instrument", "{n} instruments") == "1 instrument" && trn (3, "{n} instrument", "{n} instruments") == "3 instruments");
+        // A language from its file; a line it lacks stays English; its own word order.
+        perf::i18n::use ("fr", "language: French\n\"Save\" = \"Enregistrer\"\n\"Sound {from} is now {to}\" = \"Le son {from} devient le {to}\"\n");
+        CHECK (perf::i18n::current() == "fr" && tr ("Save") == "Enregistrer" && tr ("Open...") == "Open...");
+        CHECK (tr ("Sound {from} is now {to}", { { "from", "005" }, { "to", "030" } }) == "Le son 005 devient le 030");
+        CHECK (perf::i18n::forTablet()["strings"]["Save"].toString() == "Enregistrer");
+        // The test language: longer, accented, its places still filled in.
+        perf::i18n::use (perf::i18n::testLanguage, {});
+        const auto t = tr ("Sound {from} is now {to}", { { "from", "005" }, { "to", "030" } });
+        CHECK (t.startsWith ("[") && t.contains ("005") && t.contains ("030") && t.length() > 24 && ! t.contains ("Sound"));
+        CHECK ((bool) perf::i18n::forTablet()["pseudo"]);
+        // An unknown setting is English or the computer's own language; a known one is itself.
+        CHECK (perf::i18n::resolve ("de") == "de" && perf::i18n::resolve (perf::i18n::testLanguage) == perf::i18n::testLanguage);
+        CHECK (perf::i18n::resolve ("tlh") == "en" || perf::i18n::resolve ("tlh") == "fr" || perf::i18n::resolve ("tlh") == "de");
+        perf::i18n::use ("en", {});
     }
 
     // ---- a knob taking over a value that is somewhere else -----------------

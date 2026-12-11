@@ -178,7 +178,7 @@ needs looking up; each is explained where it matters below.
 | **Inputs** | **Your keyboards...**, **Pedals and buttons...**, **MIDI monitor...**, **Rescan MIDI devices**; how sounds change: **Let held notes ring through a program change**, what **Program changes pick** (a sound, the part or the song), **Free up memory** |
 | **Audio and sync** | **Audio interface...**, **Outputs and master effects...**, **Mixer...**, **Send effects...**, MIDI clock to each MIDI device, **Follow a MIDI clock**, **Ableton Link** |
 | **The show** | **Pre-show check...**, **Print the sound list...**, **Record the gig** |
-| **StageRig** | **Start StageRig when the computer starts**, **Size**, **Colours**, **Check for updates once a day** |
+| **StageRig** | **Start StageRig when the computer starts**, **Size**, **Language**, **Colours**, **Check for updates once a day** |
 
 **Open the demo** opens a set list of songs made with the free sounds, to
 play and take apart; it needs the free plugins (**Download sounds and
@@ -242,6 +242,13 @@ that would be taller than the screen is brought inside it. Bigger means
 less fits: at 150% a 1920 x 1080 screen holds what a 1280 x 720 one does at
 100%. Plugins' own windows are the plugins' and keep their size. The choice
 is remembered.
+
+**Options ▸ StageRig ▸ Language** is the language of StageRig's windows and
+the tablet: **Automatic** (the computer's own, when StageRig has it),
+**English**, **Français** or **Deutsch**. It takes over the next time
+StageRig starts. The translations are being written now: words not
+translated yet stay in English, and this manual is in English for the time
+being. To help translate, see `Translations/README.md` in StageRig's source.
 
 **Options ▸ StageRig ▸ Start StageRig when the computer starts** makes the
 computer an instrument you switch on: StageRig opens by itself as soon as
