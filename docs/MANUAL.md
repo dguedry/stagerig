@@ -1068,9 +1068,20 @@ footswitch, the tablet, a song or the set list. The sound left goes first,
 then the sound chosen. Choosing the sound you are already on sends its
 *chosen* list again (as a patch always has), and nothing is left.
 
-Each line is one message: **Bank and program**, a **Controller** and its
-value, or a **Note** (a press, let go a tenth of a second later, for a pedal
-board or a lighting desk that takes notes). Its **Device** is first one of
+**+ Add...** asks where to send it (**Send to**) and **What to send**, and
+shows only the boxes that kind needs:
+
+- **Choose a sound on it (program change)** -- the **Program** (1-128, as the
+  device shows it) and, only if the device has banks, **Bank MSB** (CC 0)
+  and **Bank LSB** (CC 32).
+- **Set a knob, slider or switch (controller)** -- the **Controller** number
+  (7 is volume, 64 sustain) and its **Value** (for a switch, 0 off, 127 on).
+- **Play a note** -- the **Note** (60 is middle C) and its **Velocity**: a
+  press, let go a tenth of a second later, for a pedal board or a lighting
+  desk that takes notes.
+
+The line under the boxes says exactly what will go out, and **Send now**
+tries it on the device before you keep it. The **Send to** list is first one of
 the sound's own: a MIDI device instrument, or a *Send to a MIDI device too*
 on an instrument. Such a line follows that instrument -- its port and its
 channel -- if you change them, and goes when the instrument is removed. So to
@@ -1080,8 +1091,8 @@ that instrument. A device the sound does not play -- a pedal board, a
 lighting desk -- is picked from the MIDI ports, with a channel of its own; the
 ports the sound's instruments already play through are not offered there, as
 the line belongs on the instrument. To play a device, add it as an instrument
-first (**+ Add instrument... ▸ MIDI device**). **Send** on a line sends it now, to check the
-device answers.
+first (**+ Add instrument... ▸ MIDI device**). **Send** on a line in the list
+sends it again at any time.
 
 A device's first bank-and-program line is its patch, and goes with the
 instrument into ready sounds and the community library. Lines to other ports

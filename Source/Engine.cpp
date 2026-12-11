@@ -6610,14 +6610,26 @@ String Engine::describeSoundMessage (int inputIndex, int program, const SoundMes
         case SoundMessage::Type::patch:
         {
             StringArray parts;
-            if (m.bankMsb >= 0 || m.bankLsb >= 0)
-                parts.add ("bank " + (m.bankMsb >= 0 ? String (m.bankMsb) : String ("-")) + "/" + (m.bankLsb >= 0 ? String (m.bankLsb) : String ("-")));
             if (m.data1 >= 0) parts.add ("program " + String (m.data1 + 1));
+            if (m.bankMsb >= 0) parts.add ("bank MSB " + String (m.bankMsb));
+            if (m.bankLsb >= 0) parts.add ("bank LSB " + String (m.bankLsb));
             what = parts.joinIntoString (", ");
             break;
         }
-        case SoundMessage::Type::controller: what = "controller " + String (m.data1) + " = " + String (m.data2); break;
-        case SoundMessage::Type::note:       what = "note " + MidiMessage::getMidiNoteName (m.data1, true, true, 4) + " (" + String (m.data1) + "), velocity " + String (m.data2); break;
+        case SoundMessage::Type::controller:
+        {
+            String name;
+            switch (m.data1)
+            {
+                case 1: name = " (mod wheel)"; break;   case 7: name = " (volume)"; break;
+                case 10: name = " (pan)"; break;        case 11: name = " (expression)"; break;
+                case 64: name = " (sustain)"; break;    case 91: name = " (reverb)"; break;
+                case 93: name = " (chorus)"; break;     default: break;
+            }
+            what = "controller " + String (m.data1) + name + " set to " + String (m.data2);
+            break;
+        }
+        case SoundMessage::Type::note: what = "note " + MidiMessage::getMidiNoteName (m.data1, true, true, 4) + " (" + String (m.data1) + "), velocity " + String (m.data2); break;
     }
     return to + ": " + what;
 }

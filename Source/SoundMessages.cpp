@@ -1,6 +1,7 @@
 #include "SoundMessages.h"
 #include "Theme.h"
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace perf
@@ -17,6 +18,241 @@ namespace
         l.setFont (FontOptions (14.0f, Font::bold));
         l.setColour (Label::textColourId, Colours::white);
     }
+
+    /** One message, added or changed: the boxes follow what is to be sent, and a line says
+        exactly what will go out. */
+    class MessageEditor : public Component
+    {
+    public:
+        MessageEditor (Engine& e, int in, int prog, std::vector<Engine::OwnDevice> ownDevices, Array<MidiDeviceInfo> otherPorts,
+                       const SoundMessage& was, int pick, bool editing, std::function<void (SoundMessage)> onDone)
+            : engine (e), input (in), program (prog), own (std::move (ownDevices)), ports (std::move (otherPorts)), done (std::move (onDone))
+        {
+            // What each kind starts with; what is typed is kept per kind while switching.
+            auto blank = [] (int v) { return v >= 0 ? String (v) : String(); };
+            texts[0] = StringArray ("1", "", "");
+            texts[1] = StringArray ("7", "127", "");
+            texts[2] = StringArray ("60", "100", "");
+            if (editing)
+            {
+                if (was.type == SoundMessage::Type::patch)
+                    texts[0] = StringArray (was.data1 >= 0 ? String (was.data1 + 1) : String(), blank (was.bankMsb), blank (was.bankLsb));
+                else texts[was.type == SoundMessage::Type::note ? 2 : 1] = StringArray (String (was.data1), String (was.data2), String());
+            }
+
+            setupLabel (deviceL, "Send to");
+            for (const auto& d : own) device.addItem (d.name, device.getNumItems() + 1);
+            if (! own.empty() && ! ports.isEmpty()) device.addSeparator();
+            for (int i = 0; i < ports.size(); ++i) device.addItem (ports[i].name, (int) own.size() + i + 1);
+            device.setSelectedId (pick + 1, dontSendNotification);
+            device.onChange = [this] { refresh(); };
+            addAndMakeVisible (device);
+
+            setupLabel (channelL, "Channel");
+            setupBox (channel, 2);
+            channel.setText (String (was.ownDevice() ? 1 : was.channel), dontSendNotification);
+            setupHint (channelHint);
+
+            setupLabel (typeL, "What to send");
+            type.addItem ("Choose a sound on it (program change)", 1);
+            type.addItem ("Set a knob, slider or switch (controller)", 2);
+            type.addItem ("Play a note", 3);
+            type.setSelectedId ((int) was.type + 1, dontSendNotification);
+            shownType = (int) was.type;
+            type.onChange = [this] { switchType(); };
+            addAndMakeVisible (type);
+
+            for (int i = 0; i < 3; ++i)
+            {
+                setupLabel (fieldL[i], {});
+                setupBox (field[i], 3);
+                setupHint (fieldHint[i]);
+            }
+
+            addAndMakeVisible (preview);
+            preview.setFont (FontOptions (14.0f, Font::bold));
+            preview.setColour (Label::textColourId, accent);
+            preview.setMinimumHorizontalScale (0.7f);
+
+            addAndMakeVisible (tryBtn);
+            tryBtn.setTooltip ("Send it to the device now, to check it answers");
+            tryBtn.onClick = [this] { if (auto m = current()) engine.sendSoundMessageNow (input, program, *m); };
+            addAndMakeVisible (okBtn);
+            okBtn.setButtonText (editing ? "OK" : "Add");
+            okBtn.addShortcut (KeyPress (KeyPress::returnKey));
+            okBtn.onClick = [this]
+            {
+                const auto m = current();
+                if (! m) return;
+                if (done) done (*m);
+                close();
+            };
+            addAndMakeVisible (cancelBtn);
+            cancelBtn.onClick = [this] { close(); };
+
+            loadTexts();
+            refresh();
+            setSize (620, 330);
+        }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (16, 14);
+            auto row = [&r] (Label& l) { auto a = r.removeFromTop (28); r.removeFromTop (8); l.setBounds (a.removeFromLeft (120)); return a; };
+            device.setBounds (row (deviceL));
+            {
+                auto a = row (channelL);
+                if (channel.isVisible()) { channel.setBounds (a.removeFromLeft (60)); a.removeFromLeft (10); }
+                channelHint.setBounds (a);
+            }
+            type.setBounds (row (typeL));
+            r.removeFromTop (4);
+            for (int i = 0; i < 3; ++i)
+            {
+                auto a = row (fieldL[i]);
+                field[i].setBounds (a.removeFromLeft (60));
+                a.removeFromLeft (10);
+                fieldHint[i].setBounds (a);
+            }
+            auto bottom = getLocalBounds().reduced (16, 14).removeFromBottom (30);
+            cancelBtn.setBounds (bottom.removeFromRight (90));
+            bottom.removeFromRight (8);
+            okBtn.setBounds (bottom.removeFromRight (90));
+            bottom.removeFromRight (8);
+            tryBtn.setBounds (bottom.removeFromRight (110));
+            bottom.removeFromRight (12);
+            preview.setBounds (getLocalBounds().reduced (16, 14).removeFromBottom (30 + 8 + 24).removeFromTop (24));
+        }
+
+    private:
+        void setupLabel (Label& l, const String& t)
+        {
+            l.setText (t, dontSendNotification);
+            l.setColour (Label::textColourId, Colours::white);
+            addAndMakeVisible (l);
+        }
+        void setupBox (TextEditor& t, int digits)
+        {
+            t.setInputRestrictions (digits, "0123456789");
+            t.setJustification (Justification::centred);
+            t.onTextChange = [this] { refresh(); };
+            t.onReturnKey = [this] { okBtn.triggerClick(); };
+            addAndMakeVisible (t);
+        }
+        void setupHint (Label& l)
+        {
+            l.setColour (Label::textColourId, textDim);
+            l.setFont (FontOptions (12.5f));
+            l.setMinimumHorizontalScale (0.8f);
+            addAndMakeVisible (l);
+        }
+
+        bool ownPicked() const { const int d = device.getSelectedId() - 1; return d >= 0 && d < (int) own.size(); }
+
+        void saveTexts() { for (int i = 0; i < 3; ++i) texts[shownType].set (i, field[i].getText()); }
+        void loadTexts() { for (int i = 0; i < 3; ++i) field[i].setText (texts[shownType][i], dontSendNotification); }
+
+        void switchType()
+        {
+            saveTexts();
+            shownType = jlimit (0, 2, type.getSelectedId() - 1);
+            loadTexts();
+            refresh();
+        }
+
+        /** Labels and boxes for the kind chosen, and the line saying what goes out. */
+        void refresh()
+        {
+            const bool mine = ownPicked();
+            channel.setVisible (! mine);
+            if (mine)
+            {
+                const auto& d = own[(size_t) (device.getSelectedId() - 1)];
+                channelHint.setText ("Channel " + String (d.channel) + ", the one this instrument plays on", dontSendNotification);
+            }
+            else channelHint.setText ("1-16", dontSendNotification);
+
+            struct Field { const char* label; const char* hint; };
+            static const Field fields[3][3] = {
+                { { "Program",   "1-128, the number your device shows for the sound" },
+                  { "Bank MSB",  "0-127, or empty: only if your device has banks (sent as CC 0)" },
+                  { "Bank LSB",  "0-127, or empty: some devices need this one too (CC 32)" } },
+                { { "Controller", "0-127: 1 mod wheel, 7 volume, 11 expression, 64 sustain" },
+                  { "Value",      "0-127: for a switch, 0 is off and 127 on" },
+                  { "", "" } },
+                { { "Note",      "0-127: 60 is middle C. Held for a moment, then let go" },
+                  { "Velocity",  "1-127" },
+                  { "", "" } } };
+            for (int i = 0; i < 3; ++i)
+            {
+                const auto& f = fields[shownType][i];
+                const bool used = *f.label != 0;
+                fieldL[i].setText (f.label, dontSendNotification);
+                fieldHint[i].setText (f.hint, dontSendNotification);
+                fieldL[i].setVisible (used);
+                field[i].setVisible (used);
+                fieldHint[i].setVisible (used);
+            }
+
+            const auto m = current();
+            preview.setText (m ? "Sends: " + engine.describeSoundMessage (input, program, *m)
+                               : String (shownType == 0 ? "Type a program, or a bank" : "Type a number"), dontSendNotification);
+            okBtn.setEnabled (m.has_value());
+            tryBtn.setEnabled (m.has_value());
+            resized();
+        }
+
+        /** The message as the boxes have it, or nothing while they don't make one. */
+        std::optional<SoundMessage> current() const
+        {
+            SoundMessage m;
+            const int d = device.getSelectedId() - 1;
+            if (d >= 0 && d < (int) own.size()) { m.slot = own[(size_t) d].slot; m.effect = own[(size_t) d].effect; }
+            else if (const int p = d - (int) own.size(); p >= 0 && p < ports.size())
+            {
+                m.portIdentifier = ports[p].identifier;
+                m.portName = ports[p].name;
+                m.channel = jlimit (1, 16, channel.getText().getIntValue());
+            }
+            else return std::nullopt;
+            auto num = [this] (int i, int lo, int hi) { const auto s = field[i].getText().trim();
+                                                        return s.isEmpty() ? -1 : jlimit (lo, hi, s.getIntValue()); };
+            m.type = shownType == 0 ? SoundMessage::Type::patch : shownType == 2 ? SoundMessage::Type::note : SoundMessage::Type::controller;
+            if (m.type == SoundMessage::Type::patch)
+            {
+                const int prog = num (0, 1, 128);
+                m.data1 = prog < 0 ? -1 : prog - 1;
+                m.bankMsb = num (1, 0, 127);
+                m.bankLsb = num (2, 0, 127);
+                if (m.bankMsb < 0 && m.bankLsb < 0 && m.data1 < 0) return std::nullopt;
+            }
+            else
+            {
+                m.data1 = num (0, 0, 127);
+                m.data2 = num (1, 0, 127);
+                if (m.data1 < 0 || m.data2 < 0) return std::nullopt;
+                if (m.type == SoundMessage::Type::note && m.data2 == 0) m.data2 = 100;   // velocity 0 is a note-off
+            }
+            return m;
+        }
+
+        void close()
+        {
+            if (auto* w = findParentComponentOfClass<DialogWindow>()) w->exitModalState (0);
+        }
+
+        Engine& engine;
+        const int input, program;
+        const std::vector<Engine::OwnDevice> own;
+        const Array<MidiDeviceInfo> ports;
+        std::function<void (SoundMessage)> done;
+        StringArray texts[3];
+        int shownType = 0;
+        Label deviceL, channelL, channelHint, typeL, fieldL[3], fieldHint[3], preview;
+        ComboBox device, type;
+        TextEditor channel, field[3];
+        TextButton tryBtn { "Send now" }, okBtn, cancelBtn { "Cancel" };
+    };
 
     class MessagesComponent : public Component
     {
@@ -169,24 +405,6 @@ namespace
                     if (! ownPort (p)) ports.add (p);
             }
 
-            auto* w = new AlertWindow (index >= 0 ? "Edit a MIDI message" : (whenLeft ? "Send MIDI when another sound takes over" : "Send MIDI when this sound is chosen"),
-                                       "A device of this sound's plays it on its own port and channel. Leave a bank box empty to send no bank. "
-                                       "Use the numbers your device's display shows (sounds 1-128).", MessageBoxIconType::NoIcon);
-            StringArray names;
-            for (const auto& d : own) names.add (d.name);
-            for (const auto& p : ports) names.add (p.name);
-            if (names.isEmpty()) names.add ("(no MIDI devices found)");
-            w->addComboBox ("device", names, "Device");
-            w->addComboBox ("type", { "Bank and program", "Controller", "Note" }, "What to send");
-            w->addTextEditor ("channel", String (was.ownDevice() ? 1 : was.channel), "Channel (1-16), for a device that is not this sound's");
-            auto blank = [] (int v) { return v >= 0 ? String (v) : String(); };
-            const bool patch = was.type == SoundMessage::Type::patch;
-            w->addTextEditor ("msb", patch ? blank (was.bankMsb) : String(), "Bank, coarse (MSB, CC 0): 0-127, or empty");
-            w->addTextEditor ("lsb", patch ? blank (was.bankLsb) : String(), "Bank, fine (LSB, CC 32): 0-127, or empty");
-            w->addTextEditor ("data1", patch ? (was.data1 >= 0 ? String (was.data1 + 1) : String()) : String (was.data1),
-                              "Program (1-128), or the controller or note number (0-127)");
-            w->addTextEditor ("data2", String (was.data2), "Value, or the note's velocity (0-127)");
-
             // Where it went before; a new one goes to the device the window was opened from, else the sound's first.
             int pick = 0;
             for (int i = 0; i < (int) own.size(); ++i)
@@ -200,50 +418,28 @@ namespace
                     if (! was.ownDevice() && (ports[i].identifier == was.portIdentifier || ports[i].name == was.portName)) pick = (int) own.size() + i;
                 if (pick < 0) pick = 0;
             }
-            w->getComboBoxComponent ("device")->setSelectedItemIndex (pick, dontSendNotification);
-            w->getComboBoxComponent ("type")->setSelectedItemIndex (index < 0 ? (own.empty() ? 1 : 0) : (int) was.type, dontSendNotification);
-            perf::theme::focusTypingBox (*w);
-            w->addButton (index >= 0 ? "OK" : "Add", 1, KeyPress (KeyPress::returnKey));
-            w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
-            SafePointer<MessagesComponent> self (this);
-            w->enterModalState (true, ModalCallbackFunction::create ([self, w, own, ports, index, whenLeft, was] (int r)
+            if (own.empty() && ports.isEmpty())
             {
-                std::unique_ptr<AlertWindow> owned (w);
-                if (r == 0 || self == nullptr || (own.empty() && ports.isEmpty())) return;
-                SoundMessage m;
+                AlertWindow::showMessageBoxAsync (MessageBoxIconType::NoIcon, "No MIDI devices found",
+                                                  "Connect a MIDI device, or add one to this sound under + Add instrument > MIDI device.");
+                return;
+            }
+            SoundMessage start = was;
+            if (index < 0) start.type = own.empty() ? SoundMessage::Type::controller : SoundMessage::Type::patch;
+            SafePointer<MessagesComponent> self (this);
+            auto* editor = new MessageEditor (engine, input, program, own, ports, start, pick, index >= 0,
+                                              [self, index, whenLeft, was] (SoundMessage m)
+            {
+                if (self == nullptr) return;
                 m.whenLeft = index >= 0 ? was.whenLeft : whenLeft;
-                const int d = w->getComboBoxComponent ("device")->getSelectedItemIndex();
-                if (d >= 0 && d < (int) own.size()) { m.slot = own[(size_t) d].slot; m.effect = own[(size_t) d].effect; }
-                else if (const int p = d - (int) own.size(); p >= 0 && p < ports.size())
-                {
-                    m.portIdentifier = ports[p].identifier;
-                    m.portName = ports[p].name;
-                    m.channel = jlimit (1, 16, w->getTextEditorContents ("channel").getIntValue());
-                }
-                else return;
-                const int t = w->getComboBoxComponent ("type")->getSelectedItemIndex();
-                m.type = t == 0 ? SoundMessage::Type::patch : t == 2 ? SoundMessage::Type::note : SoundMessage::Type::controller;
-                auto num = [w] (const char* id, int lo, int hi) { const auto s = w->getTextEditorContents (id).trim();
-                                                                  return s.isEmpty() ? -1 : jlimit (lo, hi, s.getIntValue()); };
-                if (m.type == SoundMessage::Type::patch)
-                {
-                    m.bankMsb = num ("msb", 0, 127);
-                    m.bankLsb = num ("lsb", 0, 127);
-                    const int prog = num ("data1", 1, 128);
-                    m.data1 = prog < 0 ? -1 : prog - 1;
-                    if (m.bankMsb < 0 && m.bankLsb < 0 && m.data1 < 0) return;      // nothing to send
-                }
-                else
-                {
-                    m.data1 = jmax (0, num ("data1", 0, 127));
-                    m.data2 = jmax (0, num ("data2", 0, 127));
-                    if (m.type == SoundMessage::Type::note && m.data2 == 0) m.data2 = 100;   // velocity 0 is a note-off
-                }
                 auto next = self->list;
                 if (index >= 0 && index < (int) next.size()) next[(size_t) index] = m;
                 else next.push_back (m);
                 self->store (std::move (next));
-            }), true);
+            });
+            perf::theme::launchDialog (editor, index >= 0 ? "Change a MIDI message"
+                                                         : (whenLeft ? "Send MIDI when another sound takes over" : "Send MIDI when this sound is chosen"),
+                                       0, 0, false);
         }
 
         Engine& engine;
