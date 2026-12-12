@@ -2711,6 +2711,29 @@ int main()
     settle();
     CHECK (engine.getSetup().inputs[0].programs[9].slots.size() == 1);
     CHECK (engine.getSetup().inputs[0].programs[9].mappings.size() == 1);
+    {
+        // A ready sound added alongside: its instruments after the sound's own, its mappings,
+        // knobs and own-device actions moved with them; its whole-sound effects left out.
+        ProgramDef add = engine.getSetup().inputs[0].programs[0];
+        add.name = "Layer";
+        add.mappings[0].slot = 0;
+        add.effects.push_back (add.slots[0].effects.empty() ? EffectDef() : add.slots[0].effects[0]);
+        SoundMessage m; m.slot = 0; add.messages = { m };
+        SoundMessage port; port.slot = -1; add.messages.push_back (port);
+        const auto before = engine.getSetup().inputs[0].programs[9];
+        const int leftOut = engine.addProgramAlongside (0, 9, add);
+        settle();
+        const auto& p9 = engine.getSetup().inputs[0].programs[9];
+        std::printf ("     alongside: %d slots, %d mappings, %d messages, %d left out\n",
+                     (int) p9.slots.size(), (int) p9.mappings.size(), (int) p9.messages.size(), leftOut);
+        CHECK (p9.slots.size() == 2 && p9.mappings.size() == 2 && p9.mappings[1].slot == 1);
+        CHECK (p9.messages.size() == 2 && p9.messages[0].slot == 1 && p9.messages[1].slot == -1);
+        CHECK (leftOut == 1 && p9.effects.size() == before.effects.size());
+        CHECK (p9.name == (before.name.isNotEmpty() ? before.name : String ("Layer")));
+        CHECK (engine.isPluginAlive (0, 9, 1) || ! engine.isProgramLoaded (0, 9));
+        engine.removeSlot (0, 9, 1);                      // taking it back moves nothing of the sound's own
+        CHECK (p9.slots.size() == 1 && p9.mappings.size() == 1 && p9.mappings[0].slot == 0 && p9.messages.size() == 1);
+    }
     engine.clearProgram (0, 9);
     settle();
     CHECK (engine.getSetup().inputs[0].programs[9].isEmpty());

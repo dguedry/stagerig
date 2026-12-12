@@ -516,8 +516,19 @@ A ready sound is a whole sound in a file: its instruments, their splits
 and layers and levels, its effects, its knob mappings. **+ Add instrument...
 ▸ Ready sound** lists the ones on this computer by kind of sound (Pianos &
 Keys, Strings, Organs...); choose one and it becomes the sound you are on,
-named after it. A sound with something in it is replaced, so StageRig asks
-first. From there it is an ordinary sound: change anything.
+named after it. From there it is an ordinary sound: change anything.
+
+When the sound you are on already has instruments, StageRig asks which:
+
+- **Add alongside** adds the ready sound's instruments to the ones already
+  there, each on a row of its own, with their own effects, knob mappings and
+  actions. This is how to layer: open the same ready sound twice and set one
+  row's transpose to -12 for octaves, or put a pad under a piano, then balance
+  the rows' levels. The sound keeps its name and its effects on the whole sound;
+  the ready sound's own effects on its whole sound are left out (they would
+  change yours too), and the status line says so.
+- **Replace** puts the ready sound in its place: its instruments, effects and
+  mappings go. There is no undo.
 
 [StageRig Sounds](#free-sampled-instruments) comes with 59, made from its
 instruments and all set to one loudness, so changing from one to the next

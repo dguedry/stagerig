@@ -684,6 +684,12 @@ public:
     ProgramDef captureProgram (int inputIndex, int program);
     /** Puts `def` in place of the program, rebuilt at once if it is loaded: a sound opened. */
     void replaceProgram (int inputIndex, int program, const ProgramDef& def);
+    /** `def`'s instruments added after the program's own, with their effects,
+        mappings, panel knobs and actions; the program's own stay as they sound
+        now. What belongs to `def` as a whole -- its own effects on the summed
+        sound, its sends, its name -- is not taken; returns how many of its
+        whole-sound effects were left out. */
+    int addProgramAlongside (int inputIndex, int program, const ProgramDef& def);
 
     //==============================================================================
     // Slots (instruments)

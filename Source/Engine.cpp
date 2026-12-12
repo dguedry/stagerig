@@ -4870,6 +4870,30 @@ void Engine::replaceProgram (int inputIndex, int program, const ProgramDef& def)
     notifyContent (inputIndex, program);
 }
 
+int Engine::addProgramAlongside (int inputIndex, int program, const ProgramDef& def)
+{
+    if (! validInput (inputIndex) || ! validProgram (program)) return 0;
+    if (auto* rt = getLoaded (inputIndex, program))
+        captureProgramState (inputIndex, *rt);          // its own instruments as they sound now
+    ProgramDef merged = setup.inputs[(size_t) inputIndex].programs[(size_t) program];
+    const int base = (int) merged.slots.size();
+    // A chain address of def's (a slot, or a slot's MIDI chain) moved past the program's own; -1 (def's whole-sound chain) has no place.
+    auto moved = [base] (int address) { return address < 0 ? -1 : (ProgramDef::isMidiChain (address) ? ProgramDef::midiChainOf (ProgramDef::slotOfChain (address) + base) : address + base); };
+    for (const auto& s : def.slots) merged.slots.push_back (s);
+    for (auto m : def.mappings)
+        if (m.slot >= 0) { m.slot = moved (m.slot); merged.mappings.push_back (m); }
+    for (auto k : def.panel)
+        if (k.slot >= 0) { k.slot = moved (k.slot); merged.panel.push_back (k); }
+    for (auto msg : def.messages)
+    {
+        if (msg.ownDevice()) msg.slot += base;
+        merged.messages.push_back (msg);
+    }
+    if (merged.name.isEmpty()) merged.name = def.name;
+    replaceProgram (inputIndex, program, merged);
+    return (int) def.effects.size();
+}
+
 void Engine::clearProgram (int inputIndex, int program)
 {
     if (! validInput (inputIndex) || ! validProgram (program)) return;

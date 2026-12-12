@@ -7427,15 +7427,46 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
         showStatus (error);
         return;
     }
-    auto put = [this, inputIndex, program, file, def, left, missing, standIns]
+    /* Where the opened sound lands: in place of the sound, or -- alongside --
+       its instruments added after the ones already there (the same sound an
+       octave down, a pad under a piano). Every way in below lands it the same. */
+    auto put = [this, inputIndex, program, file, def, left, missing, standIns] (bool alongside)
     {
-        engine.replaceProgram (inputIndex, program, def);
-        programsPanel->refresh();       // its name and group in the boxes below the list
-        markDirty();
+        const String num = String (program).paddedLeft ('0', 3);
+        const auto& progs = engine.getSetup().inputs[(size_t) inputIndex].programs;
+        const int base = (int) progs[(size_t) program].slots.size();      // where added instruments start
+        const auto ownMessages = progs[(size_t) program].messages;
+        // Takes back what an earlier landing added, before the sound lands again whole or with stand-ins.
+        auto unland = [this, inputIndex, program, alongside, base, ownMessages]
+        {
+            if (! alongside) return;
+            for (int k = (int) engine.getSetup().inputs[(size_t) inputIndex].programs[(size_t) program].slots.size() - 1; k >= base; --k)
+                engine.removeSlot (inputIndex, program, k);
+            engine.setSoundMessages (inputIndex, program, ownMessages);
+        };
+        auto land = [this, inputIndex, program, alongside, num] (const ProgramDef& d) -> String
+        {
+            String said;
+            if (alongside)
+            {
+                const int leftOut = engine.addProgramAlongside (inputIndex, program, d);
+                said = d.name + " added to sound " + num;
+                if (leftOut > 0) said << " (without its " << (leftOut == 1 ? "effect" : String (leftOut) + " effects") << " on the whole sound, which would have changed yours too)";
+            }
+            else
+            {
+                engine.replaceProgram (inputIndex, program, d);
+                said = "Sound " + num + " is now " + d.name;
+            }
+            programsPanel->refresh();       // its name and group in the boxes below the list
+            markDirty();
+            return said;
+        };
+        const String said = land (def);
         if (left.isEmpty())
         {
-            showStatus ("Sound " + String (program).paddedLeft ('0', 3) + " is now " + def.name
-                        + (standIns.isEmpty() ? String (". Change anything: it is your sound now.") : ". " + standIns.joinIntoString ("; ") + "."));
+            showStatus (said + (standIns.isEmpty() ? (alongside ? String (".") : String (". Change anything: it is your sound now."))
+                                                   : ". " + standIns.joinIntoString ("; ") + "."));
             return;
         }
         /* What is missing: for each instrument the sound named that is not
@@ -7515,7 +7546,7 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
         if (canInstall) w->addButton ("Install them", 1, gaps.empty() ? KeyPress (KeyPress::returnKey) : KeyPress());
         else if (! sites.isEmpty()) w->addButton ("Open the maker's page", 2, gaps.empty() ? KeyPress (KeyPress::returnKey) : KeyPress());
         w->addButton (canInstall || ! sites.isEmpty() || ! gaps.empty() ? "Not now" : "OK", 0, KeyPress (KeyPress::escapeKey));
-        w->enterModalState (true, ModalCallbackFunction::create ([this, w, remember, inputIndex, program, file, packages, formats, sites, gaps, def] (int r)
+        w->enterModalState (true, ModalCallbackFunction::create ([this, w, remember, inputIndex, program, file, packages, formats, sites, gaps, def, land, unland] (int r)
         {
             std::unique_ptr<AlertWindow> owned (w);
             std::unique_ptr<ToggleButton> ownedRemember (remember);
@@ -7537,15 +7568,13 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
                     slot.soundName.clear();
                     said.add (slot.plugin.name + " plays in place of " + gaps[i].wanted);
                 }
-                engine.replaceProgram (inputIndex, program, swapped);
-                programsPanel->refresh();
-                markDirty();
-                showStatus ("Sound " + String (program).paddedLeft ('0', 3) + " is now " + swapped.name + (said.isEmpty() ? String (".") : ". " + said.joinIntoString ("; ") + "."));
+                unland();
+                showStatus (land (swapped) + (said.isEmpty() ? String (".") : ". " + said.joinIntoString ("; ") + "."));
                 return;
             }
             if (r != 1) return;
             showStatus ("Installing " + packages.joinIntoString (", ") + ": the system asks for your password, then StageRig looks for the new plugins...");
-            PluginInstall::installAndScan (engine.getPluginHost(), packages, formats, [this, inputIndex, program, file, sites] (bool ok, String output)
+            PluginInstall::installAndScan (engine.getPluginHost(), packages, formats, [this, file, sites, land, unland] (bool ok, String output)
             {
                 if (! ok) { showStatus ("Not installed: " + output.fromLastOccurrenceOf ("\n", false, false).trim().substring (0, 160)); return; }
                 for (const auto& s : sites) URL (s).launchInDefaultBrowser();
@@ -7554,20 +7583,35 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
                 StringArray stillLeft;
                 String err;
                 if (! SoundFiles::read (file, settings.getFile().getParentDirectory(), engine.getPluginHost(), again, stillLeft, err)) { showStatus (err); return; }
-                engine.replaceProgram (inputIndex, program, again);
-                programsPanel->refresh();
-                markDirty();
-                showStatus (stillLeft.isEmpty() ? "Installed. Sound " + String (program).paddedLeft ('0', 3) + " is now " + again.name + ", whole."
-                                                : "Installed what could be. Still missing: " + stillLeft.joinIntoString (", "));
+                unland();
+                const String said = land (again);
+                showStatus (stillLeft.isEmpty() ? "Installed. " + said + ", whole."
+                                                : "Installed what could be. " + said + "; still missing: " + stillLeft.joinIntoString (", "));
             });
         }), false);
     };
     const auto& inputs = engine.getSetup().inputs;
     if (inputIndex < 0 || inputIndex >= (int) inputs.size()) return;
     const auto& now = inputs[(size_t) inputIndex].programs[(size_t) program];
-    if (now.isEmpty()) { put(); return; }
-    confirm ("Replace this sound", "Replace sound " + String (program).paddedLeft ('0', 3) + (now.name.isNotEmpty() ? " " + now.name : String())
-                 + " with " + def.name + "?\n\nIts instruments, effects and mappings go. There is no undo.", "Replace", put);
+    if (now.isEmpty()) { put (false); return; }
+    /* A sound already there: the opened one in its place, or its instruments
+       added to what is there -- the same sound again an octave down, a pad
+       under a piano -- each then on its own row with its own level and transpose. */
+    const String num = String (program).paddedLeft ('0', 3) + (now.name.isNotEmpty() ? " " + now.name : String());
+    auto* w = new AlertWindow ("Add or replace",
+                               "Sound " + num + " already has instruments.\n\n"
+                               "Add alongside: " + def.name + "'s instruments are added to them, each on a row of its own, "
+                               "so you can layer it (transpose one an octave, set their levels).\n\n"
+                               "Replace: " + def.name + " takes the sound's place; its instruments, effects and mappings go. There is no undo.",
+                               MessageBoxIconType::QuestionIcon);
+    w->addButton ("Add alongside", 2, KeyPress (KeyPress::returnKey));
+    w->addButton ("Replace", 1);
+    w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+    w->enterModalState (true, ModalCallbackFunction::create ([w, put] (int r)
+    {
+        std::unique_ptr<AlertWindow> owned (w);
+        if (r > 0) put (r == 2);
+    }), false);
 }
 
 void MainComponent::chooseSoundFile (int inputIndex, int program)
