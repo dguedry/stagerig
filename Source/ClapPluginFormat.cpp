@@ -437,7 +437,7 @@ private:
             Component::SafePointer<Component> sp (ed);
             MessageManager::callAsync ([sp, width, height]
             {
-                if (sp != nullptr)
+                if (sp != nullptr && (sp->getWidth() != (int) width || sp->getHeight() != (int) height))
                     sp->setSize ((int) jmax (1u, width), (int) jmax (1u, height));
             });
         }
@@ -1173,9 +1173,15 @@ public:
            -- the plugin is correctly embedded inside a window that is never
            mapped, and the editor stays blank. JUCE's own plugin hosting sets
            this for the same reason. */
+        /* The plugin's own window does not size ours: a CLAP asks through
+           request_resize. Letting both do it (as this once did) gave two
+           sizes to fight over -- XEmbed pushes the plugin's window back to
+           ours on every move, the plugin pushes back -- and the window shook
+           on a move or a resize until it could not even be closed (TAL Reverb,
+           LSP). JUCE's own VST and VST3 hosting turn it off for the same reason. */
         embed = std::make_unique<XEmbedComponent> (XEmbedComponentOptions{}
                                                        .withWantsKeyboardFocus (true)
-                                                       .withAllowForeignWidgetToResizeComponent (true)
+                                                       .withAllowForeignWidgetToResizeComponent (false)
                                                        .withIgnoreXembedMapped (true));
         addAndMakeVisible (*embed);
 
@@ -1205,7 +1211,12 @@ public:
             embed->setBounds (getLocalBounds());
             embed->updateEmbeddedBounds();
         }
-        if (attached)
+        /* Not back to the plugin when this is the size it just asked for: it
+           has it already, and a plugin that asks again from set_size would
+           go round. */
+        const auto asked = owner.requestedEditorSize.load();
+        const bool itsOwn = asked != 0 && (int) (asked >> 32) == getWidth() && (int) (asked & 0xffffffffu) == getHeight();
+        if (attached && ! itsOwn)
             sendSizeToPlugin ((uint32_t) jmax (1, getWidth()), (uint32_t) jmax (1, getHeight()));
     }
 

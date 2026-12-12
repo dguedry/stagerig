@@ -8,6 +8,7 @@
 #include "ControlMaps.h"
 #include "Takeover.h"
 #include "Charts.h"
+#include "ClapPluginFormat.h"
 #if JUCE_LINUX
  #include <dlfcn.h>
 #endif
@@ -8165,23 +8166,15 @@ void Engine::processInput (InputRuntime& in, const float* const* audioIn, int nu
     if (! in.track.load (std::memory_order_relaxed) && ! in.audio.load (std::memory_order_relaxed))
         loopProcess (in, numSamples, panicNow);
 
-    /* Another input's "its sounds" slot sent these, on this input's own
-       channel so they play as its keys would. Kept apart from the keys'
-       own MIDI: played, never passed on to a third input. What was sent
-       to the program that is current is the input's; what was sent to a
-       program lent by name is that program's. */
-    const int ch = in.channel.load (std::memory_order_relaxed);
-    auto receive = [ch] (MidiBuffer& sent, MidiBuffer& received)
+    /* Another input's "its sounds" slot sent these, already on the channel
+       they play on (see the sending side). Kept apart from the keys' own
+       MIDI: played, never passed on to a third input. What was sent to the
+       program that is current is the input's; what was sent to a program
+       lent by name is that program's. */
+    auto receive = [] (MidiBuffer& sent, MidiBuffer& received)
     {
         received.clear();
-        if (sent.isEmpty()) return;
-        for (const auto meta : sent)
-        {
-            auto m = meta.getMessage();
-            if (ch > 0 && m.getChannel() > 0) m.setChannel (ch);
-            received.addEvent (m, meta.samplePosition);
-        }
-        sent.clear();
+        received.swapWith (sent);
     };
     receive (in.sentMidi, in.received);
     for (auto& [p, rt] : in.loaded)
@@ -8711,10 +8704,24 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
             {
                 auto& target = *runtimes[(size_t) t];
                 const int p = slot->targetProgram.load (std::memory_order_relaxed);
+                MidiBuffer* dest = nullptr;
                 if (p < 0 || (target.active != nullptr && target.active->program == p))
-                    target.sentMidi.addEvents (slot->midi, 0, -1, 0);
+                    dest = &target.sentMidi;
                 else if (auto it = target.loaded.find (p); it != target.loaded.end())
-                    it->second->sentMidi.addEvents (slot->midi, 0, -1, 0);
+                    dest = &it->second->sentMidi;
+                /* On that keyboard's own channel, so they play as its keys
+                   would -- unless this row names a channel of its own. */
+                const int ch = target.channel.load (std::memory_order_relaxed);
+                if (dest == nullptr) {}
+                else if (ch <= 0 || slot->outChannel.load (std::memory_order_relaxed) > 0)
+                    dest->addEvents (slot->midi, 0, -1, 0);
+                else
+                    for (const auto meta : slot->midi)
+                    {
+                        auto m = meta.getMessage();
+                        if (m.getChannel() > 0) m.setChannel (ch);
+                        dest->addEvent (m, meta.samplePosition);
+                    }
             }
             continue;
         }
@@ -9043,7 +9050,10 @@ std::vector<Engine::CheckItem> Engine::showCheck() const
     auto fileMissing = [] (const PluginDescription& d)
     {
         if (d.fileOrIdentifier.isEmpty() || ! File::isAbsolutePath (d.fileOrIdentifier)) return false;   // LV2 URIs and the like
-        return ! File (d.fileOrIdentifier).exists();
+        // A CLAP's is "<bundle>|<plugin id>": the bundle is the file.
+        const auto path = d.pluginFormatName == ClapPluginFormat::getFormatName() ? ClapPluginFormat::pathFromIdentifier (d.fileOrIdentifier)
+                                                                                  : d.fileOrIdentifier;
+        return ! File (path).exists();
     };
     auto inspect = [&] (int input, int program, ProgramRuntime* rt, const ProgramDef& cdef, const String& where)
     {

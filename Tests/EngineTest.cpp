@@ -3506,9 +3506,11 @@ int main()
         // value reached the plugin rather than 120 being a coincidence.
         engine.setTempoBpm (137.0);
 
+        // STAGERIG_TEST_FORMAT=CLAP loads a plugin of that format instead.
+        const auto formatName = SystemStats::getEnvironmentVariable ("STAGERIG_TEST_FORMAT", "VST3");
         AudioPluginFormat* vst3 = nullptr;
         for (auto* f : host.getFormatManager().getFormats())
-            if (f->getName() == "VST3") vst3 = f;
+            if (f->getName() == formatName) vst3 = f;
         CHECK (vst3 != nullptr);
         if (vst3 != nullptr)
         {
@@ -7086,6 +7088,32 @@ int main()
             const float quiet = levels (8)[0];
             std::printf ("     after letting go, with both keyboards layering each other: %.5f\n", quiet);
             CHECK (quiet < 1e-3f);
+
+            /* The channel it arrives on: Upper's own ("Same channel"), so it
+               plays as Upper's keys would -- or the one the row names. Upper
+               on channel 1, its synth listening to channel 3 only. */
+            {
+                const int upperChannel = engine.getSetup().inputs[0].channel;
+                const int synthListens = engine.getSetup().inputs[0].programs[0].slots[0].listensTo;
+                engine.setInputChannel (0, 1);
+                engine.setSlotListensTo (0, 0, 0, 1 << 2);
+                auto lowerPlays = [&]
+                {
+                    engine.injectMidi (1, MidiMessage::noteOn (2, 64, (uint8) 100));
+                    const float l = levels (8)[0];
+                    engine.injectMidi (1, MidiMessage::noteOff (2, 64));
+                    levels (120);
+                    return l;
+                };
+                const float onUppers = lowerPlays();
+                engine.setSlotOutChannel (1, 7, 0, 3);
+                const float onThree = lowerPlays();
+                std::printf ("     Lower to Upper's sounds, Upper's synth on channel 3: same channel %.5f, channel 3 named %.3f\n", onUppers, onThree);
+                CHECK (onUppers < 1e-3f && onThree > 0.01f);
+                engine.setSlotListensTo (0, 0, 0, synthListens);
+                engine.setInputChannel (0, upperChannel);
+            }
+
             engine.removeSlot (0, 0, upperSlots - 1);
             engine.clearProgram (1, 7);
         }
@@ -7860,6 +7888,24 @@ int main()
                     CHECK (has (Engine::CheckItem::problem, "not-there-at-all.wav is missing"));
                     engine.removeSongStem (song, (int) engine.getSetup().songs[(size_t) song].stems.size() - 1);
                     CHECK (! has (Engine::CheckItem::problem, "not-there-at-all.wav"));
+                    {
+                        // A CLAP is named "<bundle>|<plugin id>": installed while the bundle is there, missing once it is not.
+                        TemporaryFile bundle (".clap");
+                        CHECK (bundle.getFile().create().wasOk());
+                        ProgramDef clapProg;
+                        SlotDef clapSlot;
+                        clapSlot.plugin.name = "Clap Check";
+                        clapSlot.plugin.pluginFormatName = "CLAP";
+                        clapSlot.plugin.fileOrIdentifier = bundle.getFile().getFullPathName() + "|org.example.clap-check";
+                        clapProg.slots.push_back (clapSlot);
+                        engine.clearProgram (0, 94);
+                        engine.replaceProgram (0, 94, clapProg);
+                        CHECK (engine.getSetup().inputs[0].programs[94].slots.size() == 1);
+                        CHECK (! has (Engine::CheckItem::problem, "Plugin not installed: Clap Check"));
+                        bundle.getFile().deleteFile();
+                        CHECK (has (Engine::CheckItem::problem, "Plugin not installed: Clap Check"));
+                        engine.clearProgram (0, 94);
+                    }
                     for (auto& i : engine.showCheck())
                         std::printf ("       check: %s %s\n", i.level == Engine::CheckItem::problem ? "[fix]" : i.level == Engine::CheckItem::warning ? "[look]" : "[ok] ", i.text.toRawUTF8());
                 }

@@ -837,7 +837,10 @@ chosen per sound).
 - **Another keyboard's sound** -- the notes go to one of that input's
   sounds by name (*Upper: Big Strings*), kept loaded and playing beside
   whatever Upper itself is on; or to **whatever that keyboard is playing**.
-  A layer from one keyboard on the other, or a MIDI file part.
+  A layer from one keyboard on the other, or a MIDI file part. The notes
+  arrive on that keyboard's own channel, as its keys would, when the row's
+  output channel is *Same channel*; pick a channel there and they arrive on
+  that one instead.
 
 **+ Add...** under an instrument adds to it:
 
