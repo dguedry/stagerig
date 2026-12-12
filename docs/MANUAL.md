@@ -2556,6 +2556,16 @@ sounds at the laptop instead.
 front panel away, and back. Folded, four keyboards fit on one screen; the
 tablet remembers it for each keyboard, across reloads.
 
+When the sound in play has more than one instrument, each one is a switch
+under the sound's name: lit while it plays, dim and struck through when it
+is off. Tap one to switch it -- the organ under a piano in for the chorus
+and out again. A tap changes what plays now, as a song part's switch does;
+the saved sound is not changed, so choosing the sound again (or the next
+song part) brings back what was saved. The switches stay when the panel is
+folded, and every tablet and the computer follow them. The front panel's
+own instrument buttons are different: they choose which instrument the
+knobs control.
+
 Under each keyboard's program list sits its **front panel**: the same knobs
 the Stage view shows on the computer and the keyboard shows on its screens,
 as sliders a thumb can work. The instrument the keyboard's knobs are on

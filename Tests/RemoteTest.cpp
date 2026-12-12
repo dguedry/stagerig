@@ -14,6 +14,8 @@
 #include "Engine.h"
 #include "Charts.h"
 #include "PluginHost.h"
+#include <thread>
+#include <atomic>
 
 using namespace juce;
 
@@ -229,6 +231,74 @@ int main()
         {
             std::cout << "skip persistence check (could not bind a port)" << std::endl;
         }
+        dir.deleteRecursively();
+    }
+
+    // ---- an instrument switched on and off from the tablet ------------------------
+    /* A tap under the keyboard's name switches one instrument of the sound that
+       plays, for now: the state says which are lit, the tap flips it, and the
+       saved sound is left as it was, so a mis-tap on stage is not kept. */
+    {
+        auto dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("stagerig-remote-layer");
+        dir.deleteRecursively();
+        dir.createDirectory();
+        PropertiesFile::Options po;
+        po.applicationName = "stagerig-remote-layer";
+        PropertiesFile props (dir.getChildFile ("p.settings"), po);
+        props.setValue ("remoteCode", "LAYERS");
+
+        perf::PluginHost host (props);
+        perf::Engine engine (host, props, false);
+        const MidiDeviceInfo fakeA ("Piano box", "test-piano"), fakeB ("Organ box", "test-organ");
+        check (engine.addExternalSlot (0, 4, fakeA) && engine.addExternalSlot (0, 4, fakeB), "a sound with two instruments");
+        engine.selectProgram (0, 4);
+
+        perf::RemoteServer rs (engine, props);
+        const int port = rs.start (7793) ? 7793 : (rs.start (7794) ? 7794 : 0);
+        if (port != 0)
+        {
+            // The request runs on a thread of its own; the server answers on the message thread, pumped here.
+            auto ask = [port] (const String& path)
+            {
+                std::atomic<bool> done { false };
+                String got;
+                std::thread t ([&] {
+                    if (auto in = URL ("http://127.0.0.1:" + String (port) + path).withPOSTData ("")
+                                      .createInputStream (URL::InputStreamOptions (URL::ParameterHandling::inAddress).withConnectionTimeoutMs (3000)))
+                        got = in->readEntireStreamAsString();
+                    done = true;
+                });
+                for (int i = 0; i < 300 && ! done; ++i) MessageManager::getInstance()->runDispatchLoopUntil (10);
+                t.join();
+                return got;
+            };
+            auto layersNow = [&]
+            {
+                const auto st = JSON::parse (ask ("/api/state?t=LAYERS"));
+                if (auto* ins = st["inputs"].getArray(); ins != nullptr && ! ins->isEmpty())
+                    if (auto* l = (*ins)[0]["layers"].getArray()) return *l;
+                return Array<var>();
+            };
+            auto layers = layersNow();
+            check (layers.size() == 2 && (bool) layers[0]["on"] && (bool) layers[1]["on"], "the state lists both instruments, both on");
+            check (layers.size() == 2 && layers[1]["name"].toString().isNotEmpty(), "each has a name to show");
+
+            const auto off = JSON::parse (ask ("/api/layer?input=0&slot=1&t=LAYERS"));
+            check (off.hasProperty ("on") && ! (bool) off["on"], "a tap switches the second off");
+            check (! engine.slotEnabledNow (0, 4, 1) && engine.slotEnabledNow (0, 4, 0), "only that one stops playing");
+            check (engine.getSetup().inputs[0].programs[4].slots[1].enabled, "the saved sound keeps it on");
+            layers = layersNow();
+            check (layers.size() == 2 && ! (bool) layers[1]["on"], "the state shows it off");
+
+            const auto on = JSON::parse (ask ("/api/layer?input=0&slot=1&t=LAYERS"));
+            check ((bool) on["on"] && engine.slotEnabledNow (0, 4, 1), "a second tap brings it back");
+            check (JSON::parse (ask ("/api/layer?input=0&slot=7&t=LAYERS")).hasProperty ("error"), "an instrument that is not there is refused");
+            check (ask ("/api/layer?input=0&slot=1").isEmpty() || ! JSON::parse (ask ("/api/layer?input=0&slot=1")).hasProperty ("on"), "without the code, nothing");
+            check (engine.slotEnabledNow (0, 4, 1), "...and nothing changed");
+            check (! perf::RemoteServer::isEditingRoute ("/api/layer?input=0&slot=1"), "switching an instrument is playing, never locked");
+            rs.stop();
+        }
+        else std::cout << "skip instrument switch check (could not bind a port)" << std::endl;
         dir.deleteRecursively();
     }
 

@@ -273,6 +273,12 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
      screen; lit while the panel shows. Big enough to hit while playing. */
   .now .fold + .gui { margin-left:8px; }
   .now .gui.fold.on { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
+  /* The sound's instruments, each a switch: lit is playing, dim is off. Big
+     enough to hit while playing; a tap changes what plays now, not the sound. */
+  .layers { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .layers button { font:inherit; font-size:15px; font-weight:800; padding:12px 18px; min-width:96px; border-radius:10px;
+                   border:2px solid var(--accent); background:var(--accent); color:var(--on-accent); }
+  .layers button.off { background:transparent; color:var(--dim); border-color:var(--border); opacity:.75; text-decoration:line-through; }
   /* An audio input's meter: two bars on a dB scale, and a clip mark that stays
      lit a moment, so a hot microphone is seen from the stand. */
   .meter { display:flex; align-items:center; gap:6px; margin-top:10px; }
@@ -1740,6 +1746,33 @@ document.addEventListener("visibilitychange", syncLevelPolling);
    is made of changes (a program named, an input added, a group chosen). */
 let progKey = "", setsKey = "";
 const progEls = {};
+/* The sound's instruments as switches under the keyboard's name. Drawn again on
+   every poll that moved: a tap elsewhere, a part change, another tablet. */
+function drawLayers(host, i, inp) {
+  const layers = inp.layers || [];
+  const key = JSON.stringify(layers);
+  if (host.dataset.key === key) return;
+  host.dataset.key = key;
+  host.innerHTML = "";
+  host.style.display = layers.length ? "" : "none";
+  layers.forEach(l => {
+    const b = document.createElement("button");
+    b.textContent = l.name;
+    b.className = l.on ? "" : "off";
+    b.title = l.on ? "Playing: tap to switch it off" : "Off: tap to switch it on";
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const r = await api("/api/layer?input=" + i + "&slot=" + l.slot, { method: "POST" });
+        if (r.error) show(r.error);
+        else { b.className = r.on ? "" : "off"; await refresh(true); }
+      } catch (e) { if (!e.gate) show(e.message); }
+      finally { b.disabled = false; }
+    };
+    host.appendChild(b);
+  });
+}
+
 function render(s) {
   lastState = s;
   setupTitle(s.setup);
@@ -1755,6 +1788,7 @@ function render(s) {
       e.title.textContent = inp.currentName || inp.currentWhat || (inp.audio ? "Audio passes straight through (no effects)" : "Empty sound \u2014 nothing loaded");
       e.loading.style.display = inp.loading ? "" : "none";
       e.buttons.forEach((b, index) => b.classList.toggle("on", index === inp.current));
+      drawLayers(e.layers, i, inp);
       loadSlots(i);
       loadPanel(i);
     });
@@ -1771,7 +1805,7 @@ function render(s) {
   root.innerHTML = "";
   {
     const cap = document.createElement("div"); cap.className = "empty"; cap.style.padding = "10px 16px 0"; cap.style.fontSize = "13px";
-    cap.textContent = "Each keyboard's current sound is highlighted. Tap another to switch to it now; the number is its program change. GUI opens the plugin's own window on this tablet.";
+    cap.textContent = "Each keyboard's current sound is highlighted. Tap another to switch to it now; the number is its program change. A sound with several instruments shows each under its name: lit plays, dim is off, and a tap switches it for now (the saved sound stays as it is). GUI opens the plugin's own window on this tablet.";
     root.appendChild(cap);
   }
   if (!s.inputs.some(inp => !inp.track && !inp.hidden)) {
@@ -1832,7 +1866,9 @@ function render(s) {
 
     const loadingEl = document.createElement("div"); loadingEl.className = "loading"; loadingEl.textContent = "Loading plugins…";
     loadingEl.style.display = inp.loading ? "" : "none"; now.appendChild(loadingEl);
-    progEls[i] = { num: now.querySelector(".num"), title: now.querySelector(".title"), loading: loadingEl, buttons: new Map() };
+    const layersEl = document.createElement("div"); layersEl.className = "layers"; now.appendChild(layersEl);
+    drawLayers(layersEl, i, inp);
+    progEls[i] = { num: now.querySelector(".num"), title: now.querySelector(".title"), loading: loadingEl, buttons: new Map(), layers: layersEl };
     if (inp.audio) {
       const m = document.createElement("div"); m.className = "meter";
       m.innerHTML = '<div class="bars"><i><span></span></i><i><span></span></i></div><b></b>';
@@ -2944,6 +2980,21 @@ String RemoteServer::stateJson() const
         if (in.isAudio()) o->setProperty ("audio", true);
         if (in.isTrack()) o->setProperty ("track", true);     // its program follows the song: nothing to pick
         if (in.hiddenOnStage) o->setProperty ("hidden", true);   // only passes something on: not shown
+        /* The sound's instruments, when it has more than one: each a switch on
+           the tablet, lit while it plays (as the song part or a tap left it). */
+        if (cur.slots.size() > 1)
+        {
+            Array<var> layers;
+            for (int s = 0; s < (int) cur.slots.size(); ++s)
+            {
+                DynamicObject::Ptr lo (new DynamicObject());
+                lo->setProperty ("slot", s);
+                lo->setProperty ("name", cur.slots[(size_t) s].displayName());
+                lo->setProperty ("on", engine.slotEnabledNow (i, in.currentProgram, s));
+                layers.add (var (lo.get()));
+            }
+            o->setProperty ("layers", layers);
+        }
         Array<var> progs;
         for (int p = 0; p < InputDef::numPrograms; ++p)
         {
@@ -3835,6 +3886,29 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
     {
         String body;
         if (produceOnMessageThread ([this] { return stateJson(); }, body, 2000))
+            sendJson (sock, "200 OK", body);
+        else
+            sendBusy (sock);
+        return;
+    }
+    if (path.startsWith ("/api/layer"))
+    {
+        /* POST /api/layer?input=&slot=   an instrument of the keyboard's current sound on or off, for now:
+           what plays changes, the saved sound does not -- as a song part's switch, so a
+           mis-tap on stage is undone by choosing the sound again. Answers with its new state. */
+        const int input = arg ("input"), slot = arg ("slot", -1);
+        String body;
+        if (produceOnMessageThread ([this, input, slot]() -> String
+            {
+                const auto& inputs = engine.getSetup().inputs;
+                if (input < 0 || input >= (int) inputs.size()) return "{\"error\":\"No such keyboard.\"}";
+                const int prog = inputs[(size_t) input].currentProgram;
+                if (slot < 0 || slot >= (int) inputs[(size_t) input].programs[(size_t) prog].slots.size()) return "{\"error\":\"No such instrument.\"}";
+                const bool on = ! engine.slotEnabledNow (input, prog, slot);
+                engine.setSlotLive (input, prog, slot, on, engine.slotGainDbNow (input, prog, slot));
+                ++revision;
+                return on ? "{\"on\":true}" : "{\"on\":false}";
+            }, body, 2000))
             sendJson (sock, "200 OK", body);
         else
             sendBusy (sock);
