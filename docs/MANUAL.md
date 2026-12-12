@@ -1053,7 +1053,8 @@ to it:
 
 Until its audio comes back, a MIDI device's row shows only what reaches the
 device -- transpose, channels, key and velocity ranges, the velocity curve
-and its MIDI chain -- and a line saying its sound goes from the device to
+and its MIDI chain, whose **+ Add...** then offers only a MIDI effect or a
+send -- and a line saying its sound goes from the device to
 your mixer. **LEVEL**, **PAN**, **TO OUTPUT** and its effects appear once
 **Audio comes back on** names the inputs, because only then is there a sound
 in StageRig for them to work on.
@@ -1081,7 +1082,8 @@ MIDI device**), and its patch is set on its row (**Device... ▸ Patch
 recall...**). Actions are for the rest.
 
 **+ Add... ▸ Send MIDI to a device** opens the MIDI editor, the same one a
-song part's MIDI cue uses. It asks where to send it (**Send to**) and **What
+song part's MIDI cue uses. It starts on a controller, as the patch of a synth
+the sound plays is set on the instrument. It asks where to send it (**Send to**) and **What
 to send**, and shows only the boxes that kind needs:
 
 - **Choose a sound on it (program change)** -- the **Program** (1-128, as the

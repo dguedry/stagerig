@@ -213,7 +213,7 @@ namespace
             for (const auto& p : ts.ports) o.targets.push_back ({ p.name, 0 });
             o.start = was;
             o.editing = index >= 0;
-            if (index < 0) o.start.type = ts.own.empty() ? SoundMessage::Type::controller : SoundMessage::Type::patch;
+            if (index < 0) o.start.type = SoundMessage::Type::controller;    // an instrument's patch is its own Patch recall...
             o.target = 0;
             if (index >= 0)
                 for (int i = 0; i < (int) o.targets.size(); ++i)

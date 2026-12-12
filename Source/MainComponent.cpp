@@ -1679,12 +1679,15 @@ private:
             addPluginsToMenu (procMenu, all, engine.getPluginHost().getIcons(), midiBase);
             if (all.isEmpty()) procMenu.addItem (99998, "No plugins known yet: scan under Plugins...", false);
             addPortItems (sendMenu, ports, sendBase);
-            menu.addSubMenu ("Effect on the sound (reverb, EQ, amp...)", fxMenu);
+            if (! notesOnly) menu.addSubMenu ("Effect on the sound (reverb, EQ, amp...)", fxMenu);
             menu.addSubMenu ("MIDI effect on the notes (arpeggiator, chords...)", procMenu);
             menu.addSubMenu ("Send to a MIDI device too (hardware synth, lights)", sendMenu);
-            menu.addSeparator();
-            menu.addSubMenu ("Ready effects (a set of effects, kept as it was set)", readyMenu);
-            menu.addItem (knobsId, knobsItem, anyHere);
+            if (! notesOnly)
+            {
+                menu.addSeparator();
+                menu.addSubMenu ("Ready effects (a set of effects, kept as it was set)", readyMenu);
+                menu.addItem (knobsId, knobsItem, anyHere);
+            }
         }
 
         menu.showMenuAsync (PopupMenu::Options().withTargetComponent (&addBtn), [self = SafePointer<EffectChainComponent> (this), effects, all, ports, ready] (int result)
@@ -1754,6 +1757,13 @@ private:
         });
     }
 
+public:
+    /** A MIDI device whose sound does not come back: + Add... offers the notes' blocks only
+        (a MIDI effect, a send), as an effect on a sound that is not here would do nothing. */
+    void setNotesOnly (bool only) { notesOnly = only; }
+
+private:
+    bool notesOnly = false;
     Engine& engine;
     MainComponent& owner;
     int slot;
@@ -2596,7 +2606,8 @@ public:
                 noAudioNote.setVisible (none);
                 resized();
             }
-            chain.setVisible (! shared && ! noAudio);
+            chain.setNotesOnly (noAudio);
+            chain.setVisible (! shared);
             knobsBtn.setVisible (def.isPlugin());
             soundsBtn.setVisible (def.isPlugin() && loaded);
             if (def.isPlugin())
