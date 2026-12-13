@@ -582,6 +582,10 @@ struct ChartRef
 {
     juce::String file;     // file name within the charts folder
     juce::String title;    // what the tablet calls it; the file name if empty
+    /** The key a Guitar Pro tab is written in, as the major key with its signature (0 = C .. 11 = B), or -1:
+        then the file's own key signature is believed, and a file with none is shown as written. Tab files
+        often name no key, and a chart moved from the wrong one lands in the wrong one. */
+    int writtenIn = -1;
 
     juce::String displayName() const { return title.isNotEmpty() ? title : file; }
 

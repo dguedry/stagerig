@@ -801,6 +801,7 @@ var ChartRef::toVar() const
     DynamicObject::Ptr o (new DynamicObject());
     o->setProperty ("file", file);
     if (title.isNotEmpty()) o->setProperty ("title", title);
+    if (writtenIn >= 0) o->setProperty ("writtenIn", writtenIn);
     return var (o.get());
 }
 
@@ -811,6 +812,7 @@ ChartRef ChartRef::fromVar (const var& v)
     {
         c.file  = o->getProperty ("file").toString();
         c.title = o->getProperty ("title").toString();
+        c.writtenIn = o->hasProperty ("writtenIn") ? jlimit (-1, 11, (int) o->getProperty ("writtenIn")) : -1;
     }
     return c;
 }

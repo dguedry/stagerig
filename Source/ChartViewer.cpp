@@ -237,12 +237,31 @@ namespace
                 addAndMakeVisible (browserBtn);
                 browserBtn.setTooltip ("Show this chart in a browser on this computer, in the song's key, as the tablets show it");
                 browserBtn.onClick = [this] { showInBrowser(); };
+                /* The key the tab is written in. Tab files often name none, and it is the key moved from:
+                   said here, it is kept with the setup and every tablet draws from it. */
+                addAndMakeVisible (writtenLabel);
+                writtenLabel.setText ("Written in", dontSendNotification);
+                writtenLabel.setColour (Label::textColourId, textDim);
+                writtenLabel.setJustificationType (Justification::centredRight);
+                addAndMakeVisible (writtenBox);
+                writtenBox.setTooltip ("The key this tab is written in. It follows the song's key from here: "
+                                       "say it when the file names no key, or the wrong one");
+                writtenBox.addItem ("What the file says", 1);
+                {
+                    static const char* const keys[] = { "C / Am", "Db / Bbm", "D / Bm", "Eb / Cm", "E / C#m", "F / Dm",
+                                                        "F# / D#m", "G / Em", "Ab / Fm", "A / F#m", "Bb / Gm", "B / G#m" };
+                    for (int k = 0; k < 12; ++k) writtenBox.addItem (keys[k], k + 2);
+                }
+                showWrittenIn();
+                writtenBox.onChange = [this] { engine.setSongChartWrittenIn (songIndex, index, writtenBox.getSelectedId() - 2); };
                 addAndMakeVisible (elsewhere);
                 elsewhere.setJustificationType (Justification::centred);
                 elsewhere.setColour (Label::textColourId, textDim);
                 elsewhere.setFont (FontOptions (16.0f));
                 elsewhere.setText ("A Guitar Pro chart is drawn in a browser, in the song's key:\n"
-                                   "on the tablets, and on this computer with \"Show in the browser\" above.", dontSendNotification);
+                                   "on the tablets, and on this computer with \"Show in the browser\" above.\n\n"
+                                   "It follows the key from the one it is written in. A file from a tab site often\n"
+                                   "names no key and is then shown as written: say the key in \"Written in\" above.", dontSendNotification);
             }
             else
             {
@@ -305,6 +324,13 @@ namespace
             return true;
         }
 
+        void showWrittenIn()
+        {
+            const auto& songs = engine.getSongs();
+            if (songIndex < (int) songs.size() && index < (int) songs[(size_t) songIndex].charts.size())
+                writtenBox.setSelectedId (songs[(size_t) songIndex].charts[(size_t) index].writtenIn + 2, dontSendNotification);
+        }
+
         void showInBrowser()
         {
             const auto address = chartPageAddress != nullptr ? chartPageAddress (songIndex, index) : String();
@@ -333,7 +359,9 @@ namespace
             }
             else if (kind == "guitarpro")
             {
-                browserBtn.setBounds (bar.removeFromLeft (170));   bar.removeFromLeft (12);
+                browserBtn.setBounds (bar.removeFromLeft (170));   bar.removeFromLeft (8);
+                writtenLabel.setBounds (bar.removeFromLeft (76));  bar.removeFromLeft (4);
+                writtenBox.setBounds (bar.removeFromLeft (170));   bar.removeFromLeft (12);
             }
             else
             {
@@ -409,6 +437,7 @@ namespace
                 if (keyNow() != notationKey) loadNotation();      // the song's key moved: the pages are drawn in the new one
                 return;
             }
+            if (kind == "guitarpro") { showWrittenIn(); return; }
             const auto& sg = songs[(size_t) songIndex];
             const int root = sg.hasKey() ? sg.chartRoot() : -1;
             const bool flats = sg.hasKey() && MidiFx::keyPrefersFlats (sg.chartRoot(), sg.keyMode);
@@ -516,7 +545,8 @@ namespace
         ImageView imageView;
         ChartTextView textView;
         TextEditor editor;
-        Label status, elsewhere;
+        Label status, elsewhere, writtenLabel;
+        ComboBox writtenBox;
         int shownRoot = -1;
         bool shownFlats = false;
         String notationKey;                       // the key written music is shown in (see keyNow)

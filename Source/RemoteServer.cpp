@@ -112,13 +112,31 @@ function gpMoveChordName(name, by, flats) {
   const slash = name.lastIndexOf("/");
   return slash > 0 && gpPitchClass(name.slice(slash + 1)) ? one(name.slice(0, slash)) + "/" + one(name.slice(slash + 1)) : one(name);
 }
-/* How far to move so the first key signature becomes the one of the major key `toPc` (0 = C): the shorter way, -5..+6. */
-function gpShiftFor(score, toPc) {
+function gpFirstBar(score) {
+  for (const t of score.tracks) for (const s of t.staves) if (!s.isPercussion && s.bars.length) return s.bars[0];
+  return null;
+}
+/* The player has said what key the tab is written in (`fromPc`, the major key with its signature, 0 = C): its
+   key signatures are put right by that, keeping any change of key along the way. Tab files often name none. */
+function gpWrittenIn(score, fromPc) {
+  const first = gpFirstBar(score); if (!first || !(fromPc >= 0)) return;
+  let want = (fromPc * 7) % 12; if (want > 6) want -= 12;
+  const off = want - first.keySignature; if (!off) return;
+  for (const t of score.tracks) for (const s of t.staves) if (!s.isPercussion) for (const bar of s.bars) {
+    let k = bar.keySignature + off;
+    while (k > 6) k -= 12; while (k < -6) k += 12;
+    bar.keySignature = k;
+  }
+}
+/* How far to move so the tab's key becomes the major key `toPc` (0 = C): the shorter way, -5..+6. Its key is
+   `fromPc` when the player has said it, or else its first key signature -- and a tab with no signature and
+   no key said is left as written, as it is more often a file that names no key than a tune in C. */
+function gpShiftFor(score, toPc, fromPc) {
   if (toPc < 0) return 0;
-  let first = null;
-  for (const t of score.tracks) for (const s of t.staves) if (!first && !s.isPercussion && s.bars.length) first = s.bars[0];
+  const first = gpFirstBar(score);
   if (!first) return 0;
-  const from = ((first.keySignature * 7) % 12 + 12) % 12;
+  if (!(fromPc >= 0) && first.keySignature === 0) return 0;
+  const from = fromPc >= 0 ? fromPc : ((first.keySignature * 7) % 12 + 12) % 12;
   let by = ((toPc - from) % 12 + 12) % 12; if (by > 6) by -= 12;
   return by;
 }
@@ -2466,7 +2484,7 @@ async function showChart() {
   }
   if (chart < 0 || chart >= sg.charts.length) chart = 0;
   const c = sg.charts[chart];
-  const key = song + "/" + chart + "/" + (c.pages || 0) + "/" + pageNo + "/" + (c["in"] || "") + "/" + (c.error || "");
+  const key = song + "/" + chart + "/" + (c.pages || 0) + "/" + pageNo + "/" + (c["in"] || "") + "/" + (c.error || "") + "/" + (c.from === undefined ? "" : c.from);
   if (key === shownKey) return;          // nothing new to draw
   shownKey = key;
 
@@ -2542,7 +2560,9 @@ async function showGuitarPro(c, key) {
     });
     const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, gpApi.settings);
     const to = c["in"] && c["in"] !== "written" ? gpPitchClass(c["in"]) : null;
-    const by = gpShiftFor(score, to ? to.pc : -1);
+    const from = c.from === undefined ? -1 : c.from;
+    const by = gpShiftFor(score, to ? to.pc : -1, from);
+    gpWrittenIn(score, from);
     gpMove(score, by, to !== null && ["F", "Bb", "Eb", "Ab", "Db", "Gb"].includes(c["in"]));
     const remembered = "gpPart:" + c.title + ":" + score.tracks.length;
     let part = parseInt(localStorage.getItem(remembered) || "0", 10);
@@ -3263,7 +3283,10 @@ String RemoteServer::stateJson() const
                     if (chartKindFor (file) == "pdf")
                         co->setProperty ("pages", chartPages (file).size());
                     if (chartKindFor (file) == "guitarpro")       // drawn by the tablet itself, which is told the key to draw it in
+                    {
                         co->setProperty ("in", sg.hasKey() ? notationKeyFor (sg.chartRoot(), MidiFx::keyIsMinor (sg.keyMode)) : String ("written"));
+                        if (ref.writtenIn >= 0) co->setProperty ("from", ref.writtenIn);      // the key the tab is in, said by the player
+                    }
                     if (chartKindFor (file) == "musicxml")
                     {
                         /* Written music, drawn in the song's key. The pages

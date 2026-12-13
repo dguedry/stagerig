@@ -478,6 +478,8 @@ public:
     void captureSong (int songIndex, bool keepLeftAlone = false);   // keepLeftAlone: a keyboard the song leaves alone stays left alone
     void addSongChart (int songIndex, const ChartRef&);
     void removeSongChart (int songIndex, int chartIndex);
+    /** The key a Guitar Pro chart is written in (ChartRef::writtenIn): 0..11, or -1 for what the file says. */
+    void setSongChartWrittenIn (int songIndex, int chartIndex, int majorTonic);
 
     /** The file the setup was loaded from or last saved to, or none. The
         charts folder sits beside it, so both the desktop and the tablet

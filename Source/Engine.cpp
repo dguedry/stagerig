@@ -3529,6 +3529,17 @@ void Engine::removeSongChart (int songIndex, int chartIndex)
     listeners.call ([] (Listener& l) { l.setupChanged(); });
 }
 
+void Engine::setSongChartWrittenIn (int songIndex, int chartIndex, int majorTonic)
+{
+    if (songIndex < 0 || songIndex >= (int) setup.songs.size()) return;
+    auto& charts = setup.songs[(size_t) songIndex].charts;
+    if (chartIndex < 0 || chartIndex >= (int) charts.size()) return;
+    majorTonic = jlimit (-1, 11, majorTonic);
+    if (charts[(size_t) chartIndex].writtenIn == majorTonic) return;
+    charts[(size_t) chartIndex].writtenIn = majorTonic;
+    listeners.call ([] (Listener& l) { l.setupChanged(); });
+}
+
 void Engine::setSongNotes (int songIndex, const String& notes)
 {
     if (songIndex < 0 || songIndex >= (int) setup.songs.size()) return;

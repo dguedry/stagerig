@@ -2055,6 +2055,14 @@ tablature moves the way a guitarist would:
   the way up the octave when that is the seventh fret or lower, and otherwise
   the strings tuned down, which it lists at the head of the page.
 
+**Say what key the tab is written in.** A tab follows the song's key from the
+key it is written in, and files from tab sites often name none. Such a file is
+shown exactly as written until you say its key: open the chart on the computer
+and choose it in **Written in** (C / Am, G / Em and so on). The page then shows
+that key's signature, and moves from it to the song's key. A file that does
+name its key is believed; choose a key in **Written in** when it names the
+wrong one. The choice is kept with the setup and every tablet draws from it.
+
 A part with no frets, a piano or a voice, simply has its notes moved; drums
 are left alone. These charts are drawn in a browser, so they are seen on the
 tablets. On the computer, the chart window has a **Show in the browser**

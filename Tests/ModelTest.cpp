@@ -769,8 +769,11 @@ int main()
         SongDef a; a.name = "With charts";
         a.charts.push_back ({ "sheet.pdf", "Lead sheet" });
         a.charts.push_back ({ "words.cho", "" });
+        a.charts.push_back ({ "riff.gp3", "", 9 });       // a tab the player has said is written in A
         const auto back = SongDef::fromVar (a.toVar());
-        CHECK (back.charts.size() == 2);
+        CHECK (back.charts.size() == 3);
+        CHECK (back.charts[2].writtenIn == 9 && back.charts[0].writtenIn == -1);
+        CHECK (! a.charts[0].toVar().getDynamicObject()->hasProperty ("writtenIn"));
         CHECK (back.charts[0].file == "sheet.pdf" && back.charts[0].title == "Lead sheet");
         CHECK (back.charts[1].file == "words.cho" && back.charts[1].displayName() == "words.cho");
 

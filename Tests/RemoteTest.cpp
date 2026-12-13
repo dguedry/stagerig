@@ -371,6 +371,11 @@ int main()
                 const auto gp = JSON::parse (ask ("/api/state?t=LAYERS"))["songs"][song]["charts"][1];
                 check (gp["kind"].toString() == "guitarpro" && gp["in"].toString() == "Bb", "the tablet is told a Guitar Pro chart's kind and the key to draw it in");
                 check (ask (gp["url"].toString() + "?t=LAYERS") == "not really a tab, but bytes all the same", "...and is handed the file as it is");
+                check (gp["from"].isVoid(), "a tab whose key nobody has said is drawn from what the file says");
+                engine.setSongChartWrittenIn (song, 1, 9);
+                check ((int) JSON::parse (ask ("/api/state?t=LAYERS"))["songs"][song]["charts"][1]["from"] == 9, "the key the player says a tab is written in reaches the tablet");
+                engine.setSongChartWrittenIn (song, 1, -1);
+                check (JSON::parse (ask ("/api/state?t=LAYERS"))["songs"][song]["charts"][1]["from"].isVoid(), "...and is taken back");
                 const auto lib = ask ("/lib/alphatab.js?v=1.9.0");
                 check (lib.contains ("alphaTab") && lib.contains ("Mozilla Public") && lib.length() > 500000, "the library that draws it comes from StageRig, with its licence line");
                 check (ask ("/lib/font/Bravura.woff2").isNotEmpty() && ask ("/lib/../chart.html").startsWith ("Not here"), "its music font too, and nothing else from there");
