@@ -90,6 +90,96 @@ const stringsReady = fetch("/api/strings").then(r => r.ok ? r.json() : null).the
 )JS"
 
 // Both the main page and the chart page carry the bookmarks, after the API.
+#define STAGERIG_GUITARPRO_JS R"JS(
+/* A Guitar Pro score moved to another key, in place, before alphaTab draws it.
+   alphaTab's own transposition moves the notes and the fret numbers but leaves the key signature and the chord
+   names as they were, so this does the whole job on the score itself:
+     - the key signature of every bar, and the chord names, always move;
+     - a part with no frets (a piano, a voice) has its notes moved;
+     - going up, a fretted part keeps its frets and gets a capo: what a guitarist does;
+     - going down, its frets come down, a note moving to the next string when it would fall below the nut.
+       When a note would fall below the lowest open string that cannot be done, and the part keeps its frets
+       instead: with a capo the rest of the way up the octave when that is the seventh fret or lower, and
+       otherwise with every string tuned down, which the page then says at its head. */
+const gpNames = { sharps: ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"], flats: ["C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"] };
+function gpPitchClass(name) {
+  const m = /^([A-G])([#b♯♭]?)/.exec(name); if (!m) return null;
+  const pc = { C:0, D:2, E:4, F:5, G:7, A:9, B:11 }[m[1]] + (m[2] === "#" || m[2] === "♯" ? 1 : m[2] === "b" || m[2] === "♭" ? -1 : 0);
+  return { pc: (pc + 12) % 12, length: m[0].length };
+}
+function gpMoveChordName(name, by, flats) {
+  const one = (text) => { const p = gpPitchClass(text); return p ? gpNames[flats ? "flats" : "sharps"][((p.pc + by) % 12 + 12) % 12] + text.slice(p.length) : text; };
+  const slash = name.lastIndexOf("/");
+  return slash > 0 && gpPitchClass(name.slice(slash + 1)) ? one(name.slice(0, slash)) + "/" + one(name.slice(slash + 1)) : one(name);
+}
+/* How far to move so the first key signature becomes the one of the major key `toPc` (0 = C): the shorter way, -5..+6. */
+function gpShiftFor(score, toPc) {
+  if (toPc < 0) return 0;
+  let first = null;
+  for (const t of score.tracks) for (const s of t.staves) if (!first && !s.isPercussion && s.bars.length) first = s.bars[0];
+  if (!first) return 0;
+  const from = ((first.keySignature * 7) % 12 + 12) % 12;
+  let by = ((toPc - from) % 12 + 12) % 12; if (by > 6) by -= 12;
+  return by;
+}
+/* Where each note of a beat goes when a fretted part comes down by `by` (negative): [note, string, fret] for each,
+   or null when one of them cannot be placed. */
+function gpLowered(beat, by, open) {
+  const taken = new Set(), out = [];
+  for (const n of [...beat.notes].sort((a, b) => a.string - b.string)) {
+    const pitch = open(n.string) + n.fret + by;
+    let placed = false;
+    for (let s = n.string; s >= 1 && !placed; --s) {
+      const fret = pitch - open(s);
+      if (fret >= 0 && !taken.has(s)) { out.push([n, s, fret]); taken.add(s); placed = true; }
+    }
+    if (!placed) return null;
+  }
+  // Notes played together must stay within a hand's reach, and none may jump far up the neck to find a free
+  // string (an open chord with one note at the 13th fret is no chord), or the part keeps its frets another way.
+  const held = out.map((m) => m[2]).filter((f) => f > 0);
+  if (held.length > 1 && Math.max(...held) - Math.min(...held) > 4) return null;
+  const highest = Math.max(...beat.notes.map((n) => n.fret));
+  if (out.some((m) => m[2] > highest + 5 || m[2] > 24)) return null;
+  return out;
+}
+function gpMove(score, by, flats) {
+  if (!by) return;
+  for (const track of score.tracks) for (const staff of track.staves) {
+    if (staff.isPercussion) continue;
+    for (const bar of staff.bars) {
+      let k = bar.keySignature + by * 7;
+      while (k > 6) k -= 12; while (k < -6) k += 12;
+      if (k === 6 && flats) k = -6; if (k === -6 && !flats) k = 6;
+      bar.keySignature = k;
+    }
+    if (staff.chords) staff.chords.forEach((c) => { c.name = gpMoveChordName(c.name, by, flats); });
+    const tuning = staff.stringTuning && staff.stringTuning.tunings, strings = tuning ? tuning.length : 0;
+    const open = (s) => tuning[strings - s];             // string 1 is the lowest
+    const beats = [];
+    for (const bar of staff.bars) for (const voice of bar.voices) for (const beat of voice.beats) beats.push(beat);
+    if (strings === 0) {
+      for (const beat of beats) for (const n of beat.notes) { const v = n.octave * 12 + n.tone + by; n.octave = Math.floor(v / 12); n.tone = ((v % 12) + 12) % 12; }
+    } else if (by > 0) {
+      staff.capo += by;
+    } else {
+      const moves = beats.map((b) => gpLowered(b, by, open));
+      if (moves.every((m) => m !== null)) {
+        for (const m of moves) for (const [n, s, fret] of m) { n.string = s; n.fret = fret; }
+        if (staff.chords) staff.chords.forEach((c) => { c.showDiagram = false; });     // the shapes drawn are the old key's
+      } else if (12 + by <= 7) {
+        staff.capo += 12 + by;
+      } else {
+        // A tuning of its own: the one it had is alphaTab's shared "standard tuning", not this score's to change.
+        const lower = tuning.map((t) => t + by);
+        const names = [...lower].reverse().map((t) => gpNames[flats ? "flats" : "sharps"][((t % 12) + 12) % 12]).join(" ");
+        staff.stringTuning = new alphaTab.model.Tuning("Tuned down " + (-by) + ": " + names, lower, false);
+      }
+    }
+  }
+}
+)JS"
+
 #define STAGERIG_BOOKMARKS_JS R"JS(
 /* Bookmarks: pages a tap opens over StageRig -- the mixer's, where each player
    sets their own in-ears mid-song -- and one tap on "StageRig" comes back. A page
@@ -2295,6 +2385,11 @@ static const char* kChartHtml = R"HTML(<!DOCTYPE html>
               background:#fbf8f1; color:#1b1b1b; min-height:70vh; }
   #page pre .c { color:#9b2d2d; font-weight:700; }
   #page pre .d { color:#6b5e3c; font-style:italic; }
+  #gp { background:#faf4eb; color:#000; }
+  #gpParts { display:flex; flex-wrap:wrap; gap:6px; padding:8px 10px 0; background:#faf4eb; }
+  #gpParts:empty { display:none; }
+  #gpParts button { background:#e6dccb; color:#0d1c33; border:0; border-radius:9px; padding:7px 12px; font-size:14px; font-weight:600; }
+  #gpParts button.on { background:#0d1c33; color:#faf4eb; }
   #empty { padding:40px 20px; text-align:center; color:#9aa9bc; font-size:18px; }
   #nav { position:fixed; left:0; right:0; bottom:0; display:flex; justify-content:space-between; padding:10px 12px;
          pointer-events:none; }
@@ -2313,7 +2408,7 @@ static const char* kChartHtml = R"HTML(<!DOCTYPE html>
 <div id="page"></div>
 <div id="nav" style="display:none"><button id="prev">&#8249; Prev</button><span id="where"></span><button id="next">Next &#8250;</button></div>
 <script>
-)HTML" STAGERIG_REMOTE_API_JS STAGERIG_BOOKMARKS_JS R"HTML(
+)HTML" STAGERIG_REMOTE_API_JS STAGERIG_BOOKMARKS_JS STAGERIG_GUITARPRO_JS R"HTML(
 document.getElementById("back").href = "/?t=" + encodeURIComponent(token);
 const withToken = (u) => u + "?t=" + encodeURIComponent(token);
 const esc = (t) => t.replace(/[&<>"']/g, (ch) => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[ch]));
@@ -2404,6 +2499,8 @@ async function showChart() {
     }
   } else if (c.kind === "musicxml") {
     page.innerHTML = '<div id="empty">' + (c.error ? "This chart could not be drawn: " + esc(c.error) : "Drawing the pages\u2026") + "</div>";
+  } else if (c.kind === "guitarpro") {
+    showGuitarPro(c, key);
   } else if (c.kind === "pdf") {
     page.innerHTML = '<iframe src="' + withToken(c.url) + '"></iframe>'
                    + '<div id="empty"><a style="color:#0087fc" href="' + withToken(c.url) + '" target="_blank">Open the PDF</a></div>';
@@ -2414,6 +2511,54 @@ async function showChart() {
       const r = await fetch(withToken(c.url)); const text = await r.text();
       page.innerHTML = "<pre>" + (c.kind === "chordpro" ? renderChordPro(text) : esc(text)) + "</pre>";
     } catch (e) { page.innerHTML = '<div id="empty">Could not load the chart</div>'; }
+  }
+}
+
+/* A Guitar Pro chart is drawn here, in the browser, by alphaTab (fetched from StageRig the first time one is opened),
+   in the song's key: see the note at gpMove. One part at a time -- a file often holds the whole band -- chosen with
+   the buttons above it and remembered on this tablet. */
+let gpApi = null, gpLoading = null;
+function gpLibrary() {
+  if (!gpLoading) gpLoading = new Promise((ok, fail) => {
+    const s = document.createElement("script"); s.src = "/lib/alphatab.js?v=1.9.0"; s.onload = ok; s.onerror = () => { gpLoading = null; fail(); };
+    document.head.appendChild(s);
+  });
+  return gpLoading;
+}
+async function showGuitarPro(c, key) {
+  const page = document.getElementById("page");
+  page.innerHTML = '<div id="empty">Drawing the chart\u2026</div>';
+  try {
+    await gpLibrary();
+    const bytes = new Uint8Array(await (await fetch(withToken(c.url))).arrayBuffer());
+    if (key !== shownKey) return;                 // another chart was chosen while this one loaded
+    if (gpApi) { try { gpApi.destroy(); } catch (e) {} gpApi = null; }
+    page.innerHTML = '<div id="gpParts"></div><div id="gp"></div>';
+    const wide = Math.max(320, page.clientWidth);
+    gpApi = new alphaTab.AlphaTabApi(document.getElementById("gp"), {
+      core: { useWorkers: false, fontDirectory: "/lib/font/", engine: "svg" },
+      player: { enablePlayer: false },
+      display: { scale: Math.min(1.4, Math.max(0.7, wide / 800)) }
+    });
+    const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, gpApi.settings);
+    const to = c["in"] && c["in"] !== "written" ? gpPitchClass(c["in"]) : null;
+    const by = gpShiftFor(score, to ? to.pc : -1);
+    gpMove(score, by, to !== null && ["F", "Bb", "Eb", "Ab", "Db", "Gb"].includes(c["in"]));
+    const remembered = "gpPart:" + c.title + ":" + score.tracks.length;
+    let part = parseInt(localStorage.getItem(remembered) || "0", 10);
+    if (!(part >= 0 && part < score.tracks.length)) part = 0;
+    const draw = () => {
+      const host = document.getElementById("gpParts"); host.innerHTML = "";
+      if (score.tracks.length > 1) score.tracks.forEach((t, i) => {
+        const b = document.createElement("button"); b.textContent = t.name || ("Part " + (i + 1)); b.className = i === part ? "on" : "";
+        b.onclick = (ev) => { ev.stopPropagation(); part = i; localStorage.setItem(remembered, String(i)); draw(); };
+        host.appendChild(b);
+      });
+      gpApi.renderScore(score, [part]);
+    };
+    draw();
+  } catch (e) {
+    if (key === shownKey) page.innerHTML = '<div id="empty">This Guitar Pro chart could not be drawn' + (e && e.message ? ": " + esc(String(e.message)) : "") + "</div>";
   }
 }
 
@@ -3117,6 +3262,8 @@ String RemoteServer::stateJson() const
                     co->setProperty ("url", "/chart/" + String (songIndex) + "/" + String (c));
                     if (chartKindFor (file) == "pdf")
                         co->setProperty ("pages", chartPages (file).size());
+                    if (chartKindFor (file) == "guitarpro")       // drawn by the tablet itself, which is told the key to draw it in
+                        co->setProperty ("in", sg.hasKey() ? notationKeyFor (sg.chartRoot(), MidiFx::keyIsMinor (sg.keyMode)) : String ("written"));
                     if (chartKindFor (file) == "musicxml")
                     {
                         /* Written music, drawn in the song's key. The pages
@@ -3666,6 +3813,19 @@ static void send (StreamingSocket& s, const String& status, const String& conten
          << "Content-Type: " << contentType << "\r\n"
          << "Content-Length: " << len << "\r\n"
          << "Cache-Control: no-store\r\n"
+         << "Connection: close\r\n\r\n";
+    const auto h = head.toRawUTF8();
+    if (writeAll (s, h, (int) strlen (h)) && len > 0) writeAll (s, body, len);
+}
+
+/** For the one thing that never changes between starts: a library the page fetches by version. */
+static void sendKept (StreamingSocket& s, const String& contentType, const void* body, int len)
+{
+    String head;
+    head << "HTTP/1.1 200 OK\r\n"
+         << "Content-Type: " << contentType << "\r\n"
+         << "Content-Length: " << len << "\r\n"
+         << "Cache-Control: public, max-age=31536000, immutable\r\n"
          << "Connection: close\r\n\r\n";
     const auto h = head.toRawUTF8();
     if (writeAll (s, h, (int) strlen (h)) && len > 0) writeAll (s, body, len);
@@ -4474,6 +4634,19 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         sendJson (sock, "200 OK", JSON::toString (var (o.get()), true));
         return;
     }
+    /* alphaTab, which draws Guitar Pro charts in the tablet's browser, and the music font it asks for. Public, like
+       the page itself: a font is fetched without the code. Named by version, so it may be kept for good. */
+    if (path.startsWith ("/lib/alphatab.js"))
+    {
+        sendKept (sock, "text/javascript; charset=utf-8", BinaryData::alphaTab_min_js, BinaryData::alphaTab_min_jsSize);
+        return;
+    }
+    if (path.startsWith ("/lib/font/Bravura.woff2"))
+    {
+        sendKept (sock, "font/woff2", BinaryData::Bravura_woff2, BinaryData::Bravura_woff2Size);
+        return;
+    }
+    if (path.startsWith ("/lib/")) { sendText (sock, "404 Not Found", "text/plain", "Not here."); return; }
     if (path.startsWith ("/chart.html"))
     {
         send (sock, "200 OK", "text/html; charset=utf-8", kChartHtml, (int) strlen (kChartHtml));

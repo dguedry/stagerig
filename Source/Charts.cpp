@@ -12,13 +12,14 @@ String chartKindFor (const File& f)
     if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".gif" || ext == ".webp") return "image";
     if (ext == ".cho" || ext == ".crd" || ext == ".chordpro" || ext == ".chopro") return "chordpro";
     if (ext == ".musicxml" || ext == ".mxl" || ext == ".xml") return "musicxml";
+    if (ext == ".gp" || ext == ".gpx" || ext == ".gp5" || ext == ".gp4" || ext == ".gp3") return "guitarpro";
     if (ext == ".txt") return "text";
     return {};
 }
 
 bool isChartFile (const File& f)              { return chartKindFor (f).isNotEmpty(); }
 
-String chartFilePatterns()                     { return "*.pdf;*.png;*.jpg;*.jpeg;*.gif;*.webp;*.txt;*.cho;*.crd;*.chordpro;*.chopro;*.musicxml;*.mxl;*.xml"; }
+String chartFilePatterns()                     { return "*.pdf;*.png;*.jpg;*.jpeg;*.gif;*.webp;*.txt;*.cho;*.crd;*.chordpro;*.chopro;*.musicxml;*.mxl;*.xml;*.gp;*.gpx;*.gp5;*.gp4;*.gp3"; }
 
 String chartContentTypeFor (const File& f)
 {
@@ -28,6 +29,7 @@ String chartContentTypeFor (const File& f)
     if (ext == ".jpg" || ext == ".jpeg") return "image/jpeg";
     if (ext == ".gif")                   return "image/gif";
     if (ext == ".webp")                  return "image/webp";
+    if (ext == ".gp" || ext == ".gpx" || ext == ".gp5" || ext == ".gp4" || ext == ".gp3") return "application/octet-stream";
     if (ext == ".svg")                   return "image/svg+xml";
     if (ext == ".musicxml" || ext == ".xml") return "application/vnd.recordare.musicxml+xml";
     if (ext == ".mxl")                   return "application/vnd.recordare.musicxml";

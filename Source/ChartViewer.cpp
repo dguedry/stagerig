@@ -223,6 +223,18 @@ namespace
                     layoutImage();
                 }
             }
+            else if (kind == "guitarpro")
+            {
+                /* A Guitar Pro chart is drawn by alphaTab in the tablet's browser (RemoteServer.cpp); there is
+                   no browser in this window, so it says where the chart is to be seen. */
+                addAndMakeVisible (elsewhere);
+                elsewhere.setJustificationType (Justification::centred);
+                elsewhere.setColour (Label::textColourId, textDim);
+                elsewhere.setFont (FontOptions (16.0f));
+                elsewhere.setText ("A Guitar Pro chart is drawn on the tablets, in the song's key.\n\n"
+                                   "To see it on this computer, open the tablet page in a browser here,\n"
+                                   "or open the file in a tab program with the button above.", dontSendNotification);
+            }
             else
             {
                 /* A typed chart: the file on the left, as you would type it, and
@@ -299,7 +311,7 @@ namespace
                 zoomIn.setBounds (bar.removeFromLeft (30));        bar.removeFromLeft (4);
                 fitBtn.setBounds (bar.removeFromLeft (40));        bar.removeFromLeft (12);
             }
-            else
+            else if (kind != "guitarpro")
             {
                 saveBtn.setBounds (bar.removeFromLeft (70));       bar.removeFromLeft (12);
                 zoomOut.setBounds (bar.removeFromLeft (30));       bar.removeFromLeft (4);
@@ -309,7 +321,11 @@ namespace
             bar.removeFromRight (8);
             status.setBounds (bar);
             r.removeFromTop (2);
-            if (kind == "text" || kind == "chordpro")
+            if (kind == "guitarpro")
+            {
+                elsewhere.setBounds (r.reduced (20));
+            }
+            else if (kind == "text" || kind == "chordpro")
             {
                 editor.setBounds (r.removeFromLeft (r.getWidth() / 2).reduced (4, 0));
                 viewport.setBounds (r.reduced (4, 0));
@@ -476,7 +492,7 @@ namespace
         ImageView imageView;
         ChartTextView textView;
         TextEditor editor;
-        Label status;
+        Label status, elsewhere;
         int shownRoot = -1;
         bool shownFlats = false;
         String notationKey;                       // the key written music is shown in (see keyNow)

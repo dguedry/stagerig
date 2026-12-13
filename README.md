@@ -207,7 +207,7 @@ other plugin, and it plays sampled instruments itself.
   intro until a pedal lets it go on. Tempo-synced
   effects lock to the track.
 - **Charts on the stand.** Attach a lead sheet, a scan or a chord chart to a
-  song -- PDF, image, text, ChordPro or MusicXML -- or type a chord chart in the app,
+  song -- PDF, image, text, ChordPro, MusicXML or Guitar Pro -- or type a chord chart in the app,
   with the page beside the text -- and the tablet shows it, turning
   PDF pages a tap at a time and following the set list from song to song. Files
   are kept in a folder beside the setup, so the two travel together.
@@ -216,7 +216,8 @@ other plugin, and it plays sampled instruments itself.
   keyboards (the chart stays as written, your hands play what they know) or the
   chart (shown in the new key, the keyboards as they are): a ChordPro chart
   moves its chords, and written music from a MusicXML file is drawn again in
-  the new key, notes, signature and chord symbols together. The
+  the new key, notes, signature and chord symbols together; a Guitar Pro tab
+  gets a capo going up and lower frets going down. The
   Scale and Run effects and a backing track follow either way.
 
 **[Read the user manual](https://github.com/dguedry/stagerig/blob/main/docs/MANUAL.md)** for everyday use, or press **Help**
@@ -721,7 +722,8 @@ own playing.
 - **Not ours.** Windows plugins run under [Wine](https://www.winehq.org/) and
   are bridged by [yabridge](https://github.com/robbert-vdh/yabridge). SFZ
   playback is [sfizz](https://github.com/sfztools/sfizz). MusicXML charts are
-  drawn by [Verovio](https://www.verovio.org/). The application is
+  drawn by [Verovio](https://www.verovio.org/), Guitar Pro charts by
+  [alphaTab](https://alphatab.net/). The application is
   built on [JUCE](https://juce.com/).
 - **Status.** Version 0.1, released often, by one developer. Try it at
   rehearsal before you rely on it at a show.

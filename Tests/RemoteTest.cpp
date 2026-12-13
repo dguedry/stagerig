@@ -364,6 +364,17 @@ int main()
                 check ((int) c["pages"] == 1 && moved.contains (">Gm<") && ! moved.contains (">Bm<"), "...and its pages are drawn in it");
                 check (ask (c["url"].toString() + "/page/2?t=LAYERS").startsWith ("No such"), "a page past the last is not there");
                 check (engine.songChartCanMove (song), "a song with written music has a chart that can move");
+
+                // A Guitar Pro chart is drawn by the tablet: it is told the key, handed the file as it is, and the library to draw it with.
+                engine.getChartsFolder().getChildFile ("riff.gp5").replaceWithText ("not really a tab, but bytes all the same");
+                engine.addSongChart (song, { "riff.gp5", "Riff" });
+                const auto gp = JSON::parse (ask ("/api/state?t=LAYERS"))["songs"][song]["charts"][1];
+                check (gp["kind"].toString() == "guitarpro" && gp["in"].toString() == "Bb", "the tablet is told a Guitar Pro chart's kind and the key to draw it in");
+                check (ask (gp["url"].toString() + "?t=LAYERS") == "not really a tab, but bytes all the same", "...and is handed the file as it is");
+                const auto lib = ask ("/lib/alphatab.js?v=1.9.0");
+                check (lib.contains ("alphaTab") && lib.contains ("Mozilla Public") && lib.length() > 500000, "the library that draws it comes from StageRig, with its licence line");
+                check (ask ("/lib/font/Bravura.woff2").isNotEmpty() && ask ("/lib/../chart.html").startsWith ("Not here"), "its music font too, and nothing else from there");
+                check (ask ("/chart.html").contains ("function gpMove") && ask ("/chart.html").contains ("showGuitarPro"), "the chart page carries the code that moves a tab to the song's key");
             }
             // Connections that say nothing (a browser's spare ones, or anyone's) hold nobody up.
             {
@@ -452,6 +463,8 @@ int main()
         check (perf::chartKindFor (File ("/x/song.txt")) == "text",      "a .txt is text");
         check (perf::chartKindFor (File ("/x/song.musicxml")) == "musicxml" && perf::chartKindFor (File ("/x/song.MXL")) == "musicxml"
                  && perf::chartKindFor (File ("/x/song.xml")) == "musicxml", "MusicXML, compressed or not, is written music");
+        check (perf::chartKindFor (File ("/x/song.gp")) == "guitarpro" && perf::chartKindFor (File ("/x/song.GP5")) == "guitarpro"
+                 && perf::chartKindFor (File ("/x/song.gpx")) == "guitarpro" && perf::chartKindFor (File ("/x/song.gp3")) == "guitarpro", "Guitar Pro files, old and new, are charts");
         check (! perf::isChartFile (File ("/x/notes.docx")),             "a .docx is refused");
         check (perf::chartContentTypeFor (File ("/x/a.pdf")) == "application/pdf", "PDF content type");
         check (perf::chartContentTypeFor (File ("/x/a.png")) == "image/png",       "PNG content type");

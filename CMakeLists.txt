@@ -95,7 +95,9 @@ juce_add_binary_data(StageRigAssets
     SOURCES Resources/stagerig-512.png Resources/stagerig-256.png Resources/stagerig-64.png
             Resources/stagerig-32.png
             docs/MANUAL.md
-            Translations/fr.txt Translations/de.txt)
+            Translations/fr.txt Translations/de.txt
+            # alphaTab draws Guitar Pro charts in the tablet's browser; StageRig hands it over (Resources/alphatab/README.md).
+            Resources/alphatab/alphaTab.min.js Resources/alphatab/Bravura.woff2)
 
 target_sources(StageRig PRIVATE
     Source/Main.cpp

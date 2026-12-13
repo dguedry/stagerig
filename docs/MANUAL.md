@@ -2038,6 +2038,29 @@ key shows the music as written. A PDF cannot do this: it is a picture of the
 page, so if you want a chart that follows the key, export MusicXML from the
 program that made it.
 
+**Guitar tabs that follow the key.** A Guitar Pro file (`.gp`, `.gpx`, `.gp5`,
+`.gp4`, `.gp3`) is drawn on the tablet as notation with tablature under it,
+one part at a time: a file usually holds the whole band, so buttons above the
+page choose the part, and each tablet remembers its own. When the song has a
+key the chart is drawn in it, the same way as written music: the key
+signature, the notes on the staff and the chord names always move, and the
+tablature moves the way a guitarist would:
+
+- **Up**, the fret numbers stay as written and the page says **Capo fret 2**
+  (or 3, or 5): the shapes you know, a capo, the new key.
+- **Down**, the fret numbers come down, a note moving to the next string when
+  it would fall below the nut. When that cannot be done -- the part uses its
+  lowest open string, or a chord would be spread out of reach -- the fret
+  numbers stay as written and the page says how instead: a capo the rest of
+  the way up the octave when that is the seventh fret or lower, and otherwise
+  the strings tuned down, which it lists at the head of the page.
+
+A part with no frets, a piano or a voice, simply has its notes moved; drums
+are left alone. The tablet draws these charts itself, so they are seen on the
+tablets (or the tablet page opened in a browser on the computer), not in the
+chart window, which says so. The drawing is done by alphaTab, which StageRig
+hands to the tablet: nothing to install, and no internet needed.
+
 The file is copied, not referred to: it goes into a folder beside the setup
 named after it -- `MySetup.stagerig.json` keeps its charts in
 `MySetup.stagerig.charts/` -- so the pair can be moved or backed up

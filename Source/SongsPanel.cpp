@@ -77,7 +77,7 @@ SongsPanel::SongsPanel (Engine& e) : engine (e)
 
     addAndMakeVisible (chartBtn);
     chartBtn.setTooltip ("The song's sheet music, for the stand: open one, write a chord chart, or attach a PDF, an image, "
-                         "a text chart, a ChordPro file or written music as MusicXML (drawn in the song's key). Or drop a file on the song.");
+                         "a text chart, a ChordPro file, written music as MusicXML or a Guitar Pro file (both drawn in the song's key). Or drop a file on the song.");
     chartBtn.onClick = [this] { showChartMenu(); };
     addAndMakeVisible (keyBtn);
     keyBtn.setTooltip ("The song's key: the key it is written in, the key it is played in tonight, and whether that moves "
@@ -1080,7 +1080,7 @@ void SongsPanel::showChartMenu()
     m.addItem (3, "New chord chart...");
     m.addItem (4, "New chord chart from copied text  (chords above the words)");
     m.addItem (5, "Find chords on the web...");
-    m.addItem (1, "Attach a file...  (PDF, image, text, ChordPro, MusicXML)");
+    m.addItem (1, "Attach a file...  (PDF, image, text, ChordPro, MusicXML, Guitar Pro)");
     if (! sg.charts.empty())
     {
         m.addSeparator();

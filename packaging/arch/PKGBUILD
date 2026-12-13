@@ -12,7 +12,7 @@ pkgrel=1
 pkgdesc='Live-performance plugin host for keyboards and audio'
 arch=('x86_64')
 url='https://stagerig.org'
-license=('GPL-3.0-or-later AND AGPL-3.0-only AND LGPL-3.0-or-later AND OFL-1.1 AND MIT AND ISC AND Apache-2.0 AND BSD-3-Clause AND Zlib AND IJG AND BSD-2-Clause AND BSL-1.0 AND WTFPL AND (Unlicense OR MIT-0)')
+license=('GPL-3.0-or-later AND AGPL-3.0-only AND LGPL-3.0-or-later AND MPL-2.0 AND OFL-1.1 AND MIT AND ISC AND Apache-2.0 AND BSD-3-Clause AND Zlib AND IJG AND BSD-2-Clause AND BSL-1.0 AND WTFPL AND (Unlicense OR MIT-0)')
 options=('!strip' '!debug')
 depends=(
   'alsa-lib' 'fontconfig' 'freetype2' 'glibc' 'libgcc' 'libstdc++'

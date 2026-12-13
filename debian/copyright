@@ -118,6 +118,18 @@ Comment:
  sfizz 1.2.3, the SFZ engine behind the built-in sampler. It is not packaged
  in Debian or Ubuntu, so it is built in, with the libraries it carries below.
 
+Files: Resources/alphatab/alphaTab.min.js
+Copyright: 2012-2026 Daniel Kuschny and contributors
+License: MPL-2.0
+Comment:
+ alphaTab 1.9.0, as published (minified) in the npm package
+ @coderline/alphatab; its source is at https://github.com/CoderLine/alphaTab.
+ StageRig hands it to a tablet's browser, where it draws Guitar Pro charts.
+
+Files: Resources/alphatab/Bravura.woff2 Resources/alphatab/Bravura-OFL.txt
+Copyright: 2013-2019 Steinberg Media Technologies GmbH
+License: OFL-1.1
+
 Files: external/verovio/*
 Copyright: 2005-2025 the Verovio contributors (RISM Digital Center and others)
 License: LGPL-3+
@@ -248,6 +260,13 @@ License: GPL-3+
  .
  On Debian systems, the complete text of the GNU General Public License
  version 3 can be found in "/usr/share/common-licenses/GPL-3".
+
+License: MPL-2.0
+ This Source Code Form is subject to the terms of the Mozilla Public License,
+ v. 2.0.
+ .
+ On Debian systems, the complete text of the Mozilla Public License version
+ 2.0 can be found in "/usr/share/common-licenses/MPL-2.0".
 
 License: LGPL-3+
  This library is free software: you can redistribute it and/or modify it
