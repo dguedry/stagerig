@@ -2,8 +2,10 @@
 
 #include "Theme.h"
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <algorithm>
 #include <functional>
 #include <optional>
+#include <vector>
 
 namespace perf
 {
@@ -25,6 +27,26 @@ struct SoundChoice
         "Factory", "Leads". The list is browsed a group at a time. */
     juce::StringArray group;
 };
+/** A blank preset: the empty sound a synth starts from, "INIT" (a DX7's "INIT VOICE").
+    A name that only starts with it ("Init Saw", a template) is a sound and is not one. */
+inline bool isBlankPresetName (const juce::String& name)
+{
+    const auto n = name.trim().toLowerCase();
+    return n == "init" || n == "init voice";
+}
+
+/** Hidden by Hide INIT: a blank preset, unless it is one you kept, or the sound before. */
+inline bool hiddenAsBlank (const SoundChoice& c)
+{
+    return c.from != SoundChoice::From::before && c.from != SoundChoice::From::kept && isBlankPresetName (c.name);
+}
+
+/** The list without blank presets, for the tablets: they choose by place in it, so both ask for the same list. */
+inline std::vector<SoundChoice> withoutBlankPresets (std::vector<SoundChoice> all)
+{
+    all.erase (std::remove_if (all.begin(), all.end(), hiddenAsBlank), all.end());
+    return all;
+}
 
 /** A plugin's sounds, to try while playing: a click, or the arrow keys, gives
     the plugin that sound at once. The list is every sound StageRig can find
@@ -33,7 +55,10 @@ struct SoundChoice
     the window opened. A plugin with many sounds shows them a group at a
     time, as its maker groups them (a library, a bank, a kind of sound): a
     click on a group goes into it, the first line comes back out. Typing
-    searches every group at once. Keep... adds the sound the
+    searches every group at once. The keys work wherever the focus is in the
+    window: Up and Down (Page Up/Down, Home, End) play what they land on,
+    Right or Return goes into a group, Left or Backspace (nothing typed) comes
+    back out. Hide INIT leaves out blank presets, for every plugin. Keep... adds the sound the
     plugin is playing now (one chosen in its own window: a Kontakt
     instrument), to choose from here in any program. */
 class SoundBrowser : public juce::Component,
@@ -47,10 +72,13 @@ public:
         /** Keeps the sound playing now under this name; the new entry, or nothing if it could not. */
         std::function<std::optional<SoundChoice> (const juce::String&)> keep;
         std::function<bool (const SoundChoice&)> forget;
+        /** Hide INIT was switched: kept for every plugin's list. */
+        std::function<void (bool)> hideBlanks;
     };
 
-    SoundBrowser (std::vector<SoundChoice> all, const juce::String& current, const juce::String& pluginName, Callbacks cb)
-        : sounds (std::move (all)), plugin (pluginName), callbacks (std::move (cb))
+    SoundBrowser (std::vector<SoundChoice> all, const juce::String& current, const juce::String& pluginName, Callbacks cb,
+                  bool hideBlankPresets = false)
+        : sounds (std::move (all)), plugin (pluginName), callbacks (std::move (cb)), hideBlanks (hideBlankPresets)
     {
         SoundChoice before;
         before.from = SoundChoice::From::before;
@@ -61,7 +89,6 @@ public:
         addAndMakeVisible (search);
         search.setTextToShowWhenEmpty ("Search every group: name, bank or kind (\"pad warm\")", theme::textDim);
         search.onTextChange = [this] { filter(); };
-        search.onReturnKey = [this] { if (rows.size() > 1) open (1); };
         search.addKeyListener (this);
 
         addAndMakeVisible (list);
@@ -76,6 +103,20 @@ public:
         keepBtn.setTooltip ("Adds the preset " + plugin + " is playing now to this list, to choose in any sound: "
                             "pick one in the plugin's own window first (a Kontakt instrument, say)");
         keepBtn.onClick = [this] { askToKeep(); };
+
+        // Only where there are blank presets to hide.
+        addChildComponent (hideBtn);
+        hideBtn.setVisible (std::any_of (sounds.begin(), sounds.end(), hiddenAsBlank));
+        hideBtn.setToggleState (hideBlanks, juce::dontSendNotification);
+        hideBtn.setTooltip ("Leaves out presets named INIT (a DX7's INIT VOICE): the blank sound a synth starts from. "
+                            "For every plugin; ones you kept stay");
+        hideBtn.onClick = [this]
+        {
+            hideBlanks = hideBtn.getToggleState();
+            if (callbacks.hideBlanks) callbacks.hideBlanks (hideBlanks);
+            chosen = -1;
+            filter();
+        };
 
         addAndMakeVisible (hint);
         hint.setFont (juce::FontOptions (12.0f));
@@ -101,21 +142,85 @@ public:
         r.removeFromTop (6);
         auto bottom = r.removeFromBottom (30);
         keepBtn.setBounds (bottom.removeFromRight (230));
+        hideBtn.setBounds (bottom.removeFromLeft (160));
         r.removeFromBottom (4);
         hint.setBounds (r.removeFromBottom (34));
         list.setBounds (r);
     }
 
-private:
-    bool keyPressed (const juce::KeyPress& k, juce::Component*) override
+    /** A key that moves through the list, from the search box or anywhere else in
+        the window: Up/Down, Page Up/Down, Home/End (nothing typed) play what they
+        land on and rest on a group; Return opens the line chosen (the first, after
+        typing); Right goes into a group; Left or Backspace, with nothing typed,
+        comes back out of one. False for any other key. */
+    bool navigate (const juce::KeyPress& k)
     {
-        if (k.isKeyCode (juce::KeyPress::downKey) || k.isKeyCode (juce::KeyPress::upKey))
+        using KP = juce::KeyPress;
+        const bool typed = search.getText().isNotEmpty();
+        const int now = list.getSelectedRow(), last = (int) rows.size() - 1;
+        const int page = juce::jmax (1, list.getHeight() / list.getRowHeight() - 1);
+        auto moveTo = [this, last] (int row)
         {
-            pick (juce::jlimit (0, (int) rows.size() - 1, list.getSelectedRow() + (k.isKeyCode (juce::KeyPress::downKey) ? 1 : -1)));
+            pick (juce::jlimit (0, last, row));
+            list.scrollToEnsureRowIsOnscreen (list.getSelectedRow());
+            return true;
+        };
+        if (k.isKeyCode (KP::downKey))     return moveTo (now + 1);
+        if (k.isKeyCode (KP::upKey))       return moveTo (now - 1);
+        if (k.isKeyCode (KP::pageDownKey)) return moveTo (now + page);
+        if (k.isKeyCode (KP::pageUpKey))   return moveTo (now - page);
+        if (! typed && k.isKeyCode (KP::homeKey)) return moveTo (0);
+        if (! typed && k.isKeyCode (KP::endKey))  return moveTo (last);
+        if (k.isKeyCode (KP::returnKey))
+        {
+            if (now >= 0) enter (now);
+            else if (rows.size() > 1) enter (1);
+            return true;
+        }
+        if (! typed && k.isKeyCode (KP::rightKey))
+        {
+            if (now >= 0 && rows[(size_t) now].sound < 0 && ! rows[(size_t) now].out) enter (now);
+            return true;
+        }
+        if (! typed && (k.isKeyCode (KP::leftKey) || k.isKeyCode (KP::backspaceKey)))
+        {
+            for (int row = 0; row <= last; ++row)
+                if (rows[(size_t) row].out) { enter (row); break; }
             return true;
         }
         return false;
     }
+
+    /** What the list shows, line by line: a group's name, or a sound's (for the tests). */
+    juce::StringArray lines() const
+    {
+        juce::StringArray out;
+        for (const auto& r : rows) out.add (r.sound >= 0 ? sounds[(size_t) r.sound].name : r.name);
+        return out;
+    }
+    int selectedLine() const { return list.getSelectedRow(); }
+
+private:
+    // The search box's keys come here before it moves its caret; the rest of the window's when nothing there takes them.
+    bool keyPressed (const juce::KeyPress& k, juce::Component*) override { return navigate (k); }
+    bool keyPressed (const juce::KeyPress& k) override { return navigate (k); }
+
+    /** Return, or Right on a group: goes in or out, and the keys go on from where that lands --
+        the way back out once inside, the group just left once out of it. */
+    void enter (int row)
+    {
+        if (row < 0 || row >= (int) rows.size()) return;
+        const auto r = rows[(size_t) row];
+        const auto left = at.isEmpty() ? juce::String() : at[at.size() - 1];
+        open (row);
+        if (r.sound >= 0) return;
+        for (int i = 0; i < (int) rows.size(); ++i)
+            if (r.out ? (rows[(size_t) i].sound < 0 && ! rows[(size_t) i].out && rows[(size_t) i].name == left) : rows[(size_t) i].out)
+                { pick (i); list.scrollToEnsureRowIsOnscreen (i); return; }
+    }
+
+    /** Hide INIT leaves this one out. */
+    bool shown (size_t i) const { return ! (hideBlanks && hiddenAsBlank (sounds[i])); }
 
     int getNumRows() override { return (int) rows.size(); }
 
@@ -153,6 +258,8 @@ private:
     {
         if (e.mods.isPopupMenu()) { offerToForget (row); return; }
         open (row);
+        // The keys go on working after a click: they are the search box's.
+        if (! search.hasKeyboardFocus (false)) search.grabKeyboardFocus();
     }
     void returnKeyPressed (int row) override { open (row); }
     void selectedRowsChanged (int row) override { if (! quiet && row >= 0) pick (row); }
@@ -258,7 +365,7 @@ private:
         for (size_t i = 1; i < sounds.size(); ++i)
         {
             const auto& g = sounds[i].group;
-            if (! startsWith (g, path)) continue;
+            if (! shown (i) || ! startsWith (g, path)) continue;
             if (g.size() > path.size()) under.addIfNotAlreadyThere (g[path.size()]);
             else if (soundsHere != nullptr) *soundsHere = true;
         }
@@ -276,7 +383,8 @@ private:
     {
         const auto words = juce::StringArray::fromTokens (search.getText().toLowerCase(), " ", "\"");
         const bool searching = words.joinIntoString ({}).isNotEmpty();
-        const int total = (int) sounds.size() - 1;
+        int total = 0;
+        for (size_t i = 1; i < sounds.size(); ++i) total += shown (i) ? 1 : 0;
 
         // A short list is shown whole; a long one a group at a time.
         const bool grouped = total > shortList && ! groupsUnder ({}).isEmpty();
@@ -299,6 +407,7 @@ private:
         {
             for (int i = 1; i < (int) sounds.size(); ++i)
             {
+                if (! shown ((size_t) i)) continue;
                 const auto& s = sounds[(size_t) i];
                 const auto where = s.group.joinIntoString ("  >  ");
                 const auto detail = where.isEmpty() ? s.detail : s.detail.isEmpty() ? where : where + "  -  " + s.detail;
@@ -320,18 +429,19 @@ private:
             {
                 auto path = at; path.add (name);
                 int count = 0;
-                for (size_t i = 1; i < sounds.size(); ++i) if (startsWith (sounds[i].group, path)) ++count;
+                for (size_t i = 1; i < sounds.size(); ++i) if (shown (i) && startsWith (sounds[i].group, path)) ++count;
                 rows.push_back ({ -1, false, name, count, {} });
             }
             for (int i = 1; i < (int) sounds.size(); ++i)
-                if (sounds[(size_t) i].group == at) { rows.push_back ({ i, false, {}, 0, sounds[(size_t) i].detail }); ++listed; }
+                if (shown ((size_t) i) && sounds[(size_t) i].group == at) { rows.push_back ({ i, false, {}, 0, sounds[(size_t) i].detail }); ++listed; }
         }
 
         const juce::ScopedValueSetter<bool> q (quiet, true);
         list.updateContent();
         list.deselectAllRows();
         list.repaint();
-        const juce::String how = " Click a preset, or use the arrow keys, to hear it while you play: the sound keeps the last one chosen.";
+        const juce::String how = " Click a preset, or use Up and Down, to hear it while you play (Right goes into a group, Left back out):"
+                                 " the sound keeps the last one chosen.";
         hint.setText (total == 0 ? "No presets for " + plugin + " were found to list. Choose one in its own window, then Keep it here."
                       : searching || ! grouped ? juce::String (listed) + " of " + juce::String (total) + " presets." + how
                       : juce::String (total) + " presets, in groups: click a group to go into it, or type to search them all." + how,
@@ -361,6 +471,8 @@ private:
     juce::ListBox list;
     juce::Label hint;
     juce::TextButton keepBtn { "Keep the preset playing now..." };
+    juce::ToggleButton hideBtn { "Hide INIT presets" };
+    bool hideBlanks = false;
 };
 
 } // namespace perf
