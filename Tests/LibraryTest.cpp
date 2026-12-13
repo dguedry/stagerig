@@ -154,6 +154,27 @@ int main()
             CHECK (! perf::OpenOutside::isWebAddress ("https://a.example/$(id)") && ! perf::OpenOutside::isWebAddress ("file:///etc/passwd")
                    && ! perf::OpenOutside::isWebAddress ("https://a.example/a b") && ! perf::OpenOutside::isWebAddress ("-https://a.example")
                    && perf::OpenOutside::isWebAddress ("https://pianobook.co.uk/packs/felt?x=1&y=2%20z#top"));
+            {
+                // Opening a file says whether anything opened it: the desktop's opener says nothing, it only
+                // leaves with an error. Stand-ins for it here, so nothing opens on this screen.
+                const auto dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("stagerig-opener-" + String (Time::currentTimeMillis()));
+                dir.createDirectory();
+                const auto opener = dir.getChildFile ("xdg-open");
+                const auto thing = dir.getChildFile ("tab.gp3");
+                thing.replaceWithText ("x");
+                const String pathWas (::getenv ("PATH"));
+                ::setenv ("PATH", dir.getFullPathName().toRawUTF8(), 1);   // only here: a stand-in that cannot start must not fall through to the real one
+                opener.replaceWithText ("#!/bin/sh\nexit 4\n", false, false, "\n");   opener.setExecutePermission (true);
+                CHECK (! perf::OpenOutside::file (thing));
+                opener.replaceWithText ("#!/bin/sh\nexit 0\n", false, false, "\n");   opener.setExecutePermission (true);
+                CHECK (perf::OpenOutside::file (thing));
+                opener.replaceWithText ("#!/bin/sh\n/bin/sleep 3\n", false, false, "\n");  opener.setExecutePermission (true);   // the program itself, still open
+                const auto t0 = Time::getMillisecondCounter();
+                CHECK (perf::OpenOutside::file (thing) && Time::getMillisecondCounter() - t0 < 2000);
+                CHECK (! perf::OpenOutside::file (dir.getChildFile ("gone.gp3")));
+                ::setenv ("PATH", pathWas.toRawUTF8(), 1);
+                dir.deleteRecursively();
+            }
             CHECK (Library::tidyAddress ("not an address").isEmpty() && Library::tidyAddress ("felt").isEmpty() && Library::tidyAddress ("ftp://a.example/x").isEmpty() && Library::tidyAddress ("").isEmpty());
             CHECK (Library::isSoundsPack ("StageRig Pianos") && Library::isSoundsPack ("stagerig orchestra") && ! Library::isSoundsPack ("Quiet Felt"));
             // The file sent names the instrument's place in its library, never the sharer's path

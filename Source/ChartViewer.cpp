@@ -180,7 +180,13 @@ namespace
 
             addAndMakeVisible (openBtn);
             openBtn.setTooltip ("Open the file in whatever the computer uses for it");
-            openBtn.onClick = [this] { OpenOutside::file (file); };
+            openBtn.onClick = [this]
+            {
+                // The desktop says nothing when it has no program for a file, so this does.
+                if (! OpenOutside::file (file))
+                    status.setText (file.existsAsFile() ? "No program on this computer opens " + file.getFileExtension() + " files."
+                                                        : "The file is gone: " + file.getFileName(), dontSendNotification);
+            };
             addAndMakeVisible (status);
             status.setColour (Label::textColourId, textDim);
             status.setFont (FontOptions (12.0f));
@@ -233,7 +239,7 @@ namespace
                 elsewhere.setFont (FontOptions (16.0f));
                 elsewhere.setText ("A Guitar Pro chart is drawn on the tablets, in the song's key.\n\n"
                                    "To see it on this computer, open the tablet page in a browser here,\n"
-                                   "or open the file in a tab program with the button above.", dontSendNotification);
+                                   "or open the file with the button above, if a tab program is installed.", dontSendNotification);
             }
             else
             {
