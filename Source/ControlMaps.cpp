@@ -1197,9 +1197,12 @@ namespace
 {
     constexpr int kDx7Cartridge = 4104;         // F0 43 0n 09 20 00, 32 x 128 packed voices, checksum, F7
 
+    // A cartridge may carry more after its 32 voices (a DX7II's supplement dump): Dexed takes the first bank.
+    constexpr int64 kDx7FileMax = 256 * 1024;
+
     bool dx7Cartridge (const MemoryBlock& b)
     {
-        if (b.getSize() != (size_t) kDx7Cartridge) return false;
+        if (b.getSize() < (size_t) kDx7Cartridge) return false;
         const auto* d = static_cast<const uint8*> (b.getData());
         return d[0] == 0xf0 && d[1] == 0x43 && (d[2] & 0xf0) == 0 && d[3] == 0x09 && d[4] == 0x20 && d[5] == 0x00 && d[kDx7Cartridge - 1] == 0xf7;
     }
@@ -1211,11 +1214,24 @@ namespace
         for (const auto& pack : { File::getSpecialLocation (File::userHomeDirectory).getChildFile (".local/share/stagerig/StageRig Plugins"),
                                   File ("/usr/lib/stagerig/StageRig Plugins") })
             out.add (pack.getChildFile ("DX7 cartridges"));
-        out.add (File::getSpecialLocation (File::userApplicationDataDirectory).getChildFile ("DigitalSuburban/Dexed/Cartridges"));
+        // Dexed's own on Linux: $XDG_DATA_HOME, else ~/.local/share (Dexed's resolvAppDir), not JUCE's ~/.config.
+        const auto xdgData = SystemStats::getEnvironmentVariable ("XDG_DATA_HOME", {});
+        const File dataHome = File::isAbsolutePath (xdgData) ? File (xdgData)
+                                                             : File::getSpecialLocation (File::userHomeDirectory).getChildFile (".local/share");
+        out.add (dataHome.getChildFile ("DigitalSuburban/Dexed/Cartridges"));
         for (const auto& drive : wineDrives())
             for (const auto& user : drive.getChildFile ("users").findChildFiles (File::findDirectories, false))
                 out.addIfNotAlreadyThere (user.getChildFile ("AppData/Roaming/DigitalSuburban/Dexed/Cartridges"));
-        return out;
+        // A folder that is a link to another one listed is read once.
+        Array<File> once;
+        StringArray seen;
+        for (const auto& f : out)
+            if (! seen.contains (f.getLinkedTarget().getFullPathName()))
+            {
+                seen.add (f.getLinkedTarget().getFullPathName());
+                once.add (f);
+            }
+        return once;
     }
 }
 
@@ -1223,7 +1239,7 @@ bool dexedCartridgeNames (const File& f, StringArray& names)
 {
     names.clear();
     MemoryBlock b;
-    if (f.getSize() != kDx7Cartridge || ! f.loadFileAsData (b) || ! dx7Cartridge (b)) return false;
+    if (f.getSize() < kDx7Cartridge || f.getSize() > kDx7FileMax || ! f.loadFileAsData (b) || ! dx7Cartridge (b)) return false;
     const auto* d = static_cast<const uint8*> (b.getData());
     for (int v = 0; v < 32; ++v)
     {
@@ -1249,7 +1265,7 @@ std::vector<DexedVoice> dexedVoicesFor (const PluginDescription& d)
         files.sort();
         for (const auto& f : files)
         {
-            if (out.size() >= 20000) return out;
+            if (out.size() >= 200000) return out;    // as for NKS: a whole DX7 archive is some 70,000 voices
             StringArray names;
             if (! dexedCartridgeNames (f, names)) continue;
             StringArray group { "DX7 cartridges" };
@@ -1265,8 +1281,9 @@ std::vector<DexedVoice> dexedVoicesFor (const PluginDescription& d)
 Result dexedVoiceState (const File& f, int index, const MemoryBlock& current, MemoryBlock& out)
 {
     MemoryBlock b;
-    if (f.getSize() != kDx7Cartridge || ! f.loadFileAsData (b) || ! dx7Cartridge (b))
+    if (f.getSize() < kDx7Cartridge || f.getSize() > kDx7FileMax || ! f.loadFileAsData (b) || ! dx7Cartridge (b))
         return Result::fail (f.getFileName() + " is not a DX7 cartridge (a 32-voice bulk dump, 4104 bytes).");
+    b.setSize ((size_t) kDx7Cartridge);     // the first bank; Dexed's state holds one
     /* Dexed's 1.0 state, which every Dexed since reads (1.1 through its legacy
        loader): the cartridge as a binary attribute (JUCE spells those
        "base64:<name>"), and the voice to take from it. No edited voice, so
