@@ -502,6 +502,23 @@ int main()
             check (perf::makeNotationPages (xml, "Bb", why) && perLine (perf::notationPages (xml, "Bb")[0]) == 2.0, "in B flat, two flats");
             check (perf::notationPages (xml, {}).size() == 1, "each key's pages are kept side by side");
 
+            // The compressed kind (.mxl): a zip holding the score and a note of where in it the score is.
+            {
+                const auto mxl = tmp.getChildFile ("tune.mxl");
+                ZipFile::Builder zip;
+                const String where ("<?xml version=\"1.0\" encoding=\"UTF-8\"?><container><rootfiles>"
+                                    "<rootfile full-path=\"score.xml\" media-type=\"application/vnd.recordare.musicxml+xml\"/>"
+                                    "</rootfiles></container>");
+                zip.addEntry (new MemoryInputStream (where.toRawUTF8(), where.getNumBytesAsUTF8(), true), 9, "META-INF/container.xml", Time::getCurrentTime());
+                const auto score = testMusicXml();
+                zip.addEntry (new MemoryInputStream (score.toRawUTF8(), score.getNumBytesAsUTF8(), true), 9, "score.xml", Time::getCurrentTime());
+                { FileOutputStream out (mxl); out.setPosition (0); out.truncate(); zip.writeToStream (out, nullptr); }
+                const bool drawn = perf::makeNotationPages (mxl, "D", why);
+                check (drawn, "a compressed .mxl is drawn too" + (why.isEmpty() ? String() : " (" + why + ")"));
+                const auto pages = perf::notationPages (mxl, "D");
+                check (pages.size() == 1 && perLine (pages[0]) == 2.0 && pages[0].loadFileAsString().contains (">Bm<"), "...in the song's key, like the other kind");
+            }
+
             /* The chart window on the computer paints the page itself (JUCE's own SVG reader draws next to
                nothing of it): there must be ink where the staff is, and the page must be mostly paper. */
             {
