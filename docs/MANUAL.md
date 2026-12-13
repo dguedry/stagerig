@@ -2056,10 +2056,12 @@ tablature moves the way a guitarist would:
   the strings tuned down, which it lists at the head of the page.
 
 A part with no frets, a piano or a voice, simply has its notes moved; drums
-are left alone. The tablet draws these charts itself, so they are seen on the
-tablets (or the tablet page opened in a browser on the computer), not in the
-chart window, which says so. The drawing is done by alphaTab, which StageRig
-hands to the tablet: nothing to install, and no internet needed.
+are left alone. These charts are drawn in a browser, so they are seen on the
+tablets. On the computer, the chart window has a **Show in the browser**
+button that opens the same page in the computer's own browser; tablet control
+has to be on for it (the **Tablet** button), as the browser is shown the
+tablet page. The drawing is done by alphaTab, which StageRig hands to the
+browser: nothing to install, and no internet needed.
 
 The file is copied, not referred to: it goes into a folder beside the setup
 named after it -- `MySetup.stagerig.json` keeps its charts in

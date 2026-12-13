@@ -17,6 +17,7 @@ using namespace juce;
 namespace
 {
     using namespace perf::theme;
+    std::function<String (int, int)> chartPageAddress;      // set by the main window: the tablet page for a chart, on this computer
     const Colour paper     { 0xfff4f1e8 };
     const Colour ink       { 0xff1a1a1a };
     const Colour chordInk  { 0xff1b56a8 };
@@ -231,15 +232,17 @@ namespace
             }
             else if (kind == "guitarpro")
             {
-                /* A Guitar Pro chart is drawn by alphaTab in the tablet's browser (RemoteServer.cpp); there is
-                   no browser in this window, so it says where the chart is to be seen. */
+                /* A Guitar Pro chart is drawn by alphaTab in a browser (RemoteServer.cpp), and there is none
+                   in this window: so the tablet page for this chart is opened in the computer's own browser. */
+                addAndMakeVisible (browserBtn);
+                browserBtn.setTooltip ("Show this chart in a browser on this computer, in the song's key, as the tablets show it");
+                browserBtn.onClick = [this] { showInBrowser(); };
                 addAndMakeVisible (elsewhere);
                 elsewhere.setJustificationType (Justification::centred);
                 elsewhere.setColour (Label::textColourId, textDim);
                 elsewhere.setFont (FontOptions (16.0f));
-                elsewhere.setText ("A Guitar Pro chart is drawn on the tablets, in the song's key.\n\n"
-                                   "To see it on this computer, open the tablet page in a browser here,\n"
-                                   "or open the file with the button above, if a tab program is installed.", dontSendNotification);
+                elsewhere.setText ("A Guitar Pro chart is drawn in a browser, in the song's key:\n"
+                                   "on the tablets, and on this computer with \"Show in the browser\" above.", dontSendNotification);
             }
             else
             {
@@ -302,6 +305,17 @@ namespace
             return true;
         }
 
+        void showInBrowser()
+        {
+            const auto address = chartPageAddress != nullptr ? chartPageAddress (songIndex, index) : String();
+            if (address.isEmpty())
+                status.setText ("Turn tablet control on first (the Tablet button): the browser is shown the tablet page.", dontSendNotification);
+            else if (! OpenOutside::web (address))
+                status.setText ("No browser could be opened on this computer.", dontSendNotification);
+            else
+                status.setText ("Shown in the browser.", dontSendNotification);
+        }
+
         void resized() override
         {
             auto r = getLocalBounds();
@@ -317,7 +331,11 @@ namespace
                 zoomIn.setBounds (bar.removeFromLeft (30));        bar.removeFromLeft (4);
                 fitBtn.setBounds (bar.removeFromLeft (40));        bar.removeFromLeft (12);
             }
-            else if (kind != "guitarpro")
+            else if (kind == "guitarpro")
+            {
+                browserBtn.setBounds (bar.removeFromLeft (170));   bar.removeFromLeft (12);
+            }
+            else
             {
                 saveBtn.setBounds (bar.removeFromLeft (70));       bar.removeFromLeft (12);
                 zoomOut.setBounds (bar.removeFromLeft (30));       bar.removeFromLeft (4);
@@ -503,7 +521,8 @@ namespace
         bool shownFlats = false;
         String notationKey;                       // the key written music is shown in (see keyNow)
         TextButton prevBtn { "< Page" }, nextBtn { "Page >" }, zoomOut { "-" }, zoomIn { "+" }, fitBtn { "Fit" },
-                   saveBtn { "Save" }, openBtn { "Open in the system app..." };
+                   saveBtn { "Save" }, openBtn { "Open in the system app..." },
+                   browserBtn { "Show in the browser" };
     };
 
     /** The window: a tab per chart of the song. */
@@ -606,6 +625,8 @@ namespace
 
     std::vector<Component::SafePointer<ChartWindow>> openWindows;
 }
+
+void setChartPageAddress (std::function<String (int, int)> f)   { chartPageAddress = std::move (f); }
 
 void showChartViewer (Engine& engine, int songIndex, int chartIndex)
 {
