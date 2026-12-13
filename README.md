@@ -32,8 +32,8 @@ open source, with no licence, no dongle and no account.
 </p>
 
 A live host is the program a player uses on stage to change sounds from song
-to song; it is not a DAW, and StageRig does not record. Linux has good DAWs and
-plugin hosts, but I could not find a live host for it, so I wrote one. It hosts **VST3**,
+to song; it is not a DAW. StageRig can record the show as you play, but there
+is no editing or mixing afterwards. Linux has good DAWs and plugin hosts, but I could not find a live host for it, so I wrote one. It hosts **VST3**,
 **CLAP**, **LV2** and **LADSPA** plugins natively, Windows VST3s and CLAPs
 bridged with [yabridge](https://github.com/robbert-vdh/yabridge) work like any
 other plugin, and it plays sampled instruments itself.
@@ -722,8 +722,8 @@ own playing.
   built on [JUCE](https://juce.com/).
 - **Status.** Version 0.1, released often, by one developer. Try it at
   rehearsal before you rely on it at a show.
-- **Known limits.** Linux only, on 64-bit Intel and AMD. It does not record
-  or edit audio. Some Windows plugins with strict copy protection do not work.
+- **Known limits.** Linux only, on 64-bit Intel and AMD. It records the show
+  as it was played, but does not edit audio. Some Windows plugins with strict copy protection do not work.
 - **Missing something?** Say so in
   [Discussions](https://github.com/dguedry/stagerig/discussions) or open an
   [issue](https://github.com/dguedry/stagerig/issues).
