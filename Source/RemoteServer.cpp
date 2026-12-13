@@ -2408,6 +2408,8 @@ static const char* kChartHtml = R"HTML(<!DOCTYPE html>
   #gpParts:empty { display:none; }
   #gpParts button { background:#e6dccb; color:#0d1c33; border:0; border-radius:9px; padding:7px 12px; font-size:14px; font-weight:600; }
   #gpParts button.on { background:#0d1c33; color:#faf4eb; }
+  #gpParts label { margin-left:auto; color:#0d1c33; font-size:14px; font-weight:600; display:flex; align-items:center; gap:6px; }
+  #gpParts select { background:#e6dccb; color:#0d1c33; border:0; border-radius:9px; padding:7px 8px; font-size:14px; font-weight:600; }
   #empty { padding:40px 20px; text-align:center; color:#9aa9bc; font-size:18px; }
   #nav { position:fixed; left:0; right:0; bottom:0; display:flex; justify-content:space-between; padding:10px 12px;
          pointer-events:none; }
@@ -2518,7 +2520,10 @@ async function showChart() {
   } else if (c.kind === "musicxml") {
     page.innerHTML = '<div id="empty">' + (c.error ? "This chart could not be drawn: " + esc(c.error) : "Drawing the pages\u2026") + "</div>";
   } else if (c.kind === "guitarpro") {
-    showGuitarPro(c, key);
+    /* Drawn again only when the tab itself would differ -- another chart, key or file. Anything else that
+       changes in StageRig (a knob, a part) comes past here too, and drawing a tab over takes long enough to flicker. */
+    const what = key + "/" + (c.stamp || "");
+    if (gpShown !== what || !document.getElementById("gp")) { gpShown = what; showGuitarPro(c, key); }
   } else if (c.kind === "pdf") {
     page.innerHTML = '<iframe src="' + withToken(c.url) + '"></iframe>'
                    + '<div id="empty"><a style="color:#0087fc" href="' + withToken(c.url) + '" target="_blank">Open the PDF</a></div>';
@@ -2543,6 +2548,8 @@ function gpLibrary() {
   });
   return gpLoading;
 }
+let gpShown = "";
+const gpKeys = ["C / Am", "D\u266d / B\u266dm", "D / Bm", "E\u266d / Cm", "E / C\u266fm", "F / Dm", "F\u266f / D\u266fm", "G / Em", "A\u266d / Fm", "A / F\u266fm", "B\u266d / Gm", "B / G\u266fm"];
 async function showGuitarPro(c, key) {
   const page = document.getElementById("page");
   page.innerHTML = '<div id="empty">Drawing the chart\u2026</div>';
@@ -2574,6 +2581,17 @@ async function showGuitarPro(c, key) {
         b.onclick = (ev) => { ev.stopPropagation(); part = i; localStorage.setItem(remembered, String(i)); draw(); };
         host.appendChild(b);
       });
+      /* The key the tab is written in, which it follows the song's key from: tab files often name none. */
+      const lab = document.createElement("label"); lab.textContent = "Written in ";
+      const sel = document.createElement("select");
+      ["What the file says", ...gpKeys].forEach((name, i) => { const o = document.createElement("option"); o.value = String(i - 1); o.textContent = name; sel.appendChild(o); });
+      sel.value = String(from);
+      sel.onclick = (ev) => ev.stopPropagation();
+      sel.onchange = async () => {
+        try { await api("/api/chartkey?song=" + song + "&c=" + chart + "&from=" + sel.value, { method: "POST" }); refresh(); }
+        catch (e) { if (!e.gate) document.getElementById("title").textContent = e.message; }
+      };
+      lab.appendChild(sel); host.appendChild(lab);
       gpApi.renderScore(score, [part]);
     };
     draw();
@@ -3286,6 +3304,7 @@ String RemoteServer::stateJson() const
                     {
                         co->setProperty ("in", sg.hasKey() ? notationKeyFor (sg.chartRoot(), MidiFx::keyIsMinor (sg.keyMode)) : String ("written"));
                         if (ref.writtenIn >= 0) co->setProperty ("from", ref.writtenIn);      // the key the tab is in, said by the player
+                        co->setProperty ("stamp", String (file.getLastModificationTime().toMilliseconds()) + "-" + String (file.getSize()));
                     }
                     if (chartKindFor (file) == "musicxml")
                     {
@@ -4312,6 +4331,15 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         // POST ...?song=<index>&root=<0..11, -1 for none>&mode=<scale>: the song's key, changed from the stand.
         const int song = arg ("song", -1), root = arg ("root", -1), mode = arg ("mode");
         MessageManager::callAsync ([this, stillHere = alive, song, root, mode] { if (! stillHere->load()) return; engine.setSongKey (song, root, mode); });
+        ++revision;
+        sendJson (sock, "200 OK", "{\"ok\":true}");
+        return;
+    }
+    if (path.startsWith ("/api/chartkey"))
+    {
+        // POST ...?song=<index>&c=<chart>&from=<0..11, -1 for what the file says>: the key a Guitar Pro tab is written in.
+        const int song = arg ("song", -1), chart = arg ("c", -1), from = arg ("from", -1);
+        MessageManager::callAsync ([this, stillHere = alive, song, chart, from] { if (! stillHere->load()) return; engine.setSongChartWrittenIn (song, chart, from); });
         ++revision;
         sendJson (sock, "200 OK", "{\"ok\":true}");
         return;

@@ -2057,8 +2057,9 @@ tablature moves the way a guitarist would:
 
 **Say what key the tab is written in.** A tab follows the song's key from the
 key it is written in, and files from tab sites often name none. Such a file is
-shown exactly as written until you say its key: open the chart on the computer
-and choose it in **Written in** (C / Am, G / Em and so on). The page then shows
+shown exactly as written until you say its key: choose it in **Written in**
+(C / Am, G / Em and so on), above the tab on a tablet or in the chart window on
+the computer. The page then shows
 that key's signature, and moves from it to the song's key. A file that does
 name its key is believed; choose a key in **Written in** when it names the
 wrong one. The choice is kept with the setup and every tablet draws from it.
