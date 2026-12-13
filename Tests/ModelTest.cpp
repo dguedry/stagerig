@@ -131,6 +131,8 @@ int main()
     InputDef guitar; guitar.name = "Guitar"; guitar.kind = InputDef::Kind::audio;
     guitar.audioLeft = 2; guitar.audioRight = -1;          // mono on the third open channel
     guitar.programs[3].inputGainDb = -6.0f;
+    guitar.programs[4].sends.resize (1);          // a sound that is only a send level: no effects, no name
+    guitar.programs[4].sends[0].gainDb = -3.0f;
     s.inputs.push_back (guitar);
     // Where the songs' MIDI files play: the backing-track input's program for this song.
     InputDef track; track.name = InputDef::trackName; track.kind = InputDef::Kind::track; track.channel = 0; track.respondToProgramChange = false;
@@ -443,6 +445,7 @@ int main()
     CHECK (loaded.inputs.size() == 4 && loaded.inputs[2].isAudio());
     CHECK (loaded.inputs[2].audioLeft == 2 && loaded.inputs[2].audioRight == -1);
     CHECK (std::abs (loaded.inputs[2].programs[3].inputGainDb + 6.0f) < 1e-6f);
+    CHECK (! loaded.inputs[2].programs[4].sends.empty() && std::abs (loaded.inputs[2].programs[4].sends[0].gainDb + 3.0f) < 1e-6f);
     CHECK (! loaded.inputs[0].isAudio() && loaded.inputs[0].programs[5].inputGainDb == 0.0f);
     CHECK (loaded.inputs.size() == 4);
     CHECK (loaded.inputs[1].name == "Lower");

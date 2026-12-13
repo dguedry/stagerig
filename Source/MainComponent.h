@@ -183,6 +183,8 @@ private:
     // file handling
     void newSetup();
     void openSetup();
+    /** A setup with something in it that has never been saved under a name: its only copy is the autosave, which the next setup's would replace. */
+    bool unnamedWork() const;
     void saveSetup (bool forceAskForFile);
     bool writeSetupFile (const juce::File&, int captureBudgetMs = -1);
     bool saveSetupTo (const juce::File&);                      // Save As: the file, its charts beside it, and it becomes the open one
@@ -321,6 +323,7 @@ private:
     juce::String statusText;
     double statusTime = 0;
     bool dirty = false;
+    bool openAnyway = false;        // Open, after the question about a setup never saved under a name
     juce::String lastViewState;      // the input chosen and the knobs' place, as last kept
     double lastAutosaveTime = 0;
     static constexpr double autosaveIntervalMs = 60000.0;

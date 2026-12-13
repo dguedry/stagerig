@@ -7,6 +7,7 @@
 #include <juce_events/juce_events.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Library.h"
+#include "OpenOutside.h"
 #include "PluginInstall.h"
 #include "UpdateCheck.h"
 #include "SoundsPacks.h"
@@ -100,6 +101,17 @@ int main()
             auto pluginFile = [] (const var& holder) { auto xml = parseXML (holder.getProperty ("plugin", var()).toString()); return xml != nullptr ? xml->getStringAttribute ("file") : String ("(no plugin)"); };
             const auto slot0 = stripped.getProperty ("slots", var())[0];
             CHECK (pluginFile (slot0) == "Dexed.vst3");
+            {
+                // And the rest that names a folder of the sharer's: a MIDI plugin, a preset file, a soundfont, and the home folder wherever else it turns up
+                const auto home = File::getSpecialLocation (File::userHomeDirectory).getFullPathName();
+                const String more = "{\"stagerigSound\":1,\"note\":\"kept in " + home + "/Sounds\",\"program\":{\"slots\":[{\"soundFile\":\"" + home + "/NKS/Pad.nksf\",\"soundfont\":\"/opt/sf/Grand.sf2\","
+                                    "\"midiEffects\":[{\"plugin\":\"<PLUGIN name=\\\"Arp\\\" format=\\\"VST3\\\" file=\\\"" + home + "/.vst3/Arp.vst3\\\"/>\"}]}]}}";
+                const auto text = Library::fileTextFor (more, named);
+                const auto s0 = JSON::parse (text).getProperty ("program", var()).getProperty ("slots", var())[0];
+                CHECK (s0.getProperty ("soundFile", var()).toString() == "Pad.nksf" && s0.getProperty ("soundfont", var()).toString() == "Grand.sf2");
+                CHECK (pluginFile (s0.getProperty ("midiEffects", var())[0]) == "Arp.vst3");
+                CHECK (! text.contains (home) && JSON::parse (text).getProperty ("note", var()).toString() == "kept in ~/Sounds");
+            }
             CHECK (pluginFile (slot0.getProperty ("effects", var())[0]) == "Surge XT.clap|org.surge-synth-team.surge-xt");
             CHECK (pluginFile (stripped.getProperty ("effects", var())[0]) == "http://calf.sourceforge.net/plugins/Reverb");
 
@@ -136,6 +148,12 @@ int main()
             CHECK (Library::entryFromJson (JSON::parse (R"x({"plugins":[{"name":"X","format":"SFZ","source":"javascript:alert(1)"},{"name":"Y","format":"SFZ","source":"file:///etc/passwd"}]})x")).plugins[0].source.isEmpty());
             CHECK (Library::entryFromJson (JSON::parse (R"x({"plugins":[{"name":"X","format":"SFZ","source":"javascript:alert(1)"},{"name":"Y","format":"SFZ","source":"file:///etc/passwd"}]})x")).plugins[1].source.isEmpty());
             CHECK (Library::tidyAddress ("  pianobook.co.uk/packs/felt  ") == "https://pianobook.co.uk/packs/felt" && Library::tidyAddress ("http://a.example/x") == "http://a.example/x");
+            // An address is opened on other players' computers: nothing a shell could run, here or as it is opened.
+            CHECK (Library::tidyAddress ("https://a.example/$(touch${IFS}x)").isEmpty() && Library::tidyAddress ("https://a.example/`id`").isEmpty()
+                   && Library::tidyAddress ("https://a.example/x;id").isEmpty() && Library::tidyAddress ("https://a.example/x'y").isEmpty());
+            CHECK (! perf::OpenOutside::isWebAddress ("https://a.example/$(id)") && ! perf::OpenOutside::isWebAddress ("file:///etc/passwd")
+                   && ! perf::OpenOutside::isWebAddress ("https://a.example/a b") && ! perf::OpenOutside::isWebAddress ("-https://a.example")
+                   && perf::OpenOutside::isWebAddress ("https://pianobook.co.uk/packs/felt?x=1&y=2%20z#top"));
             CHECK (Library::tidyAddress ("not an address").isEmpty() && Library::tidyAddress ("felt").isEmpty() && Library::tidyAddress ("ftp://a.example/x").isEmpty() && Library::tidyAddress ("").isEmpty());
             CHECK (Library::isSoundsPack ("StageRig Pianos") && Library::isSoundsPack ("stagerig orchestra") && ! Library::isSoundsPack ("Quiet Felt"));
             // The file sent names the instrument's place in its library, never the sharer's path

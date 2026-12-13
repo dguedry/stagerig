@@ -370,6 +370,7 @@ public:
     // --- for the lanes and the roll -------------------------------------------------
     Engine& engine;
     const int songIndex, stemIndex;
+    const int numbering = engine.getSongNumbering();      // as the songs were numbered when this opened
     MidiDoc doc;
     StemDef def;
     UndoManager undo;
@@ -425,7 +426,7 @@ public:
             return false;
         }
         dirty = false;
-        engine.reloadTrack (songIndex);
+        if (numbering == engine.getSongNumbering()) engine.reloadTrack (songIndex);
         status.setText ("Saved " + file.getFileName(), dontSendNotification);
         updateButtons();
         return true;
@@ -502,6 +503,12 @@ private:
 public:
     void togglePlay()
     {
+        // The songs were renumbered under this window: the file can still be edited and saved, but its number may be another song's.
+        if (numbering != engine.getSongNumbering())
+        {
+            status.setText ("The song list has changed: close this window and open the part again to play it", dontSendNotification);
+            return;
+        }
         if (engine.getTrackSong() == songIndex && engine.isTrackRunning()) { engine.stopTrack(); return; }
         if (engine.getTrackSong() != songIndex) engine.selectSong (songIndex);
         engine.cueTrack (doc.tickToSeconds (cueTick));

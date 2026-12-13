@@ -637,7 +637,10 @@ String ClapParameter::getText (float normalised, int maximumLength) const
     {
         char buf[CLAP_NAME_SIZE] = {};
         if (owner.params->value_to_text (owner.getPlugin(), id, toPlain (normalised), buf, sizeof (buf)))
+        {
+            buf[sizeof (buf) - 1] = 0;          // a plugin that filled it all
             return String::fromUTF8 (buf).substring (0, maximumLength);
+        }
     }
     return String (toPlain (normalised), 2).substring (0, maximumLength);
 }
@@ -1100,7 +1103,8 @@ void ClapInstance::getStateInformation (MemoryBlock& destData)
         static_cast<MemoryBlock*> (stream->ctx)->append (src, (size_t) numBytes);
         return (int64_t) numBytes;
     };
-    state->save (plugin, &os);
+    // A save that failed part-way is no state at all: what it wrote before failing must not be kept as the sound.
+    if (! state->save (plugin, &os)) destData.reset();
 }
 
 void ClapInstance::setStateInformation (const void* data, int size)

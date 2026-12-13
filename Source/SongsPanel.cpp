@@ -1,4 +1,5 @@
 #include "SongsPanel.h"
+#include "OpenOutside.h"
 #include "TimeText.h"
 #include "Theme.h"
 #include "Confirm.h"
@@ -769,6 +770,7 @@ void SongsPanel::editSelectedSong()
     {
         std::unique_ptr<AlertWindow> owned (w);
         if (r == 0) return;
+        if (idx < 0 || idx >= (int) engine.getSongs().size()) return;      // the song went while this was open (a setup opened from the tablet)
         engine.setSongName (idx, w->getTextEditorContents ("name"));
         engine.setSongNotes (idx, w->getTextEditorContents ("notes"));
 
@@ -1175,7 +1177,7 @@ void SongsPanel::findChordsOnTheWeb (int songIndex)
     chordSearchClipboard = SystemClipboard::getTextFromClipboard();
     chordSearchUntilMs = Time::currentTimeMillis() + 20 * 60 * 1000;
     chordSearchAway = false;
-    URL ("https://www.google.com/search?q=" + URL::addEscapeChars (name + " chords", true)).launchInDefaultBrowser();
+    OpenOutside::web ("https://www.google.com/search?q=" + URL::addEscapeChars (name + " chords", true));
 }
 
 void SongsPanel::offerChartFromCopiedChords()
@@ -2440,6 +2442,15 @@ private:
 
     void timerCallback() override
     {
+        /* The songs were renumbered under this window (one deleted or moved,
+           another setup opened): its number may be another song's now, and
+           a level moved here would be written to that one. It closes. */
+        if (numbering != engine.getSongNumbering())
+        {
+            stopTimer();
+            if (auto* w = dynamic_cast<DocumentWindow*> (getTopLevelComponent())) w->closeButtonPressed();
+            return;
+        }
         // Rows follow the song if it was changed elsewhere -- a stem dropped on it in the songs panel.
         const auto& songs = engine.getSongs();
         if (songIndex >= 0 && songIndex < (int) songs.size()
@@ -2455,6 +2466,7 @@ private:
     Engine& engine;
     SongsPanel& panel;
     const int songIndex;
+    const int numbering = engine.getSongNumbering();      // as the songs were numbered when this opened
     std::vector<std::unique_ptr<Row>> rows;
     std::vector<std::unique_ptr<PartRow>> partRows;
     Label partsHeader { {}, "PARTS" }, trackHeader { {}, "BACKING TRACK" }, partsIntro, noParts, noTrack;

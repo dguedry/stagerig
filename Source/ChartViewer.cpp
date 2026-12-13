@@ -1,4 +1,5 @@
 #include "ChartViewer.h"
+#include "OpenOutside.h"
 #include "Theme.h"
 #include "Charts.h"
 #include "MidiFx.h"
@@ -177,7 +178,7 @@ namespace
 
             addAndMakeVisible (openBtn);
             openBtn.setTooltip ("Open the file in whatever the computer uses for it");
-            openBtn.onClick = [this] { file.startAsProcess(); };
+            openBtn.onClick = [this] { OpenOutside::file (file); };
             addAndMakeVisible (status);
             status.setColour (Label::textColourId, textDim);
             status.setFont (FontOptions (12.0f));
@@ -335,10 +336,10 @@ namespace
         void showText()
         {
             const auto& songs = engine.getSongs();
-            const bool hasKey = songIndex < (int) songs.size() && songs[(size_t) songIndex].hasKey();
-            const auto& sg = songs[(size_t) jmax (0, jmin (songIndex, (int) songs.size() - 1))];
-            shownRoot = hasKey ? sg.chartRoot() : -1;
-            shownFlats = hasKey && MidiFx::keyPrefersFlats (sg.chartRoot(), sg.keyMode);
+            // The song may have gone (a new setup, the last song deleted) with this window still open.
+            const bool hasKey = songIndex >= 0 && songIndex < (int) songs.size() && songs[(size_t) songIndex].hasKey();
+            shownRoot = hasKey ? songs[(size_t) songIndex].chartRoot() : -1;
+            shownFlats = hasKey && MidiFx::keyPrefersFlats (songs[(size_t) songIndex].chartRoot(), songs[(size_t) songIndex].keyMode);
             textView.setText (editor.getText(), kind == "chordpro", shownRoot, shownFlats);
         }
 

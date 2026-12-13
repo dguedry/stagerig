@@ -2315,7 +2315,7 @@ static const char* kChartHtml = R"HTML(<!DOCTYPE html>
 )HTML" STAGERIG_REMOTE_API_JS STAGERIG_BOOKMARKS_JS R"HTML(
 document.getElementById("back").href = "/?t=" + encodeURIComponent(token);
 const withToken = (u) => u + "?t=" + encodeURIComponent(token);
-const esc = (t) => t.replace(/[&<>]/g, (ch) => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[ch]));
+const esc = (t) => t.replace(/[&<>"']/g, (ch) => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[ch]));
 
 let follow = true;
 let song = parseInt(new URLSearchParams(location.search).get("song") || "-1", 10);
@@ -2698,6 +2698,27 @@ static const char* kPluginViewHtml = R"HTML(<!DOCTYPE html>
     cannot be request-then-response like the rest of the server: it has to sit
     on the connection and pump. One thread per open plugin window is acceptable
     -- there is one window, occasionally two. */
+
+/* All of it, or false. A socket that has been read without waiting no longer
+   waits to write either (JUCE switches it for the read), and one write is one
+   send(): whatever the kernel's buffer cannot take -- on wifi, the rest of a
+   chart image or a long sounds list -- would be dropped with the answer's
+   length still promising it. So: write what fits, wait until there is room,
+   go on; given up on a tablet that takes nothing for ten seconds. */
+static bool writeAll (StreamingSocket& s, const void* data, int len)
+{
+    const char* p = static_cast<const char*> (data);
+    const auto giveUpAt = Time::getMillisecondCounter() + 10000;
+    while (len > 0)
+    {
+        const int n = s.write (p, len);
+        if (n > 0) { p += n; len -= n; continue; }
+        if (! s.isConnected() || Time::getMillisecondCounter() > giveUpAt) return false;
+        if (s.waitUntilReady (false, 250) < 0) return false;
+    }
+    return true;
+}
+
 bool RemoteServer::relayToPluginView (StreamingSocket& client, const String& firstChunk, int webPort)
 {
     StreamingSocket upstream;
@@ -2718,7 +2739,7 @@ bool RemoteServer::relayToPluginView (StreamingSocket& client, const String& fir
                          .replace ("\r\nConnection: Keep-Alive", "\r\nConnection: close");
 
     const auto utf8 = request.toRawUTF8();
-    if (upstream.write (utf8, (int) strlen (utf8)) <= 0)
+    if (! writeAll (upstream, utf8, (int) strlen (utf8)))
         return false;
 
     char buf[16384];
@@ -2730,7 +2751,7 @@ bool RemoteServer::relayToPluginView (StreamingSocket& client, const String& fir
         {
             const int n = upstream.read (buf, sizeof (buf), false);
             if (n <= 0) break;
-            if (client.write (buf, n) <= 0) break;
+            if (! writeAll (client, buf, n)) break;
             moved = true;
         }
 
@@ -2738,7 +2759,7 @@ bool RemoteServer::relayToPluginView (StreamingSocket& client, const String& fir
         {
             const int n = client.read (buf, sizeof (buf), false);
             if (n <= 0) break;
-            if (upstream.write (buf, n) <= 0) break;
+            if (! writeAll (upstream, buf, n)) break;
             moved = true;
         }
 
@@ -2912,10 +2933,25 @@ static bool produceOnMessageThread (std::function<String()> produce, String& out
 {
     if (MessageManager::getInstance()->isThisTheMessageThread()) { out = produce(); return true; }
 
+    /* Given up on, it must not act after all: the tablet was told "busy",
+       and a second tap would then toggle twice. 0 waiting, 1 running, 2
+       given up. One already running is waited for a little longer instead. */
     auto result = std::make_shared<String>();
     auto done   = std::make_shared<WaitableEvent>();
-    MessageManager::callAsync ([produce, result, done] { *result = produce(); done->signal(); });
-    if (! done->wait (timeoutMs)) return false;
+    auto stage  = std::make_shared<std::atomic<int>> (0);
+    MessageManager::callAsync ([produce, result, done, stage]
+    {
+        int waiting = 0;
+        if (! stage->compare_exchange_strong (waiting, 1)) return;
+        *result = produce();
+        done->signal();
+    });
+    if (! done->wait (timeoutMs))
+    {
+        int waiting = 0;
+        if (stage->compare_exchange_strong (waiting, 2)) return false;
+        if (! done->wait (timeoutMs)) return false;
+    }
     out = *result;
     return true;
 }
@@ -3592,8 +3628,7 @@ static void send (StreamingSocket& s, const String& status, const String& conten
          << "Cache-Control: no-store\r\n"
          << "Connection: close\r\n\r\n";
     const auto h = head.toRawUTF8();
-    s.write (h, (int) strlen (h));
-    if (len > 0) s.write (body, len);
+    if (writeAll (s, h, (int) strlen (h)) && len > 0) writeAll (s, body, len);
 }
 
 static void sendText (StreamingSocket& s, const String& status, const String& contentType, const String& body)
@@ -3783,8 +3818,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
             if (authorised (path)) head << "Set-Cookie: sr_view=" << token << "; Path=/view/; SameSite=Strict; HttpOnly\r\n";
             head << "Cache-Control: no-store\r\nConnection: close\r\n\r\n";
             const auto h = head.toRawUTF8();
-            sock.write (h, (int) strlen (h));
-            sock.write (kPluginViewHtml, (int) strlen (kPluginViewHtml));
+            if (writeAll (sock, h, (int) strlen (h))) writeAll (sock, kPluginViewHtml, (int) strlen (kPluginViewHtml));
             return;
         }
         if (! hasCode)
@@ -3959,7 +3993,8 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         }, out, 30000);
         if (! answered) { sendBusy (sock); return; }
         ++revision;
-        sendJson (sock, out.contains ("\"error\"") ? "409 Conflict" : "200 OK", out);
+        // By the answer's own "error", not the word anywhere in it: a setup may be called "error".
+        sendJson (sock, JSON::parse (out).hasProperty ("error") ? "409 Conflict" : "200 OK", out);
         return;
     }
     if (path.startsWith ("/api/setedit"))
@@ -4093,7 +4128,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         }, out, 20000);
         if (! answered) { sendBusy (sock); return; }
         if (choose) { ++revision; if (onEdited) MessageManager::callAsync ([this] { if (onEdited) onEdited(); }); }
-        sendJson (sock, choose && out.contains ("\"error\"") ? "409 Conflict" : "200 OK", out);
+        sendJson (sock, choose && JSON::parse (out).hasProperty ("error") ? "409 Conflict" : "200 OK", out);
         return;
     }
     if (path.startsWith ("/api/panel"))
@@ -4157,7 +4192,8 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         sendJson (sock, "200 OK", "{\"ok\":true}");
         return;
     }
-    if (path.startsWith ("/api/scene"))
+    // Exactly this route: the editing lock (isEditingRoute) knows it by this name and no other.
+    if (path == "/api/scene" || path.startsWith ("/api/scene?"))
     {
         /* POST ...?do=add        a new scene on the song in play, holding what is loaded now
                  do=capture     the scene in play takes what is loaded now
@@ -4325,8 +4361,8 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
                     *error = "That plugin is not loaded on the computer.";
                 else if (const auto problem = engine.openPluginWindow (Engine::outputAddress (bus), 0, -1, effect, title.get()); problem.isNotEmpty())
                     *error = problem;
-                else
-                    engine.getPlugin (Engine::outputAddress (bus), 0, -1, effect)->keepEditorOnTop (true);
+                else if (auto* shown = engine.getPlugin (Engine::outputAddress (bus), 0, -1, effect))
+                    shown->keepEditorOnTop (true);
             }
             else if (input >= 0 && input < (int) setup.inputs.size())
             {
@@ -4341,11 +4377,13 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
                 {
                     if (const auto problem = engine.openPluginWindow (input, prog, slot, effect, title.get()); problem.isNotEmpty())
                         *error = problem;
-                    else
+                    else if (auto* shown = engine.getPlugin (input, prog, slot, effect))
                         /* Whether just opened or already open: from now on a
                            tablet is looking at it, and taps only land if it is
-                           not covered. See keepEditorOnTop in the host. */
-                        engine.getPlugin (input, prog, slot, effect)->keepEditorOnTop (true);
+                           not covered. See keepEditorOnTop in the host. (None
+                           for a shared instrument's row: its plugin is the
+                           shared one's, not this row's.) */
+                        shown->keepEditorOnTop (true);
                 }
             }
             ready->signal();

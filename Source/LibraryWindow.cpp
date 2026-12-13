@@ -1,4 +1,5 @@
 #include "LibraryWindow.h"
+#include "OpenOutside.h"
 #include "PluginHost.h"
 #include "PluginInstall.h"
 #include "SamplerPluginFormat.h"
@@ -708,7 +709,7 @@ private:
         }
         if (packages.isEmpty())
         {
-            for (const auto& s : sites) URL (s).launchInDefaultBrowser();
+            for (const auto& s : sites) OpenOutside::web (s);
             StringArray libraries;
             for (const auto& n : needsOf (*e))
                 if (! n.have && n.plugin.format == SamplerPluginFormat::getFormatName() && n.plugin.library.isNotEmpty() && ! Library::isSoundsPack (n.plugin.library))

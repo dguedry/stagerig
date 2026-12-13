@@ -955,6 +955,11 @@ public:
         juce::String text;
     };
     std::vector<CheckItem> showCheck() const;
+    /** Changes whenever songs are renumbered -- one deleted or moved, another
+        setup opened. A window open on a song by its number compares it with
+        what it was when it opened, and closes rather than write to whichever
+        song has that number now. */
+    int getSongNumbering() const                    { return songNumbering; }
     /** Blocks late in the last minute: what the rig is doing now, not
         while the plugins were loading. */
     int getRecentLateBlocks() const;
@@ -1219,6 +1224,7 @@ private:
     std::atomic<int> liveTranspose { 0 };
     /** The song last selected, whether from the set list or outside it: the one in play. -1 = none yet. */
     int songInPlay = -1;
+    int songNumbering = 0;          // see getSongNumbering
     /* Instruments a part has switched to another of the plugin's presets
        (ActionDef::Kind::preset): {input, program, slot}. The sound keeps its
        own saved setting (captureProgramState leaves them be), and gets it

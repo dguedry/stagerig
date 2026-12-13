@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "OpenOutside.h"
 #include "VelocityCurveEditor.h"
 #include "OptionsWindow.h"
 #include "VstenvFlow.h"
@@ -4919,8 +4920,8 @@ void MainComponent::updatePressed()
     auto openPage = [this]
     {
         auto url = settings.getValue ("updateUrl");
-        if (! url.startsWith ("https://")) url = "https://github.com/dguedry/stagerig/releases/latest";
-        URL (url).launchInDefaultBrowser();
+        if (! url.startsWith ("https://") || ! OpenOutside::isWebAddress (url)) url = "https://github.com/dguedry/stagerig/releases/latest";
+        OpenOutside::web (url);
     };
     auto askRestart = [this, latest]
     {
@@ -5905,8 +5906,11 @@ void MainComponent::newSetup()
         setCurrentFile ({});
         showStatus ("New setup");
     };
-    if (! dirty) { start(); return; }
-    auto* w = new AlertWindow ("New setup", "Start an empty setup? The current one has unsaved changes.", MessageBoxIconType::QuestionIcon);
+    /* The autosave clears `dirty` every minute, and for a setup never saved
+       under a name the autosave is its only copy: asked about all the same. */
+    if (! dirty && ! unnamedWork()) { start(); return; }
+    auto* w = new AlertWindow ("New setup", dirty ? "Start an empty setup? The current one has unsaved changes."
+                                                  : "Start an empty setup? The current one has never been saved under a name.", MessageBoxIconType::QuestionIcon);
     w->addButton ("Save first", 2, KeyPress (KeyPress::returnKey));
     w->addButton ("Discard", 1);
     w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
@@ -5914,7 +5918,7 @@ void MainComponent::newSetup()
     {
         std::unique_ptr<AlertWindow> owned (w);
         if (r == 0) return;
-        if (r == 2) { saveSetup (false); if (dirty) return; }      // a cancelled save keeps the setup
+        if (r == 2) { const bool named = currentFile != File(); saveSetup (false); if (dirty || ! named) return; }      // a cancelled save keeps the setup, and so does one still asking for its name
         start();
     }), false);
 }
@@ -6027,8 +6031,33 @@ bool MainComponent::writeSetupFile (const File& f, int captureBudgetMs)
     return true;
 }
 
+bool MainComponent::unnamedWork() const
+{
+    if (currentFile != File()) return false;
+    const auto& st = engine.getSetup();
+    if (! st.songs.empty()) return true;
+    for (const auto& in : st.inputs)
+        for (const auto& p : in.programs)
+            if (! p.isEmpty()) return true;
+    return false;
+}
+
 void MainComponent::openSetup()
 {
+    if (unnamedWork() && ! openAnyway)
+    {
+        auto* w = new AlertWindow ("Open a setup", "Open another setup? The current one has never been saved under a name.", MessageBoxIconType::QuestionIcon);
+        w->addButton ("Save first", 2, KeyPress (KeyPress::returnKey));
+        w->addButton ("Open without saving", 1);
+        w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+        w->enterModalState (true, ModalCallbackFunction::create ([this, w] (int r)
+        {
+            std::unique_ptr<AlertWindow> owned (w);
+            if (r == 2) saveSetup (false);
+            else if (r == 1) { openAnyway = true; openSetup(); openAnyway = false; }
+        }), false);
+        return;
+    }
     fileChooser = std::make_unique<FileChooser> ("Open StageRig setup",
                                                  currentFile.exists() ? currentFile.getParentDirectory() : File::getSpecialLocation (File::userHomeDirectory),
                                                  "*.stagerig.json;*.performer.json;*.json");
@@ -6821,6 +6850,7 @@ bool MainComponent::startRemote()
         };
         remote->onSetupOpen = [this, setupsHere] (const String& asked) -> String
         {
+            if (unnamedWork()) return "The setup on the computer has never been saved. Save it under a name first (Save as, here or there).";
             for (const auto& f : setupsHere())
                 if (setupNameOf (f) == asked)
                     return loadSetupFile (f) ? String() : (statusText.isNotEmpty() ? statusText : asked + " could not be opened.");
@@ -7550,7 +7580,7 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
         {
             std::unique_ptr<AlertWindow> owned (w);
             std::unique_ptr<ToggleButton> ownedRemember (remember);
-            if (r == 2) { for (const auto& s : sites) URL (s).launchInDefaultBrowser(); return; }
+            if (r == 2) { for (const auto& s : sites) OpenOutside::web (s); return; }
             if (r == 3)
             {
                 // What was chosen takes the missing instrument's place, with that slot's settings; its old plugin's state goes
@@ -7577,7 +7607,7 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
             PluginInstall::installAndScan (engine.getPluginHost(), packages, formats, [this, file, sites, land, unland] (bool ok, String output)
             {
                 if (! ok) { showStatus ("Not installed: " + output.fromLastOccurrenceOf ("\n", false, false).trim().substring (0, 160)); return; }
-                for (const auto& s : sites) URL (s).launchInDefaultBrowser();
+                for (const auto& s : sites) OpenOutside::web (s);
                 // Opened again, whole this time; its own copy is what is being replaced, so no asking.
                 ProgramDef again;
                 StringArray stillLeft;
@@ -8346,7 +8376,7 @@ void MainComponent::printProgramMap()
         showStatus ("Could not write the sound map to " + out.getFullPathName());
         return;
     }
-    out.startAsProcess();
+    OpenOutside::file (out);
     showStatus ("Sound map opened in your browser — print it from there (Ctrl+P).");
 }
 

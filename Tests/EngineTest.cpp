@@ -4254,9 +4254,13 @@ int main()
         /* Deleting a song must not leave a set playing the wrong one: the
            indices after it shift, and any set using it drops it. */
         const int before = (int) engine.getSets()[(size_t) first].songs.size();
+        // On the set's last song, which stays the one in play when a song before it goes.
+        engine.selectSongInSet (before - 1);
+        const String playing = engine.getSongs()[(size_t) engine.getSets()[(size_t) first].songs[(size_t) (before - 1)]].name;
         engine.removeSong (onions);                       // the middle song
         const auto& songs = engine.getSets()[(size_t) first].songs;
         CHECK ((int) songs.size() == before - 1);
+        CHECK (engine.getCurrentSongInSet() == before - 2 && engine.getSongs()[(size_t) songs[(size_t) (before - 2)]].name == playing);
         for (int i : songs) CHECK (i >= 0 && i < (int) engine.getSongs().size());
         CHECK (engine.getSongs()[(size_t) songs[0]].name == "Oye Como Va");
         CHECK (engine.getSongs()[(size_t) songs[1]].name == "No tempo");
@@ -4950,7 +4954,11 @@ int main()
             engine.clearProgram (0, 71);
             engine.setProgramName (0, 72, "Other");
             CHECK (engine.getSetup().inputs[0].currentProgram == 70);
+            // Another keyboard's row that plays this sound by number follows it too.
+            engine.clearProgram (1, 8);
+            CHECK (engine.addInputSlot (1, 8, 0, 70));
             engine.moveProgram (0, 70, 71); settle();
+            CHECK (engine.getSetup().inputs[1].programs[8].slots[0].targetProgram == 71);
             const auto& s1 = engine.getSetup();
             CHECK (s1.inputs[0].programs[71].slots.size() == 1 && s1.inputs[0].programs[70].isEmpty());
             CHECK (s1.inputs[0].currentProgram == 71 && engine.isProgramLoaded (0, 71));
@@ -4964,6 +4972,8 @@ int main()
             CHECK (s2.inputs[0].programs[72].slots.size() == 1 && s2.inputs[0].programs[71].name == "Other");
             CHECK (s2.inputs[0].currentProgram == 72 && s2.songs[(size_t) song].programFor (0) == 72);
             engine.moveProgram (0, 72, 70); settle();
+            CHECK (engine.getSetup().inputs[1].programs[8].slots[0].targetProgram == 70);
+            engine.clearProgram (1, 8);
             engine.clearProgram (0, 72);
             CHECK (engine.getSetup().inputs[0].currentProgram == 70 && engine.getSetup().inputs[0].programs[70].slots.size() == 1);
             engine.injectMidi (0, MidiMessage::noteOn (1, 60, (uint8) 100));   // held again, as the checks after this one expect
@@ -7240,7 +7250,10 @@ int main()
         CHECK (Setup::loadFromFile (tf.getFile(), back).wasOk());
         CHECK (back.songs[(size_t) song].stems.size() == 1 && back.songs[(size_t) song].stems[0].file == "stem.wav");
         CHECK (back.songs[(size_t) song].countInBeats == 2 && back.songs[(size_t) song].countInOutput == click);
+        // The output gone, the song's count-in and its file do not land on whatever took its number: they move to the first.
         engine.removeOutput (click);
+        CHECK (engine.getSongs()[(size_t) song].countInOutput == 0);
+        for (const auto& st : engine.getSongs()[(size_t) song].stems) CHECK (st.output >= 0 && st.output < (int) engine.getSetup().outputs.size());
     }
 
     // --- routing: per-slot receive channel, and an external instrument on a MIDI port ----------
@@ -7290,6 +7303,51 @@ int main()
             CHECK (has (notes, [] (const MidiMessage& m) { return m.isNoteOn() && m.getNoteNumber() == 64 && m.getChannel() == 1; }));
             engine.injectMidi (0, MidiMessage::noteOff (5, 64));
             renderAndWait();
+
+            /* Switched off with a key and the pedal down: the device is let
+               go at once -- its sound is not ours to fade -- and only what it
+               was given. Back on, the key's late release is not sent twice. */
+            {
+                engine.injectMidi (0, MidiMessage::noteOn (5, 65, (uint8) 90));
+                engine.injectMidi (0, MidiMessage::controllerEvent (5, 64, 127));
+                renderAndWait();
+                engine.setSlotLive (0, 90, 0, false, 0.0f);
+                const auto off = renderAndWait();
+                int offs = 0;
+                for (auto& m : off) if (m.isNoteOff() || m.isAllNotesOff()) ++offs;
+                std::printf ("     a device's row switched off mid-note: %d messages\n", (int) off.size());
+                CHECK (offs == 1 && has (off, [] (const MidiMessage& m) { return m.isNoteOff() && m.getNoteNumber() == 65 && m.getChannel() == 1; }));
+                CHECK (has (off, [] (const MidiMessage& m) { return m.isController() && m.getControllerNumber() == 64 && m.getControllerValue() == 0 && m.getChannel() == 1; }));
+                engine.injectMidi (0, MidiMessage::noteOff (5, 65));
+                engine.injectMidi (0, MidiMessage::controllerEvent (5, 64, 0));
+                engine.injectMidi (0, MidiMessage::noteOn (5, 67, (uint8) 90));       // nothing new while it is off
+                CHECK (renderAndWait().empty());
+                engine.injectMidi (0, MidiMessage::noteOff (5, 67));
+                engine.setSlotLive (0, 90, 0, true, 0.0f);
+                renderAndWait();
+            }
+
+            /* A chord effect switched off with a key down: the notes it added
+               are let go, not left on the instrument. */
+            {
+                CHECK (engine.addBuiltInMidiEffect (0, 90, 0, EffectDef::Kind::chord));
+                renderAndWait();
+                engine.injectMidi (0, MidiMessage::noteOn (5, 60, (uint8) 90));
+                const auto on = renderAndWait();
+                std::vector<int> struck;
+                for (auto& m : on) if (m.isNoteOn()) struck.push_back (m.getNoteNumber());
+                CHECK (struck.size() > 1);
+                engine.setEffectLive (0, 90, ProgramDef::midiChainOf (0), 0, false);
+                const auto off = renderAndWait();
+                size_t released = 0;
+                for (int n : struck) if (has (off, [n] (const MidiMessage& m) { return m.isNoteOff() && m.getNoteNumber() == n; })) ++released;
+                std::printf ("     a chord effect switched off mid-note: %d notes struck, %d let go\n", (int) struck.size(), (int) released);
+                CHECK (released == struck.size());
+                engine.injectMidi (0, MidiMessage::noteOff (5, 60));
+                renderAndWait();
+                engine.removeEffect (0, 90, ProgramDef::midiChainOf (0), 0);
+                renderAndWait();
+            }
 
             // Listens to channel 2 only.
             engine.setSlotListensTo (0, 90, 0, 1 << 1);
@@ -7776,6 +7834,22 @@ int main()
                             engine.selectScene (verseV); settle();
                             engine.selectProgram (0, 96); settle();                   // picked by itself: as saved
                             CHECK (! engine.effectBypassedNow (0, 96, chain, 0));
+
+                            /* Another effect put in front of it, then taken out: the parts' switches follow
+                               the amp to its new place and back, and never land on the other effect. */
+                            auto switchAt = [&] (int scene, int place) -> const ActionDef*
+                            {
+                                for (const auto& a : vs.markers[(size_t) scene].actions)
+                                    if (a.kind == ActionDef::Kind::effect && a.input == 0 && a.program == 96 && a.chain == chain && a.effect == place) return &a;
+                                return nullptr;
+                            };
+                            CHECK (engine.addBuiltInMidiEffect (0, 96, 0, EffectDef::Kind::chord));
+                            engine.moveEffect (0, 96, chain, 1, 0);
+                            CHECK (switchAt (verseV, 1) != nullptr && ! switchAt (verseV, 1)->on && switchAt (verseV, 0) == nullptr);
+                            engine.removeEffect (0, 96, chain, 0);
+                            CHECK (switchAt (verseV, 0) != nullptr && ! switchAt (verseV, 0)->on && switchAt (verseV, 1) == nullptr);
+                            CHECK (switchAt (outro, 0) != nullptr && switchAt (outro, 0)->on);
+                            settle();
                         }
 
                         /* A keyboard's program change picks the scene, when asked for: number 1

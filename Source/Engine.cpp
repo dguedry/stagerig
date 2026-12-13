@@ -85,7 +85,67 @@ struct Engine::EffectRuntime : public PluginNode
     /** A built-in MIDI effect: no plugin, a little code. Fixed when built; configured live. */
     std::unique_ptr<MidiFx> builtIn;
     MidiBuffer produced;           // a MIDI processor's output, swapped into the slot's MIDI
+
+    /** Audio thread, a slot's MIDI chain: the notes and pedals on in what
+        last left this effect (or went out of a send's port), so they can be
+        let go when it is switched. */
+    struct Sounding
+    {
+        uint64_t keys[16][2] = {};
+        uint16_t pedals = 0;
+        void clear() { std::memset (keys, 0, sizeof (keys)); pedals = 0; }
+        void note (const MidiMessage& m)
+        {
+            const int c = m.getChannel() - 1;
+            if (c < 0 || c > 15) return;
+            if (m.isNoteOn())        keys[c][m.getNoteNumber() >> 6] |= (uint64_t) 1 << (m.getNoteNumber() & 63);
+            else if (m.isNoteOff())  keys[c][m.getNoteNumber() >> 6] &= ~((uint64_t) 1 << (m.getNoteNumber() & 63));
+            else if (m.isController())
+            {
+                const int cc = m.getControllerNumber();
+                if (cc == 64) { if (m.getControllerValue() >= 64) pedals |= (uint16_t) (1 << c); else pedals &= (uint16_t) ~(1 << c); }
+                else if (cc == 123 || cc == 120) keys[c][0] = keys[c][1] = 0;
+            }
+        }
+        template <typename Fn> void letGo (Fn&& send)
+        {
+            for (int c = 0; c < 16; ++c)
+            {
+                for (int k = 0; k < 128; ++k)
+                    if ((keys[c][k >> 6] >> (k & 63)) & 1) send (MidiMessage::noteOff (c + 1, k));
+                if ((pedals >> c) & 1) send (MidiMessage::controllerEvent (c + 1, 64, 0));
+            }
+            clear();
+        }
+    } out;
+    bool bypassedNow = false, wasBypassed = false;
 };
+
+/* The song parts that switch this sound's effects name them by chain and
+   place: `fix` is given each such action to renumber, and returns false for
+   one whose effect has gone. Without this a part would go on to switch
+   whatever effect took the number -- the reverb off where it meant the
+   chorus. */
+template <typename Fix>
+static void fixEffectActions (Setup& setup, int inputIndex, int program, Fix&& fix)
+{
+    if (inputIndex < 0 || inputIndex >= (int) setup.inputs.size()) return;
+    const int current = setup.inputs[(size_t) inputIndex].currentProgram;
+    for (auto& song : setup.songs)
+        for (auto& m : song.markers)
+        {
+            auto& acts = m.actions;
+            std::vector<ActionDef> kept;
+            kept.reserve (acts.size());
+            for (auto& a : acts)
+            {
+                const bool here = a.kind == ActionDef::Kind::effect && a.input == inputIndex
+                               && (a.program == program || (a.program < 0 && current == program));
+                if (! here || fix (a)) kept.push_back (std::move (a));
+            }
+            acts = std::move (kept);
+        }
+}
 
 /** Audio thread: keeps the loudest level seen until the mixer takes it. */
 static inline void notePeak (std::atomic<float>& peak, float level)
@@ -116,6 +176,8 @@ struct Engine::SlotRuntime : public PluginNode
     bool isSharedSlot = false;
     std::atomic<int> sharedIndex { -1 };
     bool sharedWasOn = true;       // audio thread: to let go of its notes when the row is switched off
+    bool wasOn = true;             // audio thread: the same for a MIDI device's row and another keyboard's
+    uint16_t sustainSent = 0;      // audio thread: the channels it was last sent the sustain pedal down on
     /** How long the next change of level (or on and off) takes to be heard:
         a part that fades its instruments. Never less than a click-free moment. */
     std::atomic<float> glideSeconds { 0.0f };
@@ -1605,6 +1667,7 @@ void Engine::notifyContent (int inputIndex, int program)
 //==============================================================================
 void Engine::loadSetup (Setup newSetup)
 {
+    ++songNumbering;
     {
         std::unique_ptr<SongPlayer> gone;
         { const ScopedLock sl (lock); gone = std::move (player); }
@@ -2413,6 +2476,36 @@ void Engine::removeOutput (int output)
             if (def.output == output) def.output = 0;
             else if (def.output > output) --def.output;
             sends[(size_t) k]->output.store (def.output);
+        }
+        // And the shared instruments' rows, which keep an output of their own like any other.
+        for (int k = 0; k < (int) setup.shared.size(); ++k)
+        {
+            auto& slots = setup.shared[(size_t) k].slots;
+            auto* rt = k < (int) sharedRuntimes.size() ? sharedRuntimes[(size_t) k].get() : nullptr;
+            for (int sIdx = 0; sIdx < (int) slots.size(); ++sIdx)
+            {
+                auto& o = slots[(size_t) sIdx].output;
+                if (o == output) o = -1;
+                else if (o > output) --o;
+                if (rt != nullptr && sIdx < (int) rt->slots.size()) rt->slots[(size_t) sIdx]->output.store (o);
+            }
+        }
+    }
+    /* The songs' backing-track files, count-ins and clicks name outputs by
+       number too: on the one that went, they move to the first; on later
+       ones, they follow theirs down -- a click must not land on whatever
+       output took its number. */
+    for (int si = 0; si < (int) setup.songs.size(); ++si)
+    {
+        auto& song = setup.songs[(size_t) si];
+        if (song.countInOutput == output) song.countInOutput = 0;
+        else if (song.countInOutput > output) --song.countInOutput;
+        for (int t = 0; t < (int) song.stems.size(); ++t)
+        {
+            auto& st = song.stems[(size_t) t];
+            if (st.output != output && st.output < output) continue;
+            st.output = st.output == output ? 0 : st.output - 1;
+            if (si == trackSong && player != nullptr) player->setStemMix (t, st.output, st.gainDb);
         }
     }
     destroyProgramPlugins (gone->chain);
@@ -3342,18 +3435,32 @@ void Engine::removeSong (int songIndex)
             if (! shared) clearProgram (track, p);
         }
     setup.songs.erase (setup.songs.begin() + songIndex);
+    ++songNumbering;
 
     /* Sets hold indices, so everything after the hole shifts down and any set
        that used this song drops it. Doing this here rather than leaving
        dangling indices about is the difference between a deleted song and a
        set that silently plays the wrong number. */
+    /* Where the show is in its set moves up with the entries that went
+       before it, so it still names the same song -- and nowhere, if it was
+       on the song that went. */
+    if (setup.currentSet >= 0 && setup.currentSet < (int) setup.sets.size() && setup.currentSongInSet >= 0)
+    {
+        const auto& v = setup.sets[(size_t) setup.currentSet].songs;
+        if (setup.currentSongInSet < (int) v.size())
+        {
+            if (v[(size_t) setup.currentSongInSet] == songIndex) setup.currentSongInSet = -1;
+            else setup.currentSongInSet -= (int) std::count (v.begin(), v.begin() + setup.currentSongInSet, songIndex);
+        }
+    }
     for (auto& st : setup.sets)
     {
         auto& v = st.songs;
         v.erase (std::remove (v.begin(), v.end(), songIndex), v.end());
         for (auto& i : v) if (i > songIndex) --i;
     }
-    if (setup.currentSet >= 0 && setup.currentSongInSet >= (int) setup.sets[(size_t) setup.currentSet].songs.size())
+    if (setup.currentSet >= 0 && setup.currentSet < (int) setup.sets.size()
+        && setup.currentSongInSet >= (int) setup.sets[(size_t) setup.currentSet].songs.size())
         setup.currentSongInSet = -1;
     if (songInPlay == songIndex)     { songInPlay = -1; currentScene = -1; }
     else if (songInPlay > songIndex) --songInPlay;
@@ -3371,6 +3478,7 @@ int Engine::moveSong (int songIndex, int delta)
     if (songIndex < 0 || songIndex >= n || to < 0 || to >= n) return songIndex;
 
     std::swap (setup.songs[(size_t) songIndex], setup.songs[(size_t) to]);
+    ++songNumbering;
 
     /* Sets point at songs by index, so swapping two songs would otherwise
        silently change what every set plays. Rewrite the references instead:
@@ -3827,6 +3935,7 @@ void Engine::assignPart (int inputIndex, int program, int channel, int slot)
 
 void Engine::setPartMuted (int inputIndex, int program, int channel, bool muted)
 {
+    if (channel < 1 || channel > 16) return;
     const int sl = partInstrument (inputIndex, program, channel);
     if (sl < 0) return;
     const auto& sd = setup.inputs[(size_t) inputIndex].programs[(size_t) program].slots[(size_t) sl];
@@ -3842,6 +3951,7 @@ void Engine::setPartMuted (int inputIndex, int program, int channel, bool muted)
 
 bool Engine::isPartMuted (int inputIndex, int program, int channel) const
 {
+    if (channel < 1 || channel > 16) return true;
     const int sl = partInstrument (inputIndex, program, channel);
     if (sl < 0) return true;
     const auto& sd = setup.inputs[(size_t) inputIndex].programs[(size_t) program].slots[(size_t) sl];
@@ -4826,6 +4936,20 @@ void Engine::moveProgram (int inputIndex, int from, int to)
                     a.program = other (a.program);
     }
     in.currentProgram = other (in.currentProgram);
+    // And the other keyboards' rows that play one of these two by number ("Upper: Strings").
+    for (int i = 0; i < (int) setup.inputs.size(); ++i)
+        for (int p = 0; p < (int) setup.inputs[(size_t) i].programs.size(); ++p)
+        {
+            auto& slots = setup.inputs[(size_t) i].programs[(size_t) p].slots;
+            auto* lrt = getLoaded (i, p);
+            for (int sIdx = 0; sIdx < (int) slots.size(); ++sIdx)
+            {
+                auto& sd = slots[(size_t) sIdx];
+                if (! sd.isInput() || sd.targetInput != inputIndex || (sd.targetProgram != from && sd.targetProgram != to)) continue;
+                sd.targetProgram = other (sd.targetProgram);
+                if (lrt != nullptr && sIdx < (int) lrt->slots.size()) lrt->slots[(size_t) sIdx]->targetProgram.store (sd.targetProgram);
+            }
+        }
 
     if (loadedFrom || active == from) ensureProgramLoaded (inputIndex, to);
     if (loadedTo || active == to)     ensureProgramLoaded (inputIndex, from);
@@ -5410,6 +5534,15 @@ void Engine::removeSlot (int inputIndex, int program, int slotIndex)
     }
     def.slots.erase (def.slots.begin() + slotIndex);
 
+    // So do the parts' switches for its effects and its MIDI effects: gone with it, or down one with a later instrument's.
+    fixEffectActions (setup, inputIndex, program, [=] (ActionDef& a)
+    {
+        if (a.chain < 0) return true;                               // the sound's own chain, a send's
+        const int owner = ProgramDef::slotOfChain (a.chain);
+        if (owner == slotIndex) return false;
+        if (owner > slotIndex) --a.chain;
+        return true;
+    });
     // Scenes that turn this program's instruments on, off or to a level follow it.
     for (auto& song : setup.songs)
         for (auto& m : song.markers)
@@ -6116,6 +6249,13 @@ void Engine::removeEffect (int inputIndex, int program, int slot, int effect)
         ms.erase (std::remove_if (ms.begin(), ms.end(), [&] (const SoundMessage& m) { return m.slot == owner && m.effect == effect; }), ms.end());
         for (auto& m : ms) if (m.slot == owner && m.effect > effect) --m.effect;
     }
+    fixEffectActions (setup, inputIndex, program, [=] (ActionDef& a)
+    {
+        if (a.chain != slot) return true;
+        if (a.effect == effect) return false;
+        if (a.effect > effect) --a.effect;
+        return true;
+    });
     chainDef->erase (chainDef->begin() + effect);
     if (chainDef->empty())
         def.panel.erase (std::remove_if (def.panel.begin(), def.panel.end(), [slot] (const PanelKnob& k) { return k.slot == slot; }), def.panel.end());
@@ -6156,6 +6296,14 @@ void Engine::moveEffect (int inputIndex, int program, int slot, int from, int to
         vec.insert (vec.begin() + b, std::move (item));
     };
     moveItem (*chainDef, from, to);
+    fixEffectActions (setup, inputIndex, program, [=] (ActionDef& a)
+    {
+        if (a.chain != slot) return true;
+        if (a.effect == from)                                    a.effect = to;
+        else if (from < to && a.effect > from && a.effect <= to) --a.effect;
+        else if (to < from && a.effect >= to && a.effect < from) ++a.effect;
+        return true;
+    });
 
     for (auto& m : def.mappings)
         if (m.slot == slot && m.effect >= 0)
@@ -8368,63 +8516,92 @@ void Engine::runMidiChains (ProgramRuntime& prog, int numSamples, bool notesOffN
     size_t depth = 0;
     for (auto& slot : prog.slots) depth = jmax (depth, slot->midiEffects.size());
 
+    // One effect that is on: the slot's MIDI through it.
+    auto runOne = [&] (SlotRuntime& slot, EffectRuntime& fx)
+    {
+        if (fx.builtIn != nullptr)
+        {
+            fx.produced.clear();
+            fx.builtIn->process (slot.midi, fx.produced, numSamples, sampleRate, tempoAtomic.load (std::memory_order_relaxed));
+            slot.midi.swapWith (fx.produced);
+            if (notesOffNow) { fx.builtIn->reset(); addNotesOff (slot.midi, panicNow); }
+            return;
+        }
+
+        // Not running (still loading, or crashed): the notes go past it, as if bypassed.
+        if (! fx.alive()) return;
+        if (fx.plugin->finishProcess (nullptr, nullptr, blockDeadline, &fx.produced))
+            slot.midi.swapWith (fx.produced);
+        else
+        {
+            /* Late: what it was given goes on past it, less the note-ons
+               (it has not said what to play for them) -- the note-offs
+               and pedals must reach the sound, or its notes hang. */
+            fx.produced.clear();
+            for (const auto meta : slot.midi)
+                if (! ((meta.data[0] & 0xf0) == 0x90 && meta.numBytes == 3 && meta.data[2] != 0))
+                    fx.produced.addEvent (meta.data, meta.numBytes, meta.samplePosition);
+            slot.midi.swapWith (fx.produced);
+            lateBlocks.fetch_add (1);
+        }
+        /* A processor need not pass on notes-off it was given (an
+           arpeggiator answers with silence, not with CC 123): what comes
+           after must hear them all the same. */
+        if (notesOffNow) addNotesOff (slot.midi, panicNow);
+    };
+
     for (size_t k = 0; k < depth; ++k)
     {
         for (auto& slot : prog.slots)
             if (k < slot->midiEffects.size())
-                if (auto& fx = *slot->midiEffects[k]; ! fx.send && ! fx.bypassed.load() && fx.alive())
+            {
+                auto& fx = *slot->midiEffects[k];
+                fx.bypassedNow = fx.bypassed.load();        // read once: the same answer for both halves of the block
+                if (! fx.send && ! fx.bypassedNow && fx.alive())
                     fx.plugin->beginProcess (nullptr, nullptr, slot->midi, numSamples);
+            }
 
         for (auto& slot : prog.slots)
         {
             if (k >= slot->midiEffects.size()) continue;
             auto& fx = *slot->midiEffects[k];
-            if (fx.bypassed.load()) continue;
-
-            if (fx.builtIn != nullptr)
-            {
-                fx.produced.clear();
-                fx.builtIn->process (slot->midi, fx.produced, numSamples, sampleRate, tempoAtomic.load (std::memory_order_relaxed));
-                slot->midi.swapWith (fx.produced);
-                if (notesOffNow) { fx.builtIn->reset(); addNotesOff (slot->midi, panicNow); }
-                continue;
-            }
+            /* Switched on or off with notes down: what was sounding past it
+               is let go, note by note -- a chord's added notes, the
+               arpeggiator's last one, and the key's own note when an effect
+               that would rename its release comes on. Nothing is left
+               behind; a key still down plays again when it is struck again. */
+            const bool switched = fx.bypassedNow != fx.wasBypassed;
+            fx.wasBypassed = fx.bypassedNow;
+            if (notesOffNow) fx.out.clear();
 
             if (fx.send)
             {
-                // A copy goes out of the port; the MIDI carries on unchanged.
                 const int port = fx.outPort.load (std::memory_order_relaxed);
-                if (port < 0) continue;
+                if (switched && fx.bypassedNow && port >= 0)
+                    fx.out.letGo ([&] (const MidiMessage& off) { midiOuts.push (port, off, chunkStartMs); });
+                if (fx.bypassedNow || port < 0) continue;
+                // A copy goes out of the port; the MIDI carries on unchanged.
                 const int ch = fx.sendChannel.load (std::memory_order_relaxed);
                 for (const auto meta : slot->midi)
                 {
                     auto mm = meta.getMessage();
                     if (ch > 0 && mm.getChannel() > 0) mm.setChannel (ch);
+                    fx.out.note (mm);
                     midiOuts.push (port, mm, chunkStartMs + meta.samplePosition * 1000.0 / sampleRate);
                 }
                 continue;
             }
 
-            // Not running (still loading, or crashed): the notes go past it, as if bypassed.
-            if (! fx.alive()) continue;
-            if (fx.plugin->finishProcess (nullptr, nullptr, blockDeadline, &fx.produced))
-                slot->midi.swapWith (fx.produced);
-            else
+            if (switched && fx.builtIn != nullptr) fx.builtIn->reset();
+            if (! fx.bypassedNow) runOne (*slot, fx);
+            if (switched)
             {
-                /* Late: what it was given goes on past it, less the note-ons
-                   (it has not said what to play for them) -- the note-offs
-                   and pedals must reach the sound, or its notes hang. */
                 fx.produced.clear();
-                for (const auto meta : slot->midi)
-                    if (! ((meta.data[0] & 0xf0) == 0x90 && meta.numBytes == 3 && meta.data[2] != 0))
-                        fx.produced.addEvent (meta.data, meta.numBytes, meta.samplePosition);
+                fx.out.letGo ([&] (const MidiMessage& off) { fx.produced.addEvent (off, 0); });
+                fx.produced.addEvents (slot->midi, 0, -1, 0);
                 slot->midi.swapWith (fx.produced);
-                lateBlocks.fetch_add (1);
             }
-            /* A processor need not pass on notes-off it was given (an
-               arpeggiator answers with silence, not with CC 123): what comes
-               after must hear them all the same. */
-            if (notesOffNow) addNotesOff (slot->midi, panicNow);
+            for (const auto meta : slot->midi) fx.out.note (meta.getMessage());
         }
     }
 }
@@ -8577,6 +8754,7 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
         for (auto& slot : prog.slots)
         {
             std::memset (slot->sentAs, 0, sizeof (slot->sentAs));
+            slot->sustainSent = 0;
             addNotesOff (slot->midi, panicNow);
         }
         addNotesOff (prog.programMidi, panicNow);
@@ -8593,7 +8771,18 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
 
         for (auto& slot : prog.slots)
         {
-            if (! slot->playable() || ! slot->enabled.load()) continue;
+            if (! slot->playable()) continue;
+            /* Switched off, it still hears the release of what it played --
+               the key let go, the pedal let up -- and nothing new: a chord
+               held through a part that turns its layer off does not stay
+               down inside the instrument. */
+            const bool on = slot->enabled.load();
+            if (! on)
+            {
+                const bool keyUp = m.isNoteOff() && m.getChannel() > 0 && slot->sentAs[m.getChannel() - 1][m.getNoteNumber()] != 0;
+                const bool pedalUp = m.isController() && m.getControllerNumber() == 64 && m.getControllerValue() < 64 && slot->sustainSent != 0;
+                if (! keyUp && ! pedalUp) continue;
+            }
             // Only the channels it listens to; channel-less messages reach every slot.
             if (! slot->hears (m.getChannel())) continue;
             // What another keyboard's program handed us is played here, not handed on again.
@@ -8652,12 +8841,44 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
                 continue;
             }
             if (oc > 0) mm.setChannel (oc);
+            if (mm.isController() && mm.getControllerNumber() == 64 && mm.getChannel() > 0)
+            {
+                const auto bit = (uint16_t) (1 << (mm.getChannel() - 1));
+                if (mm.getControllerValue() >= 64) slot->sustainSent |= bit;
+                else if (! on && (slot->sustainSent & bit) == 0) continue;     // off, and this pedal was never down here
+                else slot->sustainSent &= (uint16_t) ~bit;
+            }
             slot->midi.addEvent (mm, pos);
         }
     };
     for (const auto meta : in) route (meta.getMessage(), meta.samplePosition, false);
     if (received != nullptr)
         for (const auto meta : *received) route (meta.getMessage(), meta.samplePosition, true);
+
+    /* A MIDI device's row or another keyboard's, switched off: its sound is
+       not ours to fade, so what it was playing is let go there and then --
+       the notes it was given and the pedal, on their own channels only. */
+    for (auto& slot : prog.slots)
+    {
+        const bool on = slot->enabled.load (std::memory_order_relaxed);
+        if (! on && slot->wasOn && (slot->external || slot->isInputSlot))
+        {
+            for (int c = 0; c < 16; ++c)
+            {
+                for (int k = 0; k < 128; ++k)
+                    if (auto& sent = slot->sentAs[c][k]; sent != 0)
+                    {
+                        const int was = sent - 1;
+                        sent = 0;
+                        slot->midi.addEvent (MidiMessage::noteOff (jlimit (1, 16, was >> 7), was & 127), 0);
+                    }
+                if ((slot->sustainSent & (1 << c)) != 0)
+                    slot->midi.addEvent (MidiMessage::controllerEvent (c + 1, 64, 0), 0);
+            }
+            slot->sustainSent = 0;
+        }
+        slot->wasOn = on;
+    }
 
     // Each slot's MIDI chain, then its sound hears what comes out of it.
     runMidiChains (prog, numSamples, notesOffNow, panicNow);

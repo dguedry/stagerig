@@ -715,7 +715,11 @@ var InputDef::toVar() const
     Array<var> progs;
     for (int i = 0; i < (int) programs.size(); ++i)
     {
-        if (programs[(size_t) i].isEmpty() && programs[(size_t) i].name.isEmpty() && programs[(size_t) i].inputGainDb == 0.0f)
+        // Empty of everything that is saved -- an audio input's sound may be only its sends, or a pedal's mapping.
+        const auto& pd = programs[(size_t) i];
+        bool anySend = false;
+        for (auto& sl : pd.sends) anySend = anySend || sl.isUsed() || ! sl.on;
+        if (pd.isEmpty() && pd.name.isEmpty() && pd.inputGainDb == 0.0f && ! anySend && pd.mappings.empty() && pd.group.isEmpty() && pd.panel.empty())
             continue;
         auto pv = programs[(size_t) i].toVar();
         pv.getDynamicObject()->setProperty ("index", i);

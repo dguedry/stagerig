@@ -1,4 +1,5 @@
 #include "Library.h"
+#include "OpenOutside.h"
 #include "ClapPluginFormat.h"
 #include "PluginId.h"
 #include "Model.h"
@@ -155,9 +156,30 @@ String Library::fileTextFor (const String& fileText, const Entry& e)
     };
     auto chain = [&] (var effects) { if (auto* arr = effects.getArray()) for (const auto& ev : *arr) strip (ev); };
     if (auto* slots = program.getProperty ("slots", var()).getArray())
-        for (const auto& sv : *slots) { strip (sv); chain (sv.getProperty ("effects", var())); }
+        for (const auto& sv : *slots)
+        {
+            strip (sv);
+            chain (sv.getProperty ("effects", var()));
+            chain (sv.getProperty ("midiEffects", var()));
+            // A preset file or a soundfont picked from this computer's folders: its name goes, not where it is kept
+            if (auto* so = sv.getDynamicObject())
+                for (const char* key : { "soundFile", "soundfont" })
+                    if (const auto path = so->getProperty (key).toString(); File::isAbsolutePath (path))
+                        so->setProperty (key, File (path).getFileName());
+        }
     chain (program.getProperty ("effects", var()));
     if ((int) v.getProperty ("stagerigEffects", 0) >= 1) chain (v.getProperty ("effects", var()));
+    /* And whatever else names the home folder, now or in a field added
+       later: the folder's name is the player's, and the file is public. */
+    const auto home = File::getSpecialLocation (File::userHomeDirectory).getFullPathName();
+    std::function<void (var&)> scrub = [&] (var& x)
+    {
+        if (x.isString()) { if (home.length() > 1 && x.toString().contains (home)) x = x.toString().replace (home, "~"); }
+        else if (auto* arr = x.getArray()) { for (auto& item : *arr) scrub (item); }
+        else if (auto* obj = x.getDynamicObject())
+            for (auto& prop : obj->getProperties()) { auto value = prop.value; scrub (value); obj->setProperty (prop.name, value); }
+    };
+    scrub (v);
     return JSON::toString (v);
 }
 
@@ -165,12 +187,15 @@ String Library::tidyAddress (const String& typed)
 {
     auto a = typed.trim();
     if (a.isEmpty() || a.containsAnyOf (" \t\r\n\"<>")) return {};
+    // Nothing a shell could read as a command: the address is opened on other players' computers.
+    if (a.containsAnyOf ("'`$\\;|(){}")) return {};
     if (! a.startsWithIgnoreCase ("http://") && ! a.startsWithIgnoreCase ("https://"))
     {
         if (a.contains ("://") || ! a.upToFirstOccurrenceOf ("/", false, false).containsChar ('.')) return {};     // another scheme, or not a site's name
         a = "https://" + a;
     }
-    return a.substring (0, 300);
+    a = a.substring (0, 300);
+    return OpenOutside::isWebAddress (a) ? a : String();
 }
 
 bool Library::isSoundsPack (const String& library)
@@ -439,7 +464,7 @@ Result Library::googleSignInInBrowser (var& sessionRequest)
                        + "&redirect_uri=" + URL::addEscapeChars (redirect, true)
                        + "&response_type=code&scope=" + URL::addEscapeChars ("openid email profile", true)
                        + "&code_challenge=" + challenge + "&code_challenge_method=S256&state=" + state + "&prompt=select_account";
-    onMessageThread ([authUrl] { URL (authUrl).launchInDefaultBrowser(); });
+    onMessageThread ([authUrl] { OpenOutside::web (authUrl); });
 
     // Google sends the browser back here, once. Three minutes to pick an account.
     std::unique_ptr<StreamingSocket> conn;

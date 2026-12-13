@@ -296,6 +296,13 @@ int main()
             check (ask ("/api/layer?input=0&slot=1").isEmpty() || ! JSON::parse (ask ("/api/layer?input=0&slot=1")).hasProperty ("on"), "without the code, nothing");
             check (engine.slotEnabledNow (0, 4, 1), "...and nothing changed");
             check (! perf::RemoteServer::isEditingRoute ("/api/layer?input=0&slot=1"), "switching an instrument is playing, never locked");
+            // A hand-made request: a part's channel far out of range is refused quietly, and the server still answers after it.
+            ask ("/api/part?ch=2000000000&muted=1&t=LAYERS");
+            ask ("/api/part?ch=0&muted=1&t=LAYERS");
+            check (JSON::parse (ask ("/api/state?t=LAYERS")).hasProperty ("inputs"), "an out-of-range part channel does no harm");
+            // The parts route answers to its own name only, the one the editing lock knows.
+            check (perf::RemoteServer::isEditingRoute ("/api/scene?do=add") && perf::RemoteServer::isEditingRoute ("/api/scene"), "adding a part is editing");
+            check (! JSON::parse (ask ("/api/scene/?do=add&t=LAYERS")).hasProperty ("scenes"), "no other spelling of the parts route acts");
             rs.stop();
         }
         else std::cout << "skip instrument switch check (could not bind a port)" << std::endl;
