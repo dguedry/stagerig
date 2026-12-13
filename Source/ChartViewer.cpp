@@ -173,7 +173,7 @@ namespace
         {
             const auto& songs = engine.getSongs();
             if (songIndex < (int) songs.size() && index < (int) songs[(size_t) songIndex].charts.size())
-                file = engine.getChartsFolder().getChildFile (songs[(size_t) songIndex].charts[(size_t) index].file);
+                file = engine.chartFile (songs[(size_t) songIndex].charts[(size_t) index].file);
             kind = chartKindFor (file);
 
             addAndMakeVisible (openBtn);

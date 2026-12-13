@@ -82,4 +82,11 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ClapPluginFormat)
 };
 
+/** Asks a CLAP plugin to stop processing at its next block, which is the only
+    place CLAP lets that happen (stop_processing is the audio thread's call).
+    For whoever is about to prepare it again while holding the audio back:
+    ask, let the audio thread run one block, then prepare. False for a plugin
+    of another format, where there is nothing to ask. */
+bool clapAskToStopProcessing (juce::AudioPluginInstance&);
+
 } // namespace perf

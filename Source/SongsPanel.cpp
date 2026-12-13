@@ -1788,7 +1788,7 @@ private:
             followsKey.onClick = [this] { def.followsKey = followsKey.getToggleState(); owner.engine.setSongStem (owner.songIndex, index, def); };
             addAndMakeVisible (remove);
             remove.setTooltip ("Take this file off the song. It stays in the setup's folder.");
-            remove.onClick = [this] { owner.engine.removeSongStem (owner.songIndex, index); MessageManager::callAsync ([o = &owner] { o->rebuild(); }); };
+            remove.onClick = [this] { owner.engine.removeSongStem (owner.songIndex, index); MessageManager::callAsync ([o = SafePointer<TracksComponent> (&owner)] { if (o != nullptr) o->rebuild(); }); };
         }
 
         int preferredHeight() const { return 30 + (parts.empty() ? 0 : 18) + (int) parts.size() * 28 + (def.isMidi() && empty.isVisible() ? 24 : 0); }

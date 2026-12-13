@@ -314,7 +314,7 @@ public:
         : engine (e), songIndex (song), stemIndex (stem), changed (std::move (onChange)), roll (*this)
     {
         def = engine.getSongs()[(size_t) songIndex].stems[(size_t) stemIndex];
-        file = engine.getChartsFolder().getChildFile (def.file);
+        file = engine.chartFile (def.file);
         loaded = doc.load (file, loadError);
         trackInput = engine.getTrackInput();
         trackProgram = engine.getSongs()[(size_t) songIndex].programFor (trackInput);
@@ -1188,7 +1188,8 @@ void showMidiEditor (Engine& engine, int songIndex, int stemIndex, std::function
     if (songIndex < 0 || songIndex >= (int) songs.size() || stemIndex < 0 || stemIndex >= (int) songs[(size_t) songIndex].stems.size()) return;
     /* One window per file. Two on the same part each held their own copy of
        the notes, and whichever was saved last wrote over the other's work. */
-    const auto file = engine.getChartsFolder().getChildFile (songs[(size_t) songIndex].stems[(size_t) stemIndex].file);
+    const auto file = engine.chartFile (songs[(size_t) songIndex].stems[(size_t) stemIndex].file);
+    if (file == File()) return;
     openEditors.erase (std::remove_if (openEditors.begin(), openEditors.end(), [] (auto& w) { return w == nullptr || ! w->isVisible(); }), openEditors.end());
     for (auto& w : openEditors)
         if (w->getFile() == file) { w->toFront (true); return; }

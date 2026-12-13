@@ -270,6 +270,12 @@ public:
         {
             const auto sr = getSampleRate() > 0 ? getSampleRate() : 48000.0;
             const auto bs = getBlockSize()  > 0 ? getBlockSize()  : 512;
+            /* The audio thread stops the plugin's processing itself, at its
+               next block; then no block runs while the plugin is deactivated
+               and activated again. Before this the plugin could be
+               deactivated in the middle of its own process(). */
+            stopProcessingFromAudioThread();
+            const ScopedLock sl (runLock);
             prepareToPlay (sr, bs);
         }
     }
@@ -371,6 +377,12 @@ public:
         value of any gesture still arrives. */
     void queueParameterChange (clap_id id, double plainValue)
     {
+        /* One writer at a time: values come from the window's thread, from a
+           sound being set, and from the audio thread itself (a controller
+           mapped to a parameter). Two writing at once took the same place in
+           the queue, and one value was lost or half-written. Held for a few
+           instructions, so nobody waits to speak of. */
+        const SpinLock::ScopedLockType oneWriter (queueWriters);
         const auto w = queueWrite.load (std::memory_order_relaxed);
         const auto next = (w + 1) % queueCapacity;
         if (next == queueRead.load (std::memory_order_acquire))
@@ -601,6 +613,15 @@ private:
     static constexpr int queueCapacity = 4096;
     std::array<PendingParam, queueCapacity> queue {};
     std::atomic<int> queueWrite { 0 }, queueRead { 0 };
+    SpinLock queueWriters;
+    /* Held by a block while it runs, and by a restart the plugin asked for
+       (request_restart) while it prepares the plugin again: the two never
+       overlap. The audio thread only tries it -- a block that meets a
+       restart is silent, it does not wait. */
+    CriticalSection runLock;
+public:
+    void askToStopProcessing()  { wantProcessing.store (false); }
+private:
 
     /* Event scratch for one process call. Lives here, not on the stack, so its
        storage is reserved once rather than allocated per block. */
@@ -874,9 +895,23 @@ void fillClapTransport (const AudioPlayHead::PositionInfo& pos, clap_event_trans
     }
 }
 
+bool clapAskToStopProcessing (AudioPluginInstance& instance)
+{
+    if (auto* c = dynamic_cast<ClapInstance*> (&instance)) { c->askToStopProcessing(); return true; }
+    return false;
+}
+
 void ClapInstance::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
     audioThreadId.store (Thread::getCurrentThreadId());
+
+    // Being prepared again at the plugin's own request (timerCallback): silence for this block.
+    const CriticalSection::ScopedTryLockType running (runLock);
+    if (! running.isLocked())
+    {
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch) buffer.clear (ch, 0, buffer.getNumSamples());
+        return;
+    }
 
     /* This is the audio thread, which is the only place CLAP allows
        start_processing() and stop_processing() to be called from. */

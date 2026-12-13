@@ -255,6 +255,7 @@ Library::Entry Library::describe (const File& soundFile, Result& error)
             const auto s = SlotDef::fromVar (sv);
             if (s.kind == SlotDef::Kind::plugin) add (s.plugin);
             effects (sv.getProperty ("effects", var()));
+            effects (sv.getProperty ("midiEffects", var()));     // an arpeggiator that is a plugin is needed too
         }
     effects (program.getProperty ("effects", var()));
     if (e.effects) effects (v.getProperty ("effects", var()));      // a set of effects: the file is the chain

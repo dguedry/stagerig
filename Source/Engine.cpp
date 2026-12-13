@@ -1669,6 +1669,7 @@ void Engine::notifyContent (int inputIndex, int program)
 //==============================================================================
 void Engine::loadSetup (Setup newSetup)
 {
+    partMutesForSong.clear();          // they name the old setup's parts
     ++songNumbering;
     {
         std::unique_ptr<SongPlayer> gone;
@@ -3722,6 +3723,7 @@ void Engine::selectSong (int songIndex, int scene)
     songInPlay = songIndex;
     currentScene = -1;
     restorePartPresets ({});
+    restorePartMutes();
 
     const auto& s = setup.songs[(size_t) songIndex];
     /* A song with scenes opens on one: the inputs that scene puts on a
@@ -3937,6 +3939,23 @@ void Engine::assignPart (int inputIndex, int program, int channel, int slot)
 
 void Engine::setPartMuted (int inputIndex, int program, int channel, bool muted)
 {
+    // Set by hand (the song's window, the tablet): that is the part's own setting from now on, and no section's mute is undone over it.
+    partMutesForSong.erase (std::remove_if (partMutesForSong.begin(), partMutesForSong.end(),
+                                            [&] (const std::array<int, 4>& k) { return k[0] == inputIndex && k[1] == program && k[2] == channel; }),
+                            partMutesForSong.end());
+    applyPartMute (inputIndex, program, channel, muted);
+}
+
+void Engine::restorePartMutes()
+{
+    const auto was = std::move (partMutesForSong);
+    partMutesForSong.clear();
+    for (const auto& k : was)
+        if (validInput (k[0]) && validProgram (k[1])) applyPartMute (k[0], k[1], k[2], k[3] != 0);
+}
+
+void Engine::applyPartMute (int inputIndex, int program, int channel, bool muted)
+{
     if (channel < 1 || channel > 16) return;
     const int sl = partInstrument (inputIndex, program, channel);
     if (sl < 0) return;
@@ -4091,7 +4110,14 @@ void Engine::performAction (int songIndex, const ActionDef& a, float fadeSeconds
             const int track = getTrackInput();
             if (track < 0 || songIndex < 0 || songIndex >= (int) setup.songs.size()) break;
             if (const int prog = setup.songs[(size_t) songIndex].programFor (track); prog >= 0)
-                setPartMuted (track, prog, a.channel, ! a.on);
+            {
+                // For the song as it plays: how the part was is kept, and given back at the next start (restorePartMutes).
+                const bool known = std::any_of (partMutesForSong.begin(), partMutesForSong.end(),
+                                                [&] (const std::array<int, 4>& k) { return k[0] == track && k[1] == prog && k[2] == a.channel; });
+                if (! known && a.channel >= 1 && a.channel <= 16 && partInstrument (track, prog, a.channel) >= 0)
+                    partMutesForSong.push_back ({ track, prog, a.channel, isPartMuted (track, prog, a.channel) ? 1 : 0 });
+                applyPartMute (track, prog, a.channel, ! a.on);
+            }
             break;
         }
         case ActionDef::Kind::effect:
@@ -4606,6 +4632,7 @@ void Engine::startTrack()
     if (player->isRunning()) return;
     if (! player->isReady())
         listeners.call ([] (Listener& l) { l.statusMessage ("Backing track still loading -- it starts as soon as it is ready."); });
+    restorePartMutes();         // from the top: the parts as the sound has them, until a section says otherwise
 
     int beats = 0, output = 0;
     double bpm = setup.tempoBpm > 0.0 ? setup.tempoBpm : 120.0;

@@ -2814,12 +2814,20 @@ bool RemoteServer::start (int p)
     return true;
 }
 
+/* Set while a server is being stopped, from the message thread: a request
+   waiting for the message thread just then would never be answered, and the
+   stop, waiting two seconds for the request thread, then killed that thread
+   outright -- with whatever it held. The wait gives up at once instead. */
+static std::atomic<int> serversStopping { 0 };
+
 void RemoteServer::stop()
 {
     PluginView::stopAll();      // no orphan x11vnc or websockify left behind
     running = false;
     if (listener != nullptr) listener->close();
-    stopThread (2000);
+    ++serversStopping;          // a request waiting for this thread gives up (produceOnMessageThread)
+    stopThread (4000);
+    --serversStopping;
     listener.reset();
     port = 0;
 }
@@ -2946,7 +2954,10 @@ static bool produceOnMessageThread (std::function<String()> produce, String& out
         *result = produce();
         done->signal();
     });
-    if (! done->wait (timeoutMs))
+    bool arrived = false;
+    for (int waited = 0; ! arrived && waited < timeoutMs && serversStopping.load() == 0; waited += 50)
+        arrived = done->wait (jmin (50, timeoutMs - waited));
+    if (! arrived)
     {
         int waiting = 0;
         if (stage->compare_exchange_strong (waiting, 2)) return false;
@@ -3952,7 +3963,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
     {
         const int input = arg ("input"), prog = arg ("program");
         // the engine is not thread-safe for this: do it on the message thread
-        MessageManager::callAsync ([this, input, prog] { engine.selectProgram (input, prog); });
+        MessageManager::callAsync ([this, stillHere = alive, input, prog] { if (! stillHere->load()) return; engine.selectProgram (input, prog); });
         sendJson (sock, "200 OK", "{\"ok\":true}");
         return;
     }
@@ -3979,7 +3990,15 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
                 return JSON::toString (v, true);
             }
             String wrong = "The computer cannot do that.";
-            if (what == "save" && onSetupSave) wrong = onSetupSave (name, over);
+            /* With editing off, the stand may save the open setup and save it
+               under a new name -- never over another setup's file, which is
+               somebody's work gone. */
+            const bool locked = ! settings.getBoolValue ("remoteEditing", true);
+            if (what == "save" && onSetupSave)
+            {
+                wrong = onSetupSave (name, over && ! locked);
+                if (locked && wrong == "exists") wrong = "There is a setup of that name already, and editing from the tablet is off: choose another name.";
+            }
             else if (what == "open" && onSetupOpen) wrong = onSetupOpen (name);
             if (wrong == "name")        o->setProperty ("need", "name");
             else if (wrong == "exists") o->setProperty ("need", "over");
@@ -4009,8 +4028,8 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
            Set lists built from the stand, each step saved at once. */
         const String what = query["do"], name = query["name"].trim();
         const int index = arg ("index", -1), song = arg ("song", -1), pos = arg ("pos", -1), delta = arg ("delta");
-        MessageManager::callAsync ([this, what, name, index, song, pos, delta]
-        {
+        MessageManager::callAsync ([this, stillHere = alive, what, name, index, song, pos, delta]
+        { if (! stillHere->load()) return;
             if (what == "new")            engine.selectSet (engine.addSet (name));
             else if (what == "duplicate") { if (const int n = engine.duplicateSet (index, name); n >= 0) engine.selectSet (n); }
             else if (what == "rename")    engine.setSetName (index, name);
@@ -4080,7 +4099,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
     {
         // POST ...?song=<index>&root=<0..11, -1 for none>&mode=<scale>: the song's key, changed from the stand.
         const int song = arg ("song", -1), root = arg ("root", -1), mode = arg ("mode");
-        MessageManager::callAsync ([this, song, root, mode] { engine.setSongKey (song, root, mode); });
+        MessageManager::callAsync ([this, stillHere = alive, song, root, mode] { if (! stillHere->load()) return; engine.setSongKey (song, root, mode); });
         ++revision;
         sendJson (sock, "200 OK", "{\"ok\":true}");
         return;
@@ -4089,7 +4108,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
     {
         // POST ...?song=<index>&st=<-24..24>&chart=<1: the chart moves, 0: the keyboards>: the key played tonight, from the stand.
         const int song = arg ("song", -1), st = arg ("st"), chart = arg ("chart");
-        MessageManager::callAsync ([this, song, st, chart] { engine.setSongShift (song, st, chart != 0); });
+        MessageManager::callAsync ([this, stillHere = alive, song, st, chart] { if (! stillHere->load()) return; engine.setSongShift (song, st, chart != 0); });
         ++revision;
         sendJson (sock, "200 OK", "{\"ok\":true}");
         return;
@@ -4097,7 +4116,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
     if (path.startsWith ("/api/song"))
     {
         const int song = arg ("index");
-        MessageManager::callAsync ([this, song] { engine.selectSong (song); });
+        MessageManager::callAsync ([this, stillHere = alive, song] { if (! stillHere->load()) return; engine.selectSong (song); });
         ++revision;
         sendJson (sock, "200 OK", "{\"ok\":true}");
         return;
@@ -4127,7 +4146,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
             return JSON::toString (var (o.get()), true);
         }, out, 20000);
         if (! answered) { sendBusy (sock); return; }
-        if (choose) { ++revision; if (onEdited) MessageManager::callAsync ([this] { if (onEdited) onEdited(); }); }
+        if (choose) { ++revision; if (onEdited) MessageManager::callAsync ([this, stillHere = alive] { if (! stillHere->load()) return; if (onEdited) onEdited(); }); }
         sendJson (sock, choose && JSON::parse (out).hasProperty ("error") ? "409 Conflict" : "200 OK", out);
         return;
     }
@@ -4149,8 +4168,8 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         const int input = arg ("input"), slot = arg ("slot"), forProgram = arg ("program", -1);
         const String id = query["id"];
         const double value = jlimit (0.0, 1.0, query["value"].getDoubleValue());
-        MessageManager::callAsync ([this, input, slot, id, value, forProgram]
-        {
+        MessageManager::callAsync ([this, stillHere = alive, input, slot, id, value, forProgram]
+        { if (! stillHere->load()) return;
             const auto& inputs = engine.getSetup().inputs;
             if (input < 0 || input >= (int) inputs.size()) return;
             const int program = inputs[(size_t) input].currentProgram;
@@ -4183,8 +4202,8 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
            POST /api/instrument?input=&slot=     ...to this instrument of the program: the Stage view's buttons, on the stand */
         const int input = arg ("input"), dir = arg ("dir", 0), slot = arg ("slot", -1);
         const bool page = path.startsWith ("/api/page");
-        MessageManager::callAsync ([this, input, dir, slot, page]
-        {
+        MessageManager::callAsync ([this, stillHere = alive, input, dir, slot, page]
+        { if (! stillHere->load()) return;
             if (hub == nullptr) return;
             if (page) hub->doAction (input, dir < 0 ? SurfaceControls::pageDown : SurfaceControls::pageUp);
             else      hub->setFocusSlot (input, slot);
@@ -4268,7 +4287,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
     if (path.startsWith ("/api/setlist"))
     {
         const int set = arg ("index");
-        MessageManager::callAsync ([this, set] { engine.selectSet (set); });
+        MessageManager::callAsync ([this, stillHere = alive, set] { if (! stillHere->load()) return; engine.selectSet (set); });
         ++revision;
         sendJson (sock, "200 OK", "{\"ok\":true}");
         return;
@@ -4276,7 +4295,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
     if (path.startsWith ("/api/setsong"))
     {
         const int pos = arg ("pos");
-        MessageManager::callAsync ([this, pos] { engine.selectSongInSet (pos); });
+        MessageManager::callAsync ([this, stillHere = alive, pos] { if (! stillHere->load()) return; engine.selectSongInSet (pos); });
         ++revision;
         sendJson (sock, "200 OK", "{\"ok\":true}");
         return;
@@ -4284,7 +4303,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
     if (path.startsWith ("/api/step"))
     {
         const bool back = arg ("dir", 1) < 0;
-        MessageManager::callAsync ([this, back] { if (back) engine.previousSong(); else engine.nextSong(); });
+        MessageManager::callAsync ([this, stillHere = alive, back] { if (! stillHere->load()) return; if (back) engine.previousSong(); else engine.nextSong(); });
         ++revision;
         sendJson (sock, "200 OK", "{\"ok\":true}");
         return;
@@ -4309,8 +4328,8 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
            new tempo rather than making the page wait a second to see it. */
         auto bpm  = std::make_shared<double> (0.0);
         auto done = std::make_shared<WaitableEvent>();
-        MessageManager::callAsync ([this, bpm, done]
-        {
+        MessageManager::callAsync ([this, stillHere = alive, bpm, done]
+        { if (! stillHere->load()) return;
             *bpm = engine.tapTempo();
             if (*bpm <= 0.0) *bpm = engine.getTempoBpm();
             done->signal();
@@ -4338,8 +4357,8 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         auto title = std::make_shared<String>();
         auto error = std::make_shared<String>();
         auto ready = std::make_shared<WaitableEvent>();
-        MessageManager::callAsync ([this, input, slot, effect, bus, title, error, ready]
-        {
+        MessageManager::callAsync ([this, stillHere = alive, input, slot, effect, bus, title, error, ready]
+        { if (! stillHere->load()) return;
             const auto& setup = engine.getSetup();
             if (bus >= 1000)
             {
@@ -4443,24 +4462,38 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         const int n    = parts.size() > 1 ? parts[1].getIntValue() : -1;
         const int page = (parts.size() > 3 && parts[2] == "page") ? parts[3].getIntValue() : 0;
 
-        File file;
-        {
-            const auto& songs = engine.getSongs();
-            if (song >= 0 && song < (int) songs.size() && n >= 0 && n < (int) songs[(size_t) song].charts.size())
+        /* The model is the message thread's: what this needs of it -- the
+           chart's file name, the folder, the song's key -- is read there and
+           brought back, never read from this thread while a song is edited. */
+        String facts;
+        if (! produceOnMessageThread ([this, song, n]() -> String
             {
-                const auto& ref = songs[(size_t) song].charts[(size_t) n];
-                const auto folder = engine.getChartsFolder();
-                if (folder != File() && ref.file.isNotEmpty()
-                    && ! ref.file.containsAnyOf ("/\\") && ! ref.file.startsWith ("."))
+                const auto& songs = engine.getSongs();
+                if (song < 0 || song >= (int) songs.size() || n < 0 || n >= (int) songs[(size_t) song].charts.size()) return {};
+                const auto& sg = songs[(size_t) song];
+                return engine.getChartsFolder().getFullPathName() + "\n" + sg.charts[(size_t) n].file + "\n"
+                         + String (sg.hasKey() ? sg.chartRoot() : -1) + "\n"
+                         + String (sg.hasKey() && MidiFx::keyPrefersFlats (sg.chartRoot(), sg.keyMode) ? 1 : 0);
+            }, facts, 2000))
+        {
+            sendBusy (sock);
+            return;
+        }
+        const auto fact = StringArray::fromLines (facts);
+        File file;
+        if (fact.size() >= 4)
+        {
+            const auto folder = fact[0].isNotEmpty() ? File (fact[0]) : File();
+            const auto name = fact[1];
+            if (folder != File() && name.isNotEmpty() && ! name.containsAnyOf ("/\\") && ! name.startsWith ("."))
+            {
+                file = folder.getChildFile (name);
+                if (page > 0)
                 {
-                    file = folder.getChildFile (ref.file);
-                    if (page > 0)
-                    {
-                        const auto pages = chartPages (file);
-                        file = page <= pages.size() ? pages[page - 1] : File();
-                    }
-                    if (file != File() && ! file.isAChildOf (folder)) file = File();
+                    const auto pages = chartPages (file);
+                    file = page <= pages.size() ? pages[page - 1] : File();
                 }
+                if (file != File() && ! file.isAChildOf (folder)) file = File();
             }
         }
         if (file == File() || ! file.existsAsFile())
@@ -4469,13 +4502,11 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
             return;
         }
         // A chord chart that names its key is shown in the song's -- the key played, when the transpose moves the chart.
-        if (page == 0 && chartKindFor (file) == "chordpro")
-            if (const auto& sg = engine.getSongs()[(size_t) song]; sg.hasKey())
-            {
-                sendText (sock, "200 OK", chartContentTypeFor (file),
-                              transposeChordPro (file.loadFileAsString(), sg.chartRoot(), MidiFx::keyPrefersFlats (sg.chartRoot(), sg.keyMode)));
-                return;
-            }
+        if (const int root = fact[2].getIntValue(); page == 0 && root >= 0 && chartKindFor (file) == "chordpro")
+        {
+            sendText (sock, "200 OK", chartContentTypeFor (file), transposeChordPro (file.loadFileAsString(), root, fact[3].getIntValue() != 0));
+            return;
+        }
         MemoryBlock data;
         if (! file.loadFileAsData (data)) { sendText (sock, "500 Internal Server Error", "text/plain", "Could not read the chart."); return; }
         send (sock, "200 OK", chartContentTypeFor (file), static_cast<const char*> (data.getData()), (int) data.getSize());
@@ -4484,7 +4515,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
     if (path.startsWith ("/api/panic"))
     {
         // Everything stops: every note, and the backing track -- a song stopped mid-way needs both at once.
-        MessageManager::callAsync ([this] { engine.panic(); engine.stopTrack(); });
+        MessageManager::callAsync ([this, stillHere = alive] { if (! stillHere->load()) return; engine.panic(); engine.stopTrack(); });
         sendJson (sock, "200 OK", "{\"ok\":true}");
         return;
     }

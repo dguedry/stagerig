@@ -303,6 +303,22 @@ int main()
             // The parts route answers to its own name only, the one the editing lock knows.
             check (perf::RemoteServer::isEditingRoute ("/api/scene?do=add") && perf::RemoteServer::isEditingRoute ("/api/scene"), "adding a part is editing");
             check (! JSON::parse (ask ("/api/scene/?do=add&t=LAYERS")).hasProperty ("scenes"), "no other spelling of the parts route acts");
+            // With editing off the stand saves under a new name, never over another setup's file.
+            {
+                bool askedOver = false;
+                rs.onSetupSave = [&] (const String& name, bool over) -> String { askedOver = askedOver || over; return name == "Taken" && ! over ? "exists" : String(); };
+                props.setValue ("remoteEditing", false);
+                const auto refused = JSON::parse (ask ("/api/setup?do=save&name=Taken&over=1&t=LAYERS"));
+                check (refused.hasProperty ("error") && ! askedOver, "editing off: saving over another setup is refused, and never tried");
+                check ((bool) JSON::parse (ask ("/api/setup?do=save&name=Fresh&t=LAYERS"))["ok"], "editing off: a new name still saves");
+                props.setValue ("remoteEditing", true);
+                check ((bool) JSON::parse (ask ("/api/setup?do=save&name=Taken&over=1&t=LAYERS"))["ok"] && askedOver, "editing on: saving over is allowed");
+                rs.onSetupSave = nullptr;
+            }
+            // A chart is found through the message thread; one that is not there is a plain 404, and the server goes on answering.
+            ask ("/chart/0/0?t=LAYERS");
+            ask ("/chart/999/3/page/2?t=LAYERS");
+            check (JSON::parse (ask ("/api/state?t=LAYERS")).hasProperty ("inputs"), "asking for charts that are not there does no harm");
             // Connections that say nothing (a browser's spare ones, or anyone's) hold nobody up.
             {
                 std::vector<std::unique_ptr<StreamingSocket>> silent;

@@ -73,7 +73,7 @@ bool SoundFiles::rememberedStandIn (const File& settingsFolder, const PluginDesc
    the same format, then in any; what you chose once for this name
    (rememberedStandIn); and last, for a sampled instrument, the guess
    (SfzSynth::standInFor). */
-bool SoundFiles::findPlugin (PluginDescription& d, const File& settingsFolder, PluginHost& host, String* standIn)
+bool SoundFiles::findPlugin (PluginDescription& d, const File& settingsFolder, PluginHost& host, String* standIn, bool fromElsewhere)
 {
     if (standIn != nullptr) standIn->clear();
     const auto wanted = d.name;
@@ -90,8 +90,19 @@ bool SoundFiles::findPlugin (PluginDescription& d, const File& settingsFolder, P
         if (standIn != nullptr) *standIn = s + " plays in place of " + wanted;
         return true;
     }
-    if (pluginExists (d, settingsFolder, host)) return true;
     const auto types = host.getKnownPlugins().getTypes();
+    /* A sound from somewhere else names its plugin's file as its maker's
+       computer had it. That is taken as it stands only when it is a plugin
+       this computer knows at that place: a file is code, and a sound must
+       not be able to say "load the one in Downloads". Otherwise the plugin
+       is found by what it is -- its id, its name -- among those known here. */
+    auto knownHere = [&]
+    {
+        for (const auto& t : types)
+            if (t.pluginFormatName == d.pluginFormatName && t.fileOrIdentifier == d.fileOrIdentifier) return true;
+        return false;
+    };
+    if ((! fromElsewhere || knownHere()) && pluginExists (d, settingsFolder, host)) return true;
     if (const auto id = stableId (d); id.isNotEmpty())
         for (const auto& t : types)
             if (stableId (t) == id && pluginExists (t, settingsFolder, host)) { d = t; return true; }
@@ -146,18 +157,25 @@ int SoundFiles::resolveSetup (Setup& setup, const File& settingsFolder, PluginHo
     {
         for (auto& e : effects) if (e.isPlugin()) resolve (e.plugin, e.state, e.stateFormat);
     };
-    for (auto& in : setup.inputs)
-        for (auto& p : in.programs)
+    auto sound = [&] (ProgramDef& p)
+    {
+        for (auto& s : p.slots)
         {
-            for (auto& s : p.slots)
-            {
-                if (s.kind == SlotDef::Kind::plugin) resolve (s.plugin, s.state, s.stateFormat);
-                chain (s.effects);
-                chain (s.midiEffects);
-            }
-            chain (p.effects);
+            if (s.kind == SlotDef::Kind::plugin) resolve (s.plugin, s.state, s.stateFormat);
+            chain (s.effects);
+            chain (s.midiEffects);
         }
+        chain (p.effects);
+    };
+    for (auto& in : setup.inputs)
+    {
+        for (auto& p : in.programs) sound (p);
+        sound (in.rack);                              // the input's own effects
+    }
     for (auto& o : setup.outputs) chain (o.chain.effects);
+    // And what was left out before: a setup moved to another computer found these as the old one had them, or not at all.
+    for (auto& sh : setup.shared) sound (sh);         // shared instruments
+    for (auto& sd : setup.sends) chain (sd.chain.effects);
     return repointed;
 }
 
@@ -230,7 +248,7 @@ void SoundFiles::resolveProgram (const var& asWritten, const File& here, const F
                 auto def = EffectDef::fromVar (x);
                 const auto was = def.plugin.pluginFormatName;
                 String s;
-                if (! findPlugin (def.plugin, settingsFolder, host, &s)) return false;
+                if (! findPlugin (def.plugin, settingsFolder, host, &s, true)) return false;
                 if (s.isNotEmpty() || def.plugin.fileOrIdentifier != EffectDef::fromVar (x).plugin.fileOrIdentifier)
                 {
                     if (def.plugin.pluginFormatName != was && def.state.getSize() > 0 && def.stateFormat.isEmpty()) def.stateFormat = was;
@@ -288,7 +306,22 @@ void SoundFiles::resolveProgram (const var& asWritten, const File& here, const F
             s.plugin.fileOrIdentifier = here.getChildFile (s.plugin.fileOrIdentifier).getFullPathName();
         String standIn;
         const auto was = s.plugin.pluginFormatName;
-        if (! findPlugin (s.plugin, settingsFolder, host, &standIn))
+        // Its MIDI effects that are plugins (an arpeggiator): found the same way. One that is not here stays in its place, passed by, and is named.
+        for (auto& e : s.midiEffects)
+        {
+            if (! e.isPlugin()) continue;
+            String as;
+            const auto fmt = e.plugin.pluginFormatName;
+            if (! findPlugin (e.plugin, settingsFolder, host, &as, true))
+            {
+                left.add (e.plugin.name + " (a MIDI effect; not installed)");
+                if (missing != nullptr) missing->add (e.plugin);
+                continue;
+            }
+            if (e.plugin.pluginFormatName != fmt && e.state.getSize() > 0 && e.stateFormat.isEmpty()) e.stateFormat = fmt;
+            if (as.isNotEmpty() && standIns != nullptr) standIns->add (as);
+        }
+        if (! findPlugin (s.plugin, settingsFolder, host, &standIn, true))
         {
             left.add (s.plugin.name + (isSampler (s.plugin) ? " (a sampled instrument that is not on this computer)" : " (not installed)"));
             if (missing != nullptr) missing->add (s.plugin);

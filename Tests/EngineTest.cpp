@@ -6384,6 +6384,40 @@ int main()
         std::printf ("     MIDI track length %.2f s\n", engine.getTrackLength());
         CHECK (std::abs (engine.getTrackLength() - 1.5) < 0.05);
 
+        /* A section that mutes a part does so for the song as it plays: the
+           next start from the top finds the part as the sound has it, where
+           the mute used to be written into the sound and stay. */
+        {
+            const auto markersBefore = engine.getSongs()[(size_t) midiSong].markers;
+            MarkerDef verse;
+            verse.name = "Verse"; verse.seconds = 0.2;
+            ActionDef mute; mute.kind = ActionDef::Kind::part; mute.channel = 1; mute.on = false;
+            verse.actions.push_back (mute);
+            engine.setSongMarkers (midiSong, { verse });
+            CHECK (waitReady());
+            CHECK (! engine.isPartMuted (track, trackProg, 1));
+            engine.startTrack();
+            levels (48); pump (50); levels (4); pump (50);
+            const bool mutedBySection = engine.isPartMuted (track, trackProg, 1);
+            engine.stopTrack();
+            levels (4); pump (50); levels (60);
+            engine.startTrack();
+            const bool mutedFromTheTop = engine.isPartMuted (track, trackProg, 1);
+            levels (2);
+            engine.stopTrack();
+            levels (4); pump (50); levels (60);
+            std::printf ("     a section's part mute: muted in the section %d, at the next start %d\n", (int) mutedBySection, (int) mutedFromTheTop);
+            CHECK (mutedBySection && ! mutedFromTheTop);
+            engine.setSongMarkers (midiSong, markersBefore);
+            CHECK (waitReady());
+            CHECK (! engine.isPartMuted (track, trackProg, 1));
+        }
+
+        // A chart or track file is one in the setup's own folder, by name: nothing a setup names elsewhere.
+        CHECK (engine.chartFile ("song.mid") == engine.getChartsFolder().getChildFile ("song.mid"));
+        CHECK (engine.chartFile ("../outside.txt") == File() && engine.chartFile ("/etc/passwd") == File()
+               && engine.chartFile (".hidden") == File() && engine.chartFile ("a/b.txt") == File() && engine.chartFile ({}) == File());
+
         auto playAndStop = [&] (int blocks)
         {
             engine.startTrack();
@@ -6783,6 +6817,19 @@ int main()
                     CHECK (unpacked == dir.getChildFile ("Violin [Decent Sampler]") && unpacked.isDirectory());
                     CHECK (unpacked.getChildFile ("Violin.dsbundle/Violin.dspreset").existsAsFile());
                     CHECK (SfzSynth::unpackDownload (zipFile, zipErr) == unpacked);
+                    // A .zip whose files would land outside its own folder is refused, and no folder above it is taken for a library.
+                    {
+                        const auto climbing = dir.getChildFile ("Climbing.zip");
+                        {
+                            ZipFile::Builder zip;
+                            zip.addFile (ds, 0, "../Climbed/Violin.dspreset");
+                            FileOutputStream os (climbing);
+                            CHECK (os.openedOk() && zip.writeToStream (os, nullptr));
+                        }
+                        String climbErr;
+                        CHECK (SfzSynth::unpackDownload (climbing, climbErr) == File() && climbErr.contains ("outside"));
+                        CHECK (! dir.getParentDirectory().getChildFile ("Climbed").exists());
+                    }
                     CHECK (dir.getChildFile ("notazip.zip").replaceWithText ("partial download"));
                     CHECK (SfzSynth::unpackDownload (dir.getChildFile ("notazip.zip"), zipErr) == File() && zipErr.contains ("finished downloading"));
                 }

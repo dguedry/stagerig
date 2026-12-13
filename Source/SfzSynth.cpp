@@ -165,6 +165,14 @@ File SfzSynth::unpackDownload (const File& zipFile, String& error)
     {
         const auto name = zip.getEntry (i)->filename.replaceCharacter ('\\', '/');
         const auto first = name.upToFirstOccurrenceOf ("/", false, false);
+        /* An entry that climbs out of the folder (../) or starts at the root is
+           not a library's: unpacking refuses it, but a top folder of ".." was
+           then taken for the library -- the folder above the download. */
+        if (name.startsWithChar ('/') || name == ".." || name.startsWith ("../") || name.contains ("/../") || name.endsWith ("/.."))
+        {
+            error = zipFile.getFileName() + " holds files that would be put outside its own folder; it was not unpacked.";
+            return {};
+        }
         if (! name.containsChar ('/') || (top.isNotEmpty() && first != top)) { top.clear(); break; }
         top = first;
     }

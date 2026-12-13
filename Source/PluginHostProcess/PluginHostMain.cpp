@@ -231,6 +231,19 @@ private:
                 if (instance == nullptr) return fail ("no plugin");
                 const double sr = in.readDouble();
                 const int bs = in.readInt();
+                /* A CLAP plugin's processing is stopped by the audio thread,
+                   nobody else (stop_processing). Held back by the lock below
+                   it could never do that, and the plugin was deactivated
+                   still "processing" -- which a strict plugin refuses or
+                   misbehaves on. So: asked first, one idle block run for it
+                   to stop in, and then it is prepared. */
+                if (clapAskToStopProcessing (*instance))
+                {
+                    idleBlockWanted.store (true);
+                    ::sem_post (&shm->request);
+                    for (int waited = 0; idleBlockWanted.load() && waited < 500; ++waited) Thread::sleep (1);
+                    idleBlockWanted.store (false);
+                }
                 const std::lock_guard<std::mutex> l (processMutex);
                 instance->releaseResources();
                 instance->prepareToPlay (sr, bs);
@@ -768,10 +781,24 @@ private:
     {
         while (! thread.threadShouldExit())
         {
-            if (! ipc::waitSemaphoreUntil (shm->request, ipc::monotonicDeadline (0.2)))
-                continue;
+            const bool asked = ipc::waitSemaphoreUntil (shm->request, ipc::monotonicDeadline (0.2));
             if (shm->quit.load() != 0 || thread.threadShouldExit())
                 break;
+            // A block of nothing, for a plugin that has to stop its processing on this thread (see Msg::prepare).
+            if (idleBlockWanted.load())
+            {
+                {
+                    const std::lock_guard<std::mutex> l (processMutex);
+                    if (instance != nullptr)
+                    {
+                        AudioBuffer<float> none (scratch.getArrayOfWritePointers(), scratch.getNumChannels(), 0);
+                        midi.clear();
+                        try { instance->processBlock (none, midi); } catch (...) {}
+                    }
+                }
+                idleBlockWanted.store (false);
+            }
+            if (! asked) continue;
 
             const auto seq = shm->requestSeq.load (std::memory_order_acquire);
             if (shm->completedSeq.load (std::memory_order_relaxed) == seq)
@@ -883,6 +910,7 @@ private:
     std::unique_ptr<AudioThread> audioThread;
     std::thread control;
     std::mutex sendMutex, processMutex;
+    std::atomic<bool> idleBlockWanted { false };
     /** A sound is being given to the plugin (a state, a program of its own): its audio runs, unheard. */
     std::atomic<int> takingSound { 0 };
     struct TakingSound

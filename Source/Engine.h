@@ -486,6 +486,16 @@ public:
     void setSetupFile (const juce::File& f);
     juce::File getSetupFile() const          { return setupFile; }
     juce::File getChartsFolder() const       { return chartsFolderFor (setupFile); }
+    /** A chart or backing-track file of the setup, by the name the setup keeps for it: in the charts
+        folder itself, or no file at all. A setup from someone else may name anything (../../.ssh/...),
+        and what is named is shown on the screen and written to on Save. */
+    juce::File chartFile (const juce::String& name) const
+    {
+        const auto folder = getChartsFolder();
+        if (folder == juce::File() || name.isEmpty() || name.containsAnyOf ("/\\") || name.startsWithChar ('.')) return {};
+        const auto f = folder.getChildFile (name);
+        return f.isAChildOf (folder) ? f : juce::File();
+    }
 
     /** Selects every input's program for this song and applies its tempo.
         Inputs the song leaves at -1 are not touched. */
@@ -1229,6 +1239,14 @@ private:
        (ActionDef::Kind::preset): {input, program, slot}. The sound keeps its
        own saved setting (captureProgramState leaves them be), and gets it
        back when a part or song without that change comes. */
+    /* The backing track's parts a song section muted or brought back: track
+       input, program, channel, and whether the part was muted before the
+       song touched it. A section's mute is for the song as it plays -- the
+       next start from the top, or another song, finds the parts as the sound
+       has them, not as the last section left them. */
+    std::vector<std::array<int, 4>> partMutesForSong;
+    void restorePartMutes();
+    void applyPartMute (int inputIndex, int program, int channel, bool muted);
     std::vector<std::array<int, 3>> presetsForPart;
     mutable juce::CriticalSection presetsLock;      // captureProgramState also runs off the message thread
     bool isPresetForPart (int inputIndex, int program, int slot) const;

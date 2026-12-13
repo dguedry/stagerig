@@ -7604,8 +7604,25 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
             }
             if (r != 1) return;
             showStatus ("Installing " + packages.joinIntoString (", ") + ": the system asks for your password, then StageRig looks for the new plugins...");
-            PluginInstall::installAndScan (engine.getPluginHost(), packages, formats, [this, file, sites, land, unland] (bool ok, String output)
+            /* The install and the look for new plugins take minutes, and the
+               answer comes back to whatever is there by then: the window may
+               be closing, another setup may be open, the keyboard may have
+               been removed. The sound lands only where it was meant to. */
+            PluginInstall::installAndScan (engine.getPluginHost(), packages, formats,
+                                           [self = SafePointer<MainComponent> (this), this, file, sites, land, unland, inputIndex, program,
+                                            asLoaded = engine.getSongNumbering()] (bool ok, String output)
             {
+                if (self == nullptr) return;
+                if (ok)
+                {
+                    const auto& ins = engine.getSetup().inputs;
+                    if (asLoaded != engine.getSongNumbering() || inputIndex < 0 || inputIndex >= (int) ins.size()
+                        || program < 0 || program >= (int) ins[(size_t) inputIndex].programs.size())
+                    {
+                        showStatus ("Installed. The setup changed meanwhile: open the sound again to have it whole.");
+                        return;
+                    }
+                }
                 if (! ok) { showStatus ("Not installed: " + output.fromLastOccurrenceOf ("\n", false, false).trim().substring (0, 160)); return; }
                 for (const auto& s : sites) OpenOutside::web (s);
                 // Opened again, whole this time; its own copy is what is being replaced, so no asking.

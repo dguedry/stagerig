@@ -169,6 +169,21 @@ bool RemotePlugin::spawn (String& error)
         return false;
     }
 
+    /* Once per run: the shared memory of a StageRig that crashed is still in
+       /dev/shm under its process number, a few megabytes a plugin, until the
+       computer restarts. What belongs to a process that no longer exists is
+       removed; a running copy's is its own. */
+    static const bool swept = []
+    {
+        for (const auto& f : File ("/dev/shm").findChildFiles (File::findFiles, false, "stagerig-*"))
+        {
+            const int owner = f.getFileName().fromFirstOccurrenceOf ("stagerig-", false, false).upToFirstOccurrenceOf ("-", false, false).getIntValue();
+            if (owner > 1 && owner != (int) ::getpid() && ::kill (owner, 0) != 0 && errno == ESRCH)
+                ipc::unlinkSharedBlock ("/" + f.getFileName());
+        }
+        return true;
+    }();
+    ignoreUnused (swept);
     shmName = "/stagerig-" + String ((int) ::getpid()) + "-" + String (shmCounter++) + "-" + String::toHexString (Random::getSystemRandom().nextInt64());
     shm = ipc::createSharedBlock (shmName);
     if (shm == nullptr) { error = "could not create shared memory " + shmName; return false; }
@@ -547,6 +562,12 @@ bool RemotePlugin::request (ipc::Msg type, const MemoryBlock& payload, int timeo
         lastError = "plugin host did not respond within " + String (timeoutMs / 1000) + " s";
         return false;
     }
+
+    /* Woken with nothing in hand: the plugin's process ended while this
+       waited (markDead wakes everyone). That is not an answer, and what
+       markDead wrote down as the reason must not be wiped by reading one
+       out of an empty reply. */
+    if (p.response.getSize() == 0) return false;
 
     MemoryInputStream in (p.response, false);
     const bool ok = in.readBool();

@@ -71,7 +71,7 @@ struct SoundFiles
         paths), or failing that in another format. `d` becomes what was found.
         `standIn`, if given, gets a sentence when what plays is not quite what
         was named, else stays empty. False: nothing here fits. */
-    static bool findPlugin (juce::PluginDescription& d, const juce::File& settingsFolder, PluginHost&, juce::String* standIn = nullptr);
+    static bool findPlugin (juce::PluginDescription& d, const juce::File& settingsFolder, PluginHost&, juce::String* standIn = nullptr, bool fromElsewhere = false);
 
     /** findPlugin for every instrument and effect of a whole setup, as it is
         opened: a setup made on another computer (the demo, one a friend sent)
