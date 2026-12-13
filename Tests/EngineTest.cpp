@@ -881,6 +881,29 @@ static int probeSounds (const String& wanted)
                      v.file.getFileName().toRawUTF8(), v.index + 1, v.name.toRawUTF8(), peak, saw.isEmpty() ? "(no cartridge in its state)" : saw.toRawUTF8());
     }
 
+    /* DW-8000 banks for WJ-8000: a patch chosen by bank and slot, heard, and the
+       plugin then keeps that bank with that slot playing. */
+    if (const auto patches = dw8000PatchesFor (desc); ! patches.empty())
+    {
+        const auto it = std::find_if (patches.begin() + 1, patches.end(), [] (const DexedVoice& v) { return v.name != "INIT"; });
+        const auto& v = it != patches.end() ? *it : patches.front();
+        MemoryBlock now, made;
+        CHECK (plugin->getState (now) && dw8000PatchState (v.file, v.index, now, made).wasOk());
+        CHECK (engine.setPluginState (0, 0, 0, -1, made, v.name).isEmpty());
+        CHECK (slot().soundName == v.name);
+        const float peak = heardInTime();
+        CHECK (peak > 0.001f);
+        MemoryBlock kept, raw;
+        int playing = -1;
+        if (plugin->getState (kept) && rawSoundFromState (kept, desc.pluginFormatName, raw))
+            if (auto xml = AudioProcessor::getXmlFromBinary (raw.getData(), (int) raw.getSize()))
+                if (auto* bank = xml->getChildByName ("PresetBank"))
+                    playing = bank->getIntAttribute ("currentPreset", -1);
+        CHECK (playing == v.index);
+        std::printf ("     DW-8000 bank %s, \"%s\" (slot %d of %d patches listed): a chord peaks at %.4f; the plugin now plays slot %d\n",
+                     v.file.getFileName().toRawUTF8(), v.name.toRawUTF8(), v.index, (int) patches.size(), peak, playing);
+    }
+
     if (sounds.size() < 2) { std::printf ("SOUNDS %s: %d failure(s)\n", wanted.toRawUTF8(), failures); std::fflush (stdout); std::_Exit (failures == 0 ? 0 : 1); }
 
     const auto& a = sounds.front();
@@ -1525,6 +1548,52 @@ static int probeMidi2()
     return 0;
 }
 
+/* DW-8000 banks: found in any layout, each patch named by bank and slot, a
+   blank one INIT, only for WJ-8000. */
+static void testDw8000Banks (const File& scratch)
+{
+    const auto data = scratch.getChildFile ("xdg");
+    const auto folder = data.getChildFile ("stagerig/DW-8000 banks/Mine");
+    CHECK (folder.createDirectory());
+    static const uint8 init[51] = { 0x01, 0x00, 0x1f, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x28, 0x00,
+                             0x00, 0x00, 0x14, 0x05, 0x0f, 0x14, 0x0a, 0x0f, 0x0a, 0x03, 0x03, 0x0f, 0x19, 0x0a, 0x14, 0x0c, 0x03,
+                             0x00, 0x0a, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+    auto bankFile = [] (bool hardware, int blankSlot)
+    {
+        MemoryOutputStream out;
+        for (int p = 0; p < 64; ++p)
+        {
+            if (hardware) { out.writeByte ((char) 0xc0); out.writeByte ((char) p); }
+            for (int b : { 0xf0, 0x42, 0x30, 0x03, 0x40 }) out.writeByte ((char) b);
+            for (int i = 0; i < 51; ++i) out.writeByte ((char) (p == blankSlot ? init[i] : (p + i) % 32));
+            out.writeByte ((char) 0xf7);
+            if (hardware) for (int b : { 0xf0, 0x42, 0x30, 0x03, 0x11, p, 0xf7 }) out.writeByte ((char) b);
+        }
+        return out.getMemoryBlock();
+    };
+    CHECK (folder.getChildFile ("Bank A.syx").replaceWithData (bankFile (true, 2).getData(), 64 * 66));
+    CHECK (folder.getChildFile ("Raw.SYX").replaceWithData (bankFile (false, -1).getData(), 64 * 57));
+    CHECK (folder.getChildFile ("Short.syx").replaceWithData (bankFile (false, -1).getData(), 63 * 57));    // no bank
+    const auto oldData = SystemStats::getEnvironmentVariable ("XDG_DATA_HOME", {});
+    ::setenv ("XDG_DATA_HOME", data.getFullPathName().toRawUTF8(), 1);
+    PluginDescription wj, other;
+    wj.name = "WJ-8000";
+    other.name = "Dexed";
+    const auto patches = dw8000PatchesFor (wj);
+    CHECK (dw8000PatchesFor (other).empty());
+    CHECK (patches.size() == 128);
+    if (patches.size() == 128)
+    {
+        CHECK (patches[0].name == "Bank A 11" && patches[1].name == "Bank A 12" && patches[2].name == "INIT");
+        CHECK (patches[63].name == "Bank A 88" && patches[64].name == "Raw 11");
+        CHECK (patches[0].group == StringArray ({ "DW-8000 banks", "Mine", "Bank A" }));
+        CHECK (patches[2].index == 2 && patches[2].file.getFileName() == "Bank A.syx");
+    }
+    MemoryBlock out;
+    CHECK (dw8000PatchState (folder.getChildFile ("Short.syx"), 0, {}, out).failed());
+    if (oldData.isEmpty()) ::unsetenv ("XDG_DATA_HOME"); else ::setenv ("XDG_DATA_HOME", oldData.toRawUTF8(), 1);
+}
+
 /* Presets...: blank presets (INIT) are hidden when asked, everywhere but a kept
    one; the keys move through the groups from wherever the focus is. */
 static void testSoundBrowser()
@@ -1624,6 +1693,7 @@ int main()
     scratchDir.createDirectory();
     struct ScratchCleanup { File d; ~ScratchCleanup() { d.deleteRecursively(); } } scratchCleanup { scratchDir };
     testSoundBrowser();
+    testDw8000Banks (scratchDir);
     TemporaryFile settingsTmp (scratchDir.getChildFile ("test.settings"));
     PropertiesFile::Options opts;
     opts.applicationName = "StageRigEngineTest";

@@ -16,6 +16,7 @@ struct SoundChoice
     enum class From { before, kept, program, vst3Preset, nks,
                       fxp,            // a plugin's own patch file (Surge XT's .fxp): `file`
                       dexed,          // a voice of a DX7 cartridge (Dexed's .syx): `file`, `program` the voice (0-31)
+                      dw8000,         // a patch of a DW-8000 bank (WJ-8000's .syx): `file`, `program` the slot (0-63)
                       gm,             // the General MIDI player's: `program` is the instrument, 1000 + a kit, or -1 for what the notes say
                       instrument };   // the built-in sampler's: another sampled instrument, `file` its .sfz
     From from = From::nks;

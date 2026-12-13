@@ -202,6 +202,17 @@ bool dexedCartridgeNames (const juce::File&, juce::StringArray& names);
     voice is taken from the cartridge), wrapped for the plugin's format. */
 juce::Result dexedVoiceState (const juce::File&, int index, const juce::MemoryBlock& current, juce::MemoryBlock& out);
 
+/** Korg DW-8000 banks for WJ-8000: every patch of every 64-patch bank (.syx,
+    the hardware's 64 x 66 bytes or 64 x 57) in ~/.local/share/stagerig/DW-8000 banks.
+    A DW-8000 patch has no name, so each is called by its bank and slot ("MEX Bank A 11"),
+    and a slot holding WJ-8000's blank patch is called INIT. `group` is "DW-8000 banks",
+    the subfolders, the file; `index` is the slot (0-63). */
+std::vector<DexedVoice> dw8000PatchesFor (const juce::PluginDescription&);
+/** WJ-8000's state with that whole bank loaded and slot `index` playing, made
+    from the state it has now (its keyboard settings and delay bypass are kept),
+    wrapped for the plugin's format. */
+juce::Result dw8000PatchState (const juce::File&, int index, const juce::MemoryBlock& current, juce::MemoryBlock& out);
+
 /** The standard VST3 preset files (.vstpreset) made for this plugin: in the
     places VST3 keeps them, on Linux and inside the Wine prefixes Windows
     plugins run in ("VST3 Presets/<maker>/<plugin>"), each checked to name
