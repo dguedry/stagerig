@@ -4,6 +4,7 @@
 #include "Theme.h"
 #include "Confirm.h"
 #include "Charts.h"
+#include "Notation.h"
 #include "MidiFx.h"
 #include "GmSynth.h"
 #include "GmMixer.h"
@@ -76,7 +77,7 @@ SongsPanel::SongsPanel (Engine& e) : engine (e)
 
     addAndMakeVisible (chartBtn);
     chartBtn.setTooltip ("The song's sheet music, for the stand: open one, write a chord chart, or attach a PDF, an image, "
-                         "a text chart or a ChordPro file. Or drop a file on the song.");
+                         "a text chart, a ChordPro file or written music as MusicXML (drawn in the song's key). Or drop a file on the song.");
     chartBtn.onClick = [this] { showChartMenu(); };
     addAndMakeVisible (keyBtn);
     keyBtn.setTooltip ("The song's key: the key it is written in, the key it is played in tonight, and whether that moves "
@@ -1079,7 +1080,7 @@ void SongsPanel::showChartMenu()
     m.addItem (3, "New chord chart...");
     m.addItem (4, "New chord chart from copied text  (chords above the words)");
     m.addItem (5, "Find chords on the web...");
-    m.addItem (1, "Attach a file...  (PDF, image, text, ChordPro)");
+    m.addItem (1, "Attach a file...  (PDF, image, text, ChordPro, MusicXML)");
     if (! sg.charts.empty())
     {
         m.addSeparator();
@@ -1256,6 +1257,10 @@ void SongsPanel::attachChartFile (const File& f, int songIndex)
     engine.addSongChart (songIndex, { dest.getFileName(), {} });
     if (chartKindFor (dest) == "pdf")
         prerenderPdfPagesAsync (dest);      // pages appear on the tablet as they are made
+    if (chartKindFor (dest) == "musicxml")
+        if (const auto& songs = engine.getSongs(); songIndex >= 0 && songIndex < (int) songs.size())      // written music: its pages are drawn now, in the song's key, ready for the stand
+            makeNotationPagesAsync (dest, notationKeyFor (songs[(size_t) songIndex].hasKey() ? songs[(size_t) songIndex].chartRoot() : -1,
+                                                          MidiFx::keyIsMinor (songs[(size_t) songIndex].keyMode)));
     refresh();
 }
 

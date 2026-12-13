@@ -8,6 +8,7 @@
 #include "MappingSuggestions.h"
 #include "PluginView.h"
 #include "Charts.h"
+#include "Notation.h"
 #include "MidiFx.h"
 #include <thread>
 #include <fcntl.h>
@@ -2370,7 +2371,7 @@ async function showChart() {
   }
   if (chart < 0 || chart >= sg.charts.length) chart = 0;
   const c = sg.charts[chart];
-  const key = song + "/" + chart + "/" + (c.pages || 0) + "/" + pageNo;
+  const key = song + "/" + chart + "/" + (c.pages || 0) + "/" + pageNo + "/" + (c["in"] || "") + "/" + (c.error || "");
   if (key === shownKey) return;          // nothing new to draw
   shownKey = key;
 
@@ -2391,6 +2392,18 @@ async function showChart() {
       document.getElementById("where").textContent = pageNo + " / " + c.pages;
       if (pageNo < c.pages) new Image().src = withToken(c.url + "/page/" + (pageNo + 1));   // have the next ready
     }
+  } else if (c.kind === "musicxml" && c.pages > 0) {
+    // Written music, drawn in the song's key: the key is in the address so a page kept by the browser is never the old key's.
+    const at = (n) => withToken(c.url + "/page/" + n) + "&in=" + encodeURIComponent(c["in"] || "");
+    if (pageNo > c.pages) pageNo = c.pages;
+    page.innerHTML = '<img src="' + at(pageNo) + '" alt="page ' + pageNo + '">';
+    if (c.pages > 1) {
+      nav.style.display = "flex";
+      document.getElementById("where").textContent = pageNo + " / " + c.pages;
+      if (pageNo < c.pages) new Image().src = at(pageNo + 1);
+    }
+  } else if (c.kind === "musicxml") {
+    page.innerHTML = '<div id="empty">' + (c.error ? "This chart could not be drawn: " + esc(c.error) : "Drawing the pages\u2026") + "</div>";
   } else if (c.kind === "pdf") {
     page.innerHTML = '<iframe src="' + withToken(c.url) + '"></iframe>'
                    + '<div id="empty"><a style="color:#0087fc" href="' + withToken(c.url) + '" target="_blank">Open the PDF</a></div>';
@@ -3104,6 +3117,22 @@ String RemoteServer::stateJson() const
                     co->setProperty ("url", "/chart/" + String (songIndex) + "/" + String (c));
                     if (chartKindFor (file) == "pdf")
                         co->setProperty ("pages", chartPages (file).size());
+                    if (chartKindFor (file) == "musicxml")
+                    {
+                        /* Written music, drawn in the song's key. The pages
+                           are made the first time they are asked for; until
+                           then there are none, and the page asks again. "in"
+                           names the key, so a tablet draws again when it moves. */
+                        const auto key = notationKeyFor (sg.hasKey() ? sg.chartRoot() : -1, MidiFx::keyIsMinor (sg.keyMode));
+                        const int pages = notationPages (file, key).size();
+                        co->setProperty ("pages", pages);
+                        co->setProperty ("in", key.isEmpty() ? String ("written") : key);
+                        if (pages == 0)
+                        {
+                            if (const auto why = notationError (file, key); why.isNotEmpty()) co->setProperty ("error", why);
+                            else                                                             makeNotationPagesAsync (file, key);
+                        }
+                    }
                     chartArr.add (var (co.get()));
                 }
                 so->setProperty ("charts", chartArr);
@@ -4453,7 +4482,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
     if (path.startsWith ("/chart/"))
     {
         /* /chart/<song>/<n>            the file itself
-           /chart/<song>/<n>/page/<p>   one rendered page of a PDF, from 1
+           /chart/<song>/<n>/page/<p>   one rendered page of a PDF, or of written music in the song's key, from 1
            Everything is resolved through the model by index; the only file
            name used is the one the setup recorded, inside the charts folder. */
         if (! authorised (path)) { sendText (sock, "403 Forbidden", "text/plain", "bad token"); return; }
@@ -4473,7 +4502,8 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
                 const auto& sg = songs[(size_t) song];
                 return engine.getChartsFolder().getFullPathName() + "\n" + sg.charts[(size_t) n].file + "\n"
                          + String (sg.hasKey() ? sg.chartRoot() : -1) + "\n"
-                         + String (sg.hasKey() && MidiFx::keyPrefersFlats (sg.chartRoot(), sg.keyMode) ? 1 : 0);
+                         + String (sg.hasKey() && MidiFx::keyPrefersFlats (sg.chartRoot(), sg.keyMode) ? 1 : 0) + "\n"
+                         + notationKeyFor (sg.hasKey() ? sg.chartRoot() : -1, MidiFx::keyIsMinor (sg.keyMode));
             }, facts, 2000))
         {
             sendBusy (sock);
@@ -4490,7 +4520,9 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
                 file = folder.getChildFile (name);
                 if (page > 0)
                 {
-                    const auto pages = chartPages (file);
+                    // A PDF's page images, or written music's pages in the song's key.
+                    const auto pages = chartKindFor (file) == "musicxml" ? notationPages (file, fact.size() > 4 ? fact[4] : String())
+                                                                         : chartPages (file);
                     file = page <= pages.size() ? pages[page - 1] : File();
                 }
                 if (file != File() && ! file.isAChildOf (folder)) file = File();

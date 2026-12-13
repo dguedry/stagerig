@@ -10,3 +10,6 @@
 [submodule "external/sfizz"]
 	path = external/sfizz
 	url = https://github.com/dguedry/sfizz
+[submodule "external/verovio"]
+	path = external/verovio
+	url = https://github.com/rism-digital/verovio

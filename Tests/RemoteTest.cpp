@@ -13,6 +13,8 @@
 #include "BinaryData.h"
 #include "Engine.h"
 #include "Charts.h"
+#include "Notation.h"
+#include "NotationPaint.h"
 #include "PluginHost.h"
 #include <thread>
 #include <atomic>
@@ -26,8 +28,28 @@ static void check (bool ok, const String& what)
     if (! ok) ++failures;
 }
 
+// A four-bar tune in C with the chords C and Am over it.
+static String testMusicXml()
+{
+    const auto bar = [] (int number, const String& first, const String& rootStep, const String& kind, const String& kindText)
+    {
+        String m = "<measure number=\"" + String (number) + "\">" + first
+                 + "<harmony><root><root-step>" + rootStep + "</root-step></root><kind text=\"" + kindText + "\">" + kind + "</kind></harmony>";
+        for (const char* step : { "C", "E", "G", "E" })
+            m << "<note><pitch><step>" << step << "</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>";
+        return m + "</measure>";
+    };
+    return String ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<score-partwise version=\"3.1\"><work><work-title>Tune</work-title></work>"
+                   "<part-list><score-part id=\"P1\"><part-name>Lead</part-name></score-part></part-list><part id=\"P1\">")
+         + bar (1, "<attributes><divisions>1</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time>"
+                   "<clef><sign>G</sign><line>2</line></clef></attributes>", "C", "major", "")
+         + bar (2, {}, "A", "minor", "m") + bar (3, {}, "C", "major", "") + bar (4, {}, "A", "minor", "m")
+         + "</part></score-partwise>\n";
+}
+
 int main()
 {
+
     /* The engine delivers events through an async update, which needs a message
        manager. Without this the parameter-change path silently does nothing --
        which is exactly what it looked like when this test first failed. */
@@ -319,6 +341,30 @@ int main()
             ask ("/chart/0/0?t=LAYERS");
             ask ("/chart/999/3/page/2?t=LAYERS");
             check (JSON::parse (ask ("/api/state?t=LAYERS")).hasProperty ("inputs"), "asking for charts that are not there does no harm");
+            // Written music follows the song's key: the tablet is told the kind, the key and the pages, and is handed each page drawn.
+            {
+                engine.setSetupFile (dir.getChildFile ("Show.stagerig.json"));
+                engine.getChartsFolder().createDirectory();
+                engine.getChartsFolder().getChildFile ("tune.musicxml").replaceWithText (testMusicXml());
+                const int song = engine.addSong ("Tune");
+                engine.setSongKey (song, 2, 0);         // D major
+                engine.addSongChart (song, { "tune.musicxml", "Lead sheet" });
+                const auto chartNow = [&] { return JSON::parse (ask ("/api/state?t=LAYERS"))["songs"][song]["charts"][0]; };
+                var c = chartNow();
+                check (c["kind"].toString() == "musicxml" && c["in"].toString() == "D", "the tablet is told it is written music, in D");
+                for (int i = 0; i < 100 && (int) c["pages"] == 0; ++i) { MessageManager::getInstance()->runDispatchLoopUntil (50); c = chartNow(); }
+                check ((int) c["pages"] == 1, "its pages are drawn when first asked for");
+                const auto page = ask (c["url"].toString() + "/page/1?t=LAYERS&in=D");
+                check (page.contains ("<svg") && page.contains (">Bm<"), "the page comes as a drawing, in the song's key");
+                engine.setSongKey (song, 7, 1);         // G minor: two flats, the tune's C is B flat
+                c = chartNow();
+                check (c["in"].toString() == "Bb", "the key moved: the tablet is told the new one");
+                for (int i = 0; i < 100 && (int) c["pages"] == 0; ++i) { MessageManager::getInstance()->runDispatchLoopUntil (50); c = chartNow(); }
+                const auto moved = ask (c["url"].toString() + "/page/1?t=LAYERS&in=Bb");
+                check ((int) c["pages"] == 1 && moved.contains (">Gm<") && ! moved.contains (">Bm<"), "...and its pages are drawn in it");
+                check (ask (c["url"].toString() + "/page/2?t=LAYERS").startsWith ("No such"), "a page past the last is not there");
+                check (engine.songChartCanMove (song), "a song with written music has a chart that can move");
+            }
             // Connections that say nothing (a browser's spare ones, or anyone's) hold nobody up.
             {
                 std::vector<std::unique_ptr<StreamingSocket>> silent;
@@ -404,7 +450,8 @@ int main()
         check (perf::chartKindFor (File ("/x/scan.jpeg")) == "image",    "a JPEG is an image");
         check (perf::chartKindFor (File ("/x/song.cho")) == "chordpro",  "a .cho is ChordPro");
         check (perf::chartKindFor (File ("/x/song.txt")) == "text",      "a .txt is text");
-        check (perf::chartKindFor (File ("/x/song.musicxml")).isEmpty(), "MusicXML is not (yet) a chart");
+        check (perf::chartKindFor (File ("/x/song.musicxml")) == "musicxml" && perf::chartKindFor (File ("/x/song.MXL")) == "musicxml"
+                 && perf::chartKindFor (File ("/x/song.xml")) == "musicxml", "MusicXML, compressed or not, is written music");
         check (! perf::isChartFile (File ("/x/notes.docx")),             "a .docx is refused");
         check (perf::chartContentTypeFor (File ("/x/a.pdf")) == "application/pdf", "PDF content type");
         check (perf::chartContentTypeFor (File ("/x/a.png")) == "image/png",       "PNG content type");
@@ -424,6 +471,73 @@ int main()
         check (found.size() == 12, "twelve rendered pages are found, and nothing else");
         check (found.size() == 12 && found[9].getFileName() == "page-10.png", "page ten comes tenth");
         check (perf::chartPages (File ("/nowhere/none.pdf")).isEmpty(), "an unrendered PDF has no pages");
+
+        // ---- written music (MusicXML), drawn in the song's key --------------------
+        check (perf::notationKeyFor (-1, false).isEmpty(), "no key: the music as written");
+        check (perf::notationKeyFor (2, false) == "D" && perf::notationKeyFor (10, false) == "Bb" && perf::notationKeyFor (6, false) == "Gb", "a major key is its own signature");
+        check (perf::notationKeyFor (11, true) == "D" && perf::notationKeyFor (9, true) == "C" && perf::notationKeyFor (7, true) == "Bb", "a minor key has its relative major's signature");
+        check (perf::notationFontFolder() != File(), "the notation fonts are found");
+        {
+            const auto xml = tmp.getChildFile ("tune.musicxml");
+            tmp.createDirectory();
+            const auto bad0 = tmp.getChildFile ("not-a-page.svg");
+            bad0.replaceWithText ("nothing");
+            xml.replaceWithText (testMusicXml());
+            const auto count = [] (const File& f, const String& what) { int n = 0; const auto t = f.loadFileAsString(); for (int at = t.indexOf (what); at >= 0; at = t.indexOf (at + 1, what)) ++n; return n; };
+
+            check (perf::notationPages (xml, {}).isEmpty() && perf::notationError (xml, {}).isEmpty(), "not drawn yet: no pages, and no complaint");
+            String why;
+            check (perf::makeNotationPages (xml, {}, why), "the tune is drawn as written" + (why.isEmpty() ? String() : " (" + why + ")"));
+            const auto written = perf::notationPages (xml, {});
+            check (written.size() == 1 && written[0].getFileName() == "written-001.svg" && written[0].loadFileAsString().contains ("<svg"), "one page, an SVG, beside the file");
+            check (written.size() == 1 && count (written[0], "class=\"keyAccid\"") == 0, "written in C: no sharps or flats in the signature");
+            check (written.size() == 1 && ! written[0].loadFileAsString().containsIgnoreCase ("verovio.org"), "no engraver's line at the foot");
+
+            check (perf::makeNotationPages (xml, "D", why), "...and in D");
+            const auto inD = perf::notationPages (xml, "D");
+            // The signature is written at the start of every line of music, so its signs are counted by the line.
+            const auto perLine = [&count] (const File& f) { const int lines = count (f, "class=\"keySig\""); return lines > 0 ? count (f, "class=\"keyAccid\"") / (double) lines : 0.0; };
+            check (inD.size() == 1 && perLine (inD[0]) == 2.0, "in D the signature has two sharps");
+            check (inD.size() == 1 && inD[0].loadFileAsString().contains (">Bm<") && ! inD[0].loadFileAsString().contains (">Am<"), "the chord symbols move with it: Am is Bm");
+            check (perf::makeNotationPages (xml, "Bb", why) && perLine (perf::notationPages (xml, "Bb")[0]) == 2.0, "in B flat, two flats");
+            check (perf::notationPages (xml, {}).size() == 1, "each key's pages are kept side by side");
+
+            /* The chart window on the computer paints the page itself (JUCE's own SVG reader draws next to
+               nothing of it): there must be ink where the staff is, and the page must be mostly paper. */
+            {
+                const auto image = perf::notationPageImage (inD[0], 700);
+                int dark = 0, rowsWithInk = 0;
+                for (int y = 0; y < image.getHeight(); ++y)
+                {
+                    int inRow = 0;
+                    for (int x = 0; x < image.getWidth(); ++x) if (image.getPixelAt (x, y).getBrightness() < 0.9f) ++inRow;      // a staff line is thinner than a pixel at this size, so grey
+                    dark += inRow;
+                    if (inRow > 100) ++rowsWithInk;      // a staff line runs most of the way across
+                }
+                check (image.isValid() && image.getWidth() == 700 && image.getHeight() > 900, "the page is painted for the chart window, the shape of paper");
+                check (rowsWithInk >= 5, "its staff lines are there");
+                check (dark > 800 && dark < image.getWidth() * image.getHeight() / 10, "ink on paper, not a black or an empty page");
+                check (! perf::notationPageImage (bad0, 700).isValid(), "something that is not a page gives no picture");
+            }
+
+            // A changed file is drawn again; until then its old pages are not shown.
+            xml.replaceWithText (testMusicXml().replace ("<work-title>Tune</work-title>", "<work-title>Another tune</work-title>"));    // told apart by date and size
+            check (perf::notationPages (xml, "D").isEmpty(), "the file changed: its old pages are not shown");
+            std::atomic<bool> done { false };
+            perf::makeNotationPagesAsync (xml, "D", [&] { done = true; });
+            for (int i = 0; i < 500 && ! done; ++i) MessageManager::getInstance()->runDispatchLoopUntil (10);
+            check (done && perf::notationPages (xml, "D").size() == 1, "...and are drawn again, off the message thread");
+
+            // Something that is not music says so, once, and is not tried again every second.
+            const auto bad = tmp.getChildFile ("bad.musicxml");
+            bad.replaceWithText ("<html><body>not music</body></html>");
+            check (! perf::makeNotationPages (bad, "D", why) && why.isNotEmpty(), "a file that is not MusicXML is refused, with a reason");
+            check (perf::notationPages (bad, "D").isEmpty() && perf::notationError (bad, "D").isNotEmpty(), "...which is remembered");
+            bool again = false;
+            perf::makeNotationPagesAsync (bad, "D", [&] { again = true; });
+            MessageManager::getInstance()->runDispatchLoopUntil (200);
+            check (! again, "...and it is not drawn again until the file changes");
+        }
         tmp.deleteRecursively();
     }
 

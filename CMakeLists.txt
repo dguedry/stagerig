@@ -127,7 +127,7 @@ target_sources(StageRig PRIVATE
     Source/Recorder.cpp
     Source/Stretch.cpp
     Source/MidiFx.cpp
-    Source/RemoteServer.cpp Source/Charts.cpp Source/Hotspot.cpp Source/QrCode.cpp Source/PluginView.cpp
+    Source/RemoteServer.cpp Source/Charts.cpp Source/Notation.cpp Source/NotationPaint.cpp Source/Hotspot.cpp Source/QrCode.cpp Source/PluginView.cpp
     Source/Engine.cpp
     Source/SongPlayer.cpp
     Source/GmSynth.cpp
@@ -183,10 +183,42 @@ target_compile_definitions(StageRig PRIVATE
     JUCE_USE_MP3AUDIOFORMAT=1
     JUCE_MODAL_LOOPS_PERMITTED=0)
 
+# Verovio: draws MusicXML charts as pages of notation and moves them to the
+# song's key, compiled in so a player installs nothing. LGPLv3
+# (external/verovio/COPYING.LESSER). Its own build file is written to stand
+# alone -- flags for the whole directory, a shared library, install rules -- so
+# the library is built here from the same sources. Only MusicXML and MEI are
+# read; the other formats are left out. It needs C++20.
+if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/external/verovio/src/toolkit.cpp")
+    message(FATAL_ERROR "Verovio is not checked out: run  git submodule update --init --recursive")
+endif()
+set(_vrv "${CMAKE_CURRENT_SOURCE_DIR}/external/verovio")
+file(GLOB _vrv_src CONFIGURE_DEPENDS
+    "${_vrv}/src/*.cpp" "${_vrv}/libmei/dist/*.cpp" "${_vrv}/libmei/addons/*.cpp"
+    "${_vrv}/src/midi/*.cpp" "${_vrv}/src/crc/*.cpp")
+add_library(StageRigNotationLib STATIC EXCLUDE_FROM_ALL Source/NotationEngine.cpp ${_vrv_src} "${_vrv}/src/json/jsonxx.cc" "${_vrv}/src/pugi/pugixml.cpp")
+target_include_directories(StageRigNotationLib SYSTEM PRIVATE
+    "${_vrv}/include" "${_vrv}/include/vrv" "${_vrv}/include/crc" "${_vrv}/include/midi" "${_vrv}/include/hum"
+    "${_vrv}/include/json" "${_vrv}/include/pugi" "${_vrv}/include/tuning-library" "${_vrv}/include/zip"
+    "${_vrv}/libmei/dist" "${_vrv}/libmei/addons")
+# sfizz carries its own pugixml and tuning library, of other versions, under the
+# same names; two of each in one program would be mixed up at link time. These
+# rename Verovio's copies. Source/NotationEngine.cpp is the one file that sees
+# Verovio's headers, and is built here for that reason; the rest of StageRig
+# talks to it in plain strings (Source/NotationEngine.h).
+target_compile_definitions(StageRigNotationLib PRIVATE
+    NO_HUMDRUM_SUPPORT NO_PAE_SUPPORT NO_ABC_SUPPORT NO_GABC_SUPPORT NO_DARMS_SUPPORT NO_RUNTIME
+    pugi=stagerig_vrv_pugi Tunings=stagerig_vrv_Tunings)
+set_target_properties(StageRigNotationLib PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON POSITION_INDEPENDENT_CODE ON)
+target_compile_options(StageRigNotationLib PRIVATE -w)
+# Where its fonts are while running from the build folder; an installed copy finds them in share/stagerig/notation.
+set_source_files_properties(Source/Notation.cpp PROPERTIES COMPILE_DEFINITIONS "STAGERIG_NOTATION_DATA=\"${_vrv}/data\"")
+
 # Ableton Link: tempo and beat shared over the network, header-only, GPLv2+ (see external/link/LICENSE.md).
 include(${CMAKE_CURRENT_SOURCE_DIR}/external/link/AbletonLinkConfig.cmake)
 
 target_link_libraries(StageRig PRIVATE
+    StageRigNotationLib
     sfizz::sfizz
     ClapHeaders
     StageRigAssets
@@ -312,12 +344,13 @@ add_test(NAME LibraryTest COMMAND LibraryTest)
 
 
 juce_add_console_app(RemoteTest PRODUCT_NAME "RemoteTest")
-target_sources(RemoteTest PRIVATE Tests/RemoteTest.cpp Source/Recorder.cpp Source/Stretch.cpp Source/MidiFx.cpp Source/RemoteServer.cpp Source/LowLatency.cpp Source/DeviceReservation.cpp Source/Charts.cpp Source/Hotspot.cpp Source/QrCode.cpp Source/PluginView.cpp Source/PluginView.cpp Source/QrCode.cpp Source/Model.cpp Source/ClapPluginFormat.cpp Source/PluginHost.cpp Source/SoundsPacks.cpp Source/PluginId.cpp Source/PluginScanner.cpp Source/PluginIcons.cpp Source/MappingSuggestions.cpp Source/Ipc/Protocol.cpp Source/RemotePlugin.cpp Source/Engine.cpp Source/SongPlayer.cpp Source/GmSynth.cpp Source/MidiEditor.cpp Source/GmMixer.cpp Source/MidiOuts.cpp Source/Midi2Inputs.cpp Source/PropertyExchange.cpp Source/ControlMaps.cpp Source/Surfaces.cpp)
+target_sources(RemoteTest PRIVATE Tests/RemoteTest.cpp Source/Notation.cpp Source/NotationPaint.cpp Source/Recorder.cpp Source/Stretch.cpp Source/MidiFx.cpp Source/RemoteServer.cpp Source/LowLatency.cpp Source/DeviceReservation.cpp Source/Charts.cpp Source/Hotspot.cpp Source/QrCode.cpp Source/PluginView.cpp Source/PluginView.cpp Source/QrCode.cpp Source/Model.cpp Source/ClapPluginFormat.cpp Source/PluginHost.cpp Source/SoundsPacks.cpp Source/PluginId.cpp Source/PluginScanner.cpp Source/PluginIcons.cpp Source/MappingSuggestions.cpp Source/Ipc/Protocol.cpp Source/RemotePlugin.cpp Source/Engine.cpp Source/SongPlayer.cpp Source/GmSynth.cpp Source/MidiEditor.cpp Source/GmMixer.cpp Source/MidiOuts.cpp Source/Midi2Inputs.cpp Source/PropertyExchange.cpp Source/ControlMaps.cpp Source/Surfaces.cpp)
 target_include_directories(RemoteTest PRIVATE Source)
 target_compile_definitions(RemoteTest PRIVATE
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_ALSA=1 JUCE_JACK=0 JUCE_MODAL_LOOPS_PERMITTED=1
     JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_LV2=1 JUCE_PLUGINHOST_LADSPA=1 JUCE_PLUGINHOST_VST=0)
 target_link_libraries(RemoteTest PRIVATE
+    StageRigNotationLib
     ClapHeaders Ableton::Link
     StageRigAssets
     juce::juce_audio_basics juce::juce_audio_devices juce::juce_midi_ci juce::juce_audio_formats
@@ -369,6 +402,9 @@ install(FILES docs/StageRig.1 docs/stagerig-plugin-host.1 DESTINATION share/man/
 install(FILES Resources/70-stagerig-komplete-kontrol.rules DESTINATION lib/udev/rules.d)
 # The built-in phrases for the Phrase effect (StageRig finds them in share/stagerig beside its bin).
 install(DIRECTORY Resources/phrases/ DESTINATION share/stagerig/phrases FILES_MATCHING PATTERN "*.mid")
+# The fonts Verovio draws written music with (MusicXML charts): the two it always loads, and its text metrics.
+install(DIRECTORY external/verovio/data/Bravura external/verovio/data/Leipzig external/verovio/data/text DESTINATION share/stagerig/notation)
+install(FILES external/verovio/data/Bravura.xml external/verovio/data/Leipzig.xml DESTINATION share/stagerig/notation)
 install(FILES Resources/stagerig.svg DESTINATION share/icons/hicolor/scalable/apps)
 foreach(size 16 24 32 48 64 128 256 512)
     install(FILES Resources/stagerig-${size}.png DESTINATION share/icons/hicolor/${size}x${size}/apps RENAME stagerig.png)

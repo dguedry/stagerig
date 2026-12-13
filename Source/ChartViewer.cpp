@@ -2,6 +2,8 @@
 #include "OpenOutside.h"
 #include "Theme.h"
 #include "Charts.h"
+#include "Notation.h"
+#include "NotationPaint.h"
 #include "MidiFx.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <memory>
@@ -184,7 +186,7 @@ namespace
             status.setFont (FontOptions (12.0f));
             status.setMinimumHorizontalScale (0.8f);
 
-            if (kind == "pdf" || kind == "image")
+            if (pictured())
             {
                 for (auto* b : { &prevBtn, &nextBtn, &zoomOut, &zoomIn, &fitBtn }) addAndMakeVisible (b);
                 prevBtn.onClick = [this] { showPage (pageNo - 1); };
@@ -192,8 +194,8 @@ namespace
                 zoomOut.onClick = [this] { setZoom (zoom / 1.25f); };
                 zoomIn.onClick  = [this] { setZoom (zoom * 1.25f); };
                 fitBtn.onClick  = [this] { setZoom (0.0f); };
-                prevBtn.setVisible (kind == "pdf");
-                nextBtn.setVisible (kind == "pdf");
+                prevBtn.setVisible (paged());
+                nextBtn.setVisible (paged());
                 addAndMakeVisible (viewport);
                 viewport.setViewedComponent (&imageView, false);
                 viewport.setScrollBarsShown (true, true);
@@ -209,6 +211,10 @@ namespace
                         startTimer (500);
                     }
                     showPage (1);
+                }
+                else if (kind == "musicxml")
+                {
+                    loadNotation();
                 }
                 else
                 {
@@ -282,9 +288,9 @@ namespace
         {
             auto r = getLocalBounds();
             auto bar = r.removeFromTop (34).reduced (8, 4);
-            if (kind == "pdf" || kind == "image")
+            if (pictured())
             {
-                if (kind == "pdf")
+                if (paged())
                 {
                     prevBtn.setBounds (bar.removeFromLeft (60));   bar.removeFromLeft (4);
                     nextBtn.setBounds (bar.removeFromLeft (60));   bar.removeFromLeft (12);
@@ -319,7 +325,7 @@ namespace
         bool keyPressed (const KeyPress& k) override
         {
             if (k == KeyPress ('s', ModifierKeys::commandModifier, 0)) { save(); return true; }
-            if (kind == "pdf")
+            if (paged())
             {
                 if (k == KeyPress::rightKey || k == KeyPress::pageDownKey || k == KeyPress::spaceKey) { showPage (pageNo + 1); return true; }
                 if (k == KeyPress::leftKey || k == KeyPress::pageUpKey) { showPage (pageNo - 1); return true; }
@@ -330,7 +336,7 @@ namespace
         void mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w) override
         {
             if (! (e.mods.isCtrlDown() || e.mods.isCommandDown())) { Component::mouseWheelMove (e, w); return; }
-            if (kind == "pdf" || kind == "image") setZoom ((zoom <= 0.0f ? fitZoom() : zoom) * (w.deltaY > 0 ? 1.1f : 0.9f));
+            if (pictured()) setZoom ((zoom <= 0.0f ? fitZoom() : zoom) * (w.deltaY > 0 ? 1.1f : 0.9f));
             else { textView.setScale (textView.getScale() * (w.deltaY > 0 ? 1.1f : 0.9f)); layoutText(); }
         }
 
@@ -358,6 +364,11 @@ namespace
         {
             const auto& songs = engine.getSongs();
             if (songIndex >= (int) songs.size()) return;
+            if (kind == "musicxml")
+            {
+                if (keyNow() != notationKey) loadNotation();      // the song's key moved: the pages are drawn in the new one
+                return;
+            }
             const auto& sg = songs[(size_t) songIndex];
             const int root = sg.hasKey() ? sg.chartRoot() : -1;
             const bool flats = sg.hasKey() && MidiFx::keyPrefersFlats (sg.chartRoot(), sg.keyMode);
@@ -367,27 +378,60 @@ namespace
         void timerCallback() override
         {
             if (! rendering) { stopTimer(); return; }
-            pages = chartPages (file);
-            if (pages.isEmpty()) return;
+            pages = kind == "musicxml" ? notationPages (file, notationKey) : chartPages (file);
+            if (pages.isEmpty() && ! (kind == "musicxml" && notationError (file, notationKey).isNotEmpty())) return;
             rendering = false;
             stopTimer();
-            showPage (1);
+            showPage (pageNo);
+        }
+
+        bool paged() const      { return kind == "pdf" || kind == "musicxml"; }
+        bool pictured() const   { return paged() || kind == "image"; }
+
+        /** The key written music is drawn in: the song's, as its signature's major key; empty without one. */
+        String keyNow() const
+        {
+            const auto& songs = engine.getSongs();
+            if (songIndex < 0 || songIndex >= (int) songs.size()) return {};
+            const auto& sg = songs[(size_t) songIndex];
+            return notationKeyFor (sg.hasKey() ? sg.chartRoot() : -1, MidiFx::keyIsMinor (sg.keyMode));
+        }
+
+        /** Written music in the song's key: its pages if they are drawn, or drawn now and shown when they are. */
+        void loadNotation()
+        {
+            notationKey = keyNow();
+            pages = notationPages (file, notationKey);
+            if (pages.isEmpty() && notationError (file, notationKey).isEmpty())
+            {
+                rendering = true;
+                makeNotationPagesAsync (file, notationKey);
+                status.setText ("Drawing the pages...", dontSendNotification);
+                startTimer (250);
+            }
+            showPage (pageNo);
         }
 
         void showPage (int n)
         {
-            if (kind != "pdf") return;
+            if (! paged()) return;
             if (pages.isEmpty())
             {
-                if (! rendering)
+                pageImage = {};
+                layoutImage();
+                if (! rendering && kind == "musicxml")
+                    status.setText ("This chart could not be drawn: " + notationError (file, notationKey), dontSendNotification);
+                else if (! rendering)
                     status.setText ("The PDF's pages could not be made (is poppler-utils installed?). Open it with the button on the right.", dontSendNotification);
                 prevBtn.setEnabled (false);
                 nextBtn.setEnabled (false);
                 return;
             }
             pageNo = jlimit (1, pages.size(), n);
-            pageImage = ImageFileFormat::loadFrom (pages[pageNo - 1]);
-            status.setText ("Page " + String (pageNo) + " of " + String (pages.size()) + "   (arrow keys turn pages; Ctrl+wheel zooms)", dontSendNotification);
+            pageImage = kind == "musicxml" ? notationPageImage (pages[pageNo - 1], 1800) : ImageFileFormat::loadFrom (pages[pageNo - 1]);
+            status.setText ("Page " + String (pageNo) + " of " + String (pages.size())
+                              + (kind == "musicxml" && notationKey.isNotEmpty() ? "   in the song's key" : "")
+                              + "   (arrow keys turn pages; Ctrl+wheel zooms)", dontSendNotification);
             prevBtn.setEnabled (pageNo > 1);
             nextBtn.setEnabled (pageNo < pages.size());
             layoutImage();
@@ -435,6 +479,7 @@ namespace
         Label status;
         int shownRoot = -1;
         bool shownFlats = false;
+        String notationKey;                       // the key written music is shown in (see keyNow)
         TextButton prevBtn { "< Page" }, nextBtn { "Page >" }, zoomOut { "-" }, zoomIn { "+" }, fitBtn { "Fit" },
                    saveBtn { "Save" }, openBtn { "Open in the system app..." };
     };

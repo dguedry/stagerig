@@ -3683,9 +3683,11 @@ bool Engine::songChartCanMove (int songIndex) const
     if (songIndex < 0 || songIndex >= (int) setup.songs.size()) return false;
     for (const auto& c : setup.songs[(size_t) songIndex].charts)
     {
-        if (chartKindFor (c.file) != "chordpro") continue;
+        const auto kind = chartKindFor (c.file);
+        if (kind != "chordpro" && kind != "musicxml") continue;
         const auto f = getChartsFolder().getChildFile (c.file);
         if (! f.existsAsFile()) continue;
+        if (kind == "musicxml") return true;        // written music is drawn in whatever key is asked for
         const auto when = f.getLastModificationTime().toMilliseconds();
         const auto key = f.getFullPathName();
         {

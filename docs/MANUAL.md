@@ -2020,6 +2020,24 @@ moved, the words are not, and the file is left as written, so one chart
 serves the song in any key. A song may have several; they appear as tabs. **Chart... ▸ Remove
 <name>** takes one off the song.
 
+**Written music that follows the key.** A MusicXML file (`.musicxml`, `.mxl`,
+or `.xml`) -- what a notation program saves with **Export ▸ MusicXML** -- is
+drawn as pages of notation, on the tablet and in the chart window, and turned
+a page at a time like a PDF. When the song has a key, the pages are drawn in
+it: the notes, the key signature and the chord symbols all move together, and
+when you change the key, or play the song in another one tonight with the
+transpose moving the chart, the stand shows the new key a moment later.
+Nothing else needs installing, and the file is left as it was written.
+
+The music is moved from the key its first key signature shows to the key with
+the song's signature -- for a song in a minor key, its relative major -- so a
+tune written with one flat and played in a song set to D minor stays where it
+is, and the same tune in a song set to E minor moves up a tone. It goes the
+shorter way, up or down, never more than half an octave. A song with no
+key shows the music as written. A PDF cannot do this: it is a picture of the
+page, so if you want a chart that follows the key, export MusicXML from the
+program that made it.
+
 The file is copied, not referred to: it goes into a folder beside the setup
 named after it -- `MySetup.stagerig.json` keeps its charts in
 `MySetup.stagerig.charts/` -- so the pair can be moved or backed up

@@ -16,7 +16,7 @@ namespace perf
     it is not installed the PDF is handed to the browser as it is.
 */
 
-/** "pdf", "image", "text", "chordpro", or empty for something unsupported. */
+/** "pdf", "image", "text", "chordpro", "musicxml" (written music: see Notation.h), or empty for something unsupported. */
 juce::String chartKindFor (const juce::File&);
 
 bool isChartFile (const juce::File&);

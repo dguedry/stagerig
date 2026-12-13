@@ -15,7 +15,7 @@ Summary:        Live-performance plugin host for keyboards and audio
 
 # StageRig itself is GPL-3.0-or-later; the bundled JUCE 8 is used under
 # AGPL-3.0-only. The other bundled code is listed with bundled() below.
-License:        GPL-3.0-or-later AND AGPL-3.0-only AND MIT AND ISC AND Apache-2.0 AND BSD-3-Clause AND Zlib AND IJG AND BSD-2-Clause AND BSL-1.0 AND WTFPL AND (Unlicense OR MIT-0)
+License:        GPL-3.0-or-later AND AGPL-3.0-only AND LGPL-3.0-or-later AND OFL-1.1 AND MIT AND ISC AND Apache-2.0 AND BSD-3-Clause AND Zlib AND IJG AND BSD-2-Clause AND BSL-1.0 AND WTFPL AND (Unlicense OR MIT-0)
 URL:            https://github.com/dguedry/stagerig
 Source0:        %{url}/releases/download/v%{version}/%{name}-%{version}.tar.xz
 
