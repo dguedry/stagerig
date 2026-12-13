@@ -4,6 +4,8 @@
 #include "TempoDetect.h"
 #include "MainComponent.h"
 #include "SongsPanel.h"
+#include "ChartViewer.h"
+#include "MidiEditor.h"
 #include "HelpWindow.h"
 #include "LowLatency.h"
 #include "Theme.h"
@@ -190,7 +192,7 @@ public:
     void timerCallback() override
     {
         if (quitSignalled.exchange (false))
-            systemRequestedQuit();
+            quitNow();          // the system is closing us (log-out, shutdown, a kill): no question can be waited for
     }
 
     /** The program was called Performer until October 2026 and kept its
@@ -265,11 +267,38 @@ public:
         settings.reset();
     }
 
+    /* The window's close button, or Quit. The setup saves itself; a chart
+       being typed in and a backing track's notes being edited do not, and
+       closing used to throw them away without a word. */
     void systemRequestedQuit() override
+    {
+        if (askingAboutEdits) return;
+        juce::StringArray names;
+        perf::unsavedChartEdits (names);
+        perf::unsavedNoteEdits (names);
+        if (names.isEmpty()) { quitNow(); return; }
+        askingAboutEdits = true;
+        juce::AlertWindow::showYesNoCancelBox (juce::MessageBoxIconType::QuestionIcon, "Save changes?",
+                                               "Not saved yet: " + names.joinIntoString (", ") + ".\nSave before StageRig closes?",
+                                               "Save", "Discard", "Cancel", nullptr,
+                                               juce::ModalCallbackFunction::create ([this] (int r)
+                                               {
+                                                   askingAboutEdits = false;
+                                                   if (r == 1)
+                                                   {
+                                                       const bool charts = perf::saveChartEdits(), notes = perf::saveNoteEdits();
+                                                       if (! charts || ! notes) return;        // one could not be written: its window says so, and we stay
+                                                   }
+                                                   if (r == 1 || r == 2) quitNow();
+                                               }));
+    }
+
+    void quitNow()
     {
         if (auto* l = perf::liveness) l->quitting.store (1);
         quit();
     }
+    bool askingAboutEdits = false;
 
     class MainWindow : public juce::DocumentWindow
     {

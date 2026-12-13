@@ -13,6 +13,12 @@ namespace perf
     forward instead of opening another. */
 void showChartViewer (Engine&, int songIndex, int chartIndex);
 
+/** The chart files with typing in an open chart window that is not saved yet, added to `names`
+    (asked before the program closes). */
+void unsavedChartEdits (juce::StringArray& names);
+/** Saves them all. False when one could not be written. */
+bool saveChartEdits();
+
 /** The text of a ChordPro or plain chart laid out for reading: a title, a
     subtitle, comments, and each line of words with its chords set above it
     by character, as the tablet does. Monospace, so the chords line up. */

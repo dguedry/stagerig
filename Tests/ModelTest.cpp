@@ -13,6 +13,10 @@
 #include "Takeover.h"
 #include "I18n.h"
 #include "Charts.h"
+#include "Ipc/ProcWork.h"
+#include <pthread.h>
+#include <thread>
+#include <atomic>
 
 using namespace perf;
 
@@ -1294,6 +1298,28 @@ int main()
         const auto back = Setup::fromVar (s2.toVar());
         CHECK (back.clockIn.identifier == "20-0" && back.clockIn.name == "Drum Machine" && back.clockInStartStop);
         CHECK (Setup::fromVar (Setup::makeDefault().toVar()).clockIn.name.isEmpty());
+    }
+
+    /* Whether a plugin's helper is still working on what it was asked: the
+       thread that plays is not counted, or a helper whose window had hung
+       while its sound went on was waited for three minutes. */
+    {
+        auto spin = [] (const char* name)
+        {
+            const auto before = procwork::measure (::getpid());
+            std::atomic<bool> stop { false };
+            std::thread t ([&] { if (name != nullptr) ::pthread_setname_np (::pthread_self(), name); volatile unsigned long long n = 0; while (! stop.load()) n = n + 1; });
+            std::this_thread::sleep_for (std::chrono::milliseconds (1000));
+            const auto after = procwork::measure (::getpid());      // measured while it still runs: an ended thread's time is the process's
+            stop.store (true);
+            t.join();
+            // The processor time alone: measuring this very process reads /proc, which counts as its own reading.
+            procwork::Work b = before, a = after;
+            b.bytesRead = a.bytesRead = 0;
+            return procwork::busyBetween (b, a, 1.0);
+        };
+        CHECK (spin (nullptr));                 // an ordinary thread flat out: working
+        CHECK (! spin ("plugin-rt"));           // the playing thread flat out: not a sign of work
     }
 
     std::printf (failures == 0 ? "ModelTest: all checks passed\n" : "ModelTest: %d failure(s)\n", failures);

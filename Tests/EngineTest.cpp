@@ -7124,6 +7124,44 @@ int main()
                 engine.setInputChannel (0, upperChannel);
             }
 
+            /* Lower changes sound while Upper's player holds a note of their
+               own: what Lower's old sound lets go of on Upper's is its own
+               notes -- not every note on every channel, which cut the other
+               player off. */
+            {
+                engine.setHoldAcrossChange (false);
+                engine.clearProgram (1, 9);
+                engine.injectMidi (0, MidiMessage::noteOn (1, 60, (uint8) 100));    // Upper's own key, on Upper's own sound
+                levels (8);
+                engine.selectProgram (1, 9); settle();                              // Lower goes to another sound
+                const float still = levels (24)[0];
+                std::printf ("     Upper's held note after Lower changed sound: %.3f\n", still);
+                CHECK (still > 0.01f);
+                engine.injectMidi (0, MidiMessage::noteOff (1, 60));
+                levels (160);
+                engine.selectProgram (1, 7); settle();
+                engine.setHoldAcrossChange (true);
+            }
+
+            /* Hold across a change: Lower holds a note on Upper's sound of
+               the moment, Upper changes sound (the old one is kept for the
+               held note), Lower lets go. The release is addressed to Upper's
+               current sound, which is the new one now -- the old one must
+               hear it too, or it holds the note until Panic. */
+            {
+                engine.injectMidi (1, MidiMessage::noteOn (2, 64, (uint8) 100));
+                levels (8);
+                engine.selectProgram (0, 1); settle();                              // Upper to an empty sound
+                const float heldOver = levels (24)[0];
+                engine.injectMidi (1, MidiMessage::noteOff (2, 64));
+                levels (160);
+                const float letGo = levels (8)[0];
+                std::printf ("     Lower's note on Upper's sound across Upper's change: held %.3f, after letting go %.5f\n", heldOver, letGo);
+                CHECK (heldOver > 0.01f && letGo < 1e-3f);
+                engine.selectProgram (0, 0); settle();
+                levels (8);
+            }
+
             engine.removeSlot (0, 0, upperSlots - 1);
             engine.clearProgram (1, 7);
         }
@@ -7346,6 +7384,76 @@ int main()
                 engine.injectMidi (0, MidiMessage::noteOff (5, 60));
                 renderAndWait();
                 engine.removeEffect (0, 90, ProgramDef::midiChainOf (0), 0);
+                renderAndWait();
+            }
+
+            /* A change of sound with a key down lets go of that key on the
+               device, on its channel -- not all-notes-off on all sixteen,
+               which silenced whatever else was playing that device. */
+            {
+                engine.setHoldAcrossChange (false);
+                engine.injectMidi (0, MidiMessage::noteOn (5, 72, (uint8) 90));
+                renderAndWait();
+                engine.selectProgram (0, 1); settle();
+                const auto off = renderAndWait();
+                int blanket = 0, elsewhere = 0;
+                for (auto& m : off) { if (m.isAllNotesOff() || m.isAllSoundOff()) ++blanket; if (m.getChannel() > 1) ++elsewhere; }
+                std::printf ("     a change of sound with a key down on a device: %d messages, %d all-notes-off, %d on other channels\n", (int) off.size(), blanket, elsewhere);
+                CHECK (has (off, [] (const MidiMessage& m) { return m.isNoteOff() && m.getNoteNumber() == 72 && m.getChannel() == 1; }));
+                CHECK (blanket == 0 && elsewhere == 0);
+                engine.injectMidi (0, MidiMessage::noteOff (5, 72));
+                engine.selectProgram (0, 90); settle();
+                engine.setHoldAcrossChange (true);
+                renderAndWait();
+            }
+
+            /* The looper, closed with a key and the pedal still down: their
+               release came after the press that closed it, so it is not in
+               the loop -- each pass must let them go itself, and a stopped
+               loop leaves nothing down. */
+            {
+                engine.setTempoBpm (240.0);                                     // a bar is one second
+                const int perBar = (int) std::ceil (engine.getSampleRate() / kBlock);
+                auto run = [&] (int blocks) { AudioBuffer<float> b (2, kBlock); for (int i = 0; i < blocks; ++i) { b.clear(); engine.renderBlockForTesting (b.getArrayOfWritePointers(), 2, kBlock); } };
+                engine.loopPedal (0); run (1);                                  // record
+                run (perBar / 2);
+                engine.injectMidi (0, MidiMessage::noteOn (5, 74, (uint8) 90));
+                engine.injectMidi (0, MidiMessage::controllerEvent (5, 64, 127));
+                run (perBar / 2 - 2);
+                engine.loopPedal (0); run (1);                                  // closed: one bar, the key and the pedal still down
+                CHECK (engine.getLoopState (0) == Engine::LoopState::playing && engine.getLoopBars (0) == 1);
+                engine.injectMidi (0, MidiMessage::noteOff (5, 74));            // the player lets go, after the loop closed
+                engine.injectMidi (0, MidiMessage::controllerEvent (5, 64, 0));
+                run (4); Thread::sleep (150); catcher.take();
+                run (perBar * 2); Thread::sleep (200);                          // two passes, nothing played
+                const auto passes = catcher.take();
+                int ons = 0, offs = 0, down = 0, up = 0;
+                for (auto& m : passes)
+                {
+                    if (m.isNoteOn() && m.getNoteNumber() == 74) ++ons;
+                    if (m.isNoteOff() && m.getNoteNumber() == 74) ++offs;
+                    if (m.isController() && m.getControllerNumber() == 64) { if (m.getControllerValue() >= 64) ++down; else ++up; }
+                }
+                std::printf ("     a loop closed with a key and the pedal down, two passes: %d on, %d off, pedal %d down, %d up\n", ons, offs, down, up);
+                CHECK (ons >= 1 && offs >= ons - 1 && offs >= 1 && down >= 1 && up >= down - 1 && up >= 1);
+                /* Stopped in the middle of the third pass, its key and pedal
+                   down: the stop lets them go. (Counted, not ordered: rendered
+                   faster than time, messages of different blocks arrive mixed.) */
+                run (perBar / 2 + 10);
+                engine.loopStop (0);
+                run (4); Thread::sleep (200);
+                for (auto& m : catcher.take())
+                {
+                    if (m.isNoteOn() && m.getNoteNumber() == 74) ++ons;
+                    if (m.isNoteOff() && m.getNoteNumber() == 74) ++offs;
+                    if (m.isController() && m.getControllerNumber() == 64) { if (m.getControllerValue() >= 64) ++down; else ++up; }
+                }
+                std::printf ("     ...and stopped mid-pass: %d on, %d off, pedal %d down, %d up\n", ons, offs, down, up);
+                CHECK (ons == 3 && offs == ons && down == 3 && up == down);
+                run (perBar); Thread::sleep (150);
+                CHECK (catcher.take().empty());                                 // stopped: it plays nothing more
+                engine.loopClear (0); run (1);
+                engine.setTempoBpm (120.0);
                 renderAndWait();
             }
 

@@ -1151,6 +1151,10 @@ namespace
             setVisible (true);
         }
 
+        bool isDirty() const   { return content->isDirty(); }
+        File getFile() const   { return content->getFile(); }
+        bool save()            { return content->save(); }
+
         void closeButtonPressed() override
         {
             if (! content->isDirty()) { close(); return; }
@@ -1174,13 +1178,35 @@ namespace
         }
         MidiEditorComponent* content = nullptr;
     };
+
+    std::vector<Component::SafePointer<MidiEditorWindow>> openEditors;
 }
 
 void showMidiEditor (Engine& engine, int songIndex, int stemIndex, std::function<void()> changed)
 {
     const auto& songs = engine.getSongs();
     if (songIndex < 0 || songIndex >= (int) songs.size() || stemIndex < 0 || stemIndex >= (int) songs[(size_t) songIndex].stems.size()) return;
-    new MidiEditorWindow (engine, songIndex, stemIndex, std::move (changed));     // deletes itself when closed
+    /* One window per file. Two on the same part each held their own copy of
+       the notes, and whichever was saved last wrote over the other's work. */
+    const auto file = engine.getChartsFolder().getChildFile (songs[(size_t) songIndex].stems[(size_t) stemIndex].file);
+    openEditors.erase (std::remove_if (openEditors.begin(), openEditors.end(), [] (auto& w) { return w == nullptr || ! w->isVisible(); }), openEditors.end());
+    for (auto& w : openEditors)
+        if (w->getFile() == file) { w->toFront (true); return; }
+    openEditors.push_back (new MidiEditorWindow (engine, songIndex, stemIndex, std::move (changed)));     // deletes itself when closed
+}
+
+void unsavedNoteEdits (StringArray& names)
+{
+    for (auto& w : openEditors)
+        if (w != nullptr && w->isVisible() && w->isDirty()) names.add (w->getFile().getFileName());
+}
+
+bool saveNoteEdits()
+{
+    bool ok = true;
+    for (auto& w : openEditors)
+        if (w != nullptr && w->isVisible() && w->isDirty() && ! w->save()) ok = false;
+    return ok;
 }
 
 } // namespace perf

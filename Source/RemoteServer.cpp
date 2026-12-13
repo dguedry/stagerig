@@ -4498,22 +4498,58 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
 
 void RemoteServer::run()
 {
+    /* Whoever has connected and not yet said anything waits here, and nobody
+       waits for them. A browser opens connections ahead of need and leaves
+       them silent; so does anything else on the network that cares to. Served
+       one at a time with a two-second wait for each, a handful of silent
+       connections held every tablet up -- a tap on stage answered seconds
+       later, or not at all for as long as they kept coming. */
+    struct Caller { std::unique_ptr<StreamingSocket> sock; uint32 since; };
+    std::vector<Caller> callers;
+    constexpr size_t maxCallers = 48;
+    constexpr uint32 silentForMs = 5000;
+
     while (! threadShouldExit() && running.load())
     {
         if (listener == nullptr) break;
-        std::unique_ptr<StreamingSocket> conn (listener->waitForNextConnection());
-        /* Null means the listener failed, not that nobody called. Without a
-           pause this would spin a whole core if, say, file descriptors ran
-           out -- mid-set, with the audio thread competing for the machine. */
-        if (conn == nullptr) { Thread::sleep (50); continue; }
 
-        // A relayed plugin stream takes the socket with it and closes it itself.
-        bool takenOver = false;
-        if (conn->waitUntilReady (true, 2000) == 1)
-            handle (*conn, takenOver);
+        // Someone new: taken in at once. With callers waiting to speak the look is a short one.
+        const int ready = listener->waitUntilReady (true, callers.empty() ? 250 : 15);
+        if (ready < 0)
+        {
+            /* The listener failed (or is being closed). Without a pause this
+               would spin a whole core if, say, file descriptors ran out --
+               mid-set, with the audio thread competing for the machine. */
+            Thread::sleep (50);
+        }
+        else if (ready == 1)
+        {
+            if (std::unique_ptr<StreamingSocket> conn { listener->waitForNextConnection() })
+            {
+                // Too many silent ones: the one that has said nothing longest makes room.
+                if (callers.size() >= maxCallers) callers.erase (callers.begin());
+                callers.push_back ({ std::move (conn), Time::getMillisecondCounter() });
+            }
+            else
+                Thread::sleep (50);
+        }
 
-        if (takenOver) { conn.release(); continue; }
-        conn->close();
+        // Whoever has sent their request is answered; whoever has gone, or said nothing for too long, is let go.
+        const auto now = Time::getMillisecondCounter();
+        for (size_t i = 0; i < callers.size();)
+        {
+            auto& c = callers[i];
+            const int said = c.sock->waitUntilReady (true, 0);
+            if (said == 0 && now - c.since < silentForMs) { ++i; continue; }
+            if (said == 1)
+            {
+                // A relayed plugin stream takes the socket with it and closes it itself.
+                bool takenOver = false;
+                handle (*c.sock, takenOver);
+                if (takenOver) (void) c.sock.release();
+            }
+            callers.erase (callers.begin() + (std::ptrdiff_t) i);      // the socket closes with it, unless taken over
+        }
     }
 }
 

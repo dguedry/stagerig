@@ -456,6 +456,8 @@ struct Engine::InputRuntime
         std::atomic<int> bars { 0 };
         int64 length = 0, pos = 0, recorded = 0;
         uint8 held[16][128] = {};         // notes the loop is sounding, to let go on a stop
+        uint16 pedalDown[2] = {};         // and its pedals, a bit per channel: sustain (64), sostenuto (66)
+        static constexpr size_t closingRoom = 512;   // kept free while recording, for the releases added when the loop is closed
     } loop;
     std::map<int, std::unique_ptr<ProgramRuntime>> loaded;
     ProgramRuntime* active = nullptr;
@@ -4396,8 +4398,15 @@ void Engine::loopProcess (InputRuntime& in, int numSamples, bool panicNow)
         for (int c = 0; c < 16; ++c)
             for (int k = 0; k < 128; ++k)
                 if (lp.held[c][k]) { in.block.addEvent (MidiMessage::noteOff (c + 1, k), 0); lp.held[c][k] = 0; }
+        // The pedals the loop put down come up with it: a stopped loop holds nothing.
+        for (int which = 0; which < 2; ++which)
+        {
+            for (int c = 0; c < 16; ++c)
+                if ((lp.pedalDown[which] >> c) & 1) in.block.addEvent (MidiMessage::controllerEvent (c + 1, which == 0 ? 64 : 66, 0), 0);
+            lp.pedalDown[which] = 0;
+        }
     };
-    if (panicNow) std::memset (lp.held, 0, sizeof (lp.held));
+    if (panicNow) { std::memset (lp.held, 0, sizeof (lp.held)); lp.pedalDown[0] = lp.pedalDown[1] = 0; }
 
     const double bpm = jmax (20.0, tempoAtomic.load (std::memory_order_relaxed));
     const int64 barSamples = jmax ((int64) 1, (int64) (sampleRate * 60.0 / bpm * jmax (1, beatsPerBarAtomic.load (std::memory_order_relaxed))));
@@ -4439,6 +4448,44 @@ void Engine::loopProcess (InputRuntime& in, int numSamples, bool panicNow)
                         e.at = lp.length - 1;
                 lp.events.erase (std::remove_if (lp.events.begin(), lp.events.end(), [&] (const InputRuntime::Looper::Ev& e) { return e.at >= lp.length; }), lp.events.end());
                 std::stable_sort (lp.events.begin(), lp.events.end(), [] (const InputRuntime::Looper::Ev& a, const InputRuntime::Looper::Ev& b) { return a.at < b.at; });
+                /* Whatever is still down at the end -- a key or the pedal held
+                   through the press that closed the loop, whose release came
+                   after it -- is let go on the last sample. Without this each
+                   pass struck the note again and never released it, and a
+                   pedal recorded down stayed down for good. */
+                {
+                    uint8 down[16][128] = {};
+                    uint16 pedals[2] = {};
+                    for (const auto& e : lp.events)
+                    {
+                        const MidiMessage m (e.data, (int) e.size);
+                        const int c = m.getChannel() - 1;
+                        if (c < 0 || c > 15) continue;
+                        if (m.isNoteOn()) down[c][m.getNoteNumber()] = 1;
+                        else if (m.isNoteOff()) down[c][m.getNoteNumber()] = 0;
+                        else if (m.isController() && (m.getControllerNumber() == 64 || m.getControllerNumber() == 66))
+                        {
+                            auto& bits = pedals[m.getControllerNumber() == 64 ? 0 : 1];
+                            if (m.getControllerValue() >= 64) bits |= (uint16) (1 << c); else bits &= (uint16) ~(1 << c);
+                        }
+                    }
+                    auto add = [&] (const MidiMessage& m)
+                    {
+                        if (lp.events.size() >= lp.events.capacity()) return;       // never allocates here; closingRoom is kept for these
+                        InputRuntime::Looper::Ev e;
+                        e.at = lp.length - 1;
+                        e.size = (uint8) m.getRawDataSize();
+                        std::memcpy (e.data, m.getRawData(), e.size);
+                        lp.events.push_back (e);
+                    };
+                    for (int c = 0; c < 16; ++c)
+                    {
+                        for (int k = 0; k < 128; ++k)
+                            if (down[c][k]) add (MidiMessage::noteOff (c + 1, k));
+                        for (int which = 0; which < 2; ++which)
+                            if ((pedals[which] >> c) & 1) add (MidiMessage::controllerEvent (c + 1, which == 0 ? 64 : 66, 0));
+                    }
+                }
                 lp.bars.store ((int) bars);
                 lp.pos = 0;
                 st = LoopState::playing;
@@ -4462,7 +4509,7 @@ void Engine::loopProcess (InputRuntime& in, int numSamples, bool panicNow)
         {
             const auto m = meta.getMessage();
             if (m.getRawDataSize() > 3 || m.isProgramChange() || m.getChannel() == 0) continue;
-            if (lp.events.size() >= lp.events.capacity()) break;      // full: the loop keeps what it has, never allocates here
+            if (lp.events.size() + InputRuntime::Looper::closingRoom >= lp.events.capacity()) break;      // full: the loop keeps what it has, never allocates here
             InputRuntime::Looper::Ev e;
             e.at = lp.recorded + meta.samplePosition;
             e.size = (uint8) m.getRawDataSize();
@@ -4485,6 +4532,12 @@ void Engine::loopProcess (InputRuntime& in, int numSamples, bool panicNow)
                     {
                         if (m.isNoteOn()) lp.held[m.getChannel() - 1][m.getNoteNumber()] = 1;
                         else if (m.isNoteOff()) lp.held[m.getChannel() - 1][m.getNoteNumber()] = 0;
+                        else if (m.isController() && (m.getControllerNumber() == 64 || m.getControllerNumber() == 66))
+                        {
+                            auto& bits = lp.pedalDown[m.getControllerNumber() == 64 ? 0 : 1];
+                            const auto bit = (uint16) (1 << (m.getChannel() - 1));
+                            if (m.getControllerValue() >= 64) bits |= bit; else bits &= (uint16) ~bit;
+                        }
                     }
                 }
         };
@@ -8436,6 +8489,14 @@ void Engine::processInput (InputRuntime& in, const float* const* audioIn, int nu
             }
             midi = &in.holdBlock;
         }
+        /* What another keyboard was playing on this keyboard's sound of the
+           moment is held here too: its release arrives addressed to "the
+           current sound", which is now the next one. The sound left holding
+           hears it as well, or it would wait for that key for ever. */
+        if (p->holding)
+            for (const auto meta : in.received)
+                if (const auto m = meta.getMessage(); ! m.isNoteOn())
+                    p->received.addEvent (m, meta.samplePosition);
         processProgram (*p, *midi, &p->received, nullptr, nullptr, sound, numSound, numSamples, panicNow, fromTrack);
 
         if (p->holding && ! panicNow && p->anythingHeld()) { ++it; continue; }    // still held: the tail waits
@@ -8507,6 +8568,28 @@ void Engine::runChain (std::vector<std::unique_ptr<EffectRuntime>>& chain, const
     }
 }
 
+/* The notes a row gave out and its pedal, let go one by one on the channels
+   they went out on -- for a row whose notes land where others play too (a
+   MIDI device, another keyboard's sound): every-note-off on all sixteen
+   channels there would cut what the other player is holding. */
+template <typename Slot>
+static void letGoSent (Slot& slot)
+{
+    for (int c = 0; c < 16; ++c)
+    {
+        for (int k = 0; k < 128; ++k)
+            if (auto& sent = slot.sentAs[c][k]; sent != 0)
+            {
+                const int was = sent - 1;
+                sent = 0;
+                slot.midi.addEvent (MidiMessage::noteOff (jlimit (1, 16, was >> 7), was & 127), 0);
+            }
+        if ((slot.sustainSent & (1 << c)) != 0)
+            slot.midi.addEvent (MidiMessage::controllerEvent (c + 1, 64, 0), 0);
+    }
+    slot.sustainSent = 0;
+}
+
 void Engine::runMidiChains (ProgramRuntime& prog, int numSamples, bool notesOffNow, bool panicNow)
 {
     /* Block k of every slot's chain runs at once -- each processor is its own
@@ -8517,14 +8600,14 @@ void Engine::runMidiChains (ProgramRuntime& prog, int numSamples, bool notesOffN
     for (auto& slot : prog.slots) depth = jmax (depth, slot->midiEffects.size());
 
     // One effect that is on: the slot's MIDI through it.
-    auto runOne = [&] (SlotRuntime& slot, EffectRuntime& fx)
+    auto runOne = [&] (SlotRuntime& slot, EffectRuntime& fx, bool ownOnly)
     {
         if (fx.builtIn != nullptr)
         {
             fx.produced.clear();
             fx.builtIn->process (slot.midi, fx.produced, numSamples, sampleRate, tempoAtomic.load (std::memory_order_relaxed));
             slot.midi.swapWith (fx.produced);
-            if (notesOffNow) { fx.builtIn->reset(); addNotesOff (slot.midi, panicNow); }
+            if (notesOffNow) { fx.builtIn->reset(); if (! ownOnly) addNotesOff (slot.midi, panicNow); }
             return;
         }
 
@@ -8547,7 +8630,7 @@ void Engine::runMidiChains (ProgramRuntime& prog, int numSamples, bool notesOffN
         /* A processor need not pass on notes-off it was given (an
            arpeggiator answers with silence, not with CC 123): what comes
            after must hear them all the same. */
-        if (notesOffNow) addNotesOff (slot.midi, panicNow);
+        if (notesOffNow && ! ownOnly) addNotesOff (slot.midi, panicNow);
     };
 
     for (size_t k = 0; k < depth; ++k)
@@ -8572,12 +8655,18 @@ void Engine::runMidiChains (ProgramRuntime& prog, int numSamples, bool notesOffN
                behind; a key still down plays again when it is struck again. */
             const bool switched = fx.bypassedNow != fx.wasBypassed;
             fx.wasBypassed = fx.bypassedNow;
-            if (notesOffNow) fx.out.clear();
+            /* A change of sound lets go of what this sound played. Where the
+               notes land on something others play too -- a send's port, a
+               MIDI device, another keyboard's sound -- that is the notes and
+               pedals that went there, one by one; all-notes-off on every
+               channel is for the sound's own instruments, and for Panic. */
+            const bool ownOnly = notesOffNow && ! panicNow && (fx.send || slot->external || slot->isInputSlot);
+            if (notesOffNow && ! ownOnly) fx.out.clear();
 
             if (fx.send)
             {
                 const int port = fx.outPort.load (std::memory_order_relaxed);
-                if (switched && fx.bypassedNow && port >= 0)
+                if ((ownOnly || (switched && fx.bypassedNow)) && port >= 0)
                     fx.out.letGo ([&] (const MidiMessage& off) { midiOuts.push (port, off, chunkStartMs); });
                 if (fx.bypassedNow || port < 0) continue;
                 // A copy goes out of the port; the MIDI carries on unchanged.
@@ -8585,6 +8674,9 @@ void Engine::runMidiChains (ProgramRuntime& prog, int numSamples, bool notesOffN
                 for (const auto meta : slot->midi)
                 {
                     auto mm = meta.getMessage();
+                    // The sixteen channels' notes-off made for this change stay here: the port has had its own, above.
+                    if (ownOnly && (mm.isAllNotesOff() || mm.isAllSoundOff() || (mm.isController() && mm.getControllerNumber() == 64 && mm.getControllerValue() < 64)))
+                        continue;
                     if (ch > 0 && mm.getChannel() > 0) mm.setChannel (ch);
                     fx.out.note (mm);
                     midiOuts.push (port, mm, chunkStartMs + meta.samplePosition * 1000.0 / sampleRate);
@@ -8593,8 +8685,8 @@ void Engine::runMidiChains (ProgramRuntime& prog, int numSamples, bool notesOffN
             }
 
             if (switched && fx.builtIn != nullptr) fx.builtIn->reset();
-            if (! fx.bypassedNow) runOne (*slot, fx);
-            if (switched)
+            if (! fx.bypassedNow) runOne (*slot, fx, ownOnly);
+            if (switched || ownOnly)
             {
                 fx.produced.clear();
                 fx.out.letGo ([&] (const MidiMessage& off) { fx.produced.addEvent (off, 0); });
@@ -8753,9 +8845,12 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
         prog.clearHeld();
         for (auto& slot : prog.slots)
         {
+            /* A MIDI device's row, or another keyboard's sound: only what this
+               row played there is let go (letGoSent). Panic stops everything. */
+            if (! panicNow && (slot->external || slot->isInputSlot)) letGoSent (*slot);
+            else addNotesOff (slot->midi, panicNow);
             std::memset (slot->sentAs, 0, sizeof (slot->sentAs));
             slot->sustainSent = 0;
-            addNotesOff (slot->midi, panicNow);
         }
         addNotesOff (prog.programMidi, panicNow);
     }
@@ -8862,21 +8957,7 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
     {
         const bool on = slot->enabled.load (std::memory_order_relaxed);
         if (! on && slot->wasOn && (slot->external || slot->isInputSlot))
-        {
-            for (int c = 0; c < 16; ++c)
-            {
-                for (int k = 0; k < 128; ++k)
-                    if (auto& sent = slot->sentAs[c][k]; sent != 0)
-                    {
-                        const int was = sent - 1;
-                        sent = 0;
-                        slot->midi.addEvent (MidiMessage::noteOff (jlimit (1, 16, was >> 7), was & 127), 0);
-                    }
-                if ((slot->sustainSent & (1 << c)) != 0)
-                    slot->midi.addEvent (MidiMessage::controllerEvent (c + 1, 64, 0), 0);
-            }
-            slot->sustainSent = 0;
-        }
+            letGoSent (*slot);
         slot->wasOn = on;
     }
 

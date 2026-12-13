@@ -252,6 +252,17 @@ namespace
 
         bool isDirty() const  { return dirty; }
         File getFile() const  { return file; }
+        String typedText() const  { return editor.getText(); }
+        /** Typing that was not saved yet, put back after the tabs were made again. */
+        void takeTyping (const String& text)
+        {
+            if (kind != "text" && kind != "chordpro") return;
+            editor.setText (text, false);
+            dirty = true;
+            saveBtn.setEnabled (true);
+            showText();
+            layoutText();
+        }
 
         bool save()
         {
@@ -451,6 +462,18 @@ namespace
 
         void rebuildTabs()
         {
+            /* What was typed and not saved goes over to the new tab of the
+               same file: opening a chart of this song again (the window is
+               brought forward, its tabs made again) threw the typing away. */
+            std::vector<std::pair<File, String>> typed;
+            for (auto& p : panes)
+                if (p->isDirty()) typed.emplace_back (p->getFile(), p->typedText());
+            const ScopeGuard putBack { [&]
+            {
+                for (auto& p : panes)
+                    for (auto& [f, text] : typed)
+                        if (p->getFile() == f) p->takeTyping (text);
+            } };
             tabs.clearTabs();
             panes.clear();
             const auto& songs = engine.getSongs();
@@ -472,6 +495,17 @@ namespace
         }
 
         int getSongIndex() const  { return songIndex; }
+
+        void unsavedInto (StringArray& names) const
+        {
+            for (auto& p : panes) if (p->isDirty()) names.add (p->getFile().getFileName());
+        }
+        bool saveAll()
+        {
+            bool ok = true;
+            for (auto& p : panes) if (p->isDirty() && ! p->save()) ok = false;
+            return ok;
+        }
 
         void closeButtonPressed() override
         {
@@ -522,6 +556,20 @@ void showChartViewer (Engine& engine, int songIndex, int chartIndex)
     auto* w = new ChartWindow (engine, songIndex);      // deletes itself when closed
     w->selectChart (chartIndex);
     openWindows.push_back (w);
+}
+
+void unsavedChartEdits (StringArray& names)
+{
+    for (auto& w : openWindows)
+        if (w != nullptr && w->isVisible()) w->unsavedInto (names);
+}
+
+bool saveChartEdits()
+{
+    bool ok = true;
+    for (auto& w : openWindows)
+        if (w != nullptr && w->isVisible() && ! w->saveAll()) ok = false;
+    return ok;
 }
 
 } // namespace perf

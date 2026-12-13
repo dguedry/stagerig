@@ -303,6 +303,26 @@ int main()
             // The parts route answers to its own name only, the one the editing lock knows.
             check (perf::RemoteServer::isEditingRoute ("/api/scene?do=add") && perf::RemoteServer::isEditingRoute ("/api/scene"), "adding a part is editing");
             check (! JSON::parse (ask ("/api/scene/?do=add&t=LAYERS")).hasProperty ("scenes"), "no other spelling of the parts route acts");
+            // Connections that say nothing (a browser's spare ones, or anyone's) hold nobody up.
+            {
+                std::vector<std::unique_ptr<StreamingSocket>> silent;
+                for (int i = 0; i < 8; ++i)
+                {
+                    silent.push_back (std::make_unique<StreamingSocket>());
+                    silent.back()->connect ("127.0.0.1", port, 1000);
+                }
+                const auto before = Time::getMillisecondCounter();
+                const bool answered = JSON::parse (ask ("/api/state?t=LAYERS")).hasProperty ("inputs");
+                const auto took = Time::getMillisecondCounter() - before;
+                check (answered && took < 1000, "eight silent connections ahead of it: answered at once (" + String (took) + " ms)");
+                // Far more than it keeps: still answering, and the oldest were dropped
+                for (int i = 0; i < 80; ++i)
+                {
+                    silent.push_back (std::make_unique<StreamingSocket>());
+                    silent.back()->connect ("127.0.0.1", port, 1000);
+                }
+                check (JSON::parse (ask ("/api/state?t=LAYERS")).hasProperty ("inputs"), "eighty more: still answering");
+            }
             rs.stop();
         }
         else std::cout << "skip instrument switch check (could not bind a port)" << std::endl;

@@ -54,4 +54,10 @@ private:
     refresh. */
 void showMidiEditor (Engine&, int songIndex, int stemIndex, std::function<void()> changed);
 
+/** The MIDI files with note edits in an open editor that are not saved yet, added to `names`
+    (asked before the program closes). */
+void unsavedNoteEdits (juce::StringArray& names);
+/** Saves them all. False when one could not be written. */
+bool saveNoteEdits();
+
 } // namespace perf
