@@ -3549,6 +3549,27 @@ void Engine::setSongChartMoveFrets (int songIndex, int chartIndex, bool moveFret
     listeners.call ([] (Listener& l) { l.setupChanged(); });
 }
 
+void Engine::setSongChartStand (int songIndex, int chartIndex, const String& standName, int part)
+{
+    if (songIndex < 0 || songIndex >= (int) setup.songs.size()) return;
+    auto& charts = setup.songs[(size_t) songIndex].charts;
+    if (chartIndex < 0 || chartIndex >= (int) charts.size() || part >= 64) return;
+    auto& c = charts[(size_t) chartIndex];
+    const auto name = standName.trim().substring (0, 60);
+    if (part < 0)
+    {
+        if (c.stand == name) return;
+        c.stand = name;
+    }
+    else
+    {
+        if (c.partStands[part] == name) return;
+        while (c.partStands.size() <= part) c.partStands.add ({});
+        c.partStands.set (part, name);
+    }
+    listeners.call ([] (Listener& l) { l.setupChanged(); });
+}
+
 void Engine::setSongNotes (int songIndex, const String& notes)
 {
     if (songIndex < 0 || songIndex >= (int) setup.songs.size()) return;

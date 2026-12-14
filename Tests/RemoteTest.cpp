@@ -397,6 +397,19 @@ int main()
                 engine.setSongChartMoveFrets (song, 1, false);
                 check (ask ("/lib/alphatab.js").length() < 200000 && ! ask ("/chart.html").contains ("alphatab.js"), "the tablet is sent pages, never the library that draws them");
                 check (ask ("/chart.html").contains ("function showTab"), "the chart page shows a tab's pages");
+                // Whose chart it is: the tab's second part is the pianist's, and a tablet is told
+                engine.setSongChartStand (song, 1, "Keys", 1);
+                engine.setSongChartStand (song, 1, "  Keys ", 1);
+                gp = tabNow();
+                check (gp["partStands"].size() == 2 && gp["partStands"][0].toString().isEmpty() && gp["partStands"][1].toString() == "Keys" && gp["stand"].isVoid(),
+                       "a part of a tab is given to a stand, and the tablets are told whose it is");
+                engine.setSongChartStand (song, 1, "Horns");
+                check (tabNow()["stand"].toString() == "Horns"
+                       && JSON::parse (ask ("/api/state?t=LAYERS"))["stands"].size() == 2, "...a whole chart too, and the stands in use are listed");
+                engine.setSongChartStand (song, 1, {});
+                engine.setSongChartStand (song, 1, {}, 1);
+                check (JSON::parse (ask ("/api/state?t=LAYERS"))["stands"].isVoid(), "...and given back to everyone, no stand is left");
+                check (ask ("/chart.html").contains ("function standChart") && ask ("/chart.html").contains ("id=\"stand\""), "the chart page asks which stand the tablet is and opens that stand's chart");
                 check (ask ("/chart.html").contains ("id=\"zoomIn\"") && ask ("/chart.html").contains ("function setZoom"), "...and a chart that is a picture can be made larger and smaller");
             }
             // Connections that say nothing (a browser's spare ones, or anyone's) hold nobody up.

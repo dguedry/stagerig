@@ -2084,6 +2084,32 @@ scrolls sideways, and its pages are turned with a tap on the left or right
 third of the page or with **Prev** and **Next**. The chart window on the
 computer has its own **-**, **+** and **Fit**.
 
+**A chart for each player.** A band reads from different pages: the cellist
+wants the cello part, the trumpeter the trumpet's. Give each chart to its
+stand and each tablet opens its own.
+
+- **Say whose a chart is.** Open it in the chart window (**Chart... ▸ Open
+  <name>...**) and choose in **For**, at the top right: pick a stand already
+  in use, or type a new one -- Cello, Trumpet, Violin 1 -- and press Enter.
+  **Everyone** takes it back. For a Guitar Pro tab, which holds the whole band
+  in one file, **For** is for the part shown: choose the part in its box,
+  then whose it is.
+- **Say which stand a tablet is.** On the tablet's chart page, choose it in
+  **I play...** in the bar at the top. The tablet remembers. It appears once a
+  chart has been given to a stand.
+- From then on **Chart** opens that player's chart, and with **Follow** on, when
+  the set moves to the next song the page moves to that player's chart for it.
+  Another chart's tab can still be tapped; it stays until the song changes.
+
+A chart nobody has been named for is found by its name: a file called
+`Superstition - Cello.pdf`, or a tab's part named Cello, is the Cello stand's.
+Say it in **For** when the names do not match (Vln 1, Violin I). When a song
+has nothing for the tablet's stand, the first chart is shown and the title
+says there is no chart for it.
+
+A tablet can also be told its stand by its address: add `&stand=Cello` to the
+link it opens StageRig with, and bookmark that.
+
 The file is copied, not referred to: it goes into a folder beside the setup
 named after it -- `MySetup.stagerig.json` keeps its charts in
 `MySetup.stagerig.charts/` -- so the pair can be moved or backed up

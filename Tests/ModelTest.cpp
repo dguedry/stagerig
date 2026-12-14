@@ -773,6 +773,10 @@ int main()
         const auto back = SongDef::fromVar (a.toVar());
         CHECK (back.charts.size() == 3);
         CHECK (back.charts[2].writtenIn == 9 && back.charts[0].writtenIn == -1);
+        { ChartRef whose { "cello.pdf", "", -1 }; whose.stand = "Cello"; whose.partStands = { "", "Violin 1", "" };       // whose chart it is
+          const auto again = ChartRef::fromVar (whose.toVar());
+          CHECK (again.stand == "Cello" && again.partStands == juce::StringArray ({ "", "Violin 1" }) && ! a.charts[2].toVar().getDynamicObject()->hasProperty ("stand")
+                 && ! a.charts[2].toVar().getDynamicObject()->hasProperty ("partStands")); }
         { ChartRef up { "riff.gp3", "", -1 }; up.moveFrets = true;       // going up, its fret numbers move
           CHECK (ChartRef::fromVar (up.toVar()).moveFrets && ! back.charts[2].moveFrets && ! a.charts[2].toVar().getDynamicObject()->hasProperty ("moveFrets")); }
         CHECK (! a.charts[0].toVar().getDynamicObject()->hasProperty ("writtenIn"));

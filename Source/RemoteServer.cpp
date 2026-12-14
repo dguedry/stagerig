@@ -40,6 +40,9 @@ namespace perf
    every time the app restarts. */
 let token = new URLSearchParams(location.search).get("t") || localStorage.getItem("t") || "";
 if (token) localStorage.setItem("t", token);
+/* Which stand this tablet is (Cello, Trumpet): its chart page opens that stand's charts. Said on the chart page,
+   or in the address (&stand=Cello), so a link or a code handed out with a tablet sets it. */
+{ const st = new URLSearchParams(location.search).get("stand"); if (st !== null) { try { localStorage.setItem("stand", st.trim()); } catch (e) {} } }
 async function api(path, opts) {
   let r;
   try { r = await fetch(path + (path.includes("?") ? "&" : "?") + "t=" + encodeURIComponent(token), opts); }
@@ -2292,6 +2295,8 @@ static const char* kChartHtml = R"HTML(<!DOCTYPE html>
   /* A page that is a picture is as wide as the screen times the zoom chosen on this tablet (the - and + in the bar). */
   #page img { display:block; width:calc(100% * var(--zoom, 1)); max-width:none; height:auto; margin:0 auto; background:#faf4eb; }
   #bar button.zoom { padding:8px 13px; font-size:17px; line-height:1; display:none; }
+  #bar select { background:#0d1c33; color:#e9e4dc; border:0; border-radius:10px; padding:8px 8px; font-size:15px; font-weight:600;
+                max-width:9.5em; display:none; }
   #page iframe { display:block; width:100%; height:calc(100vh - 60px); border:0; background:#faf4eb; }
   #page pre { margin:0; padding:16px; font:15px/1.45 ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap;
               background:#fbf8f1; color:#1b1b1b; min-height:70vh; }
@@ -2315,6 +2320,7 @@ static const char* kChartHtml = R"HTML(<!DOCTYPE html>
   <a id="back" href="/">&#8592; StageRig</a>
   <div id="title"></div>
   <span class="bms" id="bmHost"></span>
+  <select id="stand" title="Which stand this tablet is: its charts open by themselves, song after song"></select>
   <button id="zoomOut" class="zoom" title="Smaller">&#8722;</button>
   <button id="zoomIn" class="zoom" title="Larger">+</button>
   <button id="follow" class="on" title="Move to each song's chart as the set moves">Follow</button>
@@ -2332,6 +2338,43 @@ let follow = true;
 let song = parseInt(new URLSearchParams(location.search).get("song") || "-1", 10);
 let chart = parseInt(new URLSearchParams(location.search).get("c") || "0", 10);
 let pageNo = 1, state = null, shownKey = "";
+
+/* This tablet's stand: the chart that is for it is the one opened, here and each time the set moves to another
+   song. A chart is for a stand because StageRig was told so ("For" in the chart window), or failing that because
+   its name says so; a tab is for it when one of its parts is. A tab tapped by hand stays until the song changes. */
+let myStand = ""; try { myStand = localStorage.getItem("stand") || ""; } catch (e) {}
+let pick = new URLSearchParams(location.search).get("c") === null;      // the chart is still to be chosen for the stand
+const norm = (t) => " " + String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() + " ";
+function standPart(c) {
+  if (!myStand || c.kind !== "guitarpro") return -1;
+  const me = norm(myStand), whose = c.partStands || [];
+  const given = whose.findIndex((x) => x && norm(x) === me);
+  return given >= 0 ? given : (c.parts || []).findIndex((n, k) => !whose[k] && norm(n) === me);
+}
+function standChart(sg) {
+  if (!myStand) return -1;
+  const me = norm(myStand);
+  let i = sg.charts.findIndex((c) => c.stand && norm(c.stand) === me);
+  if (i < 0) i = sg.charts.findIndex((c) => standPart(c) >= 0);
+  if (i < 0) i = sg.charts.findIndex((c) => !c.stand && norm(c.title).includes(me));
+  return i;
+}
+function showStands(s) {
+  const sel = document.getElementById("stand"), names = (s.stands || []).slice();
+  if (myStand && !names.some((n) => norm(n) === norm(myStand))) names.push(myStand);
+  const sig = names.join("\n") + "\n\n" + myStand;
+  if (sel.dataset.sig === sig) return;
+  sel.dataset.sig = sig;
+  sel.innerHTML = "";
+  [["", "I play\u2026"], ...names.map((n) => [n, n])].forEach(([v, name]) => { const o = document.createElement("option"); o.value = v; o.textContent = name; sel.appendChild(o); });
+  sel.value = names.find((n) => norm(n) === norm(myStand)) || "";
+  sel.style.display = names.length ? "block" : "none";
+}
+document.getElementById("stand").onchange = (ev) => {
+  myStand = ev.target.value;
+  try { localStorage.setItem("stand", myStand); } catch (e) {}
+  pick = true; pageNo = 1; shownKey = ""; showChart().then(zoomShown);
+};
 
 /* Zoom, for a chart that is a picture: a PDF's pages, written music, a tab, an image. Kept on this tablet, since
    it is this tablet's screen and this player's eyes; the page scrolls sideways when it is wider than the screen. */
@@ -2397,7 +2440,16 @@ async function showChart() {
     page.innerHTML = '<div id="empty">' + (sg ? "No chart for this song" : "No song is playing") + "</div>";
     shownKey = ""; return;
   }
+  let mine = standChart(sg);
+  if (pick) {
+    /* A tab's parts are known once it is drawn: until then a part that is the stand's by its name cannot be
+       found, so the choice is made again when they arrive. */
+    const waiting = mine < 0 && sg.charts.some((cc) => cc.kind === "guitarpro" && !cc.parts && !cc.error);
+    if (mine >= 0) chart = mine;
+    pick = !!myStand && waiting;
+  }
   if (chart < 0 || chart >= sg.charts.length) chart = 0;
+  if (myStand && mine < 0) document.getElementById("title").textContent = (sg.name || "Untitled") + " \u2013 no chart for " + myStand;
   const c = sg.charts[chart];
   const key = song + "/" + chart + "/" + (c.pages || 0) + "/" + pageNo + "/" + (c["in"] || "") + "/" + (c.error || "") + "/" + (c.from === undefined ? "" : c.from)
               + "/" + (c.pagesBy || []).join(",") + "/" + (c.kind === "guitarpro" ? gpPart(c) + (c.frets ? "m" : "") : "");
@@ -2408,7 +2460,7 @@ async function showChart() {
   if (sg.charts.length > 1) {
     sg.charts.forEach((cc, i) => {
       const b = document.createElement("button"); b.textContent = cc.title; b.className = i === chart ? "on" : "";
-      b.onclick = () => { chart = i; pageNo = 1; shownKey = ""; showChart().then(zoomShown); };
+      b.onclick = () => { chart = i; pick = false; pageNo = 1; shownKey = ""; showChart().then(zoomShown); };
       tabs.appendChild(b);
     });
   }
@@ -2454,9 +2506,12 @@ async function showChart() {
    file often holds the whole band. The part is chosen with the buttons above the page and remembered on this
    tablet; the key the tab is written in is chosen beside them, for everyone (tab files often name none). */
 const gpKeys = ["C / Am", "D\u266d / B\u266dm", "D / Bm", "E\u266d / Cm", "E / C\u266fm", "F / Dm", "F\u266f / D\u266fm", "G / Em", "A\u266d / Fm", "A / F\u266fm", "B\u266d / Gm", "B / G\u266fm"];
-const gpRemembered = (c) => "gpPart:" + c.title + ":" + (c.parts || []).length;
+/* The part chosen by hand is remembered for the stand it was chosen as, so saying "I play Bass" afterwards
+   still opens the bass part. */
+const gpRemembered = (c) => "gpPart:" + c.title + ":" + (c.parts || []).length + (myStand ? ":" + myStand : "");
 function gpPart(c) {
-  const p = parseInt(localStorage.getItem(gpRemembered(c)) || "0", 10);
+  const kept = localStorage.getItem(gpRemembered(c));
+  const p = kept !== null ? parseInt(kept, 10) : standPart(c);
   return p >= 0 && p < (c.parts || []).length ? p : 0;
 }
 function pagesOf(c) { return c && c.kind === "guitarpro" ? ((c.pagesBy || [])[gpPart(c)] || 0) : (c ? c.pages : 0); }
@@ -2537,8 +2592,9 @@ async function refresh() {
     const now = s.playingSong >= 0 ? s.playingSong : -1;    // the rig's answer, in or outside the set list
     if (song < 0) song = now;
     else if (follow && lastPlaying !== null && now >= 0 && now !== lastPlaying && now !== song)
-    { song = now; chart = 0; pageNo = 1; shownKey = ""; }
+    { song = now; chart = 0; pick = true; pageNo = 1; shownKey = ""; }
     lastPlaying = now;
+    showStands(s);
     if (first || s.revision !== rev) { rev = s.revision; shownKey = ""; }
     await showChart();
     zoomShown();
@@ -3201,6 +3257,14 @@ String RemoteServer::stateJson() const
                     co->setProperty ("title", ref.displayName());
                     co->setProperty ("kind", chartKindFor (file));
                     co->setProperty ("url", "/chart/" + String (songIndex) + "/" + String (c));
+                    // Whose it is: a tablet that has said its stand opens that stand's chart (a tab: that stand's part)
+                    if (ref.stand.isNotEmpty()) co->setProperty ("stand", ref.stand);
+                    if (! ref.partStands.isEmpty())
+                    {
+                        Array<var> whose;
+                        for (const auto& name : ref.partStands) whose.add (name);
+                        co->setProperty ("partStands", whose);
+                    }
                     if (chartKindFor (file) == "pdf")
                         co->setProperty ("pages", chartPages (file).size());
                     if (chartKindFor (file) == "guitarpro")
@@ -3285,6 +3349,12 @@ String RemoteServer::stateJson() const
         root->setProperty ("currentSet", engine.getCurrentSet());
         root->setProperty ("currentSong", engine.getCurrentSongInSet());
         root->setProperty ("playingSong", engine.currentSongIndex());        // the song in play, in or outside the set list
+        if (const auto stands = chartStands (songs); ! stands.isEmpty())
+        {
+            Array<var> names;
+            for (const auto& name : stands) names.add (name);
+            root->setProperty ("stands", names);                             // who the charts are for: a tablet says which it is
+        }
     }
     return JSON::toString (var (root.get()), true);
 }

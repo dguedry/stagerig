@@ -209,7 +209,9 @@ other plugin, and it plays sampled instruments itself.
 - **Charts on the stand.** Attach a lead sheet, a scan or a chord chart to a
   song -- PDF, image, text, ChordPro, MusicXML or Guitar Pro -- or type a chord chart in the app,
   with the page beside the text -- and the tablet shows it, turning
-  PDF pages a tap at a time and following the set list from song to song. Files
+  PDF pages a tap at a time and following the set list from song to song. A
+  band's charts can be given to their stands -- Cello, Trumpet, Violin 1 --
+  and each tablet, told which it is, opens its own part for every song. Files
   are kept in a folder beside the setup, so the two travel together.
 - **Play a song in another key tonight**, from the laptop or the tablet: pick
   the key to play in, or go a semitone at a time, and choose what moves -- the

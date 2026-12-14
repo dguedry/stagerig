@@ -187,6 +187,28 @@ namespace
                     status.setText (file.existsAsFile() ? "No program on this computer opens " + file.getFileExtension() + " files."
                                                         : "The file is gone: " + file.getFileName(), dontSendNotification);
             };
+            /* Whose chart this is. A tablet that has said which stand it is opens that stand's chart; for a tab
+               it is the part shown here that is given, since one file holds the band. */
+            addAndMakeVisible (forLabel);
+            forLabel.setText ("For", dontSendNotification);
+            forLabel.setColour (Label::textColourId, textDim);
+            forLabel.setJustificationType (Justification::centredRight);
+            addAndMakeVisible (forBox);
+            forBox.setEditableText (true);
+            forBox.setTooltip ("Whose chart this is: pick a stand or type a new one (Cello, Trumpet). A tablet that says "
+                               "\"I play Cello\" on its chart page opens this one by itself, song after song. For a tab, it is the part shown here");
+            forBox.onChange = [this]
+            {
+                auto name = forBox.getText().trim();
+                if (forBox.getSelectedId() == 1 || name == "Everyone") name = {};
+                {
+                    const ScopedValueSetter<bool> busy (choosingFor, true);
+                    engine.setSongChartStand (songIndex, index, name, kind == "guitarpro" ? tabPart : -1);
+                }
+                showFor (true);
+            };
+            engine.addListener (this);
+            showFor();
             addAndMakeVisible (status);
             status.setColour (Label::textColourId, textDim);
             status.setFont (FontOptions (12.0f));
@@ -230,7 +252,7 @@ namespace
                        and the tablets draw from it too. */
                     addAndMakeVisible (partBox);
                     partBox.setTooltip ("The part of the tab shown in this window");
-                    partBox.onChange = [this] { tabPart = jmax (0, partBox.getSelectedId() - 1); pageNo = 1; loadNotation(); };
+                    partBox.onChange = [this] { tabPart = jmax (0, partBox.getSelectedId() - 1); pageNo = 1; loadNotation(); showFor(); };
                     addAndMakeVisible (writtenLabel);
                     writtenLabel.setText ("Written in", dontSendNotification);
                     writtenLabel.setColour (Label::textColourId, textDim);
@@ -351,6 +373,9 @@ namespace
             }
             openBtn.setBounds (bar.removeFromRight (190));
             bar.removeFromRight (8);
+            forBox.setBounds (bar.removeFromRight (130));
+            forLabel.setBounds (bar.removeFromRight (34));
+            bar.removeFromRight (8);
             status.setBounds (bar);
             r.removeFromTop (2);
             if (kind == "text" || kind == "chordpro")
@@ -408,6 +433,7 @@ namespace
         {
             const auto& songs = engine.getSongs();
             if (songIndex >= (int) songs.size()) return;
+            showFor();
             if (drawn())
             {
                 // The song's key moved, or the key a tab is said to be written in: the pages are drawn from the new one.
@@ -461,6 +487,23 @@ namespace
             partBox.setEnabled (parts.size() > 1);
         }
         bool pictured() const   { return paged() || kind == "image"; }
+
+        /** The stands in their box, and the one this chart (a tab: the part shown) is for. */
+        void showFor (bool afterChoosing = false)
+        {
+            const auto& songs = engine.getSongs();
+            if (songIndex < 0 || songIndex >= (int) songs.size() || index >= (int) songs[(size_t) songIndex].charts.size()) return;
+            if (choosingFor && ! afterChoosing) return;                              // our own change, coming back round
+            if (! afterChoosing && forBox.hasKeyboardFocus (true)) return;          // being typed in
+            const auto& c = songs[(size_t) songIndex].charts[(size_t) index];
+            const auto mine = kind == "guitarpro" ? c.partStands[tabPart] : c.stand;
+            const auto stands = chartStands (songs);
+            forBox.clear (dontSendNotification);
+            forBox.addItem ("Everyone", 1);
+            for (int i = 0; i < stands.size(); ++i) forBox.addItem (stands[i], i + 2);
+            if (mine.isEmpty()) forBox.setSelectedId (1, dontSendNotification);
+            else                forBox.setText (mine, dontSendNotification);
+        }
 
         /** The key written music is drawn in: the song's, as its signature's major key; empty without one. */
         String keyNow() const
@@ -565,7 +608,9 @@ namespace
         ImageView imageView;
         ChartTextView textView;
         TextEditor editor;
-        Label status, writtenLabel;
+        Label status, writtenLabel, forLabel;
+        ComboBox forBox;                           // whose chart it is: a stand, or everyone
+        bool choosingFor = false;
         ComboBox writtenBox, partBox, upBox;       // a tab's: the key it is written in, the part shown here, and what going up does
         int tabPart = 0;
         TabHow tabWritten;                         // how the pages shown were drawn

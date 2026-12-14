@@ -803,6 +803,17 @@ var ChartRef::toVar() const
     if (title.isNotEmpty()) o->setProperty ("title", title);
     if (writtenIn >= 0) o->setProperty ("writtenIn", writtenIn);
     if (moveFrets) o->setProperty ("moveFrets", true);
+    if (stand.isNotEmpty()) o->setProperty ("stand", stand);
+    {
+        int last = partStands.size();
+        while (last > 0 && partStands[last - 1].isEmpty()) --last;
+        if (last > 0)
+        {
+            Array<var> a;
+            for (int i = 0; i < last; ++i) a.add (partStands[i]);
+            o->setProperty ("partStands", a);
+        }
+    }
     return var (o.get());
 }
 
@@ -815,8 +826,23 @@ ChartRef ChartRef::fromVar (const var& v)
         c.title = o->getProperty ("title").toString();
         c.writtenIn = o->hasProperty ("writtenIn") ? jlimit (-1, 11, (int) o->getProperty ("writtenIn")) : -1;
         c.moveFrets = (bool) o->getProperty ("moveFrets");
+        c.stand = o->getProperty ("stand").toString().trim();
+        if (auto* a = o->getProperty ("partStands").getArray())
+            for (const auto& s : *a) { if (c.partStands.size() < 64) c.partStands.add (s.toString().trim()); }
     }
     return c;
+}
+
+StringArray chartStands (const std::vector<SongDef>& songs)
+{
+    StringArray all;
+    for (const auto& sg : songs)
+        for (const auto& c : sg.charts)
+        {
+            if (c.stand.isNotEmpty()) all.addIfNotAlreadyThere (c.stand, true);
+            for (const auto& s : c.partStands) if (s.isNotEmpty()) all.addIfNotAlreadyThere (s, true);
+        }
+    return all;
 }
 
 File chartsFolderFor (const File& setupFile)

@@ -589,6 +589,12 @@ struct ChartRef
     /** A Guitar Pro tab going up to the song's key: false, its frets stay and a capo is marked; true, the fret
         numbers themselves go up and there is no capo. (Going down, the frets come down either way.) */
     bool moveFrets = false;
+    /** Whose chart this is: the stand it is for ("Cello", "Trumpet"), or empty for everyone. A tablet that has
+        said which stand it is opens that stand's chart, on its Chart button and as the set moves on. */
+    juce::String stand;
+    /** For a file that holds several parts (a Guitar Pro tab): the stand each part is for, by part number;
+        empty where none is said, and the part's own name is gone by. */
+    juce::StringArray partStands;
 
     juce::String displayName() const { return title.isNotEmpty() ? title : file; }
 
@@ -599,6 +605,10 @@ struct ChartRef
 /** The sidecar folder for a setup file: MySetup.stagerig.json keeps its
     charts in MySetup.stagerig.charts/, beside it. */
 juce::File chartsFolderFor (const juce::File& setupFile);
+
+struct SongDef;
+/** Every stand the songs' charts are given to, each once, in the order they first appear. */
+juce::StringArray chartStands (const std::vector<SongDef>& songs);
 
 /** How MIDI files were routed before the backing track became an input:
     read from older setups, turned into a track program by

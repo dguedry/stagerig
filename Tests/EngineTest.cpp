@@ -6979,7 +6979,9 @@ int main()
                     CHECK (isGrand (SfzSynth::find (settingsDir, "SalamanderGrandPianoV3", "SalamanderGrandPianoV3.sfz", &standIn)));
                     CHECK (realPack ? standIn.startsWith ("Grand Piano (") : standIn == "Grand Piano (Accurate-Salamander Grand Piano, StageRig Pianos)");
                     // No telling word, but the same kind and two words of the name: still a stand-in
-                    CHECK (isGrand (SfzSynth::find (settingsDir, "YamahaGrandPiano", "x.sfz", &standIn)));
+                    // (the real pack has a Yamaha grand of its own, which is the better answer there)
+                    const auto forYamaha = SfzSynth::find (settingsDir, "YamahaGrandPiano", "x.sfz", &standIn);
+                    CHECK (realPack ? forYamaha.getFileName().contains ("Grand Piano") : isGrand (forYamaha));
                     // One shared word is too little to choose by: nothing, and the player is asked
                     CHECK (SfzSynth::find (settingsDir, "Bosendorfer Piano", "x.sfz", &standIn) == File());
                     CHECK (SfzSynth::find (settingsDir, "Flugelhorn", "x.sfz", &standIn) == File());

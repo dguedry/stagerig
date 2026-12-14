@@ -482,6 +482,9 @@ public:
     void setSongChartWrittenIn (int songIndex, int chartIndex, int majorTonic);
     /** Whether a Guitar Pro chart going up moves its fret numbers (true) or marks a capo (ChartRef::moveFrets). */
     void setSongChartMoveFrets (int songIndex, int chartIndex, bool moveFrets);
+    /** Whose chart it is (ChartRef::stand), or with a part from 0 whose that part of it is (ChartRef::partStands);
+        an empty name gives it back to everyone. */
+    void setSongChartStand (int songIndex, int chartIndex, const juce::String& stand, int part = -1);
 
     /** The file the setup was loaded from or last saved to, or none. The
         charts folder sits beside it, so both the desktop and the tablet
