@@ -865,6 +865,12 @@ public:
         };
         addAndMakeVisible (search);
 
+        // The how-to videos: the one thing in the help that needs a connection.
+        videos.setComponentID ("helpVideos");
+        videos.setTooltip ("Twelve short videos, in order, from a first sound to a full band show (opens YouTube in your browser)");
+        videos.onClick = [] { URL ("https://www.youtube.com/playlist?list=PLc5XG-_7KQ6k").launchInDefaultBrowser(); };
+        addAndMakeVisible (videos);
+
         contents.setColour (ListBox::backgroundColourId, bgPanel);
         contents.setRowHeight (22);
         addAndMakeVisible (contents);
@@ -879,6 +885,7 @@ public:
         auto r = getLocalBounds();
         auto side = r.removeFromLeft (250);
         search.setBounds (side.removeFromTop (34).reduced (8, 5));
+        videos.setBounds (side.removeFromBottom (40).reduced (8, 6));
         contents.setBounds (side.reduced (8, 0));
         viewport.setBounds (r);
         view->setSize (viewport.getWidth() - viewport.getScrollBarThickness(), view->getHeight());
@@ -939,6 +946,7 @@ private:
     std::unique_ptr<ManualView> view;
     Viewport viewport;
     TextEditor search;
+    TextButton videos { "How-to videos" };
     ListBox contents;
     ContentsModel model { *this };
 };
