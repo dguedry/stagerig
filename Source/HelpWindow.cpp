@@ -1,5 +1,4 @@
 #include "HelpWindow.h"
-#include "ExecutablePath.h"
 #include "Theme.h"
 #include "BinaryData.h"
 
@@ -43,7 +42,22 @@ struct Block
 class ManualParser
 {
 public:
-    static Array<Block> parse (const String& markdown, const File& imageDir)
+    /* The manual's pictures are built into the program beside its text
+       (CMakeLists.txt embeds every one the manual names), so the help is
+       whole wherever StageRig is installed, with no connection. */
+    static Image embeddedImage (const String& fileName)
+    {
+        for (int i = 0; i < BinaryData::namedResourceListSize; ++i)
+            if (fileName == BinaryData::getNamedResourceOriginalFilename (BinaryData::namedResourceList[i]))
+            {
+                int size = 0;
+                const auto* data = BinaryData::getNamedResource (BinaryData::namedResourceList[i], size);
+                return ImageFileFormat::loadFrom (data, (size_t) size);
+            }
+        return {};
+    }
+
+    static Array<Block> parse (const String& markdown)
     {
         Array<Block> blocks;
         auto lines = StringArray::fromLines (markdown);
@@ -91,8 +105,7 @@ public:
                                       .upToLastOccurrenceOf (")", false, false);
                 Block b; b.kind = Block::Kind::image;
                 b.text = line.fromFirstOccurrenceOf ("![", false, false).upToFirstOccurrenceOf ("]", false, false);
-                const auto f = imageDir.getChildFile (path);
-                if (f.existsAsFile()) b.image = ImageFileFormat::loadFrom (f);
+                b.image = embeddedImage (File::createFileWithoutCheckingPath (path).getFileName());
                 blocks.add (b);
                 continue;
             }
@@ -835,21 +848,7 @@ public:
         setComponentID ("helpContent");
         const auto markdown = String::createStringFromData (BinaryData::MANUAL_md, BinaryData::MANUAL_mdSize);
 
-        // Images live beside the manual in the source tree. In an installed
-        // build they may not be there, and the manual still reads fine without
-        // them, so a missing image is simply skipped.
-        File imageDir (perf::executableFile());
-        for (int i = 0; i < 6 && imageDir.exists(); ++i)
-        {
-            if (imageDir.getChildFile ("docs/images").isDirectory())
-            {
-                imageDir = imageDir.getChildFile ("docs");
-                break;
-            }
-            imageDir = imageDir.getParentDirectory();
-        }
-
-        view = std::make_unique<ManualView> (ManualParser::parse (markdown, imageDir));
+        view = std::make_unique<ManualView> (ManualParser::parse (markdown));
         viewport.setViewedComponent (view.get(), false);
         viewport.setScrollBarsShown (true, false);
         addAndMakeVisible (viewport);

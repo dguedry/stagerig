@@ -91,8 +91,19 @@ endif()
 message(STATUS "CLAP headers: ${_clap_include}")
 target_include_directories(ClapHeaders INTERFACE "${_clap_include}")
 
+# Every picture the manual shows, so the in-app help is whole when installed.
+file(STRINGS docs/MANUAL.md _manual_image_lines REGEX "^ *!\\[.*\\]\\(images/[^)]+\\)")
+set(_manual_images "")
+foreach(_line IN LISTS _manual_image_lines)
+    string(REGEX REPLACE "^.*\\]\\((images/[^)]+)\\).*$" "docs/\\1" _img "${_line}")
+    list(APPEND _manual_images "${_img}")
+endforeach()
+list(REMOVE_DUPLICATES _manual_images)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS docs/MANUAL.md)
+
 juce_add_binary_data(StageRigAssets
-    SOURCES Resources/stagerig-512.png Resources/stagerig-256.png Resources/stagerig-64.png
+    SOURCES ${_manual_images}
+            Resources/stagerig-512.png Resources/stagerig-256.png Resources/stagerig-64.png
             Resources/stagerig-32.png
             docs/MANUAL.md
             Translations/fr.txt Translations/de.txt
