@@ -764,7 +764,8 @@ Yamaha's eight factory ROMs, the twenty-four VRC voice cartridges and
 GreyMatter's E! card soundbank, from
 <https://yamahablackboxes.com/collection/yamaha-dx7-synthesizer/patches/>.
 Cartridges of your own go in Dexed's cartridge folder
-(`~/.local/share/DigitalSuburban/Dexed/Cartridges`; for the Windows Dexed,
+(`~/.local/share/DigitalSuburban/Dexed/Cartridges`, or under `$XDG_DATA_HOME`
+when that is set; for the Windows Dexed,
 `AppData/Roaming/DigitalSuburban/Dexed/Cartridges` in its Wine prefix), in
 subfolders if you like, and are listed the next time you open **Presets...**.
 Picking a voice gives Dexed that cartridge and voice, and the sound keeps it,

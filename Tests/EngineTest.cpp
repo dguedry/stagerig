@@ -3883,6 +3883,54 @@ int main()
             CHECK (bin != nullptr && bin->getSize() == 4104 && std::memcmp (bin->getData(), syx.getData(), 4104) == 0);
             PluginDescription dx; dx.name = "Dexed"; dx.pluginFormatName = "VST3";
             CHECK (dexedVoicesFor (dx).size() % 32 == 0);      // whatever cartridges this computer has, 32 voices each
+
+            /* Dexed's folder on Linux is $XDG_DATA_HOME/DigitalSuburban/Dexed/Cartridges
+               (else ~/.local/share/...), subfolders and all; an archive bigger than
+               20,000 voices is listed whole; a cartridge with more after its 32 voices
+               (a DX7II supplement) is listed and given to Dexed as its first bank. */
+            const auto hadXdg = SystemStats::getEnvironmentVariable ("XDG_DATA_HOME", {});
+            const auto xdg = dir.getChildFile ("xdg-data");
+            const auto carts = xdg.getChildFile ("DigitalSuburban/Dexed/Cartridges");
+            CHECK (carts.getChildFile ("Mine").createDirectory().wasOk());
+            CHECK (cart.copyFileTo (carts.getChildFile ("Mine/rom1a.syx")));
+            MemoryBlock longer (syx);
+            longer.append ("\xf0\x43\x00\x06\x08\x60\xf7", 7);
+            CHECK (carts.getChildFile ("Mine/dx7ii.syx").replaceWithData (longer.getData(), longer.getSize()));
+            bool copied = carts.getChildFile ("Archive").createDirectory().wasOk();
+            for (int i = 0; i < 700; ++i)
+                copied = cart.copyFileTo (carts.getChildFile ("Archive/bank" + String (i).paddedLeft ('0', 3) + ".syx")) && copied;
+            CHECK (copied);
+            ::setenv ("XDG_DATA_HOME", xdg.getFullPathName().toRawUTF8(), 1);
+            const auto listed = dexedVoicesFor (dx);
+            auto from = [&listed, &carts] (const String& sub)
+            {
+                size_t n = 0;
+                for (const auto& v : listed) if (v.file.isAChildOf (carts.getChildFile (sub))) ++n;
+                return n;
+            };
+            CHECK (from ("Mine") == 64 && from ("Archive") == 700 * 32);
+            bool grouped = false;
+            for (const auto& v : listed)
+                if (v.file == carts.getChildFile ("Mine/rom1a.syx") && v.index == 0)
+                    grouped = v.name == "E.PIANO 1" && v.group == StringArray { "DX7 cartridges", "Mine", "rom1a" };
+            CHECK (grouped);
+            made.reset();
+            CHECK (dexedVoiceState (carts.getChildFile ("Mine/dx7ii.syx"), 0, current, made).wasOk());
+            wrapped = AudioProcessor::getXmlFromBinary (made.getData(), (int) made.getSize());
+            CHECK (wrapped != nullptr && wrapped->getChildByName ("IComponent") != nullptr && inner.fromBase64Encoding (wrapped->getChildByName ("IComponent")->getAllSubText()));
+            dexed = AudioProcessor::getXmlFromBinary (inner.getData(), (int) inner.getSize());
+            NamedValueSet blob2;
+            if (dexed != nullptr && dexed->getChildByName ("dexedBlob") != nullptr) blob2.setFromXmlAttributes (*dexed->getChildByName ("dexedBlob"));
+            CHECK (blob2["sysex"].getBinaryData() != nullptr && blob2["sysex"].getBinaryData()->getSize() == 4104);
+            // A second name for the same folder (a link) lists it once.
+            const auto alias = dir.getChildFile ("xdg-alias");
+            CHECK (xdg.createSymbolicLink (alias, true));
+            ::setenv ("XDG_DATA_HOME", alias.getFullPathName().toRawUTF8(), 1);
+            CHECK (dexedVoicesFor (dx).size() == listed.size());
+            if (hadXdg.isEmpty()) ::unsetenv ("XDG_DATA_HOME");
+            else ::setenv ("XDG_DATA_HOME", hadXdg.toRawUTF8(), 1);
+            xdg.deleteRecursively();
+            alias.deleteFile();
         }
         // A CLAP that keeps its sound the same way takes the chunk as it is; one that does not is left alone
         const MemoryBlock clapNow ("sub3 what it plays now", 22);
