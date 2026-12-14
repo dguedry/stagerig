@@ -5118,6 +5118,9 @@ std::vector<SoundChoice> MainComponent::soundChoicesFor (int input, int program,
     }
     for (const auto& v : voices)
         all.push_back ({ SoundChoice::From::dexed, v.name, v.file.getFileNameWithoutExtension() + ", voice " + String (v.index + 1), v.file, v.index, v.group });
+    // DW-8000 banks for WJ-8000: every patch, by bank and slot; a blank one is INIT.
+    for (const auto& v : dw8000PatchesFor (desc))
+        all.push_back ({ SoundChoice::From::dw8000, v.name, v.file.getFileNameWithoutExtension() + ", program " + String (v.index / 8 + 1) + String (v.index % 8 + 1), v.file, v.index, v.group });
 
     /* The maker's sounds are made for the plugin's VST3 version. Another
        version is offered them only when it reads the same sound (Surge XT's
@@ -5197,11 +5200,14 @@ String MainComponent::giveSound (int input, int program, int slot, const SoundCh
             break;
         case SoundChoice::From::fxp:
         case SoundChoice::From::dexed:
+        case SoundChoice::From::dw8000:
         {
             MemoryBlock now, state;
             auto* p = e.getPlugin (input, program, slot);
             if (p == nullptr || ! p->getState (now, 10000)) { problem = "the plugin did not answer"; break; }
-            const auto r = s.from == SoundChoice::From::fxp ? fxpState (s.file, now, state) : dexedVoiceState (s.file, s.program, now, state);
+            const auto r = s.from == SoundChoice::From::fxp    ? fxpState (s.file, now, state)
+                         : s.from == SoundChoice::From::dw8000 ? dw8000PatchState (s.file, s.program, now, state)
+                                                               : dexedVoiceState (s.file, s.program, now, state);
             problem = r.failed() ? r.getErrorMessage() : e.setPluginState (input, program, slot, -1, state, s.name);
             break;
         }

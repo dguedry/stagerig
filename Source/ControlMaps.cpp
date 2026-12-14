@@ -1,5 +1,7 @@
 #include "ControlMaps.h"
 #include "ClapPluginFormat.h"
+#include <algorithm>
+#include <array>
 #include <cstring>
 #include <map>
 #include <set>
@@ -1294,6 +1296,112 @@ Result dexedVoiceState (const File& f, int index, const MemoryBlock& current, Me
     MemoryBlock raw;
     AudioProcessor::copyXmlToBinary (state, raw);
     return rawSoundToState (static_cast<const uint8*> (raw.getData()), raw.getSize(), current, out);
+}
+
+//==============================================================================
+// WJ-8000: Korg DW-8000 banks
+//==============================================================================
+namespace
+{
+    constexpr int kDw8kPatches = 64, kDw8kParams = 51;
+    constexpr int64 kDw8kFileMax = 64 * 1024;
+    using Dw8kBank = std::array<std::array<uint8, kDw8kParams>, kDw8kPatches>;
+
+    // WJ-8000's blank patch, DW8000Patch::makeInit(): a slot holding it is INIT.
+    constexpr std::array<uint8, kDw8kParams> kDw8kInit {
+        0x01, 0x00, 0x1f, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x28, 0x00,
+        0x00, 0x00, 0x14, 0x05, 0x0f, 0x14, 0x0a, 0x0f, 0x0a, 0x03, 0x03, 0x0f, 0x19, 0x0a, 0x14, 0x0c, 0x03,
+        0x00, 0x0a, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+
+    /* The 64 Data Dumps (F0 42 3n 03 40 <51 bytes> F7) of a bank file, in any
+       layout: the hardware's, with a program change and a write request around
+       each, or the dumps alone. Exactly 64, or it is no bank. */
+    bool dw8000Bank (const File& f, Dw8kBank& bank)
+    {
+        MemoryBlock b;
+        if (f.getSize() < kDw8kPatches * 57 || f.getSize() > kDw8kFileMax || ! f.loadFileAsData (b)) return false;
+        const auto* d = static_cast<const uint8*> (b.getData());
+        const size_t n = b.getSize();
+        int found = 0;
+        for (size_t i = 0; i + 57 <= n; ++i)
+        {
+            if (d[i] != 0xf0) continue;
+            if (d[i + 1] == 0x42 && (d[i + 2] & 0xf0) == 0x30 && d[i + 3] == 0x03 && d[i + 4] == 0x40 && d[i + 56] == 0xf7
+                && std::all_of (d + i + 5, d + i + 56, [] (uint8 v) { return v < 0x80; }))
+            {
+                if (found == kDw8kPatches) return false;
+                std::copy (d + i + 5, d + i + 56, bank[(size_t) found++].begin());
+                i += 56;
+            }
+        }
+        return found == kDw8kPatches;
+    }
+
+    String dw8000SlotName (int index) { return String (index / 8 + 1) + String (index % 8 + 1); }
+
+    File dw8000BankFolder()
+    {
+        const auto xdgData = SystemStats::getEnvironmentVariable ("XDG_DATA_HOME", {});
+        const File dataHome = File::isAbsolutePath (xdgData) ? File (xdgData)
+                                                             : File::getSpecialLocation (File::userHomeDirectory).getChildFile (".local/share");
+        return dataHome.getChildFile ("stagerig/DW-8000 banks");
+    }
+}
+
+std::vector<DexedVoice> dw8000PatchesFor (const PluginDescription& d)
+{
+    std::vector<DexedVoice> out;
+    if (plainWords (d.name) != "wj 8000") return out;
+    const auto root = dw8000BankFolder();
+    if (! root.isDirectory()) return out;
+    auto files = root.findChildFiles (File::findFiles, true, "*.syx;*.SYX");
+    files.sort();
+    for (const auto& f : files)
+    {
+        if (out.size() >= 100000) break;
+        Dw8kBank bank;
+        if (! dw8000Bank (f, bank)) continue;
+        StringArray group { "DW-8000 banks" };
+        for (const auto& part : StringArray::fromTokens (f.getParentDirectory().getRelativePathFrom (root), File::getSeparatorString(), {}))
+            if (part.isNotEmpty() && part != ".") group.add (part);
+        group.add (f.getFileNameWithoutExtension());
+        for (int p = 0; p < kDw8kPatches; ++p)
+            out.push_back ({ f, p, bank[(size_t) p] == kDw8kInit ? String ("INIT") : f.getFileNameWithoutExtension() + " " + dw8000SlotName (p), group });
+    }
+    return out;
+}
+
+Result dw8000PatchState (const File& f, int index, const MemoryBlock& current, MemoryBlock& out)
+{
+    Dw8kBank bank;
+    if (! dw8000Bank (f, bank))
+        return Result::fail (f.getFileName() + " is not a DW-8000 bank (64 patch dumps).");
+    /* WJ-8000's state is its parameters ("DW8000State") and a "PresetBank" of 64
+       slots, each its 51 patch bytes as hex; on loading it plays the bank's
+       currentPreset. The state it has now is kept but for the bank, so its
+       keyboard settings and delay bypass stay as they are. */
+    std::unique_ptr<XmlElement> state;
+    MemoryBlock raw;
+    for (const auto* format : { "VST3", "LV2", "CLAP" })
+        if (state == nullptr && rawSoundFromState (current, format, raw))
+            state = AudioProcessor::getXmlFromBinary (raw.getData(), (int) raw.getSize());
+    if (state == nullptr || ! state->hasTagName ("DW8000State"))
+        state = std::make_unique<XmlElement> ("DW8000State");
+    state->deleteAllChildElementsWithTagName ("PresetBank");
+    auto* bankEl = state->createNewChildElement ("PresetBank");
+    bankEl->setAttribute ("currentPreset", jlimit (0, kDw8kPatches - 1, index));
+    for (int p = 0; p < kDw8kPatches; ++p)
+    {
+        auto* slot = bankEl->createNewChildElement ("Preset");
+        slot->setAttribute ("index", p);
+        slot->setAttribute ("name", bank[(size_t) p] == kDw8kInit ? String ("INIT") : dw8000SlotName (p));
+        StringArray hex;
+        for (auto v : bank[(size_t) p]) hex.add (String::toHexString ((int) v).paddedLeft ('0', 2));
+        slot->setAttribute ("data", hex.joinIntoString (" "));
+    }
+    MemoryBlock made;
+    AudioProcessor::copyXmlToBinary (*state, made);
+    return rawSoundToState (static_cast<const uint8*> (made.getData()), made.getSize(), current, out);
 }
 
 int NksPreset::matches (const PluginDescription& d) const
