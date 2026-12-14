@@ -30,6 +30,6 @@ struct NotationPages
 NotationPages drawMusicXml (const std::string& file, const std::string& toMajorTonic, const std::string& fontFolder, int scalePercent = 100);
 
 /** The same from MusicXML already read, as text: one part taken out of a score (Notation.cpp does that). */
-NotationPages drawMusicXmlText (const std::string& xml, const std::string& toMajorTonic, const std::string& fontFolder);
+NotationPages drawMusicXmlText (const std::string& xml, const std::string& toMajorTonic, const std::string& fontFolder, int scalePercent = 100);
 
 } // namespace perf

@@ -633,6 +633,27 @@ int main()
                 check (perf::makeNotationPages (score, "D", why, 0) && perLine (perf::notationPages (score, "D", 0)[0]) == 2.0, "...and the flute D, two");
                 check (! perf::makeNotationPages (score, "D", why, 7) && why.isNotEmpty(), "a part the score has not got is refused");
 
+                // With a drummer: the drum staff has no key, and is given none when the score is moved to another
+                {
+                    const auto trio = tmp.getChildFile ("trio.musicxml");
+                    String drums = "<part id=\"P3\">";
+                    for (int bar = 1; bar <= 4; ++bar)
+                    {
+                        drums << "<measure number=\"" << bar << "\">";
+                        if (bar == 1) drums << "<attributes><divisions>1</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time>"
+                                               "<clef><sign>percussion</sign><line>2</line></clef></attributes>";
+                        for (int n = 0; n < 4; ++n)
+                            drums << "<note><unpitched><display-step>E</display-step><display-octave>4</display-octave></unpitched><duration>1</duration><type>quarter</type></note>";
+                        drums << "</measure>";
+                    }
+                    trio.replaceWithText (testScoreXml().replace ("<part-group type=\"stop\"", "<score-part id=\"P3\"><part-name>Drums</part-name></score-part><part-group type=\"stop\"")
+                                                        .replace ("</score-partwise>", drums + "</part></score-partwise>"));
+                    check (perf::notationParts (trio).size() == 3 && perf::makeNotationPages (trio, "D", why), "a score with drums is drawn in another key" + (why.isEmpty() ? String() : " (" + why + ")"));
+                    const auto pages = perf::notationPages (trio, "D");
+                    check (pages.size() == 1 && count (pages[0], "class=\"keyAccid\"") == 6, "...the flute's two sharps and the trumpet's four, and none under the drums");
+                    check (perf::makeNotationPages (trio, "D", why, 2) && count (perf::notationPages (trio, "D", 2)[0], "class=\"keyAccid\"") == 0, "the drum part alone has none either");
+                }
+
                 const auto mxl = tmp.getChildFile ("duet.mxl");
                 ZipFile::Builder zip;
                 const String where ("<?xml version=\"1.0\" encoding=\"UTF-8\"?><container><rootfiles><rootfile full-path=\"in/score.xml\"/></rootfiles></container>");

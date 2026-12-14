@@ -11,7 +11,7 @@ namespace perf
 static NotationPages draw (const std::string& source, bool isFile, const std::string& toMajorTonic, const std::string& fontFolder, int scalePercent);
 
 NotationPages drawMusicXml (const std::string& file, const std::string& toMajorTonic, const std::string& fontFolder, int scalePercent)   { return draw (file, true, toMajorTonic, fontFolder, scalePercent); }
-NotationPages drawMusicXmlText (const std::string& xml, const std::string& toMajorTonic, const std::string& fontFolder)                   { return draw (xml, false, toMajorTonic, fontFolder, 100); }
+NotationPages drawMusicXmlText (const std::string& xml, const std::string& toMajorTonic, const std::string& fontFolder, int scalePercent) { return draw (xml, false, toMajorTonic, fontFolder, scalePercent); }
 
 static NotationPages draw (const std::string& source, bool isFile, const std::string& toMajorTonic, const std::string& fontFolder, int scalePercent)
 {

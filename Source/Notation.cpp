@@ -224,6 +224,54 @@ namespace
         return key;
     }
 
+    /* The score with its drum staves' key signatures set so that they come out with none. Moving the score to
+       another key moves every staff's signature by the same step, and a drum staff, which has none, would be
+       given one (three flats under the drums, going from A to C): so it starts the opposite step away. */
+    String withDrumKeysFor (const File& chart, const ScoreParts& sp, const String& toKey)
+    {
+        static const char* const majors[] = { "C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B" };
+        static const int sharps[] = { 0, -5, 2, -3, 4, -1, -6, 1, -4, 3, -2, 5 };
+        int to = 99;
+        for (int i = 0; i < 12; ++i) if (toKey == majors[i]) to = sharps[i];
+        auto root = parseXML (scoreText (chart));
+        if (root == nullptr || to == 99) return {};
+
+        // The step is reckoned from the first key signature in the file
+        int from = 0;
+        if (const auto* first = root->getChildByName ("part"))
+            if (const auto* bar = first->getChildByName ("measure"))
+                for (const auto* attrs : bar->getChildWithTagNameIterator ("attributes"))
+                    if (const auto* key = attrs->getChildByName ("key")) { from = key->getChildElementAllSubText ("fifths", "0").getIntValue(); break; }
+        int start = from - to;
+        while (start > 6)  start -= 12;
+        while (start < -6) start += 12;
+
+        for (auto* part : root->getChildWithTagNameIterator ("part"))
+        {
+            const int at = sp.ids.indexOf (part->getStringAttribute ("id"));
+            if (at < 0 || ! sp.unpitched[at]) continue;
+            bool said = false;
+            for (auto* bar : part->getChildWithTagNameIterator ("measure"))
+                for (auto* attrs : bar->getChildWithTagNameIterator ("attributes"))
+                {
+                    while (auto* key = attrs->getChildByName ("key")) attrs->removeChildElement (key, true);
+                    if (said) continue;
+                    said = true;
+                    auto* key = new XmlElement ("key");
+                    key->createNewChildElement ("fifths")->addTextElement (String (start));
+                    int where = 0;                              // a key comes after the divisions and before the time
+                    if (attrs->getChildByName ("divisions") != nullptr)
+                    {
+                        int n = 0;
+                        for (auto* e = attrs->getFirstChildElement(); e != nullptr; e = e->getNextElement(), ++n)
+                            if (e->hasTagName ("divisions")) where = n + 1;
+                    }
+                    attrs->insertChildElement (key, where);
+                }
+        }
+        return root->toString (XmlElement::TextFormat().singleLine());
+    }
+
     /* The score with one part left in it. */
     String onePartOf (const File& chart, const String& id)
     {
@@ -355,10 +403,16 @@ bool makeNotationPages (const File& chart, const String& key, String& error, int
         const auto sp = scoreParts (chart);
         const auto fontPath = fonts.getFullPathName().toStdString();
         if (part < 0)
+        {
             /* A score of many instruments is drawn with smaller staves, as a printed full score is: a line holds
                more bars and a page more of the band. */
-            made = drawMusicXml (chart.getFullPathName().toStdString(), writtenKeyFor (key, sp.chromatic.isEmpty() ? 0 : sp.chromatic[0]).toStdString(), fontPath,
-                                 sp.ids.size() >= 9 ? 55 : sp.ids.size() >= 5 ? 70 : 100);
+            const auto toKey = writtenKeyFor (key, sp.chromatic.isEmpty() ? 0 : sp.chromatic[0]).toStdString();
+            const int size = sp.ids.size() >= 9 ? 55 : sp.ids.size() >= 5 ? 70 : 100;
+            String noDrumKeys;
+            if (! toKey.empty() && sp.unpitched.contains (true)) noDrumKeys = withDrumKeysFor (chart, sp, String (toKey));
+            made = noDrumKeys.isNotEmpty() ? drawMusicXmlText (noDrumKeys.toStdString(), toKey, fontPath, size)
+                                           : drawMusicXml (chart.getFullPathName().toStdString(), toKey, fontPath, size);
+        }
         else if (part >= sp.ids.size())
             made.error = "The score has no such part";
         else if (const auto one = onePartOf (chart, sp.ids[part]); one.isEmpty())

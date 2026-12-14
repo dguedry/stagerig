@@ -495,6 +495,48 @@ one: tick **Its own tab** for those, and the button opens them in a browser tab
 instead. To try it without a mixer, Soundcraft's online demo of the Ui24R's
 page works: `https://www.soundcraft.com/ui24-software-demo/mixer.html`.
 
+### Charts: each player's own page
+
+A song's charts are files in a folder beside the setup, and the tablet's
+**Chart** button opens them on a page of their own that follows the set list.
+What kind of file it is decides how it is shown:
+
+| Chart | How it is shown | Follows the song's key |
+|---|---|---|
+| PDF | Turned into page pictures once, then turned a page at a time | No: it is a picture |
+| Image, plain text | As it is | No |
+| ChordPro (`.cho`, `.crd`, `.chopro`) | Chords set above the words | Yes: the chords move |
+| MusicXML (`.musicxml`, `.mxl`, `.xml`) | Drawn as pages of notation by StageRig | Yes: notes, signature, chord symbols |
+| Guitar Pro (`.gp`, `.gpx`, `.gp5`, `.gp4`, `.gp3`) | Drawn as pages of notation and tablature by StageRig | Yes: a capo or moved frets going up, lower frets going down |
+
+Written music and tabs are drawn on the computer, not on the tablet: the pages
+are made the first time a key is asked for, kept beside the file, and sent to
+every tablet as pictures. Nothing is installed on the tablets and no internet
+is needed. Written music comes out the size of a printed page; **-** and **+**
+on the chart page make it larger or smaller on that tablet.
+
+**One file for the band.** A MusicXML score of several instruments is shown
+whole (drawn smaller, as a printed full score is) or one instrument at a time,
+and a Guitar Pro tab one part at a time, chosen with buttons above the page.
+A part for a transposing instrument is drawn in the key its player reads: for
+a song in C, a B flat trumpet's is in D and an alto saxophone's in A.
+
+**Each tablet opens its own part.** Three steps:
+
+1. In the chart window (**Chart... ▸ Open <name>...** under the songs list),
+   choose whose the chart is in **For**: pick a stand or type a new one --
+   Cello, Trumpet, Violin 1. For a score or a tab, choose the part in its box
+   first; **For** then speaks of that part.
+2. On each tablet's chart page, choose the stand in **I play...**. The tablet
+   remembers it. (Or add `&stand=Cello` to the address the tablet opens.)
+3. Press **Chart**. The tablet opens that stand's chart, and with **Follow** on
+   it moves to that stand's chart for each song as the set goes on.
+
+Where nobody has been named, a chart or part is found by its name: a file
+called `Superstition - Cello.pdf`, or a part named Cello, is the Cello
+stand's. When a song has nothing for a stand, its first chart is shown and the
+title says so. The [manual](docs/MANUAL.md#charts-on-the-stand) has the rest.
+
 ### The plugin itself, on the stand
 
 The tablet opens on the set list: the song you are on in large type with what
@@ -622,6 +664,7 @@ The helper is looked for via `$STAGERIG_PLUGIN_HOST`, then next to the
 - `Source/Ipc/Protocol.*` – shared-memory layout and framing shared by both executables.
 - `Source/PluginHostProcess/PluginHostMain.cpp` – the `stagerig-plugin-host` executable.
 - `Source/MainComponent.*` – the UI (inputs, sounds, slots, mappings panels).
+- `Source/Charts.*`, `Source/ChartViewer.*` – chart files and the chart window; `Source/Notation.*` – pages of written music and tabs, kept beside the file (one part out of a score, a transposing part's key); `Source/NotationEngine.*` – the doorway to Verovio; `Source/TabEngine.*`, `Source/TabPages.*`, `Resources/tab/driver.js` – alphaTab run in QuickJS and its drawing made into pages; `Source/NotationPaint.*` – painting those pages in the chart window.
 - `Source/KeyboardPanel.h` – on-screen keyboard and test controllers.
 - `Source/ParamPicker.h` – searchable parameter picker; `Source/AudioSettingsComponent.h` – the Audio window.
 - `Source/LowLatency.*` – PipeWire JACK preload, quantum control, realtime checks.
