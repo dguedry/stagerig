@@ -50,6 +50,7 @@ public:
     /** Called when the setup changes underneath us -- a song selected from the
         tablet, a footswitch step, a file opened. */
     void refresh();
+    void keepChosenInView();          // moves the lists to show the chosen song, when another has been chosen
 
 private:
     // ListBoxModel: one model serves both lists, told apart by which box asks.

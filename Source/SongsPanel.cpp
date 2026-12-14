@@ -241,6 +241,7 @@ void SongsPanel::resized()
 
     toSetBtn.setBounds (setButtons.removeFromLeft (setButtons.getWidth() * 60 / 100).reduced (1, 0));
     fromSetBtn.setBounds (setButtons.reduced (1, 0));
+    keepChosenInView();
 }
 
 //==============================================================================
@@ -305,18 +306,26 @@ void SongsPanel::refresh()
     }
     /* The chosen song is kept in view: when another is chosen -- here, from a footswitch, from the tablet -- the
        list moves to it. Only then, so that scrolling the list to look for something is not undone. */
-    if (selectedSong != songLastInView)
+    keepChosenInView();
+    songsList.repaint();
+    setList.repaint();
+}
+
+void SongsPanel::keepChosenInView()
+{
+    /* Not before the lists have a size: a list with no height reckons the row to be below it and moves down a
+       row, which at the start hid the first song. It is done when they are laid out (resized). */
+    if (songsList.getHeight() > songsList.getRowHeight() && selectedSong != songLastInView)
     {
         songLastInView = selectedSong;
         if (const int row = rowOfSong (selectedSong); row >= 0) songsList.scrollToEnsureRowIsOnscreen (row);
     }
-    if (const int pos = engine.getCurrentSongInSet(); pos != setPosLastInView || set != setLastInView)
+    const int set = engine.getCurrentSet(), pos = engine.getCurrentSongInSet();
+    if (setList.getHeight() > setList.getRowHeight() && (pos != setPosLastInView || set != setLastInView))
     {
         setPosLastInView = pos; setLastInView = set;
         if (pos >= 0) setList.scrollToEnsureRowIsOnscreen (pos);
     }
-    songsList.repaint();
-    setList.repaint();
 }
 
 int SongsPanel::rowOfSong (int songIndex) const
