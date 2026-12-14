@@ -140,6 +140,7 @@ public:
 private:
 
     int selectedSong = -1;        // index into engine.getSongs()
+    int songLastInView = -2, setPosLastInView = -2, setLastInView = -2;   // what the lists were last moved to show
     int songLastUp = -2;          // the song in play when the list was last drawn: a new one is chosen too
     int selectedInSet = -1;       // position within the current set
 

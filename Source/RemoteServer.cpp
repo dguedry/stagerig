@@ -1711,6 +1711,14 @@ function renderSets(s) {
   wrap.appendChild(where);
 
   commit();
+  /* The song in play is kept in view: when another comes up -- a tap here, a footswitch, another tablet -- the
+     list moves to it. Only then, so that scrolling the list to look ahead is not undone a moment later. */
+  const lit = s.playingSong + ":" + s.currentSong + ":" + s.currentSet;
+  if (lit !== renderSets.lit) {
+    const row = document.querySelector("button.song.on");
+    if (!row || row.offsetParent !== null) renderSets.lit = lit;        // (on another tab now: moved to when the list is next drawn in view)
+    if (row && row.offsetParent !== null) row.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
 }
 
 /* The audio inputs' meters. Polled only while the page is showing one, ten

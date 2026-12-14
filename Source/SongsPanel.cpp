@@ -303,6 +303,18 @@ void SongsPanel::refresh()
         if (row >= 0) songsList.selectRow (row, true);
         else songsList.deselectAllRows();
     }
+    /* The chosen song is kept in view: when another is chosen -- here, from a footswitch, from the tablet -- the
+       list moves to it. Only then, so that scrolling the list to look for something is not undone. */
+    if (selectedSong != songLastInView)
+    {
+        songLastInView = selectedSong;
+        if (const int row = rowOfSong (selectedSong); row >= 0) songsList.scrollToEnsureRowIsOnscreen (row);
+    }
+    if (const int pos = engine.getCurrentSongInSet(); pos != setPosLastInView || set != setLastInView)
+    {
+        setPosLastInView = pos; setLastInView = set;
+        if (pos >= 0) setList.scrollToEnsureRowIsOnscreen (pos);
+    }
     songsList.repaint();
     setList.repaint();
 }
