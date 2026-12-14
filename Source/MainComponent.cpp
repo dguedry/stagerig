@@ -5278,8 +5278,10 @@ void MainComponent::showSoundsFor (int slot)
         return SoundChoice { SoundChoice::From::kept, file.getFileNameWithoutExtension(), {}, file, -1, { "Kept by you" } };
     };
     cb.forget = [] (const SoundChoice& s) { return s.file.deleteFile(); };
+    cb.hideBlanks = [sp] (bool hide) { if (sp != nullptr) sp->settings.setValue ("hideInitPresets", hide); };
 
-    theme::launchDialog (new SoundBrowser (std::move (all), def.soundName, pluginName, std::move (cb)), title, 0, 0);
+    theme::launchDialog (new SoundBrowser (std::move (all), def.soundName, pluginName, std::move (cb),
+                                           settings.getBoolValue ("hideInitPresets", false)), title, 0, 0);
 }
 
 void MainComponent::showPedals()
@@ -6786,7 +6788,10 @@ bool MainComponent::startRemote()
                                                  : sd.soundName.isNotEmpty() ? sd.soundName : sd.plugin.name);
             o->setProperty ("program", program);
             Array<var> list;
-            for (const auto& c : soundChoicesFor (input, program, slot))
+            // As on the computer's Presets...: Hide INIT leaves out blank presets. Choosing below asks for the same list.
+            auto choices = soundChoicesFor (input, program, slot);
+            if (settings.getBoolValue ("hideInitPresets", false)) choices = withoutBlankPresets (std::move (choices));
+            for (const auto& c : choices)
             {
                 DynamicObject::Ptr e (new DynamicObject());
                 e->setProperty ("name", c.name);
@@ -6804,7 +6809,8 @@ bool MainComponent::startRemote()
             const auto& inputs = engine.getSetup().inputs;
             // A tap that arrives after the program changed belongs to the old one.
             if (input < 0 || input >= (int) inputs.size() || inputs[(size_t) input].currentProgram != program) return "The program changed: open Sounds again.";
-            const auto all = soundChoicesFor (input, program, slot);
+            auto all = soundChoicesFor (input, program, slot);
+            if (settings.getBoolValue ("hideInitPresets", false)) all = withoutBlankPresets (std::move (all));
             const SoundChoice* pick = index >= 0 && index < (int) all.size() && all[(size_t) index].name == name ? &all[(size_t) index] : nullptr;
             if (pick == nullptr) for (const auto& c : all) if (c.name == name) { pick = &c; break; }
             if (pick == nullptr) return name + " is not in the list any more.";

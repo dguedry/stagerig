@@ -17,6 +17,7 @@
 #include "DecentSampler.h"
 #include "MidiEditor.h"
 #include "StagePanel.h"
+#include "SoundBrowser.h"
 #include "PanelParams.h"
 #include "PropertyExchange.h"
 #include "PluginWatch.h"
@@ -1524,6 +1525,67 @@ static int probeMidi2()
     return 0;
 }
 
+/* Presets...: blank presets (INIT) are hidden when asked, everywhere but a kept
+   one; the keys move through the groups from wherever the focus is. */
+static void testSoundBrowser()
+{
+    CHECK (isBlankPresetName ("INIT") && isBlankPresetName (" init voice ") && isBlankPresetName ("Init"));
+    CHECK (! isBlankPresetName ("Init Saw") && ! isBlankPresetName ("INITIAL") && ! isBlankPresetName (""));
+
+    std::vector<SoundChoice> all;
+    auto voice = [&all] (const String& bank, const String& name)
+    { all.push_back ({ SoundChoice::From::dexed, name, {}, {}, -1, { "DX7 cartridges", bank } }); };
+    for (int i = 0; i < 20; ++i) voice ("Alpha", "A" + String (i));
+    voice ("Alpha", "INIT");
+    voice ("Alpha", "INIT VOICE");
+    for (int i = 0; i < 10; ++i) voice ("Beta", "B" + String (i));
+    for (int i = 0; i < 5; ++i) voice ("Blank", "INIT");
+    auto withKept = all;
+    withKept.push_back ({ SoundChoice::From::kept, "INIT", {}, {}, -1, { "Kept by you" } });
+    const auto slim = withoutBlankPresets (withKept);
+    CHECK (slim.size() == 31 && slim.back().from == SoundChoice::From::kept);     // 20 + 10 + the kept INIT
+
+    StringArray played;
+    SoundBrowser::Callbacks cb;
+    cb.choose = [&played] (const SoundChoice& c) { played.add (c.name); };
+    bool saved = false;
+    cb.hideBlanks = [&saved] (bool on) { saved = on; };
+
+    SoundBrowser shownAll (all, {}, "Dexed", cb, false);
+    shownAll.setSize (480, 600);
+    // DX7 cartridges' banks, in the order they come.
+    auto groups = shownAll.lines();
+    CHECK (groups.contains ("Blank"));
+
+    SoundBrowser hidden (all, {}, "Dexed", cb, true);
+    hidden.setSize (480, 600);
+    auto top = hidden.lines();
+    CHECK (! top.contains ("Blank"));                    // a bank of nothing but INIT is gone
+    // Down to the first group, Right into it, and on through its sounds.
+    const int alpha = top.indexOf ("Alpha");
+    CHECK (alpha > 0);
+    while (hidden.selectedLine() < alpha) hidden.navigate (KeyPress (KeyPress::downKey));
+    CHECK (hidden.selectedLine() == alpha);
+    CHECK (hidden.navigate (KeyPress (KeyPress::rightKey)));
+    auto inside = hidden.lines();
+    CHECK (inside.contains ("A0") && inside.contains ("A19") && ! inside.contains ("INIT") && ! inside.contains ("INIT VOICE"));
+    CHECK (inside.size() == 2 + 20);                     // the sound before, the way out, its 20 voices
+    played.clear();
+    hidden.navigate (KeyPress (KeyPress::downKey));
+    hidden.navigate (KeyPress (KeyPress::downKey));
+    CHECK (played == StringArray ({ "A0", "A1" }));
+    hidden.navigate (KeyPress (KeyPress::endKey));
+    CHECK (played[played.size() - 1] == "A19");
+    // Left comes back out, resting on the group it left.
+    CHECK (hidden.navigate (KeyPress (KeyPress::leftKey)));
+    CHECK (hidden.lines() == top && hidden.selectedLine() == alpha);
+    // Return goes in too; Backspace comes out.
+    CHECK (hidden.navigate (KeyPress (KeyPress::returnKey)) && hidden.lines() == inside);
+    CHECK (hidden.navigate (KeyPress (KeyPress::backspaceKey)) && hidden.lines() == top);
+    CHECK (! hidden.navigate (KeyPress ('a')));          // typing is the search box's
+    CHECK (! saved);
+}
+
 int main()
 {
     ScopedJuceInitialiser_GUI init;
@@ -1561,6 +1623,7 @@ int main()
                                 .getChildFile ("StageRigEngineTest-" + String (Time::currentTimeMillis()));
     scratchDir.createDirectory();
     struct ScratchCleanup { File d; ~ScratchCleanup() { d.deleteRecursively(); } } scratchCleanup { scratchDir };
+    testSoundBrowser();
     TemporaryFile settingsTmp (scratchDir.getChildFile ("test.settings"));
     PropertiesFile::Options opts;
     opts.applicationName = "StageRigEngineTest";
