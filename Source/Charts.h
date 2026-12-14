@@ -58,8 +58,10 @@ int chordProKeyRoot (const juce::String& text);
     minor key, 0 for a major one, and -1 to take the chart's key as it is said. */
 int chordProKeyRootAs (const juce::String& text, int asMinor);
 
-/** A chord name moved by `semitones` -- its root and any slash bass, the rest of the name kept -- spelt with flats or sharps. "N.C." and the like come back as they are. */
-juce::String transposeChordName (const juce::String& chord, int semitones, bool flats);
+/** A chord name moved by `semitones` -- its root and any slash bass, the rest of the name kept -- spelt with flats or sharps. "N.C." and the like come back as they are.
+    Given the key it lands in (`keyMajorRoot`, the major of that key: C for A minor), a chord outside the scale of a
+    sharp key is spelt as players write it: Bb in C, not A#; the leading tone of a minor key stays sharp. */
+juce::String transposeChordName (const juce::String& chord, int semitones, bool flats, int keyMajorRoot = -1, bool keyMinor = false);
 
 /** The chart with every [chord] moved from the key it names to `toRoot`, and its {key:} line following.
     Unchanged when it names no key, or is in that key already. The words are never touched. `toMinor` says

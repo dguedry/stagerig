@@ -884,6 +884,11 @@ int main()
               CHECK (chordProKeyRootAs (sept, 0) == 9 && chordProKeyRootAs (sept, 1) == 6 && chordProKeyRootAs (sept, -1) == 6 && chordProKeyRootAs ("{key: C}", 1) == 9);
               CHECK (transposeChordPro (sept, 9, false, 0) == sept);                                                              // the song is in A
               CHECK (transposeChordPro (sept, 0, false, 0) == "{key: Am}\n[Fmaj7]Do you re[Em7]mem[Dm7]ber");                    // tonight in C: up a minor third
+              // A chord outside the scale takes the key's usual spelling: G in A is Bb in C, not A#; in D it is C; the raised fourth stays sharp.
+              CHECK (transposeChordPro ("{key: A}\n[Gmaj7/A]x [D#dim]y [F]z", 0, false, 0) == "{key: C}\n[Bbmaj7/C]x [F#dim]y [Ab]z");
+              CHECK (transposeChordPro ("{key: A}\n[G]x [C]y", 7, false, 0) == "{key: G}\n[F]x [Bb]y");
+              CHECK (transposeChordPro ("{key: Cm}\n[Bdim]x [G7]y [Db]z", 9, false) == "{key: Am}\n[G#dim]x [E7]y [Bb]z");     // a minor key's leading tone stays sharp
+              CHECK (transposeChordName ("G", 3, false) == "A#" && transposeChordName ("G", 3, false, 0) == "Bb");
               CHECK (transposeChordPro (sept, 6, false, 1) == sept && transposeChordPro ("{key: A}\n[D]x", 6, false, 1) == "{key: A}\n[D]x"); }
             // ...as with a chart made from copied text, whose key is a guess: a verse that never lands on A is taken for F sharp minor
             { const juce::String copied ("[Verse 1]\n         Dmaj7  C#m7  Bm7\nDo you remember\n    C#m7 F#m7             Dmaj7  C#m7  Bm7\nthe 21st night of September?\n"

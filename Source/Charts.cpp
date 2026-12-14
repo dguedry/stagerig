@@ -169,15 +169,22 @@ int chordProKeyRootAs (const String& text, int asMinor)
     return -1;
 }
 
-String transposeChordName (const String& chord, int semitones, bool flats)
+String transposeChordName (const String& chord, int semitones, bool flats, int keyMajorRoot, bool keyMinor)
 {
     /* A note written sharp stays sharp, written flat stays flat -- the
        leading tone in D minor is C#, whatever the key signature says -- and
        a natural takes the key's spelling. */
-    auto spelt = [flats] (const String& written, int length, int pc)
+    /* In a key that takes sharps (or none), a chord written on a natural can
+       still land outside the scale: G in A, moved to C, is the flat seventh,
+       and a player expects Bb there, not A#. So the flat second, third, sixth
+       and seventh of the key are spelt flat; the raised fourth stays sharp,
+       and in a minor key so does its leading tone (G# in A minor). */
+    auto spelt = [flats, keyMajorRoot, keyMinor] (const String& written, int length, int pc)
     {
         const bool sharp = length == 2 && written[1] == '#', flat = length == 2 && written[1] == 'b';
-        return noteNameFor (pc, sharp ? false : flat ? true : flats);
+        if (sharp || flat || flats || keyMajorRoot < 0) return noteNameFor (pc, sharp ? false : flat ? true : flats);
+        const int degree = ((pc - keyMajorRoot) % 12 + 12) % 12;
+        return noteNameFor (pc, degree == 1 || degree == 3 || degree == 10 || (degree == 8 && ! keyMinor));
     };
     int n;
     const int root = rootAtHead (chord, n);
@@ -200,6 +207,9 @@ String transposeChordPro (const String& text, int toRoot, bool flats, int toMino
     const int from = chordProKeyRootAs (text, toMinor);
     if (from < 0 || toRoot < 0 || from == ((toRoot % 12 + 12) % 12)) return text;
     const int delta = ((toRoot - from) % 12 + 12) % 12;
+    // The key the chords land in, as its major (C for A minor): it decides how a note outside the scale is spelt.
+    const bool minor = toMinor >= 0 ? toMinor != 0 : chordProKeyRootAs (text, 0) != chordProKeyRootAs (text, -1);
+    const int major = ((toRoot + (minor ? 3 : 0)) % 12 + 12) % 12;
 
     String out;
     int pos = 0;
@@ -214,7 +224,7 @@ String transposeChordPro (const String& text, int toRoot, bool flats, int toMino
             // {key: G} -> {key: Bb}; a minor key keeps its "m" and whatever else follows the note.
             const String head = line.upToFirstOccurrenceOf (":", true, false);
             const String value = t.substring (1, t.length() - 1).fromFirstOccurrenceOf (":", false, false).trim();
-            out += head + " " + transposeChordName (value, delta, flats) + "}";
+            out += head + " " + transposeChordName (value, delta, flats, major, minor) + "}";
         }
         else
         {
@@ -225,7 +235,7 @@ String transposeChordPro (const String& text, int toRoot, bool flats, int toMino
                 if (open < 0) { out += line.substring (p); break; }
                 const int close = line.indexOfChar (open, ']');
                 if (close < 0) { out += line.substring (p); break; }
-                out += line.substring (p, open + 1) + transposeChordName (line.substring (open + 1, close), delta, flats) + "]";
+                out += line.substring (p, open + 1) + transposeChordName (line.substring (open + 1, close), delta, flats, major, minor) + "]";
                 p = close + 1;
             }
         }

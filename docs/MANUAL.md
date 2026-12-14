@@ -2009,6 +2009,9 @@ status line shows which.
 
 ## Charts on the stand
 
+*On video:* [A Chart for Every Player](https://youtu.be/N4lTiARZYxc) puts a chord chart, a score and a
+guitar tab on one song, gives the trumpet its own part, and moves all three to another key.
+
 A song can carry its sheet music -- a lead sheet, a scan, a typed chord
 chart -- and the tablet shows it. Press **Chart... ▸ Attach a file...** under
 the songs list, or drop a file onto a song. PDF, PNG, JPEG, GIF and WebP are
@@ -2018,7 +2021,8 @@ words. A ChordPro chart that names its key (`{key: G}`) is shown in the
 song's key when the song has one (**Key...** on the song) -- in the key it is
 played in, when its transpose moves the chart: the chords are
 moved, the words are not, and the file is left as written, so one chart
-serves the song in any key. A song may have several; they appear as tabs. **Chart... ▸ Remove
+serves the song in any key. A chord outside the key's scale is spelt the
+way players write it: G in the key of A becomes B♭ in C, not A♯. A song may have several; they appear as tabs. **Chart... ▸ Remove
 <name>** takes one off the song.
 
 **Written music that follows the key.** A MusicXML file (`.musicxml`, `.mxl`,
