@@ -1,5 +1,4 @@
 #include "MainComponent.h"
-#include "ChartViewer.h"
 #include "OpenOutside.h"
 #include "VelocityCurveEditor.h"
 #include "OptionsWindow.h"
@@ -4440,14 +4439,6 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     remoteBtn.setColour (TextButton::buttonOnColourId, accentDim);
     remoteBtn.setTooltip ("Tablets: control StageRig from a tablet on the same wifi, and the bookmarks every tablet shows");
     remoteBtn.onClick = [this] { showTablets(); };
-    /* A chart window shows a Guitar Pro chart in this computer's browser, on the tablet page: the
-       address is this computer's own, so it works with no network, and only while the tablets are on. */
-    perf::setChartPageAddress ([this] (int song, int chart) -> String
-    {
-        if (remote == nullptr || ! remote->isRunning() || remote->getToken().isEmpty()) return {};
-        return "http://127.0.0.1:" + String (remote->getPort()) + "/chart.html?song=" + String (song)
-                 + "&c=" + String (chart) + "&t=" + URL::addEscapeChars (remote->getToken(), true);
-    });
 
     /* Tempo. Tapping is the point -- between songs you set it by ear -- but a
        tempo you already know is faster typed than tapped, so the reading is
@@ -4997,7 +4988,6 @@ void MainComponent::updatePressed()
 
 MainComponent::~MainComponent()
 {
-    perf::setChartPageAddress (nullptr);
     // Their windows hold on to the hub: they go first. Then the keyboards are put back as they were, while the engine is still here.
     for (auto& w : controllerWindows)
         if (w != nullptr) delete w.getComponent();

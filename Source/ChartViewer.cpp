@@ -17,7 +17,6 @@ using namespace juce;
 namespace
 {
     using namespace perf::theme;
-    std::function<String (int, int)> chartPageAddress;      // set by the main window: the tablet page for a chart, on this computer
     const Colour paper     { 0xfff4f1e8 };
     const Colour ink       { 0xff1a1a1a };
     const Colour chordInk  { 0xff1b56a8 };
@@ -223,45 +222,36 @@ namespace
                 {
                     loadNotation();
                 }
+                else if (kind == "guitarpro")
+                {
+                    /* A tab: a set of pages for each part, chosen here, and the key it is written in. Tab files
+                       often name no key, and it is the key moved from: said here, it is kept with the setup
+                       and the tablets draw from it too. */
+                    addAndMakeVisible (partBox);
+                    partBox.setTooltip ("The part of the tab shown in this window");
+                    partBox.onChange = [this] { tabPart = jmax (0, partBox.getSelectedId() - 1); pageNo = 1; loadNotation(); };
+                    addAndMakeVisible (writtenLabel);
+                    writtenLabel.setText ("Written in", dontSendNotification);
+                    writtenLabel.setColour (Label::textColourId, textDim);
+                    writtenLabel.setJustificationType (Justification::centredRight);
+                    addAndMakeVisible (writtenBox);
+                    writtenBox.setTooltip ("The key this tab is written in. It follows the song's key from here: "
+                                           "say it when the file names no key, or the wrong one");
+                    writtenBox.addItem ("What the file says", 1);
+                    {
+                        static const char* const keys[] = { "C / Am", "Db / Bbm", "D / Bm", "Eb / Cm", "E / C#m", "F / Dm",
+                                                            "F# / D#m", "G / Em", "Ab / Fm", "A / F#m", "Bb / Gm", "B / G#m" };
+                        for (int k = 0; k < 12; ++k) writtenBox.addItem (keys[k], k + 2);
+                    }
+                    writtenBox.onChange = [this] { engine.setSongChartWrittenIn (songIndex, index, writtenBox.getSelectedId() - 2); };
+                    loadNotation();
+                }
                 else
                 {
                     pageImage = ImageFileFormat::loadFrom (file);
                     if (! pageImage.isValid()) status.setText ("The image could not be read.", dontSendNotification);
                     layoutImage();
                 }
-            }
-            else if (kind == "guitarpro")
-            {
-                /* A Guitar Pro chart is drawn by alphaTab in a browser (RemoteServer.cpp), and there is none
-                   in this window: so the tablet page for this chart is opened in the computer's own browser. */
-                addAndMakeVisible (browserBtn);
-                browserBtn.setTooltip ("Show this chart in a browser on this computer, in the song's key, as the tablets show it");
-                browserBtn.onClick = [this] { showInBrowser(); };
-                /* The key the tab is written in. Tab files often name none, and it is the key moved from:
-                   said here, it is kept with the setup and every tablet draws from it. */
-                addAndMakeVisible (writtenLabel);
-                writtenLabel.setText ("Written in", dontSendNotification);
-                writtenLabel.setColour (Label::textColourId, textDim);
-                writtenLabel.setJustificationType (Justification::centredRight);
-                addAndMakeVisible (writtenBox);
-                writtenBox.setTooltip ("The key this tab is written in. It follows the song's key from here: "
-                                       "say it when the file names no key, or the wrong one");
-                writtenBox.addItem ("What the file says", 1);
-                {
-                    static const char* const keys[] = { "C / Am", "Db / Bbm", "D / Bm", "Eb / Cm", "E / C#m", "F / Dm",
-                                                        "F# / D#m", "G / Em", "Ab / Fm", "A / F#m", "Bb / Gm", "B / G#m" };
-                    for (int k = 0; k < 12; ++k) writtenBox.addItem (keys[k], k + 2);
-                }
-                showWrittenIn();
-                writtenBox.onChange = [this] { engine.setSongChartWrittenIn (songIndex, index, writtenBox.getSelectedId() - 2); };
-                addAndMakeVisible (elsewhere);
-                elsewhere.setJustificationType (Justification::centred);
-                elsewhere.setColour (Label::textColourId, textDim);
-                elsewhere.setFont (FontOptions (16.0f));
-                elsewhere.setText ("A Guitar Pro chart is drawn in a browser, in the song's key:\n"
-                                   "on the tablets, and on this computer with \"Show in the browser\" above.\n\n"
-                                   "It follows the key from the one it is written in. A file from a tab site often\n"
-                                   "names no key and is then shown as written: say the key in \"Written in\" above.", dontSendNotification);
             }
             else
             {
@@ -324,24 +314,6 @@ namespace
             return true;
         }
 
-        void showWrittenIn()
-        {
-            const auto& songs = engine.getSongs();
-            if (songIndex < (int) songs.size() && index < (int) songs[(size_t) songIndex].charts.size())
-                writtenBox.setSelectedId (songs[(size_t) songIndex].charts[(size_t) index].writtenIn + 2, dontSendNotification);
-        }
-
-        void showInBrowser()
-        {
-            const auto address = chartPageAddress != nullptr ? chartPageAddress (songIndex, index) : String();
-            if (address.isEmpty())
-                status.setText ("Turn tablet control on first (the Tablet button): the browser is shown the tablet page.", dontSendNotification);
-            else if (! OpenOutside::web (address))
-                status.setText ("No browser could be opened on this computer.", dontSendNotification);
-            else
-                status.setText ("Shown in the browser.", dontSendNotification);
-        }
-
         void resized() override
         {
             auto r = getLocalBounds();
@@ -356,12 +328,12 @@ namespace
                 zoomOut.setBounds (bar.removeFromLeft (30));       bar.removeFromLeft (4);
                 zoomIn.setBounds (bar.removeFromLeft (30));        bar.removeFromLeft (4);
                 fitBtn.setBounds (bar.removeFromLeft (40));        bar.removeFromLeft (12);
-            }
-            else if (kind == "guitarpro")
-            {
-                browserBtn.setBounds (bar.removeFromLeft (170));   bar.removeFromLeft (8);
-                writtenLabel.setBounds (bar.removeFromLeft (76));  bar.removeFromLeft (4);
-                writtenBox.setBounds (bar.removeFromLeft (170));   bar.removeFromLeft (12);
+                if (kind == "guitarpro")
+                {
+                    partBox.setBounds (bar.removeFromLeft (150));      bar.removeFromLeft (4);
+                    writtenLabel.setBounds (bar.removeFromLeft (70));  bar.removeFromLeft (4);
+                    writtenBox.setBounds (bar.removeFromLeft (150));   bar.removeFromLeft (12);
+                }
             }
             else
             {
@@ -373,11 +345,7 @@ namespace
             bar.removeFromRight (8);
             status.setBounds (bar);
             r.removeFromTop (2);
-            if (kind == "guitarpro")
-            {
-                elsewhere.setBounds (r.reduced (20));
-            }
-            else if (kind == "text" || kind == "chordpro")
+            if (kind == "text" || kind == "chordpro")
             {
                 editor.setBounds (r.removeFromLeft (r.getWidth() / 2).reduced (4, 0));
                 viewport.setBounds (r.reduced (4, 0));
@@ -432,12 +400,12 @@ namespace
         {
             const auto& songs = engine.getSongs();
             if (songIndex >= (int) songs.size()) return;
-            if (kind == "musicxml")
+            if (drawn())
             {
-                if (keyNow() != notationKey) loadNotation();      // the song's key moved: the pages are drawn in the new one
+                // The song's key moved, or the key a tab is said to be written in: the pages are drawn from the new one.
+                if (keyNow() != notationKey || (kind == "guitarpro" && writtenNow() != tabWritten)) loadNotation();
                 return;
             }
-            if (kind == "guitarpro") { showWrittenIn(); return; }
             const auto& sg = songs[(size_t) songIndex];
             const int root = sg.hasKey() ? sg.chartRoot() : -1;
             const bool flats = sg.hasKey() && MidiFx::keyPrefersFlats (sg.chartRoot(), sg.keyMode);
@@ -447,14 +415,41 @@ namespace
         void timerCallback() override
         {
             if (! rendering) { stopTimer(); return; }
-            pages = kind == "musicxml" ? notationPages (file, notationKey) : chartPages (file);
-            if (pages.isEmpty() && ! (kind == "musicxml" && notationError (file, notationKey).isNotEmpty())) return;
+            pages = drawn() ? drawnPages() : chartPages (file);
+            if (kind == "guitarpro" ? (tabParts (file, notationKey, tabWritten).isEmpty() && drawnError().isEmpty())
+                                    : (pages.isEmpty() && ! (drawn() && drawnError().isNotEmpty()))) return;
             rendering = false;
             stopTimer();
+            showParts();
             showPage (pageNo);
         }
 
-        bool paged() const      { return kind == "pdf" || kind == "musicxml"; }
+        bool drawn() const      { return kind == "musicxml" || kind == "guitarpro"; }     // pages StageRig draws, in the song's key
+        bool paged() const      { return kind == "pdf" || drawn(); }
+
+        /** The key the player has said this tab is written in, or -1. */
+        int writtenNow() const
+        {
+            const auto& songs = engine.getSongs();
+            if (songIndex < 0 || songIndex >= (int) songs.size() || index >= (int) songs[(size_t) songIndex].charts.size()) return -1;
+            return songs[(size_t) songIndex].charts[(size_t) index].writtenIn;
+        }
+
+        Array<File> drawnPages() const  { return kind == "guitarpro" ? tabPages (file, notationKey, tabWritten, tabPart) : notationPages (file, notationKey); }
+        String drawnError() const       { return kind == "guitarpro" ? tabError (file, notationKey, tabWritten) : notationError (file, notationKey); }
+
+        /** A tab's parts in their box, and the key it is written in in its own. */
+        void showParts()
+        {
+            if (kind != "guitarpro") return;
+            writtenBox.setSelectedId (tabWritten + 2, dontSendNotification);
+            const auto parts = tabParts (file, notationKey, tabWritten);
+            if (tabPart >= parts.size()) tabPart = 0;
+            partBox.clear (dontSendNotification);
+            for (int p = 0; p < parts.size(); ++p) partBox.addItem (parts[p], p + 1);
+            partBox.setSelectedId (parts.isEmpty() ? 0 : tabPart + 1, dontSendNotification);
+            partBox.setEnabled (parts.size() > 1);
+        }
         bool pictured() const   { return paged() || kind == "image"; }
 
         /** The key written music is drawn in: the song's, as its signature's major key; empty without one. */
@@ -470,11 +465,17 @@ namespace
         void loadNotation()
         {
             notationKey = keyNow();
-            pages = notationPages (file, notationKey);
-            if (pages.isEmpty() && notationError (file, notationKey).isEmpty())
+            tabWritten = writtenNow();
+            showParts();
+            if (tabPart >= jmax (1, tabParts (file, notationKey, tabWritten).size())) tabPart = 0;
+            pages = drawnPages();
+            rendering = false;
+            if (pages.isEmpty() && drawnError().isEmpty()
+                 && ! (kind == "guitarpro" && ! tabParts (file, notationKey, tabWritten).isEmpty()))
             {
                 rendering = true;
-                makeNotationPagesAsync (file, notationKey);
+                if (kind == "guitarpro") makeTabPagesAsync (file, notationKey, tabWritten);
+                else                     makeNotationPagesAsync (file, notationKey);
                 status.setText ("Drawing the pages...", dontSendNotification);
                 startTimer (250);
             }
@@ -488,8 +489,8 @@ namespace
             {
                 pageImage = {};
                 layoutImage();
-                if (! rendering && kind == "musicxml")
-                    status.setText ("This chart could not be drawn: " + notationError (file, notationKey), dontSendNotification);
+                if (! rendering && drawn())
+                    status.setText (drawnError().isNotEmpty() ? "This chart could not be drawn: " + drawnError() : String ("This part has nothing to show."), dontSendNotification);
                 else if (! rendering)
                     status.setText ("The PDF's pages could not be made (is poppler-utils installed?). Open it with the button on the right.", dontSendNotification);
                 prevBtn.setEnabled (false);
@@ -497,9 +498,9 @@ namespace
                 return;
             }
             pageNo = jlimit (1, pages.size(), n);
-            pageImage = kind == "musicxml" ? notationPageImage (pages[pageNo - 1], 1800) : ImageFileFormat::loadFrom (pages[pageNo - 1]);
+            pageImage = drawn() ? notationPageImage (pages[pageNo - 1], 1800) : ImageFileFormat::loadFrom (pages[pageNo - 1]);
             status.setText ("Page " + String (pageNo) + " of " + String (pages.size())
-                              + (kind == "musicxml" && notationKey.isNotEmpty() ? "   in the song's key" : "")
+                              + (drawn() && notationKey.isNotEmpty() ? "   in the song's key" : "")
                               + "   (arrow keys turn pages; Ctrl+wheel zooms)", dontSendNotification);
             prevBtn.setEnabled (pageNo > 1);
             nextBtn.setEnabled (pageNo < pages.size());
@@ -545,14 +546,14 @@ namespace
         ImageView imageView;
         ChartTextView textView;
         TextEditor editor;
-        Label status, elsewhere, writtenLabel;
-        ComboBox writtenBox;
+        Label status, writtenLabel;
+        ComboBox writtenBox, partBox;              // a tab's: the key it is written in, and the part shown here
+        int tabPart = 0, tabWritten = -1;
         int shownRoot = -1;
         bool shownFlats = false;
         String notationKey;                       // the key written music is shown in (see keyNow)
         TextButton prevBtn { "< Page" }, nextBtn { "Page >" }, zoomOut { "-" }, zoomIn { "+" }, fitBtn { "Fit" },
-                   saveBtn { "Save" }, openBtn { "Open in the system app..." },
-                   browserBtn { "Show in the browser" };
+                   saveBtn { "Save" }, openBtn { "Open in the system app..." };
     };
 
     /** The window: a tab per chart of the song. */
@@ -655,8 +656,6 @@ namespace
 
     std::vector<Component::SafePointer<ChartWindow>> openWindows;
 }
-
-void setChartPageAddress (std::function<String (int, int)> f)   { chartPageAddress = std::move (f); }
 
 void showChartViewer (Engine& engine, int songIndex, int chartIndex)
 {

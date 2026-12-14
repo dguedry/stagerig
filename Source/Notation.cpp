@@ -1,6 +1,9 @@
 #include "Notation.h"
 #include "Charts.h"
 #include "NotationEngine.h"
+#include "TabEngine.h"
+#include "TabPages.h"
+#include "BinaryData.h"
 
 #include <juce_events/juce_events.h>
 
@@ -21,6 +24,7 @@ namespace
         String stamp;           // the chart file these pages were drawn from
         Array<File> pages;
         String error;
+        StringArray parts;      // a tab's parts, by name; its pages are named for the part they belong to
     };
 
     CriticalSection& lock()                     { static CriticalSection l; return l; }
@@ -30,50 +34,60 @@ namespace
     // "D" -> "D", "F#" -> "Fs", none -> "written": the start of the page files' names.
     String variantFor (const String& key)       { return key.isEmpty() ? String ("written") : key.replace ("#", "s").retainCharacters ("ABCDEFGbs"); }
 
-    String idFor (const File& chart, const String& key)   { return chart.getFullPathName() + "|" + variantFor (key); }
+    /* A tab is drawn for a key and for the key it is said to be written in: "Bb~9", "written~f" (what the file says). */
+    String tabVariantFor (const String& key, int writtenIn)   { return variantFor (key) + "~" + (writtenIn < 0 ? String ("f") : String (jlimit (0, 11, writtenIn))); }
+
+    String idFor (const File& chart, const String& variant)   { return chart.getFullPathName() + "|" + variant; }
 
     /* Moved on whenever pages come out looking different (the settings in NotationEngine.cpp,
        a newer Verovio), so those drawn before are drawn again. */
     const int notationLook = 1;
+    const int tabLook = 1;          // the same for tabs: TabPages.cpp, driver.js, a newer alphaTab
 
     // Date and size: a file edited or swapped for another draws again.
     String stampFor (const File& chart)
     {
-        return "look " + String (notationLook) + " " + String (chart.getLastModificationTime().toMilliseconds()) + " " + String (chart.getSize());
+        return "look " + String (chartKindFor (chart) == "guitarpro" ? tabLook : notationLook) + " " + String (chart.getLastModificationTime().toMilliseconds()) + " " + String (chart.getSize());
     }
 
-    File stampFile (const File& chart, const String& key) { return chartPagesFolder (chart).getChildFile (variantFor (key) + ".stamp"); }
+    File stampFile (const File& chart, const String& variant) { return chartPagesFolder (chart).getChildFile (variant + ".stamp"); }
+    File partsFile (const File& chart, const String& variant) { return chartPagesFolder (chart).getChildFile (variant + ".parts"); }
 
-    Array<File> pagesOnDisk (const File& chart, const String& key)
+    Array<File> pagesOnDisk (const File& chart, const String& variant)
     {
         Array<File> pages;
-        chartPagesFolder (chart).findChildFiles (pages, File::findFiles, false, variantFor (key) + "-*.svg");
+        chartPagesFolder (chart).findChildFiles (pages, File::findFiles, false, variant + "-*.svg");
         pages.sort();
         return pages;
     }
 
     /* The stamp file's first line is the chart's stamp; a second line, when
        there is one, is why drawing failed. */
-    Known readFromDisk (const File& chart, const String& key)
+    Known readFromDisk (const File& chart, const String& variant)
     {
         Known k;
-        const auto lines = StringArray::fromLines (stampFile (chart, key).loadFileAsString());
+        const auto lines = StringArray::fromLines (stampFile (chart, variant).loadFileAsString());
         if (lines.size() == 0 || lines[0] != stampFor (chart)) return k;      // not drawn, or drawn from an older file
         k.stamp = lines[0];
         if (lines.size() > 1 && lines[1].isNotEmpty()) k.error = lines[1];
-        else                                           k.pages = pagesOnDisk (chart, key);
+        else                                           k.pages = pagesOnDisk (chart, variant);
+        if (const auto parts = partsFile (chart, variant); parts.existsAsFile())
+        {
+            k.parts = StringArray::fromLines (parts.loadFileAsString());
+            k.parts.removeEmptyStrings();
+        }
         return k;
     }
 
-    Known find (const File& chart, const String& key)
+    Known find (const File& chart, const String& variant)
     {
-        const auto id = idFor (chart, key);
+        const auto id = idFor (chart, variant);
         const auto stamp = stampFor (chart);
         {
             const ScopedLock sl (lock());
             if (auto it = known().find (id); it != known().end() && it->second.stamp == stamp) return it->second;
         }
-        auto k = readFromDisk (chart, key);
+        auto k = readFromDisk (chart, variant);
         if (k.stamp.isNotEmpty())
         {
             const ScopedLock sl (lock());
@@ -105,75 +119,175 @@ File notationFontFolder()
     return {};
 }
 
-Array<File> notationPages (const File& chart, const String& key)    { return find (chart, key).pages; }
-String notationError (const File& chart, const String& key)         { return find (chart, key).error; }
+Array<File> notationPages (const File& chart, const String& key)    { return find (chart, variantFor (key)).pages; }
+String notationError (const File& chart, const String& key)         { return find (chart, variantFor (key)).error; }
+
+namespace
+{
+    /* What a drawing came to: pages of SVG, each named for where it belongs, or why there are none. */
+    struct Drawn
+    {
+        struct Page { String name; String svg; };       // name: "001", or "p02-001" for a tab's second part
+        std::vector<Page> pages;
+        StringArray parts;
+        String error;
+    };
+
+    /* Puts a drawing beside the chart in place of the one before it, and remembers it. */
+    bool keep (const File& chart, const String& variant, const String& stamp, Drawn drawn, String& error)
+    {
+        Known k;
+        k.stamp = stamp;
+        k.error = drawn.error.replaceCharacters ("\r\n", "  ").trim();
+        k.parts = drawn.parts;
+
+        const auto folder = chartPagesFolder (chart);
+        folder.createDirectory();
+        for (const auto& old : pagesOnDisk (chart, variant)) old.deleteFile();
+        partsFile (chart, variant).deleteFile();
+
+        if (k.error.isEmpty())
+        {
+            for (const auto& p : drawn.pages)
+            {
+                const auto page = folder.getChildFile (variant + "-" + p.name + ".svg");
+                if (! page.replaceWithText (p.svg, false, false, "\n")) { k.error = "Could not write " + page.getFullPathName(); break; }
+                k.pages.add (page);
+            }
+            if (k.error.isEmpty() && ! k.parts.isEmpty())
+                partsFile (chart, variant).replaceWithText (k.parts.joinIntoString ("\n") + "\n", false, false, "\n");
+            if (k.error.isNotEmpty())
+            {
+                for (const auto& p : k.pages) p.deleteFile();
+                k.pages.clear();
+            }
+            k.pages.sort();
+        }
+
+        // Written last: pages without a stamp are drawn again, never shown half-made.
+        stampFile (chart, variant).replaceWithText (k.stamp + "\n" + k.error + "\n");
+
+        {
+            const ScopedLock sl (lock());
+            known()[idFor (chart, variant)] = k;
+        }
+        error = k.error;
+        return error.isEmpty();
+    }
+
+    /* Draws on another thread, unless the pages are there, being drawn, or this file has already failed. */
+    void makeAsync (const File& chart, const String& variant, std::function<bool (String&)> make, std::function<void()> whenDone)
+    {
+        if (const auto k = find (chart, variant); k.stamp.isNotEmpty()) return;      // drawn, or failed, from the file as it is now
+
+        const auto id = idFor (chart, variant);
+        {
+            const ScopedLock sl (lock());
+            if (! inWork().insert (id).second) return;
+        }
+
+        Thread::launch ([chart, id, make = std::move (make), whenDone = std::move (whenDone)]
+        {
+            String error;
+            if (! make (error))
+                Logger::writeToLog ("Chart: " + chart.getFileName() + ": " + error);
+            {
+                const ScopedLock sl (lock());
+                inWork().erase (id);
+            }
+            if (whenDone) MessageManager::callAsync (whenDone);
+        });
+    }
+}
 
 bool makeNotationPages (const File& chart, const String& key, String& error)
 {
     const auto stamp = stampFor (chart);
     const auto fonts = notationFontFolder();
 
-    NotationPages drawn;
-    if (! chart.existsAsFile())     drawn.error = "The file is gone";
-    else if (fonts == File())       drawn.error = "The notation fonts are not installed";
-    else                            drawn = drawMusicXml (chart.getFullPathName().toStdString(), key.toStdString(), fonts.getFullPathName().toStdString());
+    NotationPages made;
+    if (! chart.existsAsFile())     made.error = "The file is gone";
+    else if (fonts == File())       made.error = "The notation fonts are not installed";
+    else                            made = drawMusicXml (chart.getFullPathName().toStdString(), key.toStdString(), fonts.getFullPathName().toStdString());
 
-    Known k;
-    k.stamp = stamp;
-    k.error = String (CharPointer_UTF8 (drawn.error.c_str())).replaceCharacters ("\r\n", "  ").trim();
-
-    const auto folder = chartPagesFolder (chart);
-    folder.createDirectory();
-    for (const auto& old : pagesOnDisk (chart, key)) old.deleteFile();
-
-    if (k.error.isEmpty())
-    {
-        int n = 0;
-        for (const auto& svg : drawn.svg)
-        {
-            const auto page = folder.getChildFile (variantFor (key) + "-" + String (++n).paddedLeft ('0', 3) + ".svg");
-            if (! page.replaceWithData (svg.data(), svg.size())) { k.error = "Could not write " + page.getFullPathName(); break; }
-            k.pages.add (page);
-        }
-        if (k.error.isNotEmpty())
-        {
-            for (const auto& p : k.pages) p.deleteFile();
-            k.pages.clear();
-        }
-    }
-
-    // Written last: pages without a stamp are drawn again, never shown half-made.
-    stampFile (chart, key).replaceWithText (k.stamp + "\n" + k.error + "\n");
-
-    {
-        const ScopedLock sl (lock());
-        known()[idFor (chart, key)] = k;
-    }
-    error = k.error;
-    return error.isEmpty();
+    Drawn drawn;
+    drawn.error = String (CharPointer_UTF8 (made.error.c_str()));
+    int n = 0;
+    for (const auto& svg : made.svg)
+        drawn.pages.push_back ({ String (++n).paddedLeft ('0', 3), String (CharPointer_UTF8 (svg.c_str())) });
+    return keep (chart, variantFor (key), stamp, std::move (drawn), error);
 }
 
 void makeNotationPagesAsync (const File& chart, const String& key, std::function<void()> whenDone)
 {
-    if (const auto k = find (chart, key); k.stamp.isNotEmpty()) return;      // drawn, or failed, from the file as it is now
+    makeAsync (chart, variantFor (key), [chart, key] (String& error) { return makeNotationPages (chart, key, error); }, std::move (whenDone));
+}
 
-    const auto id = idFor (chart, key);
-    {
-        const ScopedLock sl (lock());
-        if (! inWork().insert (id).second) return;
-    }
+//==============================================================================
+StringArray tabParts (const File& chart, const String& key, int writtenIn)      { return find (chart, tabVariantFor (key, writtenIn)).parts; }
+String tabError (const File& chart, const String& key, int writtenIn)           { return find (chart, tabVariantFor (key, writtenIn)).error; }
 
-    Thread::launch ([chart, key, id, whenDone = std::move (whenDone)]
+Array<File> tabPages (const File& chart, const String& key, int writtenIn, int part)
+{
+    Array<File> pages;
+    const auto mark = "-p" + String (part + 1).paddedLeft ('0', 2) + "-";
+    for (const auto& f : find (chart, tabVariantFor (key, writtenIn)).pages)
+        if (f.getFileName().contains (mark)) pages.add (f);
+    return pages;
+}
+
+bool makeTabPages (const File& chart, const String& key, int writtenIn, String& error)
+{
+    const auto stamp = stampFor (chart);
+    Drawn drawn;
+
+    MemoryBlock bytes;
+    if (! chart.loadFileAsData (bytes) || bytes.isEmpty())
+        drawn.error = "The file is gone";
+    else
     {
-        String error;
-        if (! makeNotationPages (chart, key, error))
-            Logger::writeToLog ("Chart: " + chart.getFileName() + ": " + error);
+        /* driver.js is in two halves, around alphaTab: what alphaTab needs of a browser, then what StageRig asks of alphaTab. */
+        const String driver (CharPointer_UTF8 (BinaryData::driver_js), (size_t) BinaryData::driver_jsSize);
+        const String cut ("/* ---- alphaTab goes here ---- */");
+        static const char* const majors[] = { "C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B" };
+        int to = -1;
+        for (int i = 0; i < 12; ++i) if (key == majors[i]) to = i;
+
+        DynamicObject::Ptr o (new DynamicObject());
+        o->setProperty ("to", to);
+        o->setProperty ("from", jlimit (-1, 11, writtenIn));
+        o->setProperty ("flats", to == 5 || to == 10 || to == 3 || to == 8 || to == 1 || to == 6);
+        o->setProperty ("width", tabPageWidth);
+        o->setProperty ("scale", 1.0);
+
+        std::string why;
+        const auto answer = runTabScript (driver.upToFirstOccurrenceOf (cut, false, false).toStdString(),
+                                          std::string (BinaryData::alphaTab_min_js, (size_t) BinaryData::alphaTab_min_jsSize),
+                                          driver.fromFirstOccurrenceOf (cut, false, false).toStdString(),
+                                          std::string (static_cast<const char*> (bytes.getData()), bytes.getSize()),
+                                          JSON::toString (var (o.get()), true).toStdString(), why);
+        const auto tab = JSON::parse (String (CharPointer_UTF8 (answer.c_str())));
+        const auto* parts = tab["parts"].getArray();
+        if (! why.empty())                              drawn.error = String (CharPointer_UTF8 (why.c_str()));
+        else if (parts == nullptr || parts->isEmpty())  drawn.error = "The tab has no parts";
+        else
         {
-            const ScopedLock sl (lock());
-            inWork().erase (id);
+            for (int p = 0; p < parts->size(); ++p)
+            {
+                drawn.parts.add (parts->getReference (p)["name"].toString().replaceCharacters ("\r\n", "  ").trim());
+                if (drawn.parts[p].isEmpty()) drawn.parts.set (p, "Part " + String (p + 1));
+                int n = 0;
+                for (const auto& svg : tabPagesFrom (parts->getReference (p), (double) tab["glyph"]))
+                    drawn.pages.push_back ({ "p" + String (p + 1).paddedLeft ('0', 2) + "-" + String (++n).paddedLeft ('0', 3), svg });
+            }
         }
-        if (whenDone) MessageManager::callAsync (whenDone);
-    });
+    }
+    return keep (chart, tabVariantFor (key, writtenIn), stamp, std::move (drawn), error);
+}
+
+void makeTabPagesAsync (const File& chart, const String& key, int writtenIn, std::function<void()> whenDone)
+{
+    makeAsync (chart, tabVariantFor (key, writtenIn), [chart, key, writtenIn] (String& error) { return makeTabPages (chart, key, writtenIn, error); }, std::move (whenDone));
 }
 
 } // namespace perf

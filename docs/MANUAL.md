@@ -2039,9 +2039,11 @@ page, so if you want a chart that follows the key, export MusicXML from the
 program that made it.
 
 **Guitar tabs that follow the key.** A Guitar Pro file (`.gp`, `.gpx`, `.gp5`,
-`.gp4`, `.gp3`) is drawn on the tablet as notation with tablature under it,
-one part at a time: a file usually holds the whole band, so buttons above the
-page choose the part, and each tablet remembers its own. When the song has a
+`.gp4`, `.gp3`) is drawn as pages of notation with tablature under it, on the
+tablets and in the chart window on the computer, like written music. It is
+shown one part at a time: a file usually holds the whole band, so buttons above
+the page choose the part on a tablet (each remembers its own), and a box above
+the page chooses it in the chart window. When the song has a
 key the chart is drawn in it, the same way as written music: the key
 signature, the notes on the staff and the chord names always move, and the
 tablature moves the way a guitarist would:
@@ -2065,12 +2067,10 @@ name its key is believed; choose a key in **Written in** when it names the
 wrong one. The choice is kept with the setup and every tablet draws from it.
 
 A part with no frets, a piano or a voice, simply has its notes moved; drums
-are left alone. These charts are drawn in a browser, so they are seen on the
-tablets. On the computer, the chart window has a **Show in the browser**
-button that opens the same page in the computer's own browser; tablet control
-has to be on for it (the **Tablet** button), as the browser is shown the
-tablet page. The drawing is done by alphaTab, which StageRig hands to the
-browser: nothing to install, and no internet needed.
+are left alone. The pages are drawn by StageRig itself, the first time a key
+is asked for, and kept beside the file: nothing to install, no browser and no
+internet needed. A long tab with many parts takes a second or two the first
+time.
 
 The file is copied, not referred to: it goes into a folder beside the setup
 named after it -- `MySetup.stagerig.json` keeps its charts in

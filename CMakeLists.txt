@@ -96,8 +96,10 @@ juce_add_binary_data(StageRigAssets
             Resources/stagerig-32.png
             docs/MANUAL.md
             Translations/fr.txt Translations/de.txt
-            # alphaTab draws Guitar Pro charts in the tablet's browser; StageRig hands it over (Resources/alphatab/README.md).
-            Resources/alphatab/alphaTab.min.js Resources/alphatab/Bravura.woff2)
+            # alphaTab draws Guitar Pro charts: StageRig runs it in QuickJS (Source/TabEngine.cpp, Resources/alphatab/README.md),
+            # with driver.js around it, and turns its music signs into outlines from Bravura.
+            Resources/alphatab/alphaTab.min.js Resources/tab/driver.js
+            external/verovio/fonts/Bravura/Bravura.otf)
 
 target_sources(StageRig PRIVATE
     Source/Main.cpp
@@ -129,7 +131,8 @@ target_sources(StageRig PRIVATE
     Source/Recorder.cpp
     Source/Stretch.cpp
     Source/MidiFx.cpp
-    Source/RemoteServer.cpp Source/Charts.cpp Source/Notation.cpp Source/NotationPaint.cpp Source/Hotspot.cpp Source/QrCode.cpp Source/PluginView.cpp
+    Source/RemoteServer.cpp Source/Charts.cpp Source/Notation.cpp Source/NotationPaint.cpp
+    Source/TabPages.cpp Source/Hotspot.cpp Source/QrCode.cpp Source/PluginView.cpp
     Source/Engine.cpp
     Source/SongPlayer.cpp
     Source/GmSynth.cpp
@@ -198,7 +201,17 @@ set(_vrv "${CMAKE_CURRENT_SOURCE_DIR}/external/verovio")
 file(GLOB _vrv_src CONFIGURE_DEPENDS
     "${_vrv}/src/*.cpp" "${_vrv}/libmei/dist/*.cpp" "${_vrv}/libmei/addons/*.cpp"
     "${_vrv}/src/midi/*.cpp" "${_vrv}/src/crc/*.cpp")
-add_library(StageRigNotationLib STATIC EXCLUDE_FROM_ALL Source/NotationEngine.cpp ${_vrv_src} "${_vrv}/src/json/jsonxx.cc" "${_vrv}/src/pugi/pugixml.cpp")
+# QuickJS (quickjs-ng, MIT): the small JavaScript engine alphaTab runs in. Its own five files, nothing of its
+# command-line program; only Source/TabEngine.cpp includes it.
+set(_qjs "${CMAKE_CURRENT_SOURCE_DIR}/external/quickjs")
+add_library(StageRigScriptLib STATIC EXCLUDE_FROM_ALL
+    "${_qjs}/quickjs.c" "${_qjs}/libregexp.c" "${_qjs}/libunicode.c" "${_qjs}/cutils.c" "${_qjs}/xsum.c")
+target_compile_definitions(StageRigScriptLib PRIVATE _GNU_SOURCE)
+set_target_properties(StageRigScriptLib PROPERTIES C_STANDARD 11 POSITION_INDEPENDENT_CODE ON)
+target_compile_options(StageRigScriptLib PRIVATE -w)
+target_link_libraries(StageRigScriptLib PUBLIC m ${CMAKE_DL_LIBS})
+
+add_library(StageRigNotationLib STATIC EXCLUDE_FROM_ALL Source/NotationEngine.cpp Source/TabEngine.cpp ${_vrv_src} "${_vrv}/src/json/jsonxx.cc" "${_vrv}/src/pugi/pugixml.cpp")
 target_include_directories(StageRigNotationLib SYSTEM PRIVATE
     "${_vrv}/include" "${_vrv}/include/vrv" "${_vrv}/include/crc" "${_vrv}/include/midi" "${_vrv}/include/hum"
     "${_vrv}/include/json" "${_vrv}/include/pugi" "${_vrv}/include/tuning-library" "${_vrv}/include/zip"
@@ -211,6 +224,8 @@ target_include_directories(StageRigNotationLib SYSTEM PRIVATE
 target_compile_definitions(StageRigNotationLib PRIVATE
     NO_HUMDRUM_SUPPORT NO_PAE_SUPPORT NO_ABC_SUPPORT NO_GABC_SUPPORT NO_DARMS_SUPPORT NO_RUNTIME
     pugi=stagerig_vrv_pugi Tunings=stagerig_vrv_Tunings)
+target_include_directories(StageRigNotationLib SYSTEM PRIVATE "${_qjs}")
+target_link_libraries(StageRigNotationLib PUBLIC StageRigScriptLib)
 set_target_properties(StageRigNotationLib PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON POSITION_INDEPENDENT_CODE ON)
 target_compile_options(StageRigNotationLib PRIVATE -w)
 # Where its fonts are while running from the build folder; an installed copy finds them in share/stagerig/notation.
@@ -346,9 +361,11 @@ add_test(NAME LibraryTest COMMAND LibraryTest)
 
 
 juce_add_console_app(RemoteTest PRODUCT_NAME "RemoteTest")
-target_sources(RemoteTest PRIVATE Tests/RemoteTest.cpp Source/Notation.cpp Source/NotationPaint.cpp Source/Recorder.cpp Source/Stretch.cpp Source/MidiFx.cpp Source/RemoteServer.cpp Source/LowLatency.cpp Source/DeviceReservation.cpp Source/Charts.cpp Source/Hotspot.cpp Source/QrCode.cpp Source/PluginView.cpp Source/PluginView.cpp Source/QrCode.cpp Source/Model.cpp Source/ClapPluginFormat.cpp Source/PluginHost.cpp Source/SoundsPacks.cpp Source/PluginId.cpp Source/PluginScanner.cpp Source/PluginIcons.cpp Source/MappingSuggestions.cpp Source/Ipc/Protocol.cpp Source/RemotePlugin.cpp Source/Engine.cpp Source/SongPlayer.cpp Source/GmSynth.cpp Source/MidiEditor.cpp Source/GmMixer.cpp Source/MidiOuts.cpp Source/Midi2Inputs.cpp Source/PropertyExchange.cpp Source/ControlMaps.cpp Source/Surfaces.cpp)
+target_sources(RemoteTest PRIVATE Tests/RemoteTest.cpp Source/Notation.cpp Source/NotationPaint.cpp
+    Source/TabPages.cpp Source/Recorder.cpp Source/Stretch.cpp Source/MidiFx.cpp Source/RemoteServer.cpp Source/LowLatency.cpp Source/DeviceReservation.cpp Source/Charts.cpp Source/Hotspot.cpp Source/QrCode.cpp Source/PluginView.cpp Source/PluginView.cpp Source/QrCode.cpp Source/Model.cpp Source/ClapPluginFormat.cpp Source/PluginHost.cpp Source/SoundsPacks.cpp Source/PluginId.cpp Source/PluginScanner.cpp Source/PluginIcons.cpp Source/MappingSuggestions.cpp Source/Ipc/Protocol.cpp Source/RemotePlugin.cpp Source/Engine.cpp Source/SongPlayer.cpp Source/GmSynth.cpp Source/MidiEditor.cpp Source/GmMixer.cpp Source/MidiOuts.cpp Source/Midi2Inputs.cpp Source/PropertyExchange.cpp Source/ControlMaps.cpp Source/Surfaces.cpp)
 target_include_directories(RemoteTest PRIVATE Source)
 target_compile_definitions(RemoteTest PRIVATE
+    STAGERIG_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/Tests/data"
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_ALSA=1 JUCE_JACK=0 JUCE_MODAL_LOOPS_PERMITTED=1
     JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_LV2=1 JUCE_PLUGINHOST_LADSPA=1 JUCE_PLUGINHOST_VST=0)
 target_link_libraries(RemoteTest PRIVATE

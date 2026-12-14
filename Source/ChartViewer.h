@@ -13,10 +13,6 @@ namespace perf
     forward instead of opening another. */
 void showChartViewer (Engine&, int songIndex, int chartIndex);
 
-/** How a chart window finds the tablet page for a chart, to show in a browser on this computer:
-    the page's address, or nothing while the tablets are off. A Guitar Pro chart is drawn only there. */
-void setChartPageAddress (std::function<juce::String (int songIndex, int chartIndex)>);
-
 /** The chart files with typing in an open chart window that is not saved yet, added to `names`
     (asked before the program closes). */
 void unsavedChartEdits (juce::StringArray& names);

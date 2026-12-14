@@ -124,11 +124,18 @@ License: MPL-2.0
 Comment:
  alphaTab 1.9.0, as published (minified) in the npm package
  @coderline/alphatab; its source is at https://github.com/CoderLine/alphaTab.
- StageRig hands it to a tablet's browser, where it draws Guitar Pro charts.
+ It draws Guitar Pro charts as pages, in the song's key. StageRig runs it
+ itself, in QuickJS (below), with Resources/tab/driver.js around it; its music
+ signs are drawn from Verovio's copy of Bravura (below).
 
-Files: Resources/alphatab/Bravura.woff2 Resources/alphatab/Bravura-OFL.txt
-Copyright: 2013-2019 Steinberg Media Technologies GmbH
-License: OFL-1.1
+Files: external/quickjs/*
+Copyright: 2017-2024 Fabrice Bellard
+           2017-2024 Charlie Gordon
+           2023-2025 Ben Noordhuis and the quickjs-ng contributors
+License: Expat
+Comment:
+ quickjs-ng 0.10.1, a small JavaScript engine, built in (see CMakeLists.txt):
+ alphaTab is JavaScript, and this is what runs it, so no browser is needed.
 
 Files: external/verovio/*
 Copyright: 2005-2025 the Verovio contributors (RISM Digital Center and others)

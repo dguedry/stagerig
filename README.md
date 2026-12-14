@@ -723,7 +723,8 @@ own playing.
   are bridged by [yabridge](https://github.com/robbert-vdh/yabridge). SFZ
   playback is [sfizz](https://github.com/sfztools/sfizz). MusicXML charts are
   drawn by [Verovio](https://www.verovio.org/), Guitar Pro charts by
-  [alphaTab](https://alphatab.net/). The application is
+  [alphaTab](https://alphatab.net/), which runs in
+  [QuickJS](https://github.com/quickjs-ng/quickjs). The application is
   built on [JUCE](https://juce.com/).
 - **Status.** Version 0.1, released often, by one developer. Try it at
   rehearsal before you rely on it at a show.

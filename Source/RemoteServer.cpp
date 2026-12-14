@@ -90,114 +90,6 @@ const stringsReady = fetch("/api/strings").then(r => r.ok ? r.json() : null).the
 )JS"
 
 // Both the main page and the chart page carry the bookmarks, after the API.
-#define STAGERIG_GUITARPRO_JS R"JS(
-/* A Guitar Pro score moved to another key, in place, before alphaTab draws it.
-   alphaTab's own transposition moves the notes and the fret numbers but leaves the key signature and the chord
-   names as they were, so this does the whole job on the score itself:
-     - the key signature of every bar, and the chord names, always move;
-     - a part with no frets (a piano, a voice) has its notes moved;
-     - going up, a fretted part keeps its frets and gets a capo: what a guitarist does;
-     - going down, its frets come down, a note moving to the next string when it would fall below the nut.
-       When a note would fall below the lowest open string that cannot be done, and the part keeps its frets
-       instead: with a capo the rest of the way up the octave when that is the seventh fret or lower, and
-       otherwise with every string tuned down, which the page then says at its head. */
-const gpNames = { sharps: ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"], flats: ["C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"] };
-function gpPitchClass(name) {
-  const m = /^([A-G])([#b♯♭]?)/.exec(name); if (!m) return null;
-  const pc = { C:0, D:2, E:4, F:5, G:7, A:9, B:11 }[m[1]] + (m[2] === "#" || m[2] === "♯" ? 1 : m[2] === "b" || m[2] === "♭" ? -1 : 0);
-  return { pc: (pc + 12) % 12, length: m[0].length };
-}
-function gpMoveChordName(name, by, flats) {
-  const one = (text) => { const p = gpPitchClass(text); return p ? gpNames[flats ? "flats" : "sharps"][((p.pc + by) % 12 + 12) % 12] + text.slice(p.length) : text; };
-  const slash = name.lastIndexOf("/");
-  return slash > 0 && gpPitchClass(name.slice(slash + 1)) ? one(name.slice(0, slash)) + "/" + one(name.slice(slash + 1)) : one(name);
-}
-function gpFirstBar(score) {
-  for (const t of score.tracks) for (const s of t.staves) if (!s.isPercussion && s.bars.length) return s.bars[0];
-  return null;
-}
-/* The player has said what key the tab is written in (`fromPc`, the major key with its signature, 0 = C): its
-   key signatures are put right by that, keeping any change of key along the way. Tab files often name none. */
-function gpWrittenIn(score, fromPc) {
-  const first = gpFirstBar(score); if (!first || !(fromPc >= 0)) return;
-  let want = (fromPc * 7) % 12; if (want > 6) want -= 12;
-  const off = want - first.keySignature; if (!off) return;
-  for (const t of score.tracks) for (const s of t.staves) if (!s.isPercussion) for (const bar of s.bars) {
-    let k = bar.keySignature + off;
-    while (k > 6) k -= 12; while (k < -6) k += 12;
-    bar.keySignature = k;
-  }
-}
-/* How far to move so the tab's key becomes the major key `toPc` (0 = C): the shorter way, -5..+6. Its key is
-   `fromPc` when the player has said it, or else its first key signature -- and a tab with no signature and
-   no key said is left as written, as it is more often a file that names no key than a tune in C. */
-function gpShiftFor(score, toPc, fromPc) {
-  if (toPc < 0) return 0;
-  const first = gpFirstBar(score);
-  if (!first) return 0;
-  if (!(fromPc >= 0) && first.keySignature === 0) return 0;
-  const from = fromPc >= 0 ? fromPc : ((first.keySignature * 7) % 12 + 12) % 12;
-  let by = ((toPc - from) % 12 + 12) % 12; if (by > 6) by -= 12;
-  return by;
-}
-/* Where each note of a beat goes when a fretted part comes down by `by` (negative): [note, string, fret] for each,
-   or null when one of them cannot be placed. */
-function gpLowered(beat, by, open) {
-  const taken = new Set(), out = [];
-  for (const n of [...beat.notes].sort((a, b) => a.string - b.string)) {
-    const pitch = open(n.string) + n.fret + by;
-    let placed = false;
-    for (let s = n.string; s >= 1 && !placed; --s) {
-      const fret = pitch - open(s);
-      if (fret >= 0 && !taken.has(s)) { out.push([n, s, fret]); taken.add(s); placed = true; }
-    }
-    if (!placed) return null;
-  }
-  // Notes played together must stay within a hand's reach, and none may jump far up the neck to find a free
-  // string (an open chord with one note at the 13th fret is no chord), or the part keeps its frets another way.
-  const held = out.map((m) => m[2]).filter((f) => f > 0);
-  if (held.length > 1 && Math.max(...held) - Math.min(...held) > 4) return null;
-  const highest = Math.max(...beat.notes.map((n) => n.fret));
-  if (out.some((m) => m[2] > highest + 5 || m[2] > 24)) return null;
-  return out;
-}
-function gpMove(score, by, flats) {
-  if (!by) return;
-  for (const track of score.tracks) for (const staff of track.staves) {
-    if (staff.isPercussion) continue;
-    for (const bar of staff.bars) {
-      let k = bar.keySignature + by * 7;
-      while (k > 6) k -= 12; while (k < -6) k += 12;
-      if (k === 6 && flats) k = -6; if (k === -6 && !flats) k = 6;
-      bar.keySignature = k;
-    }
-    if (staff.chords) staff.chords.forEach((c) => { c.name = gpMoveChordName(c.name, by, flats); });
-    const tuning = staff.stringTuning && staff.stringTuning.tunings, strings = tuning ? tuning.length : 0;
-    const open = (s) => tuning[strings - s];             // string 1 is the lowest
-    const beats = [];
-    for (const bar of staff.bars) for (const voice of bar.voices) for (const beat of voice.beats) beats.push(beat);
-    if (strings === 0) {
-      for (const beat of beats) for (const n of beat.notes) { const v = n.octave * 12 + n.tone + by; n.octave = Math.floor(v / 12); n.tone = ((v % 12) + 12) % 12; }
-    } else if (by > 0) {
-      staff.capo += by;
-    } else {
-      const moves = beats.map((b) => gpLowered(b, by, open));
-      if (moves.every((m) => m !== null)) {
-        for (const m of moves) for (const [n, s, fret] of m) { n.string = s; n.fret = fret; }
-        if (staff.chords) staff.chords.forEach((c) => { c.showDiagram = false; });     // the shapes drawn are the old key's
-      } else if (12 + by <= 7) {
-        staff.capo += 12 + by;
-      } else {
-        // A tuning of its own: the one it had is alphaTab's shared "standard tuning", not this score's to change.
-        const lower = tuning.map((t) => t + by);
-        const names = [...lower].reverse().map((t) => gpNames[flats ? "flats" : "sharps"][((t % 12) + 12) % 12]).join(" ");
-        staff.stringTuning = new alphaTab.model.Tuning("Tuned down " + (-by) + ": " + names, lower, false);
-      }
-    }
-  }
-}
-)JS"
-
 #define STAGERIG_BOOKMARKS_JS R"JS(
 /* Bookmarks: pages a tap opens over StageRig -- the mixer's, where each player
    sets their own in-ears mid-song -- and one tap on "StageRig" comes back. A page
@@ -2403,7 +2295,6 @@ static const char* kChartHtml = R"HTML(<!DOCTYPE html>
               background:#fbf8f1; color:#1b1b1b; min-height:70vh; }
   #page pre .c { color:#9b2d2d; font-weight:700; }
   #page pre .d { color:#6b5e3c; font-style:italic; }
-  #gp { background:#faf4eb; color:#000; }
   #gpParts { display:flex; flex-wrap:wrap; gap:6px; padding:8px 10px 0; background:#faf4eb; }
   #gpParts:empty { display:none; }
   #gpParts button { background:#e6dccb; color:#0d1c33; border:0; border-radius:9px; padding:7px 12px; font-size:14px; font-weight:600; }
@@ -2428,7 +2319,7 @@ static const char* kChartHtml = R"HTML(<!DOCTYPE html>
 <div id="page"></div>
 <div id="nav" style="display:none"><button id="prev">&#8249; Prev</button><span id="where"></span><button id="next">Next &#8250;</button></div>
 <script>
-)HTML" STAGERIG_REMOTE_API_JS STAGERIG_BOOKMARKS_JS STAGERIG_GUITARPRO_JS R"HTML(
+)HTML" STAGERIG_REMOTE_API_JS STAGERIG_BOOKMARKS_JS R"HTML(
 document.getElementById("back").href = "/?t=" + encodeURIComponent(token);
 const withToken = (u) => u + "?t=" + encodeURIComponent(token);
 const esc = (t) => t.replace(/[&<>"']/g, (ch) => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[ch]));
@@ -2486,7 +2377,8 @@ async function showChart() {
   }
   if (chart < 0 || chart >= sg.charts.length) chart = 0;
   const c = sg.charts[chart];
-  const key = song + "/" + chart + "/" + (c.pages || 0) + "/" + pageNo + "/" + (c["in"] || "") + "/" + (c.error || "") + "/" + (c.from === undefined ? "" : c.from);
+  const key = song + "/" + chart + "/" + (c.pages || 0) + "/" + pageNo + "/" + (c["in"] || "") + "/" + (c.error || "") + "/" + (c.from === undefined ? "" : c.from)
+              + "/" + (c.pagesBy || []).join(",") + "/" + (c.kind === "guitarpro" ? gpPart(c) : "");
   if (key === shownKey) return;          // nothing new to draw
   shownKey = key;
 
@@ -2519,11 +2411,10 @@ async function showChart() {
     }
   } else if (c.kind === "musicxml") {
     page.innerHTML = '<div id="empty">' + (c.error ? "This chart could not be drawn: " + esc(c.error) : "Drawing the pages\u2026") + "</div>";
+  } else if (c.kind === "guitarpro" && c.parts && c.parts.length) {
+    showTab(c);
   } else if (c.kind === "guitarpro") {
-    /* Drawn again only when the tab itself would differ -- another chart, key or file. Anything else that
-       changes in StageRig (a knob, a part) comes past here too, and drawing a tab over takes long enough to flicker. */
-    const what = key + "/" + (c.stamp || "");
-    if (gpShown !== what || !document.getElementById("gp")) { gpShown = what; showGuitarPro(c, key); }
+    page.innerHTML = '<div id="empty">' + (c.error ? "This tab could not be drawn: " + esc(c.error) : "Drawing the tab\u2026") + "</div>";
   } else if (c.kind === "pdf") {
     page.innerHTML = '<iframe src="' + withToken(c.url) + '"></iframe>'
                    + '<div id="empty"><a style="color:#0087fc" href="' + withToken(c.url) + '" target="_blank">Open the PDF</a></div>';
@@ -2537,73 +2428,50 @@ async function showChart() {
   }
 }
 
-/* A Guitar Pro chart is drawn here, in the browser, by alphaTab (fetched from StageRig the first time one is opened),
-   in the song's key: see the note at gpMove. One part at a time -- a file often holds the whole band -- chosen with
-   the buttons above it and remembered on this tablet. */
-let gpApi = null, gpLoading = null;
-function gpLibrary() {
-  if (!gpLoading) gpLoading = new Promise((ok, fail) => {
-    const s = document.createElement("script"); s.src = "/lib/alphatab.js?v=1.9.0"; s.onload = ok; s.onerror = () => { gpLoading = null; fail(); };
-    document.head.appendChild(s);
-  });
-  return gpLoading;
-}
-let gpShown = "";
+/* A Guitar Pro tab: pages StageRig has drawn in the song's key, like written music, but a set for each part -- a
+   file often holds the whole band. The part is chosen with the buttons above the page and remembered on this
+   tablet; the key the tab is written in is chosen beside them, for everyone (tab files often name none). */
 const gpKeys = ["C / Am", "D\u266d / B\u266dm", "D / Bm", "E\u266d / Cm", "E / C\u266fm", "F / Dm", "F\u266f / D\u266fm", "G / Em", "A\u266d / Fm", "A / F\u266fm", "B\u266d / Gm", "B / G\u266fm"];
-async function showGuitarPro(c, key) {
-  const page = document.getElementById("page");
-  page.innerHTML = '<div id="empty">Drawing the chart\u2026</div>';
-  try {
-    await gpLibrary();
-    const bytes = new Uint8Array(await (await fetch(withToken(c.url))).arrayBuffer());
-    if (key !== shownKey) return;                 // another chart was chosen while this one loaded
-    if (gpApi) { try { gpApi.destroy(); } catch (e) {} gpApi = null; }
-    page.innerHTML = '<div id="gpParts"></div><div id="gp"></div>';
-    const wide = Math.max(320, page.clientWidth);
-    gpApi = new alphaTab.AlphaTabApi(document.getElementById("gp"), {
-      core: { useWorkers: false, fontDirectory: "/lib/font/", engine: "svg" },
-      player: { enablePlayer: false },
-      display: { scale: Math.min(1.4, Math.max(0.7, wide / 800)) }
-    });
-    const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, gpApi.settings);
-    const to = c["in"] && c["in"] !== "written" ? gpPitchClass(c["in"]) : null;
-    const from = c.from === undefined ? -1 : c.from;
-    const by = gpShiftFor(score, to ? to.pc : -1, from);
-    gpWrittenIn(score, from);
-    gpMove(score, by, to !== null && ["F", "Bb", "Eb", "Ab", "Db", "Gb"].includes(c["in"]));
-    const remembered = "gpPart:" + c.title + ":" + score.tracks.length;
-    let part = parseInt(localStorage.getItem(remembered) || "0", 10);
-    if (!(part >= 0 && part < score.tracks.length)) part = 0;
-    const draw = () => {
-      const host = document.getElementById("gpParts"); host.innerHTML = "";
-      if (score.tracks.length > 1) score.tracks.forEach((t, i) => {
-        const b = document.createElement("button"); b.textContent = t.name || ("Part " + (i + 1)); b.className = i === part ? "on" : "";
-        b.onclick = (ev) => { ev.stopPropagation(); part = i; localStorage.setItem(remembered, String(i)); draw(); };
-        host.appendChild(b);
-      });
-      /* The key the tab is written in, which it follows the song's key from: tab files often name none. */
-      const lab = document.createElement("label"); lab.textContent = "Written in ";
-      const sel = document.createElement("select");
-      ["What the file says", ...gpKeys].forEach((name, i) => { const o = document.createElement("option"); o.value = String(i - 1); o.textContent = name; sel.appendChild(o); });
-      sel.value = String(from);
-      sel.onclick = (ev) => ev.stopPropagation();
-      sel.onchange = async () => {
-        try { await api("/api/chartkey?song=" + song + "&c=" + chart + "&from=" + sel.value, { method: "POST" }); refresh(); }
-        catch (e) { if (!e.gate) document.getElementById("title").textContent = e.message; }
-      };
-      lab.appendChild(sel); host.appendChild(lab);
-      gpApi.renderScore(score, [part]);
-    };
-    draw();
-  } catch (e) {
-    if (key === shownKey) page.innerHTML = '<div id="empty">This Guitar Pro chart could not be drawn' + (e && e.message ? ": " + esc(String(e.message)) : "") + "</div>";
+const gpRemembered = (c) => "gpPart:" + c.title + ":" + (c.parts || []).length;
+function gpPart(c) {
+  const p = parseInt(localStorage.getItem(gpRemembered(c)) || "0", 10);
+  return p >= 0 && p < (c.parts || []).length ? p : 0;
+}
+function pagesOf(c) { return c && c.kind === "guitarpro" ? ((c.pagesBy || [])[gpPart(c)] || 0) : (c ? c.pages : 0); }
+function showTab(c) {
+  const page = document.getElementById("page"), nav = document.getElementById("nav");
+  const part = gpPart(c), pages = pagesOf(c), from = c.from === undefined ? -1 : c.from;
+  if (pageNo > pages) pageNo = Math.max(1, pages);
+  // What it was drawn from is in the address, so a page the browser kept is never another key's or another part's.
+  const at = (n) => withToken(c.url + "/page/" + n) + "&part=" + part + "&in=" + encodeURIComponent(c["in"] || "") + "&from=" + from;
+  page.innerHTML = '<div id="gpParts"></div>' + (pages > 0 ? '<img src="' + at(pageNo) + '" alt="page ' + pageNo + '">' : '<div id="empty">This part has nothing to show</div>');
+  const host = document.getElementById("gpParts");
+  if (c.parts.length > 1) c.parts.forEach((name, i) => {
+    const b = document.createElement("button"); b.textContent = name; b.className = i === part ? "on" : "";
+    b.onclick = (ev) => { ev.stopPropagation(); localStorage.setItem(gpRemembered(c), String(i)); pageNo = 1; shownKey = ""; showChart(); };
+    host.appendChild(b);
+  });
+  const lab = document.createElement("label"); lab.textContent = "Written in ";
+  const sel = document.createElement("select");
+  ["What the file says", ...gpKeys].forEach((name, i) => { const o = document.createElement("option"); o.value = String(i - 1); o.textContent = name; sel.appendChild(o); });
+  sel.value = String(from);
+  lab.onclick = (ev) => ev.stopPropagation();
+  sel.onchange = async () => {
+    try { await api("/api/chartkey?song=" + song + "&c=" + chart + "&from=" + sel.value, { method: "POST" }); refresh(); }
+    catch (e) { if (!e.gate) document.getElementById("title").textContent = e.message; }
+  };
+  lab.appendChild(sel); host.appendChild(lab);
+  if (pages > 1) {
+    nav.style.display = "flex";
+    document.getElementById("where").textContent = pageNo + " / " + pages;
+    if (pageNo < pages) new Image().src = at(pageNo + 1);
   }
 }
 
 function turn(delta) {
   const sg = state && state.songs[song]; const c = sg && sg.charts && sg.charts[chart];
-  if (!c || !(c.pages > 1)) return;
-  const n = Math.min(c.pages, Math.max(1, pageNo + delta));
+  if (!c || !(pagesOf(c) > 1)) return;
+  const n = Math.min(pagesOf(c), Math.max(1, pageNo + delta));
   if (n !== pageNo) { pageNo = n; shownKey = ""; showChart(); window.scrollTo(0, 0); }
 }
 document.getElementById("prev").onclick = () => turn(-1);
@@ -3300,11 +3168,31 @@ String RemoteServer::stateJson() const
                     co->setProperty ("url", "/chart/" + String (songIndex) + "/" + String (c));
                     if (chartKindFor (file) == "pdf")
                         co->setProperty ("pages", chartPages (file).size());
-                    if (chartKindFor (file) == "guitarpro")       // drawn by the tablet itself, which is told the key to draw it in
+                    if (chartKindFor (file) == "guitarpro")
                     {
-                        co->setProperty ("in", sg.hasKey() ? notationKeyFor (sg.chartRoot(), MidiFx::keyIsMinor (sg.keyMode)) : String ("written"));
+                        /* A tab, drawn in the song's key from the key it is written in: pages for each of its
+                           parts, made the first time they are asked for, as written music's are. A tablet shows
+                           the part chosen on it. */
+                        const auto key = notationKeyFor (sg.hasKey() ? sg.chartRoot() : -1, MidiFx::keyIsMinor (sg.keyMode));
+                        co->setProperty ("in", key.isEmpty() ? String ("written") : key);
                         if (ref.writtenIn >= 0) co->setProperty ("from", ref.writtenIn);      // the key the tab is in, said by the player
-                        co->setProperty ("stamp", String (file.getLastModificationTime().toMilliseconds()) + "-" + String (file.getSize()));
+                        const auto parts = tabParts (file, key, ref.writtenIn);
+                        if (parts.isEmpty())
+                        {
+                            if (const auto why = tabError (file, key, ref.writtenIn); why.isNotEmpty()) co->setProperty ("error", why);
+                            else                                                                      makeTabPagesAsync (file, key, ref.writtenIn);
+                        }
+                        else
+                        {
+                            Array<var> names, counts;
+                            for (int p = 0; p < parts.size(); ++p)
+                            {
+                                names.add (parts[p]);
+                                counts.add (tabPages (file, key, ref.writtenIn, p).size());
+                            }
+                            co->setProperty ("parts", names);
+                            co->setProperty ("pagesBy", counts);
+                        }
                     }
                     if (chartKindFor (file) == "musicxml")
                     {
@@ -3855,19 +3743,6 @@ static void send (StreamingSocket& s, const String& status, const String& conten
          << "Content-Type: " << contentType << "\r\n"
          << "Content-Length: " << len << "\r\n"
          << "Cache-Control: no-store\r\n"
-         << "Connection: close\r\n\r\n";
-    const auto h = head.toRawUTF8();
-    if (writeAll (s, h, (int) strlen (h)) && len > 0) writeAll (s, body, len);
-}
-
-/** For the one thing that never changes between starts: a library the page fetches by version. */
-static void sendKept (StreamingSocket& s, const String& contentType, const void* body, int len)
-{
-    String head;
-    head << "HTTP/1.1 200 OK\r\n"
-         << "Content-Type: " << contentType << "\r\n"
-         << "Content-Length: " << len << "\r\n"
-         << "Cache-Control: public, max-age=31536000, immutable\r\n"
          << "Connection: close\r\n\r\n";
     const auto h = head.toRawUTF8();
     if (writeAll (s, h, (int) strlen (h)) && len > 0) writeAll (s, body, len);
@@ -4685,19 +4560,6 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         sendJson (sock, "200 OK", JSON::toString (var (o.get()), true));
         return;
     }
-    /* alphaTab, which draws Guitar Pro charts in the tablet's browser, and the music font it asks for. Public, like
-       the page itself: a font is fetched without the code. Named by version, so it may be kept for good. */
-    if (path.startsWith ("/lib/alphatab.js"))
-    {
-        sendKept (sock, "text/javascript; charset=utf-8", BinaryData::alphaTab_min_js, BinaryData::alphaTab_min_jsSize);
-        return;
-    }
-    if (path.startsWith ("/lib/font/Bravura.woff2"))
-    {
-        sendKept (sock, "font/woff2", BinaryData::Bravura_woff2, BinaryData::Bravura_woff2Size);
-        return;
-    }
-    if (path.startsWith ("/lib/")) { sendText (sock, "404 Not Found", "text/plain", "Not here."); return; }
     if (path.startsWith ("/chart.html"))
     {
         send (sock, "200 OK", "text/html; charset=utf-8", kChartHtml, (int) strlen (kChartHtml));
@@ -4727,7 +4589,8 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
                 return engine.getChartsFolder().getFullPathName() + "\n" + sg.charts[(size_t) n].file + "\n"
                          + String (sg.hasKey() ? sg.chartRoot() : -1) + "\n"
                          + String (sg.hasKey() && MidiFx::keyPrefersFlats (sg.chartRoot(), sg.keyMode) ? 1 : 0) + "\n"
-                         + notationKeyFor (sg.hasKey() ? sg.chartRoot() : -1, MidiFx::keyIsMinor (sg.keyMode));
+                         + notationKeyFor (sg.hasKey() ? sg.chartRoot() : -1, MidiFx::keyIsMinor (sg.keyMode)) + "\n"
+                         + String (sg.charts[(size_t) n].writtenIn);
             }, facts, 2000))
         {
             sendBusy (sock);
@@ -4744,9 +4607,12 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
                 file = folder.getChildFile (name);
                 if (page > 0)
                 {
-                    // A PDF's page images, or written music's pages in the song's key.
-                    const auto pages = chartKindFor (file) == "musicxml" ? notationPages (file, fact.size() > 4 ? fact[4] : String())
-                                                                         : chartPages (file);
+                    // A PDF's page images, or written music's pages in the song's key, or those of one part of a tab.
+                    const auto inKey = fact.size() > 4 ? fact[4] : String();
+                    const auto kind = chartKindFor (file);
+                    const auto pages = kind == "musicxml"  ? notationPages (file, inKey)
+                                     : kind == "guitarpro" ? tabPages (file, inKey, fact.size() > 5 ? fact[5].getIntValue() : -1, jmax (0, arg ("part")))
+                                                           : chartPages (file);
                     file = page <= pages.size() ? pages[page - 1] : File();
                 }
                 if (file != File() && ! file.isAChildOf (folder)) file = File();

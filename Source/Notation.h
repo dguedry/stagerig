@@ -36,6 +36,27 @@ void makeNotationPagesAsync (const juce::File& chart, const juce::String& key, s
 /** Why this chart has no pages, when drawing it failed; empty otherwise. */
 juce::String notationError (const juce::File& chart, const juce::String& key);
 
+//==============================================================================
+/**
+    Guitar Pro charts: a tab drawn as pages, in the song's key.
+
+    Drawn by alphaTab, which StageRig runs itself (TabEngine.h), and kept
+    beside the file like the pages of written music: once for each key, and
+    for each key the player has said the tab is written in. Every part of the
+    tab is drawn in one go and has pages of its own; whoever shows the chart
+    says which part.
+
+    `key` is as for written music (empty: as written). `writtenIn` is the key
+    the player says the tab is in, 0 = C .. 11 = B as the major key with its
+    signature, or -1: then the file's own signature is believed, and a tab
+    with none is shown as written.
+*/
+juce::StringArray tabParts (const juce::File& chart, const juce::String& key, int writtenIn);
+juce::Array<juce::File> tabPages (const juce::File& chart, const juce::String& key, int writtenIn, int part);
+bool makeTabPages (const juce::File& chart, const juce::String& key, int writtenIn, juce::String& error);
+void makeTabPagesAsync (const juce::File& chart, const juce::String& key, int writtenIn, std::function<void()> whenDone = {});
+juce::String tabError (const juce::File& chart, const juce::String& key, int writtenIn);
+
 /** Where Verovio's fonts are: share/stagerig/notation beside the program, or
     the source tree for a copy run from the build folder. */
 juce::File notationFontFolder();

@@ -365,26 +365,31 @@ int main()
                 check (ask (c["url"].toString() + "/page/2?t=LAYERS").startsWith ("No such"), "a page past the last is not there");
                 check (engine.songChartCanMove (song), "a song with written music has a chart that can move");
 
-                // A Guitar Pro chart is drawn by the tablet: it is told the key, handed the file as it is, and the library to draw it with.
-                engine.getChartsFolder().getChildFile ("riff.gp5").replaceWithText ("not really a tab, but bytes all the same");
-                engine.addSongChart (song, { "riff.gp5", "Riff" });
-                const auto gp = JSON::parse (ask ("/api/state?t=LAYERS"))["songs"][song]["charts"][1];
-                check (gp["kind"].toString() == "guitarpro" && gp["in"].toString() == "Bb", "the tablet is told a Guitar Pro chart's kind and the key to draw it in");
-                check (ask (gp["url"].toString() + "?t=LAYERS") == "not really a tab, but bytes all the same", "...and is handed the file as it is");
+                // A Guitar Pro tab is drawn by StageRig, like written music, with pages for each of its parts.
+                File (STAGERIG_TEST_DATA).getChildFile ("riff.gp").copyFileTo (engine.getChartsFolder().getChildFile ("riff.gp"));
+                engine.addSongChart (song, { "riff.gp", "Riff" });
+                const auto tabNow = [&] { return JSON::parse (ask ("/api/state?t=LAYERS"))["songs"][song]["charts"][1]; };
+                auto gp = tabNow();
+                check (gp["kind"].toString() == "guitarpro" && gp["in"].toString() == "Bb", "the tablet is told a Guitar Pro chart's kind and the key it is drawn in");
                 check (gp["from"].isVoid(), "a tab whose key nobody has said is drawn from what the file says");
+                for (int i = 0; i < 200 && gp["parts"].size() == 0 && gp["error"].isVoid(); ++i) { MessageManager::getInstance()->runDispatchLoopUntil (50); gp = tabNow(); }
+                check (gp["parts"].size() == 2 && gp["parts"][0].toString() == "Guitar" && gp["parts"][1].toString() == "Piano"
+                         && (int) gp["pagesBy"][0] >= 1 && (int) gp["pagesBy"][1] >= 1, "its parts are named to the tablet, each with its pages");
+                const auto guitar = ask (gp["url"].toString() + "/page/1?t=LAYERS&part=0&in=Bb&from=-1");
+                const auto piano = ask (gp["url"].toString() + "/page/1?t=LAYERS&part=1&in=Bb&from=-1");
+                check (guitar.startsWith ("<svg") && guitar.contains ("Capo") && guitar.contains (">Guitar<") && piano.startsWith ("<svg") && piano.contains (">Piano<") && piano != guitar,
+                       "a part's page is its own, in the song's key: the guitar's has a capo");
+                check (ask (gp["url"].toString() + "/page/9?t=LAYERS&part=0").startsWith ("No such"), "a page past the last is not there");
                 engine.setSongChartWrittenIn (song, 1, 9);
-                check ((int) JSON::parse (ask ("/api/state?t=LAYERS"))["songs"][song]["charts"][1]["from"] == 9, "the key the player says a tab is written in reaches the tablet");
+                check ((int) tabNow()["from"] == 9, "the key the player says a tab is written in reaches the tablet");
                 engine.setSongChartWrittenIn (song, 1, -1);
                 ask ("/api/chartkey?song=" + String (song) + "&c=1&from=4&t=LAYERS");
                 for (int i = 0; i < 40 && engine.getSongs()[(size_t) song].charts[1].writtenIn != 4; ++i) MessageManager::getInstance()->runDispatchLoopUntil (25);
                 check (engine.getSongs()[(size_t) song].charts[1].writtenIn == 4, "a tablet says the key a tab is written in");
-                check (JSON::parse (ask ("/api/state?t=LAYERS"))["songs"][song]["charts"][1]["stamp"].toString().isNotEmpty(), "the tablet is told which file it drew, so it draws a tab again only when that changes");
                 engine.setSongChartWrittenIn (song, 1, -1);
-                check (JSON::parse (ask ("/api/state?t=LAYERS"))["songs"][song]["charts"][1]["from"].isVoid(), "...and is taken back");
-                const auto lib = ask ("/lib/alphatab.js?v=1.9.0");
-                check (lib.contains ("alphaTab") && lib.contains ("Mozilla Public") && lib.length() > 500000, "the library that draws it comes from StageRig, with its licence line");
-                check (ask ("/lib/font/Bravura.woff2").isNotEmpty() && ask ("/lib/../chart.html").startsWith ("Not here"), "its music font too, and nothing else from there");
-                check (ask ("/chart.html").contains ("function gpMove") && ask ("/chart.html").contains ("showGuitarPro"), "the chart page carries the code that moves a tab to the song's key");
+                check (tabNow()["from"].isVoid(), "...and is taken back");
+                check (ask ("/lib/alphatab.js").length() < 200000 && ! ask ("/chart.html").contains ("alphatab.js"), "the tablet is sent pages, never the library that draws them");
+                check (ask ("/chart.html").contains ("function showTab"), "the chart page shows a tab's pages");
             }
             // Connections that say nothing (a browser's spare ones, or anyone's) hold nobody up.
             {
@@ -577,6 +582,73 @@ int main()
             perf::makeNotationPagesAsync (bad, "D", [&] { again = true; });
             MessageManager::getInstance()->runDispatchLoopUntil (200);
             check (! again, "...and it is not drawn again until the file changes");
+
+            // ---- Guitar Pro tabs: drawn by alphaTab, which StageRig runs itself -------------------------
+            const auto tab = tmp.getChildFile ("riff.gp");
+            File (STAGERIG_TEST_DATA).getChildFile ("riff.gp").copyFileTo (tab);        // in G: a guitar with chords C and Am/G, and a piano
+            const auto t0 = Time::getMillisecondCounter();
+            check (perf::makeTabPages (tab, {}, -1, why), "a Guitar Pro file is drawn with no browser: " + why);
+            std::cout << "     a tab drawn in " << (Time::getMillisecondCounter() - t0) << " ms\n";
+            check (perf::tabParts (tab, {}, -1) == StringArray ({ "Guitar", "Piano" }), "its parts are known by name");
+            const auto asWritten = perf::tabPages (tab, {}, -1, 0);
+            check (asWritten.size() == 1 && perf::tabPages (tab, {}, -1, 1).size() == 1 && perf::tabPages (tab, {}, -1, 2).isEmpty(), "each part has pages of its own");
+            const auto tabSvg = asWritten.isEmpty() ? String() : asWritten[0].loadFileAsString();
+            check (parseXML (tabSvg) != nullptr && tabSvg.contains ("<use ") && tabSvg.contains ("<defs>") && ! tabSvg.contains ("class=\"at\""),
+                   "a page is plain SVG: its music signs are outlines, so a tablet needs no font for it");
+            check (tabSvg.contains (">C<") && tabSvg.contains (">Am/G<") && ! tabSvg.contains ("Capo"), "as written: its own chords, no capo");
+
+            // Up to the song's key: the frets stay, a capo is marked, and the chords are named in the new key.
+            check (perf::makeTabPages (tab, "Bb", -1, why), "drawn in another key: " + why);
+            const auto inBb = perf::tabPages (tab, "Bb", -1, 0).isEmpty() ? String() : perf::tabPages (tab, "Bb", -1, 0)[0].loadFileAsString();
+            check (inBb.contains ("Capo") && inBb.contains (">Eb<") && inBb.contains (">Cm/Bb<") && ! inBb.contains (">Am/G<"), "in B flat from G: a capo, and the chords moved");
+            // The player says the tab is really in A: one step to B flat, not three.
+            check (perf::makeTabPages (tab, "Bb", 9, why), "drawn from a key the player names: " + why);
+            const auto fromA = perf::tabPages (tab, "Bb", 9, 0).isEmpty() ? String() : perf::tabPages (tab, "Bb", 9, 0)[0].loadFileAsString();
+            check (fromA.contains (">Db<") && ! fromA.contains (">Eb<"), "the key it is said to be tabSvg in is the one it moves from");
+            check (! perf::tabPages (tab, "Bb", -1, 0).isEmpty(), "...and the pages drawn from the file's own key are still there");
+
+            // The chart window paints a page itself.
+            if (! asWritten.isEmpty())
+            {
+                const auto image = perf::notationPageImage (asWritten[0], 900);
+                int dark = 0;
+                for (int y = 0; y < image.getHeight(); y += 2) for (int x = 0; x < image.getWidth(); x += 2) if (image.getPixelAt (x, y).getBrightness() < 0.4f) ++dark;
+                check (image.isValid() && image.getWidth() == 900 && dark > 500, "a tab's page is painted for the chart window (" + String (dark) + " dark points)");
+                if (const auto keep = SystemStats::getEnvironmentVariable ("STAGERIG_KEEP_PAGES", {}); keep.isNotEmpty())
+                {
+                    FileOutputStream out (File (keep).getChildFile ("tab.png")); PNGImageFormat().writeImageToStream (image, out);
+                    asWritten[0].copyFileTo (File (keep).getChildFile ("tab.svg"));
+                }
+            }
+
+            // For looking at a tab of one's own while working on this: STAGERIG_KEEP_TAB=<file> STAGERIG_KEEP_PAGES=<folder>.
+            if (const auto mine = SystemStats::getEnvironmentVariable ("STAGERIG_KEEP_TAB", {}), keep = SystemStats::getEnvironmentVariable ("STAGERIG_KEEP_PAGES", {}); mine.isNotEmpty() && keep.isNotEmpty())
+            {
+                const auto own = tmp.getChildFile (File (mine).getFileName());
+                File (mine).copyFileTo (own);
+                const auto t1 = Time::getMillisecondCounter();
+                const bool ok = perf::makeTabPages (own, {}, -1, why);
+                std::cout << "     " << own.getFileName() << (ok ? " drawn in " : " failed in ") << (Time::getMillisecondCounter() - t1) << " ms " << why << "\n";
+                for (int p = 0; p < perf::tabParts (own, {}, -1).size(); ++p)
+                {
+                    const auto pages = perf::tabPages (own, {}, -1, p);
+                    std::cout << "       " << perf::tabParts (own, {}, -1)[p] << ": " << pages.size() << " pages\n";
+                    for (int n = 0; n < jmin (2, pages.size()); ++n)
+                    {
+                        const auto t2 = Time::getMillisecondCounter();
+                        const auto image = perf::notationPageImage (pages[n], 1200);
+                        if (p == 0 && n == 0) std::cout << "       painted in " << (Time::getMillisecondCounter() - t2) << " ms, " << pages[n].getSize() / 1024 << " KB\n";
+                        FileOutputStream out (File (keep).getChildFile ("own-p" + String (p + 1) + "-" + String (n + 1) + ".png")); PNGImageFormat().writeImageToStream (image, out);
+                        pages[n].copyFileTo (File (keep).getChildFile ("own-p" + String (p + 1) + "-" + String (n + 1) + ".svg"));
+                    }
+                }
+            }
+
+            // Not a tab: refused with a reason, remembered, and not tried again every second.
+            const auto notTab = tmp.getChildFile ("bad.gp5");
+            notTab.replaceWithText ("not really a tab, but bytes all the same");
+            check (! perf::makeTabPages (notTab, {}, -1, why) && why.isNotEmpty(), "a file that is not Guitar Pro is refused, with a reason: " + why);
+            check (perf::tabParts (notTab, {}, -1).isEmpty() && perf::tabError (notTab, {}, -1).isNotEmpty(), "...which is remembered");
         }
         tmp.deleteRecursively();
     }

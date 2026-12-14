@@ -87,7 +87,18 @@ namespace
         float size = 0.0f;
         bool italic = false, bold = false;
         String family;          // empty: the page's text font
+        Colour fill { Colours::black };     // what shapes and letters are filled with, handed down (a tab's grey lines and red bar numbers)
     };
+
+    // "#a0a0a0", "#000": a colour as SVG writes it. Anything else is black.
+    Colour colourFrom (const String& text)
+    {
+        const auto h = text.trim().fromFirstOccurrenceOf ("#", false, false);
+        if (! text.trim().startsWithChar ('#') || ! h.containsOnly ("0123456789abcdefABCDEF")) return Colours::black;
+        if (h.length() == 3) return Colour ((uint8) (h.substring (0, 1).getHexValue32() * 17), (uint8) (h.substring (1, 2).getHexValue32() * 17), (uint8) (h.substring (2, 3).getHexValue32() * 17));
+        if (h.length() == 6) return Colour ((uint32) (0xff000000u | (uint32) h.getHexValue32()));
+        return Colours::black;
+    }
 
     struct Painter
     {
@@ -112,13 +123,17 @@ namespace
             return f->there() ? f.get() : nullptr;
         }
 
-        void shape (const XmlElement& e, const Path& p, const AffineTransform& t)
+        void shape (const XmlElement& e, const Path& p, const AffineTransform& t, const TextStyle& style)
         {
-            // Verovio's pages are one colour; "none" is the only other thing said.
+            // Verovio's pages are one colour, and "none" the only other thing said; a tab's have a few.
             if (e.getStringAttribute ("fill") != "none")
+            {
+                g.setColour (style.fill);
                 g.fillPath (p, t);
+            }
             if (const auto w = (float) e.getDoubleAttribute ("stroke-width"); w > 0.0f && e.getStringAttribute ("stroke") != "none")
             {
+                g.setColour (e.hasAttribute ("stroke") && e.getStringAttribute ("stroke") != "currentColor" ? colourFrom (e.getStringAttribute ("stroke")) : Colours::black);
                 const bool round = e.getStringAttribute ("stroke-linecap") == "round";
                 // JUCE moves the outline first and strokes it after, so the line's width has to be scaled by hand.
                 const float scale = std::sqrt (std::abs (t.getDeterminant()));
@@ -131,6 +146,7 @@ namespace
         {
             if (depth > 64 || e.isTextElement()) return;
             t = transformFrom (e.getStringAttribute ("transform")).followedBy (t);
+            if (const auto fill = e.getStringAttribute ("fill"); fill.startsWithChar ('#')) style.fill = colourFrom (fill);
 
             /* The page's style sheet, in the three lines of it that change what is drawn. */
             const auto classes = StringArray::fromTokens (e.getStringAttribute ("class"), " ", {});
@@ -156,20 +172,20 @@ namespace
             }
             else if (e.hasTagName ("path"))
             {
-                shape (e, Drawable::parseSVGPath (e.getStringAttribute ("d")), t);
+                shape (e, Drawable::parseSVGPath (e.getStringAttribute ("d")), t, style);
             }
             else if (e.hasTagName ("rect"))
             {
                 Path p;
                 p.addRectangle ((float) e.getDoubleAttribute ("x"), (float) e.getDoubleAttribute ("y"), (float) e.getDoubleAttribute ("width"), (float) e.getDoubleAttribute ("height"));
-                shape (e, p, t);
+                shape (e, p, t, style);
             }
             else if (e.hasTagName ("ellipse") || e.hasTagName ("circle"))
             {
                 const auto rx = (float) e.getDoubleAttribute (e.hasTagName ("circle") ? "r" : "rx"), ry = (float) e.getDoubleAttribute (e.hasTagName ("circle") ? "r" : "ry");
                 Path p;
                 p.addEllipse ((float) e.getDoubleAttribute ("cx") - rx, (float) e.getDoubleAttribute ("cy") - ry, rx * 2.0f, ry * 2.0f);
-                shape (e, p, t);
+                shape (e, p, t, style);
             }
             else if (e.hasTagName ("polygon") || e.hasTagName ("polyline"))
             {
@@ -179,19 +195,20 @@ namespace
                     if (i == 0) p.startNewSubPath (n[i].getFloatValue(), n[i + 1].getFloatValue());
                     else        p.lineTo (n[i].getFloatValue(), n[i + 1].getFloatValue());
                 if (e.hasTagName ("polygon")) p.closeSubPath();
-                shape (e, p, t);
+                shape (e, p, t, style);
             }
             else if (e.hasTagName ("line"))
             {
                 Path p;
                 p.startNewSubPath ((float) e.getDoubleAttribute ("x1"), (float) e.getDoubleAttribute ("y1"));
                 p.lineTo ((float) e.getDoubleAttribute ("x2"), (float) e.getDoubleAttribute ("y2"));
-                shape (e, p, t);
+                shape (e, p, t, style);
             }
             else if (e.hasTagName ("text"))
             {
                 std::vector<Line> lines;
                 gather (e, style, "start", lines, 0);
+                g.setColour (style.fill);
                 for (const auto& l : lines) write (l, t);
             }
         }
@@ -232,7 +249,9 @@ namespace
 
         static Font fontFor (const TextStyle& s)
         {
-            return Font (FontOptions().withName (Font::getDefaultSerifFontName())
+            // A tab's fret numbers are in a plain face ("Arial, sans-serif"); everything else on these pages has serifs.
+            const bool plain = s.family.containsIgnoreCase ("sans") || s.family.containsIgnoreCase ("Arial");
+            return Font (FontOptions().withName (plain ? Font::getDefaultSansSerifFontName() : Font::getDefaultSerifFontName())
                                       .withStyle (s.bold ? (s.italic ? "Bold Italic" : "Bold") : (s.italic ? "Italic" : "Regular"))
                                       .withPointHeight (s.size));
         }

@@ -1261,6 +1261,10 @@ void SongsPanel::attachChartFile (const File& f, int songIndex)
         if (const auto& songs = engine.getSongs(); songIndex >= 0 && songIndex < (int) songs.size())      // written music: its pages are drawn now, in the song's key, ready for the stand
             makeNotationPagesAsync (dest, notationKeyFor (songs[(size_t) songIndex].hasKey() ? songs[(size_t) songIndex].chartRoot() : -1,
                                                           MidiFx::keyIsMinor (songs[(size_t) songIndex].keyMode)));
+    if (chartKindFor (dest) == "guitarpro")
+        if (const auto& songs = engine.getSongs(); songIndex >= 0 && songIndex < (int) songs.size())      // a tab: every part's pages, the same way
+            makeTabPagesAsync (dest, notationKeyFor (songs[(size_t) songIndex].hasKey() ? songs[(size_t) songIndex].chartRoot() : -1,
+                                                     MidiFx::keyIsMinor (songs[(size_t) songIndex].keyMode)), -1);
     refresh();
 }
 
