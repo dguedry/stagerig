@@ -2072,6 +2072,13 @@ is asked for, and kept beside the file: nothing to install, no browser and no
 internet needed. A long tab with many parts takes a second or two the first
 time.
 
+**Larger and smaller.** A chart that is a picture -- a PDF's pages, an image,
+written music, a tab -- has **-** and **+** at the top of the tablet's chart
+page. Each tablet keeps its own size. Made larger than the screen, the page
+scrolls sideways, and its pages are turned with a tap on the left or right
+third of the page or with **Prev** and **Next**. The chart window on the
+computer has its own **-**, **+** and **Fit**.
+
 The file is copied, not referred to: it goes into a folder beside the setup
 named after it -- `MySetup.stagerig.json` keeps its charts in
 `MySetup.stagerig.charts/` -- so the pair can be moved or backed up

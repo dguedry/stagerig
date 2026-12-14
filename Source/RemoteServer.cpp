@@ -2288,8 +2288,10 @@ static const char* kChartHtml = R"HTML(<!DOCTYPE html>
   #tabs:empty { display:none; }
   #tabs button { background:#0d1c33; color:#9aa9bc; border:0; border-radius:8px; padding:6px 12px; font-size:14px; }
   #tabs button.on { background:#1a3555; color:#faf4eb; }
-  #page { min-height:70vh; }
-  #page img { display:block; width:100%; height:auto; background:#faf4eb; }
+  #page { min-height:70vh; overflow-x:auto; }
+  /* A page that is a picture is as wide as the screen times the zoom chosen on this tablet (the - and + in the bar). */
+  #page img { display:block; width:calc(100% * var(--zoom, 1)); max-width:none; height:auto; margin:0 auto; background:#faf4eb; }
+  #bar button.zoom { padding:8px 13px; font-size:17px; line-height:1; display:none; }
   #page iframe { display:block; width:100%; height:calc(100vh - 60px); border:0; background:#faf4eb; }
   #page pre { margin:0; padding:16px; font:15px/1.45 ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap;
               background:#fbf8f1; color:#1b1b1b; min-height:70vh; }
@@ -2313,6 +2315,8 @@ static const char* kChartHtml = R"HTML(<!DOCTYPE html>
   <a id="back" href="/">&#8592; StageRig</a>
   <div id="title"></div>
   <span class="bms" id="bmHost"></span>
+  <button id="zoomOut" class="zoom" title="Smaller">&#8722;</button>
+  <button id="zoomIn" class="zoom" title="Larger">+</button>
   <button id="follow" class="on" title="Move to each song's chart as the set moves">Follow</button>
 </div>
 <div id="tabs"></div>
@@ -2328,6 +2332,24 @@ let follow = true;
 let song = parseInt(new URLSearchParams(location.search).get("song") || "-1", 10);
 let chart = parseInt(new URLSearchParams(location.search).get("c") || "0", 10);
 let pageNo = 1, state = null, shownKey = "";
+
+/* Zoom, for a chart that is a picture: a PDF's pages, written music, a tab, an image. Kept on this tablet, since
+   it is this tablet's screen and this player's eyes; the page scrolls sideways when it is wider than the screen. */
+let zoom = parseFloat(localStorage.getItem("chartZoom") || "1");
+if (!(zoom >= 0.5 && zoom <= 4)) zoom = 1;
+function setZoom(z) {
+  zoom = Math.min(4, Math.max(0.5, Math.abs(z - 1) < 0.06 ? 1 : z));
+  localStorage.setItem("chartZoom", String(zoom));
+  document.getElementById("page").style.setProperty("--zoom", String(zoom));
+}
+setZoom(zoom);
+document.getElementById("zoomOut").onclick = () => setZoom(zoom / 1.25);
+document.getElementById("zoomIn").onclick = () => setZoom(zoom * 1.25);
+// The buttons are there while there is a picture to zoom.
+function zoomShown() {
+  const yes = !!document.querySelector("#page img");
+  for (const id of ["zoomOut", "zoomIn"]) document.getElementById(id).style.display = yes ? "inline-block" : "none";
+}
 
 document.getElementById("follow").onclick = () => {
   follow = !follow;
@@ -2386,7 +2408,7 @@ async function showChart() {
   if (sg.charts.length > 1) {
     sg.charts.forEach((cc, i) => {
       const b = document.createElement("button"); b.textContent = cc.title; b.className = i === chart ? "on" : "";
-      b.onclick = () => { chart = i; pageNo = 1; shownKey = ""; showChart(); };
+      b.onclick = () => { chart = i; pageNo = 1; shownKey = ""; showChart().then(zoomShown); };
       tabs.appendChild(b);
     });
   }
@@ -2487,6 +2509,7 @@ document.addEventListener("touchstart", (e) => { touchX = e.touches.length === 1
 document.addEventListener("touchend", (e) => {
   if (touchX === null) return;
   const dx = e.changedTouches[0].clientX - touchX; touchX = null;
+  if (zoom > 1) return;                 // zoomed in, a sideways drag moves the page; the taps and buttons turn it
   if (Math.abs(dx) > 80) turn(dx < 0 ? +1 : -1);
 }, { passive: true });
 
@@ -2507,6 +2530,7 @@ async function refresh() {
     lastPlaying = now;
     if (first || s.revision !== rev) { rev = s.revision; shownKey = ""; }
     await showChart();
+    zoomShown();
   } catch (e) {
     /* A wrong code: back to the main page, which asks for it. */
     if (e.gate) { location.replace("/"); return; }

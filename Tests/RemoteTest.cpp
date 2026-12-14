@@ -390,6 +390,7 @@ int main()
                 check (tabNow()["from"].isVoid(), "...and is taken back");
                 check (ask ("/lib/alphatab.js").length() < 200000 && ! ask ("/chart.html").contains ("alphatab.js"), "the tablet is sent pages, never the library that draws them");
                 check (ask ("/chart.html").contains ("function showTab"), "the chart page shows a tab's pages");
+                check (ask ("/chart.html").contains ("id=\"zoomIn\"") && ask ("/chart.html").contains ("function setZoom"), "...and a chart that is a picture can be made larger and smaller");
             }
             // Connections that say nothing (a browser's spare ones, or anyone's) hold nobody up.
             {
