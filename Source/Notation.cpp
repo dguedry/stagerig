@@ -122,8 +122,132 @@ File notationFontFolder()
     return {};
 }
 
-Array<File> notationPages (const File& chart, const String& key)    { return find (chart, variantFor (key)).pages; }
-String notationError (const File& chart, const String& key)         { return find (chart, variantFor (key)).error; }
+namespace
+{
+    /* A score's own part alone is drawn for the key and the part: "D~p03"; the whole score is "D", as it always was. */
+    String scoreVariantFor (const String& key, int part)
+    {
+        return variantFor (key) + (part < 0 ? String() : "~p" + String (part + 1).paddedLeft ('0', 2));
+    }
+
+    /* What a MusicXML file says of its parts: the names, and how far each instrument sounds from what is written. */
+    struct ScoreParts
+    {
+        String stamp;
+        StringArray ids, names;
+        Array<int> chromatic;           // semitones from written to sounding: -2 for a trumpet in B flat
+    };
+
+    /* The MusicXML inside the file: itself, or for a compressed .mxl the score its container names. */
+    String scoreText (const File& chart)
+    {
+        if (! chart.hasFileExtension ("mxl")) return chart.loadFileAsString();
+        ZipFile zip (chart);
+        String rootName;
+        if (const auto* e = zip.getEntry ("META-INF/container.xml"))
+            if (std::unique_ptr<InputStream> in (zip.createStreamForEntry (*e)); in != nullptr)
+                if (const auto box = parseXML (in->readEntireStreamAsString()))
+                    if (const auto* files = box->getChildByName ("rootfiles"))
+                        if (const auto* f = files->getChildByName ("rootfile")) rootName = f->getStringAttribute ("full-path");
+        int index = rootName.isNotEmpty() ? zip.getIndexOfFileName (rootName) : -1;
+        for (int i = 0; index < 0 && i < zip.getNumEntries(); ++i)
+        {
+            const auto name = zip.getEntry (i)->filename;
+            if (! name.startsWithIgnoreCase ("META-INF") && (name.endsWithIgnoreCase (".xml") || name.endsWithIgnoreCase (".musicxml"))) index = i;
+        }
+        if (index < 0) return {};
+        std::unique_ptr<InputStream> in (zip.createStreamForEntry (index));
+        return in != nullptr ? in->readEntireStreamAsString() : String();
+    }
+
+    ScoreParts readScoreParts (const File& chart)
+    {
+        ScoreParts sp;
+        sp.stamp = stampFor (chart);
+        const auto text = scoreText (chart);
+        if (text.length() > 64 * 1024 * 1024) return sp;
+        const auto root = parseXML (text);
+        if (root == nullptr || ! root->hasTagName ("score-partwise")) return sp;       // a timewise score is drawn whole
+        if (const auto* list = root->getChildByName ("part-list"))
+            for (const auto* p : list->getChildWithTagNameIterator ("score-part"))
+            {
+                auto name = p->getChildElementAllSubText ("part-name", {}).replaceCharacters ("\r\n\t", "   ").trim();
+                if (name.isEmpty()) name = p->getChildElementAllSubText ("part-abbreviation", {}).trim();
+                if (name.isEmpty() || name == "MusicXML Part") name = "Part " + String (sp.ids.size() + 1);
+                sp.ids.add (p->getStringAttribute ("id"));
+                sp.names.add (name.substring (0, 60));
+                sp.chromatic.add (0);
+            }
+        for (const auto* part : root->getChildWithTagNameIterator ("part"))
+        {
+            const int at = sp.ids.indexOf (part->getStringAttribute ("id"));
+            if (at < 0) continue;
+            // Where the instrument sounds is said with the first bar's clef and key
+            if (const auto* bar = part->getChildByName ("measure"))
+                for (const auto* attrs : bar->getChildWithTagNameIterator ("attributes"))
+                    if (const auto* tr = attrs->getChildByName ("transpose"))
+                    {
+                        sp.chromatic.set (at, tr->getChildElementAllSubText ("chromatic", "0").getIntValue());
+                        break;
+                    }
+        }
+        return sp;
+    }
+
+    ScoreParts scoreParts (const File& chart)
+    {
+        static std::map<String, ScoreParts> all;
+        const auto stamp = stampFor (chart);
+        {
+            const ScopedLock sl (lock());
+            if (auto it = all.find (chart.getFullPathName()); it != all.end() && it->second.stamp == stamp) return it->second;
+        }
+        auto sp = readScoreParts (chart);
+        const ScopedLock sl (lock());
+        all[chart.getFullPathName()] = sp;
+        return sp;
+    }
+
+    /* The key a part is written in for the song to sound in `key`: a trumpet in B flat sounds a tone under what it
+       reads, so for a song in C its page is in D. */
+    String writtenKeyFor (const String& key, int chromatic)
+    {
+        static const char* const majors[] = { "C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B" };
+        for (int i = 0; i < 12; ++i)
+            if (key == majors[i]) return majors[(((i - chromatic) % 12) + 12) % 12];
+        return key;
+    }
+
+    /* The score with one part left in it. */
+    String onePartOf (const File& chart, const String& id)
+    {
+        auto root = parseXML (scoreText (chart));
+        if (root == nullptr) return {};
+        if (auto* list = root->getChildByName ("part-list"))
+            for (auto* e = list->getFirstChildElement(); e != nullptr;)
+            {
+                auto* next = e->getNextElement();
+                if (e->hasTagName ("part-group") || (e->hasTagName ("score-part") && e->getStringAttribute ("id") != id)) list->removeChildElement (e, true);
+                e = next;
+            }
+        for (auto* e = root->getFirstChildElement(); e != nullptr;)
+        {
+            auto* next = e->getNextElement();
+            if (e->hasTagName ("part") && e->getStringAttribute ("id") != id) root->removeChildElement (e, true);
+            e = next;
+        }
+        return root->toString (XmlElement::TextFormat().singleLine());
+    }
+}
+
+StringArray notationParts (const File& chart)
+{
+    const auto sp = scoreParts (chart);
+    return sp.names.size() > 1 ? sp.names : StringArray();
+}
+
+Array<File> notationPages (const File& chart, const String& key, int part)    { return find (chart, scoreVariantFor (key, part)).pages; }
+String notationError (const File& chart, const String& key, int part)         { return find (chart, scoreVariantFor (key, part)).error; }
 
 namespace
 {
@@ -203,7 +327,7 @@ namespace
     }
 }
 
-bool makeNotationPages (const File& chart, const String& key, String& error)
+bool makeNotationPages (const File& chart, const String& key, String& error, int part)
 {
     const auto stamp = stampFor (chart);
     const auto fonts = notationFontFolder();
@@ -211,19 +335,33 @@ bool makeNotationPages (const File& chart, const String& key, String& error)
     NotationPages made;
     if (! chart.existsAsFile())     made.error = "The file is gone";
     else if (fonts == File())       made.error = "The notation fonts are not installed";
-    else                            made = drawMusicXml (chart.getFullPathName().toStdString(), key.toStdString(), fonts.getFullPathName().toStdString());
+    else
+    {
+        /* The key is moved from the first key signature on the page. When the instrument that signature belongs
+           to sounds elsewhere than it reads, the key asked for is the one it reads in. */
+        const auto sp = scoreParts (chart);
+        const auto fontPath = fonts.getFullPathName().toStdString();
+        if (part < 0)
+            made = drawMusicXml (chart.getFullPathName().toStdString(), writtenKeyFor (key, sp.chromatic.isEmpty() ? 0 : sp.chromatic[0]).toStdString(), fontPath);
+        else if (part >= sp.ids.size())
+            made.error = "The score has no such part";
+        else if (const auto one = onePartOf (chart, sp.ids[part]); one.isEmpty())
+            made.error = "The file could not be read as MusicXML";
+        else
+            made = drawMusicXmlText (one.toStdString(), writtenKeyFor (key, sp.chromatic[part]).toStdString(), fontPath);
+    }
 
     Drawn drawn;
     drawn.error = String (CharPointer_UTF8 (made.error.c_str()));
     int n = 0;
     for (const auto& svg : made.svg)
         drawn.pages.push_back ({ String (++n).paddedLeft ('0', 3), String (CharPointer_UTF8 (svg.c_str())) });
-    return keep (chart, variantFor (key), stamp, std::move (drawn), error);
+    return keep (chart, scoreVariantFor (key, part), stamp, std::move (drawn), error);
 }
 
-void makeNotationPagesAsync (const File& chart, const String& key, std::function<void()> whenDone)
+void makeNotationPagesAsync (const File& chart, const String& key, std::function<void()> whenDone, int part)
 {
-    makeAsync (chart, variantFor (key), [chart, key] (String& error) { return makeNotationPages (chart, key, error); }, std::move (whenDone));
+    makeAsync (chart, scoreVariantFor (key, part), [chart, key, part] (String& error) { return makeNotationPages (chart, key, error, part); }, std::move (whenDone));
 }
 
 //==============================================================================

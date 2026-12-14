@@ -29,4 +29,7 @@ struct NotationPages
     score; call it off the message thread. Safe from several threads. */
 NotationPages drawMusicXml (const std::string& file, const std::string& toMajorTonic, const std::string& fontFolder);
 
+/** The same from MusicXML already read, as text: one part taken out of a score (Notation.cpp does that). */
+NotationPages drawMusicXmlText (const std::string& xml, const std::string& toMajorTonic, const std::string& fontFolder);
+
 } // namespace perf

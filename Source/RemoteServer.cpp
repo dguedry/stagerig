@@ -2346,7 +2346,7 @@ let myStand = ""; try { myStand = localStorage.getItem("stand") || ""; } catch (
 let pick = new URLSearchParams(location.search).get("c") === null;      // the chart is still to be chosen for the stand
 const norm = (t) => " " + String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() + " ";
 function standPart(c) {
-  if (!myStand || c.kind !== "guitarpro") return -1;
+  if (!myStand || !(c.kind === "guitarpro" || c.kind === "musicxml")) return -1;
   const me = norm(myStand), whose = c.partStands || [];
   const given = whose.findIndex((x) => x && norm(x) === me);
   return given >= 0 ? given : (c.parts || []).findIndex((n, k) => !whose[k] && norm(n) === me);
@@ -2444,7 +2444,7 @@ async function showChart() {
   if (pick) {
     /* A tab's parts are known once it is drawn: until then a part that is the stand's by its name cannot be
        found, so the choice is made again when they arrive. */
-    const waiting = mine < 0 && sg.charts.some((cc) => cc.kind === "guitarpro" && !cc.parts && !cc.error);
+    const waiting = mine < 0 && sg.charts.some((cc) => cc.kind === "guitarpro" && !cc.parts && !cc.error);     // (a score's are known at once)
     if (mine >= 0) chart = mine;
     pick = !!myStand && waiting;
   }
@@ -2452,7 +2452,7 @@ async function showChart() {
   if (myStand && mine < 0) document.getElementById("title").textContent = (sg.name || "Untitled") + " \u2013 no chart for " + myStand;
   const c = sg.charts[chart];
   const key = song + "/" + chart + "/" + (c.pages || 0) + "/" + pageNo + "/" + (c["in"] || "") + "/" + (c.error || "") + "/" + (c.from === undefined ? "" : c.from)
-              + "/" + (c.pagesBy || []).join(",") + "/" + (c.kind === "guitarpro" ? gpPart(c) + (c.frets ? "m" : "") : "");
+              + "/" + (c.pagesBy || []).join(",") + "/" + (c.parts ? gpPart(c) + (c.frets ? "m" : "") : "") + "/" + (c.errorBy || []).join(",");
   if (key === shownKey) return;          // nothing new to draw
   shownKey = key;
 
@@ -2473,6 +2473,8 @@ async function showChart() {
       document.getElementById("where").textContent = pageNo + " / " + c.pages;
       if (pageNo < c.pages) new Image().src = withToken(c.url + "/page/" + (pageNo + 1));   // have the next ready
     }
+  } else if (c.kind === "musicxml" && c.parts && c.parts.length) {
+    showScore(c);
   } else if (c.kind === "musicxml" && c.pages > 0) {
     // Written music, drawn in the song's key: the key is in the address so a page kept by the browser is never the old key's.
     const at = (n) => withToken(c.url + "/page/" + n) + "&in=" + encodeURIComponent(c["in"] || "");
@@ -2514,7 +2516,30 @@ function gpPart(c) {
   const p = kept !== null ? parseInt(kept, 10) : standPart(c);
   return p >= 0 && p < (c.parts || []).length ? p : 0;
 }
-function pagesOf(c) { return c && c.kind === "guitarpro" ? ((c.pagesBy || [])[gpPart(c)] || 0) : (c ? c.pages : 0); }
+function pagesOf(c) { return c && c.pagesBy ? (c.pagesBy[gpPart(c)] || 0) : (c ? c.pages : 0); }
+/* A score of several instruments: the whole of it, or one player's part alone, chosen with the buttons like a
+   tab's. A part is drawn the first time a tablet asks for a page of it. */
+function showScore(c) {
+  const page = document.getElementById("page"), nav = document.getElementById("nav");
+  const part = gpPart(c), pages = pagesOf(c), why = (c.errorBy || [])[part] || (part === 0 ? c.error : "");
+  if (pageNo > pages) pageNo = Math.max(1, pages);
+  const at = (n) => withToken(c.url + "/page/" + n) + "&part=" + part + "&in=" + encodeURIComponent(c["in"] || "");
+  page.innerHTML = '<div id="gpParts"></div>'
+                 + (pages > 0 ? '<img src="' + at(pageNo) + '" alt="page ' + pageNo + '">'
+                              : '<div id="empty">' + (why ? "This part could not be drawn: " + esc(why) : "Drawing the pages\u2026") + "</div>");
+  if (!(pages > 0) && !why) fetch(at(1)).catch(() => {});          // asking is what has it drawn
+  const host = document.getElementById("gpParts");
+  c.parts.forEach((name, i) => {
+    const b = document.createElement("button"); b.textContent = name; b.className = i === part ? "on" : "";
+    b.onclick = (ev) => { ev.stopPropagation(); localStorage.setItem(gpRemembered(c), String(i)); pageNo = 1; shownKey = ""; showChart(); };
+    host.appendChild(b);
+  });
+  if (pages > 1) {
+    nav.style.display = "flex";
+    document.getElementById("where").textContent = pageNo + " / " + pages;
+    if (pageNo < pages) new Image().src = at(pageNo + 1);
+  }
+}
 function showTab(c) {
   const page = document.getElementById("page"), nav = document.getElementById("nav");
   const part = gpPart(c), pages = pagesOf(c), from = c.from === undefined ? -1 : c.from;
@@ -3309,6 +3334,28 @@ String RemoteServer::stateJson() const
                         {
                             if (const auto why = notationError (file, key); why.isNotEmpty()) co->setProperty ("error", why);
                             else                                                             makeNotationPagesAsync (file, key);
+                        }
+                        /* A score of several instruments: each can be shown alone, as a player's own part. The
+                           whole score is the first of them. A part's pages are drawn when a tablet first asks
+                           for one (the page route), so a twenty-piece score is not drawn twenty times unasked;
+                           until then it has none. */
+                        if (const auto scoreParts = notationParts (file); ! scoreParts.isEmpty())
+                        {
+                            Array<var> names, counts, whose, errors;
+                            names.add ("Score"); counts.add (pages); whose.add (String()); errors.add (String());
+                            bool anyError = false;
+                            for (int p = 0; p < scoreParts.size(); ++p)
+                            {
+                                names.add (scoreParts[p]);
+                                counts.add (notationPages (file, key, p).size());
+                                whose.add (ref.partStands[p]);
+                                errors.add (notationError (file, key, p));
+                                anyError = anyError || errors.getLast().toString().isNotEmpty();
+                            }
+                            co->setProperty ("parts", names);
+                            co->setProperty ("pagesBy", counts);
+                            co->setProperty ("partStands", whose);          // in step with "parts": the score first
+                            if (anyError) co->setProperty ("errorBy", errors);
                         }
                     }
                     chartArr.add (var (co.get()));
@@ -4726,7 +4773,12 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
                     // A PDF's page images, or written music's pages in the song's key, or those of one part of a tab.
                     const auto inKey = fact.size() > 4 ? fact[4] : String();
                     const auto kind = chartKindFor (file);
-                    const auto pages = kind == "musicxml"  ? notationPages (file, inKey)
+                    /* One part of a score (part 1 up; 0 is the whole score) is drawn when it is first asked for. */
+                    const int scorePart = kind == "musicxml" ? jlimit (0, 64, arg ("part")) - 1 : -1;
+                    if (scorePart >= 0 && notationPages (file, inKey, scorePart).isEmpty() && notationError (file, inKey, scorePart).isEmpty()
+                         && scorePart < notationParts (file).size())
+                        makeNotationPagesAsync (file, inKey, {}, scorePart);
+                    const auto pages = kind == "musicxml"  ? notationPages (file, inKey, scorePart)
                                      : kind == "guitarpro" ? tabPages (file, inKey, TabHow (fact.size() > 5 ? fact[5].getIntValue() : -1, fact.size() > 6 && fact[6].getIntValue() != 0), jmax (0, arg ("part")))
                                                            : chartPages (file);
                     file = page <= pages.size() ? pages[page - 1] : File();

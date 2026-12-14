@@ -2038,6 +2038,21 @@ key shows the music as written. A PDF cannot do this: it is a picture of the
 page, so if you want a chart that follows the key, export MusicXML from the
 program that made it.
 
+**One part out of a score.** A MusicXML file that holds several instruments --
+a full score -- can be shown whole or one instrument at a time: buttons above
+the page on a tablet (**Score**, then each instrument), a box above the page in
+the chart window. So one export of the score serves the whole band; there is
+no need to export every part. A part is drawn the first time somebody asks for
+it, which takes a moment.
+
+A part for a transposing instrument is drawn the way its player reads it: for a
+song in C, a B flat trumpet's part is in D and an alto saxophone's in A, each
+with its own key signature, and they follow the song's key from there. The
+file must say how the instrument transposes, which notation programs do when
+the score is exported at written pitch. What a part taken from a score does not
+get is the tidying a notation program gives an exported part: long rests are
+shown bar by bar.
+
 **Guitar tabs that follow the key.** A Guitar Pro file (`.gp`, `.gpx`, `.gp5`,
 `.gp4`, `.gp3`) is drawn as pages of notation with tablature under it, on the
 tablets and in the chart window on the computer, like written music. It is
@@ -2091,9 +2106,9 @@ stand and each tablet opens its own.
 - **Say whose a chart is.** Open it in the chart window (**Chart... ▸ Open
   <name>...**) and choose in **For**, at the top right: pick a stand already
   in use, or type a new one -- Cello, Trumpet, Violin 1 -- and press Enter.
-  **Everyone** takes it back. For a Guitar Pro tab, which holds the whole band
-  in one file, **For** is for the part shown: choose the part in its box,
-  then whose it is.
+  **Everyone** takes it back. For a Guitar Pro tab or a MusicXML score, which
+  hold the whole band in one file, **For** is for the part shown: choose the
+  part in its box, then whose it is.
 - **Say which stand a tablet is.** On the tablet's chart page, choose it in
   **I play...** in the bar at the top. The tablet remembers. It appears once a
   chart has been given to a stand.
@@ -2102,7 +2117,8 @@ stand and each tablet opens its own.
   Another chart's tab can still be tapped; it stays until the song changes.
 
 A chart nobody has been named for is found by its name: a file called
-`Superstition - Cello.pdf`, or a tab's part named Cello, is the Cello stand's.
+`Superstition - Cello.pdf`, or a part named Cello in a tab or a score, is the
+Cello stand's.
 Say it in **For** when the names do not match (Vln 1, Violin I). When a song
 has nothing for the tablet's stand, the first chart is shown and the title
 says there is no chart for it.

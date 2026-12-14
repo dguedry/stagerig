@@ -203,7 +203,7 @@ namespace
                 if (forBox.getSelectedId() == 1 || name == "Everyone") name = {};
                 {
                     const ScopedValueSetter<bool> busy (choosingFor, true);
-                    engine.setSongChartStand (songIndex, index, name, kind == "guitarpro" ? tabPart : -1);
+                    engine.setSongChartStand (songIndex, index, name, forPart());
                 }
                 showFor (true);
             };
@@ -243,6 +243,14 @@ namespace
                 }
                 else if (kind == "musicxml")
                 {
+                    /* A score of several instruments: the whole of it, or one player's part alone. */
+                    scoreParts = notationParts (file);
+                    if (! scoreParts.isEmpty())
+                    {
+                        addAndMakeVisible (partBox);
+                        partBox.setTooltip ("The whole score, or one instrument's part alone");
+                        partBox.onChange = [this] { tabPart = jmax (0, partBox.getSelectedId() - 1); pageNo = 1; loadNotation(); showFor(); };
+                    }
                     loadNotation();
                 }
                 else if (kind == "guitarpro")
@@ -357,6 +365,7 @@ namespace
                 zoomOut.setBounds (bar.removeFromLeft (30));       bar.removeFromLeft (4);
                 zoomIn.setBounds (bar.removeFromLeft (30));        bar.removeFromLeft (4);
                 fitBtn.setBounds (bar.removeFromLeft (40));        bar.removeFromLeft (12);
+                if (kind == "musicxml" && ! scoreParts.isEmpty()) { partBox.setBounds (bar.removeFromLeft (150)); bar.removeFromLeft (12); }
                 if (kind == "guitarpro")
                 {
                     partBox.setBounds (bar.removeFromLeft (150));      bar.removeFromLeft (4);
@@ -470,12 +479,24 @@ namespace
             return { c.writtenIn, c.moveFrets };
         }
 
-        Array<File> drawnPages() const  { return kind == "guitarpro" ? tabPages (file, notationKey, tabWritten, tabPart) : notationPages (file, notationKey); }
-        String drawnError() const       { return kind == "guitarpro" ? tabError (file, notationKey, tabWritten) : notationError (file, notationKey); }
+        /** A score's part shown, from 0, or -1 for the whole score (the first in its box). */
+        int scorePart() const           { return kind == "musicxml" && ! scoreParts.isEmpty() ? tabPart - 1 : -1; }
+        /** The part "For" speaks of: a tab's, a score's, or -1 for the chart as a whole. */
+        int forPart() const             { return kind == "guitarpro" ? tabPart : scorePart(); }
+        Array<File> drawnPages() const  { return kind == "guitarpro" ? tabPages (file, notationKey, tabWritten, tabPart) : notationPages (file, notationKey, scorePart()); }
+        String drawnError() const       { return kind == "guitarpro" ? tabError (file, notationKey, tabWritten) : notationError (file, notationKey, scorePart()); }
 
         /** A tab's parts in their box, and the key it is written in in its own. */
         void showParts()
         {
+            if (kind == "musicxml" && ! scoreParts.isEmpty())
+            {
+                if (tabPart > scoreParts.size()) tabPart = 0;
+                partBox.clear (dontSendNotification);
+                partBox.addItem ("Score", 1);
+                for (int p = 0; p < scoreParts.size(); ++p) partBox.addItem (scoreParts[p], p + 2);
+                partBox.setSelectedId (tabPart + 1, dontSendNotification);
+            }
             if (kind != "guitarpro") return;
             writtenBox.setSelectedId (tabWritten.writtenIn + 2, dontSendNotification);
             upBox.setSelectedId (tabWritten.moveFrets ? 2 : 1, dontSendNotification);
@@ -496,7 +517,7 @@ namespace
             if (choosingFor && ! afterChoosing) return;                              // our own change, coming back round
             if (! afterChoosing && forBox.hasKeyboardFocus (true)) return;          // being typed in
             const auto& c = songs[(size_t) songIndex].charts[(size_t) index];
-            const auto mine = kind == "guitarpro" ? c.partStands[tabPart] : c.stand;
+            const auto mine = forPart() >= 0 ? c.partStands[forPart()] : c.stand;
             const auto stands = chartStands (songs);
             forBox.clear (dontSendNotification);
             forBox.addItem ("Everyone", 1);
@@ -520,7 +541,7 @@ namespace
             notationKey = keyNow();
             tabWritten = writtenNow();
             showParts();
-            if (tabPart >= jmax (1, tabParts (file, notationKey, tabWritten).size())) tabPart = 0;
+            if (kind == "guitarpro" && tabPart >= jmax (1, tabParts (file, notationKey, tabWritten).size())) tabPart = 0;
             pages = drawnPages();
             rendering = false;
             if (pages.isEmpty() && drawnError().isEmpty()
@@ -528,7 +549,7 @@ namespace
             {
                 rendering = true;
                 if (kind == "guitarpro") makeTabPagesAsync (file, notationKey, tabWritten);
-                else                     makeNotationPagesAsync (file, notationKey);
+                else                     makeNotationPagesAsync (file, notationKey, {}, scorePart());
                 status.setText ("Drawing the pages...", dontSendNotification);
                 startTimer (250);
             }
@@ -612,7 +633,8 @@ namespace
         ComboBox forBox;                           // whose chart it is: a stand, or everyone
         bool choosingFor = false;
         ComboBox writtenBox, partBox, upBox;       // a tab's: the key it is written in, the part shown here, and what going up does
-        int tabPart = 0;
+        int tabPart = 0;                           // (for a score: 0 is the whole of it, 1 its first instrument)
+        StringArray scoreParts;                    // a score's instruments, when it has more than one
         TabHow tabWritten;                         // how the pages shown were drawn
         int shownRoot = -1;
         bool shownFlats = false;

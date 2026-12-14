@@ -24,17 +24,23 @@ juce::String notationKeyFor (int root, bool minor);
 
 /** The pages drawn for this chart in this key, in order. Empty while they are
     not made yet (see makeNotationPagesAsync), or could not be (notationError). */
-juce::Array<juce::File> notationPages (const juce::File& chart, const juce::String& key);
+juce::Array<juce::File> notationPages (const juce::File& chart, const juce::String& key, int part = -1);
 
 /** Draws the pages now, replacing any for this key. Blocks. */
-bool makeNotationPages (const juce::File& chart, const juce::String& key, juce::String& error);
+bool makeNotationPages (const juce::File& chart, const juce::String& key, juce::String& error, int part = -1);
 
 /** Draws them on another thread, unless they are there, being drawn, or this
     file has already failed. `whenDone` is then called on the message thread. */
-void makeNotationPagesAsync (const juce::File& chart, const juce::String& key, std::function<void()> whenDone = {});
+void makeNotationPagesAsync (const juce::File& chart, const juce::String& key, std::function<void()> whenDone = {}, int part = -1);
 
 /** Why this chart has no pages, when drawing it failed; empty otherwise. */
-juce::String notationError (const juce::File& chart, const juce::String& key);
+juce::String notationError (const juce::File& chart, const juce::String& key, int part = -1);
+
+/** The instruments of a score, by name, when the file holds more than one: each can be drawn alone, as the
+    player's own part (`part` above, from 0; -1 is the whole score). A part for a transposing instrument -- a
+    trumpet in B flat, an alto saxophone -- is drawn in its own written key for the song's sounding key. Empty for
+    a file with one part. Read once and remembered until the file changes. */
+juce::StringArray notationParts (const juce::File& chart);
 
 //==============================================================================
 /**

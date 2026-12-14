@@ -47,6 +47,34 @@ static String testMusicXml()
          + "</part></score-partwise>\n";
 }
 
+/* A score of two instruments sounding in C: a flute, and a trumpet in B flat, which reads a tone above what it
+   sounds and so is written in D. */
+static String testScoreXml()
+{
+    const auto part = [] (const String& id, int fifths, const String& transpose, const char* first)
+    {
+        String p = "<part id=\"" + id + "\">";
+        for (int bar = 1; bar <= 4; ++bar)
+        {
+            p << "<measure number=\"" << bar << "\">";
+            if (bar == 1)
+                p << "<attributes><divisions>1</divisions><key><fifths>" << fifths << "</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time>"
+                     "<clef><sign>G</sign><line>2</line></clef>" << transpose << "</attributes>";
+            for (int n = 0; n < 4; ++n)
+                p << "<note><pitch><step>" << first << "</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>";
+            p << "</measure>";
+        }
+        return p + "</part>";
+    };
+    return String ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<score-partwise version=\"3.1\"><work><work-title>Duet</work-title></work>"
+                   "<part-list><part-group type=\"start\" number=\"1\"><group-symbol>bracket</group-symbol></part-group>"
+                   "<score-part id=\"P1\"><part-name>Flute</part-name></score-part>"
+                   "<score-part id=\"P2\"><part-name>Trumpet</part-name></score-part><part-group type=\"stop\" number=\"1\"/></part-list>")
+         + part ("P1", 0, {}, "C")
+         + part ("P2", 2, "<transpose><diatonic>-1</diatonic><chromatic>-2</chromatic></transpose>", "D")
+         + "</score-partwise>\n";
+}
+
 int main()
 {
 
@@ -397,6 +425,23 @@ int main()
                 engine.setSongChartMoveFrets (song, 1, false);
                 check (ask ("/lib/alphatab.js").length() < 200000 && ! ask ("/chart.html").contains ("alphatab.js"), "the tablet is sent pages, never the library that draws them");
                 check (ask ("/chart.html").contains ("function showTab"), "the chart page shows a tab's pages");
+                // A score of several instruments: the tablet is told its parts, and a part is drawn when a page of it is asked for
+                {
+                    engine.getChartsFolder().getChildFile ("duet.musicxml").replaceWithText (testScoreXml());
+                    engine.addSongChart (song, { "duet.musicxml", "Duet" });
+                    const int at = (int) engine.getSongs()[(size_t) song].charts.size() - 1;
+                    engine.setSongChartStand (song, at, "Trumpet 1", 1);
+                    const auto duetNow = [&] { return JSON::parse (ask ("/api/state?t=LAYERS"))["songs"][song]["charts"][at]; };
+                    auto duet = duetNow();
+                    check (duet["parts"].size() == 3 && duet["parts"][0].toString() == "Score" && duet["parts"][2].toString() == "Trumpet"
+                             && duet["partStands"].size() == 3 && duet["partStands"][2].toString() == "Trumpet 1" && (int) duet["pagesBy"][2] == 0,
+                           "a score's parts reach the tablet, the whole score first, with whose each is");
+                    check (ask (duet["url"].toString() + "/page/1?t=LAYERS&part=2").startsWith ("No such"), "a part not drawn yet has no page...");
+                    for (int i = 0; i < 200 && (int) duet["pagesBy"][2] == 0 && duet["errorBy"].isVoid(); ++i) { MessageManager::getInstance()->runDispatchLoopUntil (50); duet = duetNow(); }
+                    check ((int) duet["pagesBy"][2] == 1 && ask (duet["url"].toString() + "/page/1?t=LAYERS&part=2").contains ("<svg"), "...and asking for one has it drawn");
+                    engine.removeSongChart (song, at);
+                    check (ask ("/chart.html").contains ("function showScore"), "the chart page shows one part of a score");
+                }
                 // Whose chart it is: the tab's second part is the pianist's, and a tablet is told
                 engine.setSongChartStand (song, 1, "Keys", 1);
                 engine.setSongChartStand (song, 1, "  Keys ", 1);
@@ -568,6 +613,37 @@ int main()
                 check (pages.size() == 1 && perLine (pages[0]) == 2.0 && pages[0].loadFileAsString().contains (">Bm<"), "...in the song's key, like the other kind");
             }
 
+            /* A score of several instruments: each part can be drawn alone, and one for a transposing instrument
+               is in its own written key for the song's sounding key. */
+            {
+                const auto score = tmp.getChildFile ("duet.musicxml");
+                score.replaceWithText (testScoreXml());
+                check (perf::notationParts (score) == StringArray ({ "Flute", "Trumpet" }) && perf::notationParts (xml).isEmpty(),
+                       "a score names its instruments; a tune for one has no parts to choose");
+                check (perf::makeNotationPages (score, "C", why), "the whole score is drawn" + (why.isEmpty() ? String() : " (" + why + ")"));
+                const auto whole = perf::notationPages (score, "C");
+                check (whole.size() == 1 && perLine (whole[0]) == 1.0, "in C, where it sounds: the flute has no sharps and the trumpet its two");
+                check (perf::makeNotationPages (score, "C", why, 1), "the trumpet's part is drawn alone" + (why.isEmpty() ? String() : " (" + why + ")"));
+                const auto trumpet = perf::notationPages (score, "C", 1);
+                check (trumpet.size() == 1 && trumpet[0].getFileName() == "C~p02-001.svg" && perLine (trumpet[0]) == 2.0
+                         && count (trumpet[0], "class=\"keySig\"") < count (whole[0], "class=\"keySig\""),
+                       "one staff, in D: what a B flat trumpet reads for a song in C");
+                check (perf::notationPages (score, "C").size() == 1 && perf::notationPages (score, "C", 0).isEmpty(), "the score's pages and each part's are kept apart");
+                check (perf::makeNotationPages (score, "D", why, 1) && perLine (perf::notationPages (score, "D", 1)[0]) == 4.0, "the song in D: the trumpet reads E, four sharps");
+                check (perf::makeNotationPages (score, "D", why, 0) && perLine (perf::notationPages (score, "D", 0)[0]) == 2.0, "...and the flute D, two");
+                check (! perf::makeNotationPages (score, "D", why, 7) && why.isNotEmpty(), "a part the score has not got is refused");
+
+                const auto mxl = tmp.getChildFile ("duet.mxl");
+                ZipFile::Builder zip;
+                const String where ("<?xml version=\"1.0\" encoding=\"UTF-8\"?><container><rootfiles><rootfile full-path=\"in/score.xml\"/></rootfiles></container>");
+                zip.addEntry (new MemoryInputStream (where.toRawUTF8(), where.getNumBytesAsUTF8(), true), 9, "META-INF/container.xml", Time::getCurrentTime());
+                const auto text = testScoreXml();
+                zip.addEntry (new MemoryInputStream (text.toRawUTF8(), text.getNumBytesAsUTF8(), true), 9, "in/score.xml", Time::getCurrentTime());
+                { FileOutputStream out (mxl); out.setPosition (0); out.truncate(); zip.writeToStream (out, nullptr); }
+                check (perf::notationParts (mxl).size() == 2 && perf::makeNotationPages (mxl, "C", why, 1) && perLine (perf::notationPages (mxl, "C", 1)[0]) == 2.0,
+                       "a compressed score gives up its parts the same way" + (why.isEmpty() ? String() : " (" + why + ")"));
+            }
+
             /* The chart window on the computer paints the page itself (JUCE's own SVG reader draws next to
                nothing of it): there must be ink where the staff is, and the page must be mostly paper. */
             {
@@ -648,6 +724,23 @@ int main()
                 }
             }
 
+            // The same for a score of one's own: STAGERIG_KEEP_SCORE=<file> STAGERIG_KEEP_PAGES=<folder> [STAGERIG_KEEP_KEY=Bb]; each part's first page.
+            if (const auto mine = SystemStats::getEnvironmentVariable ("STAGERIG_KEEP_SCORE", {}), keep = SystemStats::getEnvironmentVariable ("STAGERIG_KEEP_PAGES", {}); mine.isNotEmpty() && keep.isNotEmpty())
+            {
+                const auto own = tmp.getChildFile (File (mine).getFileName());
+                File (mine).copyFileTo (own);
+                const auto inKey = SystemStats::getEnvironmentVariable ("STAGERIG_KEEP_KEY", {});
+                const auto names = perf::notationParts (own);
+                for (int p = -1; p < names.size(); ++p)
+                {
+                    const auto t1 = Time::getMillisecondCounter();
+                    const bool ok = perf::makeNotationPages (own, inKey, why, p);
+                    const auto pages = perf::notationPages (own, inKey, p);
+                    std::cout << "     " << (p < 0 ? String ("Score") : names[p]) << (ok ? ": " : " failed: ") << pages.size() << " pages, " << (Time::getMillisecondCounter() - t1) << " ms " << why << "\n";
+                    if (pages.isEmpty()) continue;
+                    FileOutputStream out (File (keep).getChildFile ("score-p" + String (p + 1) + ".png")); PNGImageFormat().writeImageToStream (perf::notationPageImage (pages[0], 1200), out);
+                }
+            }
             // For looking at a tab of one's own while working on this: STAGERIG_KEEP_TAB=<file> STAGERIG_KEEP_PAGES=<folder>.
             if (const auto mine = SystemStats::getEnvironmentVariable ("STAGERIG_KEEP_TAB", {}), keep = SystemStats::getEnvironmentVariable ("STAGERIG_KEEP_PAGES", {}); mine.isNotEmpty() && keep.isNotEmpty())
             {

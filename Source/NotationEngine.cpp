@@ -8,7 +8,12 @@
 namespace perf
 {
 
-NotationPages drawMusicXml (const std::string& file, const std::string& toMajorTonic, const std::string& fontFolder)
+static NotationPages draw (const std::string& source, bool isFile, const std::string& toMajorTonic, const std::string& fontFolder);
+
+NotationPages drawMusicXml (const std::string& file, const std::string& toMajorTonic, const std::string& fontFolder)       { return draw (file, true, toMajorTonic, fontFolder); }
+NotationPages drawMusicXmlText (const std::string& xml, const std::string& toMajorTonic, const std::string& fontFolder)    { return draw (xml, false, toMajorTonic, fontFolder); }
+
+static NotationPages draw (const std::string& source, bool isFile, const std::string& toMajorTonic, const std::string& fontFolder)
 {
     // One at a time: Verovio keeps its log in one buffer for the whole program.
     static std::mutex oneAtATime;
@@ -47,7 +52,7 @@ NotationPages drawMusicXml (const std::string& file, const std::string& toMajorT
             return out;
         }
 
-        if (! kit.LoadFile (file))
+        if (! (isFile ? kit.LoadFile (source) : kit.LoadData (source)))
         {
             out.error = kit.GetLog();
             if (out.error.empty())
