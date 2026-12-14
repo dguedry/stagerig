@@ -719,6 +719,7 @@ plugin, in one place, whoever made it:
   patches and the ones you saved in its own window (`Surge XT/Patches` under
   Documents), as the maker groups them; its CLAP version lists them too.
 - **DX7 cartridges** -- for Dexed (below).
+- **DW-8000 banks** -- for WJ-8000 (below).
 - **The maker's NKS presets** -- for Native Instruments' plugins and the many
   labelled *NKS ready* (Super 8, Spitfire, Audio Modeling's SWAM and more),
   with their banks and kinds. StageRig finds these by itself, a minute or so
@@ -770,6 +771,17 @@ when that is set; for the Windows Dexed,
 subfolders if you like, and are listed the next time you open **Presets...**.
 Picking a voice gives Dexed that cartridge and voice, and the sound keeps it,
 cartridge and all, so it plays the same on a computer without the file.
+
+**DW-8000 banks.** WJ-8000, a free copy of the Korg DW-8000, numbers its 64
+programs (11 to 88) and gives them no names, so its own list is empty in
+**Presets...**. Put DW-8000 bank files (`.syx`, 64 patches each) in
+`~/.local/share/stagerig/DW-8000 banks` (under `$XDG_DATA_HOME` when that is
+set), in subfolders if you like, and **Presets...** lists every patch under
+**DW-8000 banks** by its bank and number -- *Bank A 11* to *Bank A 88* -- the
+next time you open it; an empty slot is called *INIT*, which **Hide INIT**
+leaves out. Picking a patch gives WJ-8000 that whole bank, in place of the 64
+it had, with that patch playing, and the sound keeps it, so it plays the same
+on a computer without the file.
 
 The classic DX7 voices are also ready sounds, under **+ Add instrument ▸
 Ready sound**, each one Dexed on the voice from the factory cartridge:
