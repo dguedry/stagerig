@@ -2027,7 +2027,10 @@ a page at a time like a PDF. When the song has a key, the pages are drawn in
 it: the notes, the key signature and the chord symbols all move together, and
 when you change the key, or play the song in another one tonight with the
 transpose moving the chart, the stand shows the new key a moment later.
-Nothing else needs installing, and the file is left as it was written.
+Nothing else needs installing, and the file is left as it was written. A page
+holds what a printed page holds; a score of many instruments is drawn smaller,
+as a printed full score is, so a line holds several bars. Use **+** on the
+chart page to make the notes larger.
 
 The music is moved from the key its first key signature shows to the key with
 the song's signature -- for a song in a minor key, its relative major -- so a

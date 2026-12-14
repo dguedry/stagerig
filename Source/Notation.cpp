@@ -44,7 +44,7 @@ namespace
 
     /* Moved on whenever pages come out looking different (the settings in NotationEngine.cpp,
        a newer Verovio), so those drawn before are drawn again. */
-    const int notationLook = 1;
+    const int notationLook = 2;
     const int tabLook = 1;          // the same for tabs: TabPages.cpp, driver.js, a newer alphaTab
 
     // Date and size: a file edited or swapped for another draws again.
@@ -136,6 +136,7 @@ namespace
         String stamp;
         StringArray ids, names;
         Array<int> chromatic;           // semitones from written to sounding: -2 for a trumpet in B flat
+        Array<bool> unpitched;          // drums: a line for each drum, and nothing to move to another key
     };
 
     /* The MusicXML inside the file: itself, or for a compressed .mxl the score its container names. */
@@ -177,6 +178,7 @@ namespace
                 sp.ids.add (p->getStringAttribute ("id"));
                 sp.names.add (name.substring (0, 60));
                 sp.chromatic.add (0);
+                sp.unpitched.add (false);
             }
         for (const auto* part : root->getChildWithTagNameIterator ("part"))
         {
@@ -185,11 +187,15 @@ namespace
             // Where the instrument sounds is said with the first bar's clef and key
             if (const auto* bar = part->getChildByName ("measure"))
                 for (const auto* attrs : bar->getChildWithTagNameIterator ("attributes"))
+                {
+                    if (const auto* clef = attrs->getChildByName ("clef"); clef != nullptr && clef->getChildElementAllSubText ("sign", {}).trim() == "percussion")
+                        sp.unpitched.set (at, true);
                     if (const auto* tr = attrs->getChildByName ("transpose"))
                     {
                         sp.chromatic.set (at, tr->getChildElementAllSubText ("chromatic", "0").getIntValue());
                         break;
                     }
+                }
         }
         return sp;
     }
@@ -228,6 +234,13 @@ namespace
             {
                 auto* next = e->getNextElement();
                 if (e->hasTagName ("part-group") || (e->hasTagName ("score-part") && e->getStringAttribute ("id") != id)) list->removeChildElement (e, true);
+                else if (e->hasTagName ("score-part"))
+                {
+                    /* Alone on the page, the instrument is named once, at the first line: the short name a
+                       score repeats down its margin tells a player nothing and takes room from the music. */
+                    for (const char* tag : { "part-abbreviation", "part-abbreviation-display" })
+                        while (auto* shortName = e->getChildByName (tag)) e->removeChildElement (shortName, true);
+                }
                 e = next;
             }
         for (auto* e = root->getFirstChildElement(); e != nullptr;)
@@ -342,13 +355,16 @@ bool makeNotationPages (const File& chart, const String& key, String& error, int
         const auto sp = scoreParts (chart);
         const auto fontPath = fonts.getFullPathName().toStdString();
         if (part < 0)
-            made = drawMusicXml (chart.getFullPathName().toStdString(), writtenKeyFor (key, sp.chromatic.isEmpty() ? 0 : sp.chromatic[0]).toStdString(), fontPath);
+            /* A score of many instruments is drawn with smaller staves, as a printed full score is: a line holds
+               more bars and a page more of the band. */
+            made = drawMusicXml (chart.getFullPathName().toStdString(), writtenKeyFor (key, sp.chromatic.isEmpty() ? 0 : sp.chromatic[0]).toStdString(), fontPath,
+                                 sp.ids.size() >= 9 ? 55 : sp.ids.size() >= 5 ? 70 : 100);
         else if (part >= sp.ids.size())
             made.error = "The score has no such part";
         else if (const auto one = onePartOf (chart, sp.ids[part]); one.isEmpty())
             made.error = "The file could not be read as MusicXML";
         else
-            made = drawMusicXmlText (one.toStdString(), writtenKeyFor (key, sp.chromatic[part]).toStdString(), fontPath);
+            made = drawMusicXmlText (one.toStdString(), sp.unpitched[part] ? std::string() : writtenKeyFor (key, sp.chromatic[part]).toStdString(), fontPath);
     }
 
     Drawn drawn;
