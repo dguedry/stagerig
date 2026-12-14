@@ -26,7 +26,7 @@ class ChartTextView : public juce::Component
 {
 public:
     /** With a key (0..11) the chords of a ChordPro chart that names its own key are shown moved to it, and a line says so. */
-    void setText (const juce::String& text, bool chordPro, int keyRoot = -1, bool flats = false);
+    void setText (const juce::String& text, bool chordPro, int keyRoot = -1, bool flats = false, int keyMinor = -1);      // keyMinor: the song's key is minor (1), major (0)
     void setScale (float);                       // 1 = 15 px text
     float getScale() const { return scale; }
     int preferredHeight() const;

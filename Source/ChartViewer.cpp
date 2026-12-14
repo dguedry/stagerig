@@ -30,14 +30,14 @@ namespace
 //==============================================================================
 // ChartTextView
 //==============================================================================
-void ChartTextView::setText (const String& given, bool chordPro, int keyRoot, bool flats)
+void ChartTextView::setText (const String& given, bool chordPro, int keyRoot, bool flats, int keyMinor)
 {
     lines.clear();
     String text = given;
     if (chordPro && keyRoot >= 0)
-        if (const int from = chordProKeyRoot (given); from >= 0 && from != keyRoot)
+        if (const int from = chordProKeyRootAs (given, keyMinor); from >= 0 && from != keyRoot)     // (a chart in F#m is where a song in A is)
         {
-            text = transposeChordPro (given, keyRoot, flats);
+            text = transposeChordPro (given, keyRoot, flats, keyMinor);
             lines.push_back ({ Line::comment, "(chords in " + noteNameFor (keyRoot, flats) + "; written in " + noteNameFor (from, flats) + ")" });
         }
     for (auto raw : StringArray::fromLines (text))
@@ -435,7 +435,8 @@ namespace
             const bool hasKey = songIndex >= 0 && songIndex < (int) songs.size() && songs[(size_t) songIndex].hasKey();
             shownRoot = hasKey ? songs[(size_t) songIndex].chartRoot() : -1;
             shownFlats = hasKey && MidiFx::keyPrefersFlats (songs[(size_t) songIndex].chartRoot(), songs[(size_t) songIndex].keyMode);
-            textView.setText (editor.getText(), kind == "chordpro", shownRoot, shownFlats);
+            shownMinor = hasKey ? (MidiFx::keyIsMinor (songs[(size_t) songIndex].keyMode) ? 1 : 0) : -1;
+            textView.setText (editor.getText(), kind == "chordpro", shownRoot, shownFlats, shownMinor);
         }
 
         void setupChanged() override
@@ -452,7 +453,8 @@ namespace
             const auto& sg = songs[(size_t) songIndex];
             const int root = sg.hasKey() ? sg.chartRoot() : -1;
             const bool flats = sg.hasKey() && MidiFx::keyPrefersFlats (sg.chartRoot(), sg.keyMode);
-            if (root != shownRoot || flats != shownFlats) { showText(); layoutText(); }
+            const int minor = sg.hasKey() ? (MidiFx::keyIsMinor (sg.keyMode) ? 1 : 0) : -1;
+            if (root != shownRoot || flats != shownFlats || minor != shownMinor) { showText(); layoutText(); }
         }
 
         void timerCallback() override
@@ -636,7 +638,7 @@ namespace
         int tabPart = 0;                           // (for a score: 0 is the whole of it, 1 its first instrument)
         StringArray scoreParts;                    // a score's instruments, when it has more than one
         TabHow tabWritten;                         // how the pages shown were drawn
-        int shownRoot = -1;
+        int shownRoot = -1, shownMinor = -1;
         bool shownFlats = false;
         String notationKey;                       // the key written music is shown in (see keyNow)
         TextButton prevBtn { "< Page" }, nextBtn { "Page >" }, zoomOut { "-" }, zoomIn { "+" }, fitBtn { "Fit" },

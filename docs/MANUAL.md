@@ -2165,7 +2165,8 @@ words. Select the chords and words where you found them, copy, and choose it:
 each chord goes into the words under it, a `[Verse]` heading becomes a
 heading, and the chart opens in the editor. Its `{key: ...}` line is a guess
 from the chords -- check it, since that is the key the chart is moved *from*
-when the song is in another. If a chord sits a syllable off, the copied text
+when the song is in another. A minor key and its relative major count as the
+same place: a chart in F♯m is not moved for a song in A. If a chord sits a syllable off, the copied text
 was spaced that way; move its bracket.
 
 **Chart... ▸ Find chords on the web...** opens your browser on a search for

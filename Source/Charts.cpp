@@ -149,6 +149,26 @@ int chordProKeyRoot (const String& text)
     return -1;
 }
 
+int chordProKeyRootAs (const String& text, int asMinor)
+{
+    for (const auto& raw : StringArray::fromLines (text))
+    {
+        const auto line = raw.trim();
+        if (! (line.startsWith ("{") && line.endsWith ("}"))) continue;
+        const auto inner = line.substring (1, line.length() - 1).trim();
+        if (inner.upToFirstOccurrenceOf (":", false, false).trim().toLowerCase() != "key") continue;
+        const auto value = inner.fromFirstOccurrenceOf (":", false, false).trim();
+        int n = 0;
+        const int root = rootAtHead (value, n);
+        if (root < 0 || asMinor < 0) return root;
+        const auto rest = value.substring (n).trim();
+        const bool minor = (rest.startsWithChar ('m') && ! rest.startsWithIgnoreCase ("maj")) || rest.startsWithIgnoreCase ("min");
+        if (minor == (asMinor != 0)) return root;
+        return (root + (minor ? 3 : 9)) % 12;          // its relative major, or its relative minor
+    }
+    return -1;
+}
+
 String transposeChordName (const String& chord, int semitones, bool flats)
 {
     /* A note written sharp stays sharp, written flat stays flat -- the
@@ -175,9 +195,9 @@ String transposeChordName (const String& chord, int semitones, bool flats)
     return out + rest;
 }
 
-String transposeChordPro (const String& text, int toRoot, bool flats)
+String transposeChordPro (const String& text, int toRoot, bool flats, int toMinor)
 {
-    const int from = chordProKeyRoot (text);
+    const int from = chordProKeyRootAs (text, toMinor);
     if (from < 0 || toRoot < 0 || from == ((toRoot % 12 + 12) % 12)) return text;
     const int delta = ((toRoot - from) % 12 + 12) % 12;
 

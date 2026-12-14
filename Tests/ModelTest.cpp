@@ -879,6 +879,19 @@ int main()
             CHECK (cho.contains ("  I get a [Dmaj7]warm feeling ins[E]ide [C] [C]\n"));
             CHECK (cho.contains ("{comment: Pre-Chorus}\n[D]  I wouldn't lie to you, [E]baby\n"));
             CHECK (cho.contains ("  I [E]fee[Eadd9]l for you [E]\n") && cho.endsWith ("love you [Dsus4] [D] [Dsus4] [D]\n"));
+            // A chart in a minor key and a song in its relative major are in the same place: nothing moves
+            { const juce::String sept ("{key: F#m}\n[Dmaj7]Do you re[C#m7]mem[Bm7]ber");
+              CHECK (chordProKeyRootAs (sept, 0) == 9 && chordProKeyRootAs (sept, 1) == 6 && chordProKeyRootAs (sept, -1) == 6 && chordProKeyRootAs ("{key: C}", 1) == 9);
+              CHECK (transposeChordPro (sept, 9, false, 0) == sept);                                                              // the song is in A
+              CHECK (transposeChordPro (sept, 0, false, 0) == "{key: Am}\n[Fmaj7]Do you re[Em7]mem[Dm7]ber");                    // tonight in C: up a minor third
+              CHECK (transposeChordPro (sept, 6, false, 1) == sept && transposeChordPro ("{key: A}\n[D]x", 6, false, 1) == "{key: A}\n[D]x"); }
+            // ...as with a chart made from copied text, whose key is a guess: a verse that never lands on A is taken for F sharp minor
+            { const juce::String copied ("[Verse 1]\n         Dmaj7  C#m7  Bm7\nDo you remember\n    C#m7 F#m7             Dmaj7  C#m7  Bm7\nthe 21st night of September?\n"
+                                         "C#m7                               F#m7      Dmaj7  C#m7  Bm7\nLove was changing the minds of pretenders\n"
+                                         "C#m7       C#7/E#  F#m7   Gmaj7/A\nWhile chasing the clouds away\n");
+              const auto made = chordProFromChordsOverWords (copied, "September", guessKeyOfChordsOverWords (copied));
+              std::printf ("     the copied verse is guessed to be in %s\n", guessKeyOfChordsOverWords (copied).toRawUTF8());
+              CHECK (made.contains ("Dmaj7]") && transposeChordPro (made, 9, false, 0) == made); }
             CHECK (chordProKeyRoot (cho) == 4 && transposeChordPro (cho, 7, false).contains ("[G]  Baby, baby, when I [Cmaj7]look at you\n"));
             // Words that begin like chords are still words; a chord already in brackets is not a heading; tabs are eight columns.
             CHECK (! hasChordsOverWords ("A Day in the Life\nAm I the only one\n") && chordProFromChordsOverWords ("[Am]\nG  N.C.  | x2\n", {}, {}) == "[Am]\n[G]  N.C.  | x2\n");

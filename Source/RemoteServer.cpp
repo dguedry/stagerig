@@ -4753,7 +4753,8 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
                          + String (sg.hasKey() ? sg.chartRoot() : -1) + "\n"
                          + String (sg.hasKey() && MidiFx::keyPrefersFlats (sg.chartRoot(), sg.keyMode) ? 1 : 0) + "\n"
                          + notationKeyFor (sg.hasKey() ? sg.chartRoot() : -1, MidiFx::keyIsMinor (sg.keyMode)) + "\n"
-                         + String (sg.charts[(size_t) n].writtenIn) + "\n" + String (sg.charts[(size_t) n].moveFrets ? 1 : 0);
+                         + String (sg.charts[(size_t) n].writtenIn) + "\n" + String (sg.charts[(size_t) n].moveFrets ? 1 : 0) + "\n"
+                         + String (sg.hasKey() ? (MidiFx::keyIsMinor (sg.keyMode) ? 1 : 0) : -1);
             }, facts, 2000))
         {
             sendBusy (sock);
@@ -4794,7 +4795,8 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         // A chord chart that names its key is shown in the song's -- the key played, when the transpose moves the chart.
         if (const int root = fact[2].getIntValue(); page == 0 && root >= 0 && chartKindFor (file) == "chordpro")
         {
-            sendText (sock, "200 OK", chartContentTypeFor (file), transposeChordPro (file.loadFileAsString(), root, fact[3].getIntValue() != 0));
+            sendText (sock, "200 OK", chartContentTypeFor (file), transposeChordPro (file.loadFileAsString(), root, fact[3].getIntValue() != 0,
+                                                                                  fact.size() > 7 ? fact[7].getIntValue() : -1));      // a chart in F#m is where a song in A is
             return;
         }
         MemoryBlock data;
