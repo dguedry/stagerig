@@ -217,7 +217,8 @@ other plugin, and it plays sampled instruments itself.
   chart (shown in the new key, the keyboards as they are): a ChordPro chart
   moves its chords, and written music from a MusicXML file is drawn again in
   the new key, notes, signature and chord symbols together; a Guitar Pro tab
-  gets a capo going up and lower frets going down. The
+  is drawn a part at a time and gets a capo going up, or its fret numbers
+  moved if you prefer, and lower frets going down. The
   Scale and Run effects and a backing track follow either way.
 
 **[Read the user manual](https://github.com/dguedry/stagerig/blob/main/docs/MANUAL.md)** for everyday use, or press **Help**
