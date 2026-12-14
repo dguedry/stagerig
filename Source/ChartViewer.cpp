@@ -158,7 +158,7 @@ namespace
         {
             g.fillAll (bgPanel);
             if (image.isValid())
-                g.drawImage (image, getLocalBounds().toFloat(), RectanglePlacement::centred | RectanglePlacement::onlyReduceInSize);
+                g.drawImage (image, getLocalBounds().toFloat(), RectanglePlacement::centred);     // larger than the picture too: zoomed in
         }
         Image image;
     };
@@ -197,8 +197,9 @@ namespace
                 for (auto* b : { &prevBtn, &nextBtn, &zoomOut, &zoomIn, &fitBtn }) addAndMakeVisible (b);
                 prevBtn.onClick = [this] { showPage (pageNo - 1); };
                 nextBtn.onClick = [this] { showPage (pageNo + 1); };
-                zoomOut.onClick = [this] { setZoom (zoom / 1.25f); };
-                zoomIn.onClick  = [this] { setZoom (zoom * 1.25f); };
+                // From "fit" (zoom 0) the step is taken from the size fit comes to, or there is nothing to step from.
+                zoomOut.onClick = [this] { setZoom ((zoom <= 0.0f ? fitZoom() : zoom) / 1.25f); };
+                zoomIn.onClick  = [this] { setZoom ((zoom <= 0.0f ? fitZoom() : zoom) * 1.25f); };
                 fitBtn.onClick  = [this] { setZoom (0.0f); };
                 prevBtn.setVisible (paged());
                 nextBtn.setVisible (paged());
@@ -524,8 +525,17 @@ namespace
         {
             if (! pageImage.isValid()) { imageView.setImage ({}); imageView.setSize (viewport.getWidth(), viewport.getHeight()); return; }
             const float z = zoom <= 0.0f ? fitZoom() : zoom;
+            const int wide = jmax (1, (int) ((float) pageImage.getWidth() * z)), tall = jmax (1, (int) ((float) pageImage.getHeight() * z));
+            /* Pages StageRig draws are painted again when shown larger than they were painted, so a tab or written
+               music stays sharp zoomed in; a PDF's page or an image is only stretched. */
+            if (drawn() && wide > pageImage.getWidth() && pageNo >= 1 && pageNo <= pages.size())
+                if (const auto sharper = notationPageImage (pages[pageNo - 1], jmin (3600, wide)); sharper.isValid())
+                {
+                    zoom = zoom <= 0.0f ? 0.0f : zoom * (float) pageImage.getWidth() / (float) sharper.getWidth();     // the same size on screen
+                    pageImage = sharper;
+                }
             imageView.setImage (pageImage);
-            imageView.setSize (jmax (1, (int) (pageImage.getWidth() * z)), jmax (1, (int) (pageImage.getHeight() * z)));
+            imageView.setSize (wide, tall);
         }
 
         void layoutText()
