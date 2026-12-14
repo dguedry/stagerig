@@ -757,20 +757,17 @@ presets live in the `Sounds` folder beside the settings, a folder per plugin;
 copy it to take them to another computer.
 
 **DX7 cartridges.** For Dexed, **Presets...** lists every voice of every
-cartridge (`.syx`, 32 voices each) by name -- *E.PIANO 1*, *TUB BELLS*,
-*BRASS 1* -- in StageRig's own list, without opening Dexed's window. The free
-plugins pack (**Options ▸ Sounds and plugins ▸ Download sounds and
-plugins...**) brings 35 of them, 1,120 voices, under **DX7 cartridges**:
-Yamaha's eight factory ROMs, the twenty-four VRC voice cartridges and
-GreyMatter's E! card soundbank, from
-<https://yamahablackboxes.com/collection/yamaha-dx7-synthesizer/patches/>.
-Cartridges of your own go in Dexed's cartridge folder
+cartridge (`.syx`, 32 voices each) by name, in StageRig's own list, without
+opening Dexed's window. Cartridges of your own go in Dexed's cartridge folder
 (`~/.local/share/DigitalSuburban/Dexed/Cartridges`, or under `$XDG_DATA_HOME`
 when that is set; for the Windows Dexed,
 `AppData/Roaming/DigitalSuburban/Dexed/Cartridges` in its Wine prefix), in
 subfolders if you like, and are listed the next time you open **Presets...**.
 Picking a voice gives Dexed that cartridge and voice, and the sound keeps it,
 cartridge and all, so it plays the same on a computer without the file.
+
+Some DX7 sounds are also ready sounds, under **+ Add instrument ▸ Ready
+sound**: an electric piano, a bass, brass, bells and more.
 
 **DW-8000 banks.** WJ-8000, a free copy of the Korg DW-8000, numbers its 64
 programs (11 to 88) and gives them no names, so its own list is empty in
@@ -782,15 +779,6 @@ next time you open it; an empty slot is called *INIT*, which **Hide INIT**
 leaves out. Picking a patch gives WJ-8000 that whole bank, in place of the 64
 it had, with that patch playing, and the sound keeps it, so it plays the same
 on a computer without the file.
-
-The classic DX7 voices are also ready sounds, under **+ Add instrument ▸
-Ready sound**, each one Dexed on the voice from the factory cartridge:
-*DX7 Electric Piano* (E.PIANO 1), *DX7 Electric Grand*, *DX7 Clavinet*,
-*DX7 Harpsichord*, *DX7 Organ*, *DX7 Bass* (BASS 1), *DX7 Synth Bass*,
-*DX7 Brass* (BRASS 1), *DX7 Synth Brass*, *DX7 Strings*, *DX7 Flute*,
-*DX7 Harmonica*, *DX7 Tubular Bells*, *DX7 Bells*, *DX7 Marimba*,
-*DX7 Vibraphone*, *DX7 Glockenspiel*, *DX7 Steel Drum*, *DX7 Koto* and
-*DX7 Synth Lead*.
 
 A preset chosen here is the plugin's whole state, as if picked in its own
 window: change it there afterwards and the sound keeps the change. VST3
