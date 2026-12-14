@@ -3540,6 +3540,15 @@ void Engine::setSongChartWrittenIn (int songIndex, int chartIndex, int majorToni
     listeners.call ([] (Listener& l) { l.setupChanged(); });
 }
 
+void Engine::setSongChartMoveFrets (int songIndex, int chartIndex, bool moveFrets)
+{
+    if (songIndex < 0 || songIndex >= (int) setup.songs.size()) return;
+    auto& charts = setup.songs[(size_t) songIndex].charts;
+    if (chartIndex < 0 || chartIndex >= (int) charts.size() || charts[(size_t) chartIndex].moveFrets == moveFrets) return;
+    charts[(size_t) chartIndex].moveFrets = moveFrets;
+    listeners.call ([] (Listener& l) { l.setupChanged(); });
+}
+
 void Engine::setSongNotes (int songIndex, const String& notes)
 {
     if (songIndex < 0 || songIndex >= (int) setup.songs.size()) return;

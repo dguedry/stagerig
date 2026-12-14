@@ -2400,7 +2400,7 @@ async function showChart() {
   if (chart < 0 || chart >= sg.charts.length) chart = 0;
   const c = sg.charts[chart];
   const key = song + "/" + chart + "/" + (c.pages || 0) + "/" + pageNo + "/" + (c["in"] || "") + "/" + (c.error || "") + "/" + (c.from === undefined ? "" : c.from)
-              + "/" + (c.pagesBy || []).join(",") + "/" + (c.kind === "guitarpro" ? gpPart(c) : "");
+              + "/" + (c.pagesBy || []).join(",") + "/" + (c.kind === "guitarpro" ? gpPart(c) + (c.frets ? "m" : "") : "");
   if (key === shownKey) return;          // nothing new to draw
   shownKey = key;
 
@@ -2465,7 +2465,7 @@ function showTab(c) {
   const part = gpPart(c), pages = pagesOf(c), from = c.from === undefined ? -1 : c.from;
   if (pageNo > pages) pageNo = Math.max(1, pages);
   // What it was drawn from is in the address, so a page the browser kept is never another key's or another part's.
-  const at = (n) => withToken(c.url + "/page/" + n) + "&part=" + part + "&in=" + encodeURIComponent(c["in"] || "") + "&from=" + from;
+  const at = (n) => withToken(c.url + "/page/" + n) + "&part=" + part + "&in=" + encodeURIComponent(c["in"] || "") + "&from=" + from + "&frets=" + (c.frets ? 1 : 0);
   page.innerHTML = '<div id="gpParts"></div>' + (pages > 0 ? '<img src="' + at(pageNo) + '" alt="page ' + pageNo + '">' : '<div id="empty">This part has nothing to show</div>');
   const host = document.getElementById("gpParts");
   if (c.parts.length > 1) c.parts.forEach((name, i) => {
@@ -2483,6 +2483,17 @@ function showTab(c) {
     catch (e) { if (!e.gate) document.getElementById("title").textContent = e.message; }
   };
   lab.appendChild(sel); host.appendChild(lab);
+  /* Going up to the song's key: a capo and the frets as written, or the fret numbers themselves. For everyone, too. */
+  const upLab = document.createElement("label"); upLab.textContent = "Going up "; upLab.style.marginLeft = "0";
+  const up = document.createElement("select");
+  [["0", "Capo"], ["1", "Move the frets"]].forEach(([v, name]) => { const o = document.createElement("option"); o.value = v; o.textContent = name; up.appendChild(o); });
+  up.value = c.frets ? "1" : "0";
+  upLab.onclick = (ev) => ev.stopPropagation();
+  up.onchange = async () => {
+    try { await api("/api/chartfrets?song=" + song + "&c=" + chart + "&on=" + up.value, { method: "POST" }); refresh(); }
+    catch (e) { if (!e.gate) document.getElementById("title").textContent = e.message; }
+  };
+  upLab.appendChild(up); host.appendChild(upLab);
   if (pages > 1) {
     nav.style.display = "flex";
     document.getElementById("where").textContent = pageNo + " / " + pages;
@@ -3200,11 +3211,13 @@ String RemoteServer::stateJson() const
                         const auto key = notationKeyFor (sg.hasKey() ? sg.chartRoot() : -1, MidiFx::keyIsMinor (sg.keyMode));
                         co->setProperty ("in", key.isEmpty() ? String ("written") : key);
                         if (ref.writtenIn >= 0) co->setProperty ("from", ref.writtenIn);      // the key the tab is in, said by the player
-                        const auto parts = tabParts (file, key, ref.writtenIn);
+                        if (ref.moveFrets) co->setProperty ("frets", true);                    // going up, its fret numbers move: no capo
+                        const TabHow how (ref.writtenIn, ref.moveFrets);
+                        const auto parts = tabParts (file, key, how);
                         if (parts.isEmpty())
                         {
-                            if (const auto why = tabError (file, key, ref.writtenIn); why.isNotEmpty()) co->setProperty ("error", why);
-                            else                                                                      makeTabPagesAsync (file, key, ref.writtenIn);
+                            if (const auto why = tabError (file, key, how); why.isNotEmpty()) co->setProperty ("error", why);
+                            else                                                             makeTabPagesAsync (file, key, how);
                         }
                         else
                         {
@@ -3212,7 +3225,7 @@ String RemoteServer::stateJson() const
                             for (int p = 0; p < parts.size(); ++p)
                             {
                                 names.add (parts[p]);
-                                counts.add (tabPages (file, key, ref.writtenIn, p).size());
+                                counts.add (tabPages (file, key, how, p).size());
                             }
                             co->setProperty ("parts", names);
                             co->setProperty ("pagesBy", counts);
@@ -4243,6 +4256,15 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         sendJson (sock, "200 OK", "{\"ok\":true}");
         return;
     }
+    if (path.startsWith ("/api/chartfrets"))
+    {
+        // POST ...?song=<index>&c=<chart>&on=<1: going up, the fret numbers move; 0: a capo>: how a Guitar Pro tab goes up.
+        const int song = arg ("song", -1), chart = arg ("c", -1), on = arg ("on");
+        MessageManager::callAsync ([this, stillHere = alive, song, chart, on] { if (! stillHere->load()) return; engine.setSongChartMoveFrets (song, chart, on != 0); });
+        ++revision;
+        sendJson (sock, "200 OK", "{\"ok\":true}");
+        return;
+    }
     if (path.startsWith ("/api/songshift"))
     {
         // POST ...?song=<index>&st=<-24..24>&chart=<1: the chart moves, 0: the keyboards>: the key played tonight, from the stand.
@@ -4614,7 +4636,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
                          + String (sg.hasKey() ? sg.chartRoot() : -1) + "\n"
                          + String (sg.hasKey() && MidiFx::keyPrefersFlats (sg.chartRoot(), sg.keyMode) ? 1 : 0) + "\n"
                          + notationKeyFor (sg.hasKey() ? sg.chartRoot() : -1, MidiFx::keyIsMinor (sg.keyMode)) + "\n"
-                         + String (sg.charts[(size_t) n].writtenIn);
+                         + String (sg.charts[(size_t) n].writtenIn) + "\n" + String (sg.charts[(size_t) n].moveFrets ? 1 : 0);
             }, facts, 2000))
         {
             sendBusy (sock);
@@ -4635,7 +4657,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
                     const auto inKey = fact.size() > 4 ? fact[4] : String();
                     const auto kind = chartKindFor (file);
                     const auto pages = kind == "musicxml"  ? notationPages (file, inKey)
-                                     : kind == "guitarpro" ? tabPages (file, inKey, fact.size() > 5 ? fact[5].getIntValue() : -1, jmax (0, arg ("part")))
+                                     : kind == "guitarpro" ? tabPages (file, inKey, TabHow (fact.size() > 5 ? fact[5].getIntValue() : -1, fact.size() > 6 && fact[6].getIntValue() != 0), jmax (0, arg ("part")))
                                                            : chartPages (file);
                     file = page <= pages.size() ? pages[page - 1] : File();
                 }

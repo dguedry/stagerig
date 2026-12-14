@@ -111,7 +111,7 @@ function gpLowered(beat, by, open) {
   if (out.some((m) => m[2] > highest + 5 || m[2] > 24)) return null;
   return out;
 }
-function gpMove(score, by, flats) {
+function gpMove(score, by, flats, moveFrets) {
   if (!by) return;
   for (const track of score.tracks) for (const staff of track.staves) {
     if (staff.isPercussion) continue;
@@ -129,7 +129,15 @@ function gpMove(score, by, flats) {
     if (strings === 0) {
       for (const beat of beats) for (const n of beat.notes) { const v = n.octave * 12 + n.tone + by; n.octave = Math.floor(v / 12); n.tone = ((v % 12) + 12) % 12; }
     } else if (by > 0) {
-      staff.capo += by;
+      /* Up: a capo, the frets as written -- or, when the player would rather, the fret numbers themselves, each
+         note on its own string (an open string becomes fret `by`). A part that would run off the neck keeps the capo. */
+      const all = beats.flatMap((b) => b.notes);
+      if (moveFrets && all.every((n) => n.fret + by <= 24)) {
+        for (const n of all) n.fret += by;
+        if (staff.chords) staff.chords.forEach((c) => { c.showDiagram = false; });     // the shapes drawn are the old key's
+      } else {
+        staff.capo += by;
+      }
     } else {
       const moves = beats.map((b) => gpLowered(b, by, open));
       if (moves.every((m) => m !== null)) {
@@ -149,7 +157,7 @@ function gpMove(score, by, flats) {
 
 /* The tab in `buffer`, moved to the key asked for, every part drawn `width` wide.
    options: { to: the major key to end in (0 = C .. 11, -1 as written), from: the key it is written in
-   as the player has said (-1: what the file says), flats: name notes with flats, width, scale }.
+   as the player has said (-1: what the file says), frets: going up moves the fret numbers (no capo), flats: name notes with flats, width, scale }.
    Returns JSON: { title, artist, width, glyph (the music signs' size at scale 1), parts: [ { name, height, pieces: [ { x, y, w, h, svg } ] } ] }. */
 globalThis.stagerigTab = function (buffer, optionsJson) {
   const o = JSON.parse(optionsJson);
@@ -160,7 +168,7 @@ globalThis.stagerigTab = function (buffer, optionsJson) {
   const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(buffer), settings);
   const by = gpShiftFor(score, o.to, o.from);
   gpWrittenIn(score, o.from);
-  gpMove(score, by, !!o.flats);
+  gpMove(score, by, !!o.flats, !!o.frets);
   const engraving = settings.display.resources.engravingSettings;
   const out = { title: score.title || "", artist: score.artist || "", width: o.width, moved: by,
                 glyph: (engraving && engraving.musicFontSize) || 34, parts: [] };

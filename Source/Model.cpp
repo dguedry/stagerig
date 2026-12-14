@@ -802,6 +802,7 @@ var ChartRef::toVar() const
     o->setProperty ("file", file);
     if (title.isNotEmpty()) o->setProperty ("title", title);
     if (writtenIn >= 0) o->setProperty ("writtenIn", writtenIn);
+    if (moveFrets) o->setProperty ("moveFrets", true);
     return var (o.get());
 }
 
@@ -813,6 +814,7 @@ ChartRef ChartRef::fromVar (const var& v)
         c.file  = o->getProperty ("file").toString();
         c.title = o->getProperty ("title").toString();
         c.writtenIn = o->hasProperty ("writtenIn") ? jlimit (-1, 11, (int) o->getProperty ("writtenIn")) : -1;
+        c.moveFrets = (bool) o->getProperty ("moveFrets");
     }
     return c;
 }

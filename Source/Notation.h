@@ -49,13 +49,24 @@ juce::String notationError (const juce::File& chart, const juce::String& key);
     `key` is as for written music (empty: as written). `writtenIn` is the key
     the player says the tab is in, 0 = C .. 11 = B as the major key with its
     signature, or -1: then the file's own signature is believed, and a tab
-    with none is shown as written.
+    with none is shown as written. Going up, its frets stay under a capo, or
+    go up themselves when the player asks for that (TabHow).
 */
-juce::StringArray tabParts (const juce::File& chart, const juce::String& key, int writtenIn);
-juce::Array<juce::File> tabPages (const juce::File& chart, const juce::String& key, int writtenIn, int part);
-bool makeTabPages (const juce::File& chart, const juce::String& key, int writtenIn, juce::String& error);
-void makeTabPagesAsync (const juce::File& chart, const juce::String& key, int writtenIn, std::function<void()> whenDone = {});
-juce::String tabError (const juce::File& chart, const juce::String& key, int writtenIn);
+/** How a tab is moved to the key: from what, and what going up does to its frets. */
+struct TabHow
+{
+    TabHow (int writtenInKey = -1, bool fretsMove = false) : writtenIn (writtenInKey), moveFrets (fretsMove) {}
+    int writtenIn;          // the key the player says it is in, or -1
+    bool moveFrets;         // going up: the fret numbers go up (true), or stay under a capo
+    bool operator== (const TabHow& o) const { return writtenIn == o.writtenIn && moveFrets == o.moveFrets; }
+    bool operator!= (const TabHow& o) const { return ! (*this == o); }
+};
+
+juce::StringArray tabParts (const juce::File& chart, const juce::String& key, TabHow how);
+juce::Array<juce::File> tabPages (const juce::File& chart, const juce::String& key, TabHow how, int part);
+bool makeTabPages (const juce::File& chart, const juce::String& key, TabHow how, juce::String& error);
+void makeTabPagesAsync (const juce::File& chart, const juce::String& key, TabHow how, std::function<void()> whenDone = {});
+juce::String tabError (const juce::File& chart, const juce::String& key, TabHow how);
 
 /** Where Verovio's fonts are: share/stagerig/notation beside the program, or
     the source tree for a copy run from the build folder. */

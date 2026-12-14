@@ -245,6 +245,12 @@ namespace
                         for (int k = 0; k < 12; ++k) writtenBox.addItem (keys[k], k + 2);
                     }
                     writtenBox.onChange = [this] { engine.setSongChartWrittenIn (songIndex, index, writtenBox.getSelectedId() - 2); };
+                    addAndMakeVisible (upBox);
+                    upBox.setTooltip ("Going up to the song's key: the frets stay as written under a capo, or the fret numbers themselves go up. "
+                                      "Going down, the frets come down either way");
+                    upBox.addItem ("Up: capo", 1);
+                    upBox.addItem ("Up: move the frets", 2);
+                    upBox.onChange = [this] { engine.setSongChartMoveFrets (songIndex, index, upBox.getSelectedId() == 2); };
                     loadNotation();
                 }
                 else
@@ -333,7 +339,8 @@ namespace
                 {
                     partBox.setBounds (bar.removeFromLeft (150));      bar.removeFromLeft (4);
                     writtenLabel.setBounds (bar.removeFromLeft (70));  bar.removeFromLeft (4);
-                    writtenBox.setBounds (bar.removeFromLeft (150));   bar.removeFromLeft (12);
+                    writtenBox.setBounds (bar.removeFromLeft (150));   bar.removeFromLeft (4);
+                    upBox.setBounds (bar.removeFromLeft (150));        bar.removeFromLeft (12);
                 }
             }
             else
@@ -428,12 +435,13 @@ namespace
         bool drawn() const      { return kind == "musicxml" || kind == "guitarpro"; }     // pages StageRig draws, in the song's key
         bool paged() const      { return kind == "pdf" || drawn(); }
 
-        /** The key the player has said this tab is written in, or -1. */
-        int writtenNow() const
+        /** How this tab is to be drawn: the key the player has said it is written in, and what going up does to its frets. */
+        TabHow writtenNow() const
         {
             const auto& songs = engine.getSongs();
-            if (songIndex < 0 || songIndex >= (int) songs.size() || index >= (int) songs[(size_t) songIndex].charts.size()) return -1;
-            return songs[(size_t) songIndex].charts[(size_t) index].writtenIn;
+            if (songIndex < 0 || songIndex >= (int) songs.size() || index >= (int) songs[(size_t) songIndex].charts.size()) return {};
+            const auto& c = songs[(size_t) songIndex].charts[(size_t) index];
+            return { c.writtenIn, c.moveFrets };
         }
 
         Array<File> drawnPages() const  { return kind == "guitarpro" ? tabPages (file, notationKey, tabWritten, tabPart) : notationPages (file, notationKey); }
@@ -443,7 +451,8 @@ namespace
         void showParts()
         {
             if (kind != "guitarpro") return;
-            writtenBox.setSelectedId (tabWritten + 2, dontSendNotification);
+            writtenBox.setSelectedId (tabWritten.writtenIn + 2, dontSendNotification);
+            upBox.setSelectedId (tabWritten.moveFrets ? 2 : 1, dontSendNotification);
             const auto parts = tabParts (file, notationKey, tabWritten);
             if (tabPart >= parts.size()) tabPart = 0;
             partBox.clear (dontSendNotification);
@@ -557,8 +566,9 @@ namespace
         ChartTextView textView;
         TextEditor editor;
         Label status, writtenLabel;
-        ComboBox writtenBox, partBox;              // a tab's: the key it is written in, and the part shown here
-        int tabPart = 0, tabWritten = -1;
+        ComboBox writtenBox, partBox, upBox;       // a tab's: the key it is written in, the part shown here, and what going up does
+        int tabPart = 0;
+        TabHow tabWritten;                         // how the pages shown were drawn
         int shownRoot = -1;
         bool shownFlats = false;
         String notationKey;                       // the key written music is shown in (see keyNow)

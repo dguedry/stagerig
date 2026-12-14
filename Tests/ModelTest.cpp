@@ -773,6 +773,8 @@ int main()
         const auto back = SongDef::fromVar (a.toVar());
         CHECK (back.charts.size() == 3);
         CHECK (back.charts[2].writtenIn == 9 && back.charts[0].writtenIn == -1);
+        { ChartRef up { "riff.gp3", "", -1 }; up.moveFrets = true;       // going up, its fret numbers move
+          CHECK (ChartRef::fromVar (up.toVar()).moveFrets && ! back.charts[2].moveFrets && ! a.charts[2].toVar().getDynamicObject()->hasProperty ("moveFrets")); }
         CHECK (! a.charts[0].toVar().getDynamicObject()->hasProperty ("writtenIn"));
         CHECK (back.charts[0].file == "sheet.pdf" && back.charts[0].title == "Lead sheet");
         CHECK (back.charts[1].file == "words.cho" && back.charts[1].displayName() == "words.cho");

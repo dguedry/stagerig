@@ -586,6 +586,9 @@ struct ChartRef
         then the file's own key signature is believed, and a file with none is shown as written. Tab files
         often name no key, and a chart moved from the wrong one lands in the wrong one. */
     int writtenIn = -1;
+    /** A Guitar Pro tab going up to the song's key: false, its frets stay and a capo is marked; true, the fret
+        numbers themselves go up and there is no capo. (Going down, the frets come down either way.) */
+    bool moveFrets = false;
 
     juce::String displayName() const { return title.isNotEmpty() ? title : file; }
 

@@ -2049,7 +2049,12 @@ signature, the notes on the staff and the chord names always move, and the
 tablature moves the way a guitarist would:
 
 - **Up**, the fret numbers stay as written and the page says **Capo fret 2**
-  (or 3, or 5): the shapes you know, a capo, the new key.
+  (or 3, or 5): the shapes you know, a capo, the new key. Or choose **Move the
+  frets** in **Going up**, beside **Written in**: then there is no capo and the
+  fret numbers themselves go up, each note on its own string, an open string
+  becoming a fretted one. That suits a lead line; a capo suits open chords. A
+  part that would run past the 24th fret keeps the capo. The choice is the
+  chart's, for every screen.
 - **Down**, the fret numbers come down, a note moving to the next string when
   it would fall below the nut. When that cannot be done -- the part uses its
   lowest open string, or a chord would be spread out of reach -- the fret

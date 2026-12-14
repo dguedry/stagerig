@@ -388,6 +388,13 @@ int main()
                 check (engine.getSongs()[(size_t) song].charts[1].writtenIn == 4, "a tablet says the key a tab is written in");
                 engine.setSongChartWrittenIn (song, 1, -1);
                 check (tabNow()["from"].isVoid(), "...and is taken back");
+                ask ("/api/chartfrets?song=" + String (song) + "&c=1&on=1&t=LAYERS");
+                for (int i = 0; i < 40 && ! engine.getSongs()[(size_t) song].charts[1].moveFrets; ++i) MessageManager::getInstance()->runDispatchLoopUntil (25);
+                gp = tabNow();
+                check (engine.getSongs()[(size_t) song].charts[1].moveFrets && (bool) gp["frets"], "a tablet asks for the frets to move instead of a capo");
+                for (int i = 0; i < 200 && gp["parts"].size() == 0 && gp["error"].isVoid(); ++i) { MessageManager::getInstance()->runDispatchLoopUntil (50); gp = tabNow(); }
+                check (! ask (gp["url"].toString() + "/page/1?t=LAYERS&part=0&frets=1").contains ("Capo") && gp["parts"].size() == 2, "...and the page it is then sent has none");
+                engine.setSongChartMoveFrets (song, 1, false);
                 check (ask ("/lib/alphatab.js").length() < 200000 && ! ask ("/chart.html").contains ("alphatab.js"), "the tablet is sent pages, never the library that draws them");
                 check (ask ("/chart.html").contains ("function showTab"), "the chart page shows a tab's pages");
                 check (ask ("/chart.html").contains ("id=\"zoomIn\"") && ask ("/chart.html").contains ("function setZoom"), "...and a chart that is a picture can be made larger and smaller");
@@ -607,6 +614,12 @@ int main()
             const auto fromA = perf::tabPages (tab, "Bb", 9, 0).isEmpty() ? String() : perf::tabPages (tab, "Bb", 9, 0)[0].loadFileAsString();
             check (fromA.contains (">Db<") && ! fromA.contains (">Eb<"), "the key it is said to be tabSvg in is the one it moves from");
             check (! perf::tabPages (tab, "Bb", -1, 0).isEmpty(), "...and the pages drawn from the file's own key are still there");
+            // Going up with the frets moved instead: no capo, the numbers themselves three higher (the riff's open low string is fret 3).
+            check (perf::makeTabPages (tab, "Bb", perf::TabHow (-1, true), why), "drawn with its frets moved: " + why);
+            const auto moved = perf::tabPages (tab, "Bb", perf::TabHow (-1, true), 0).isEmpty() ? String() : perf::tabPages (tab, "Bb", perf::TabHow (-1, true), 0)[0].loadFileAsString();
+            check (moved.isNotEmpty() && ! moved.contains ("Capo") && moved.contains (">Eb<") && ! moved.contains (">0<") && moved.contains (">6<") && inBb.contains (">0<") && ! inBb.contains (">6<"),
+                   "moved frets: no capo, no open strings left, and the chords named the same");
+            check (inBb == perf::tabPages (tab, "Bb", -1, 0)[0].loadFileAsString(), "...kept apart from the pages with a capo");
 
             // The chart window paints a page itself.
             if (! asWritten.isEmpty())
@@ -662,7 +675,7 @@ int main()
                                "/api/bookmarks?do=remove&index=0" })
             check (RemoteServer::isEditingRoute (e), String ("editing: ") + e);
         for (const char* p : { "/api/select?input=0&program=3", "/api/transport?do=section&index=2", "/api/knob?input=0&slot=0&id=level&value=0.5",
-                               "/api/songkey?song=1&root=2&mode=0", "/api/songshift?song=1&st=3&chart=1", "/api/chartkey?song=1&c=0&from=9", "/api/song?index=1", "/api/panic", "/api/state", "/api/panel?input=0", "/api/setlist?index=1",
+                               "/api/songkey?song=1&root=2&mode=0", "/api/songshift?song=1&st=3&chart=1", "/api/chartkey?song=1&c=0&from=9", "/api/chartfrets?song=1&c=0&on=1", "/api/song?index=1", "/api/panic", "/api/state", "/api/panel?input=0", "/api/setlist?index=1",
                                "/api/setup?t=c", "/api/setup?do=save&t=c", "/api/sounds?input=0&slot=0&t=c", "/api/setup?do=save&name=Friday&over=1&t=c" })
             check (! RemoteServer::isEditingRoute (p), String ("playing, never locked: ") + p);
     }

@@ -35,7 +35,10 @@ namespace
     String variantFor (const String& key)       { return key.isEmpty() ? String ("written") : key.replace ("#", "s").retainCharacters ("ABCDEFGbs"); }
 
     /* A tab is drawn for a key and for the key it is said to be written in: "Bb~9", "written~f" (what the file says). */
-    String tabVariantFor (const String& key, int writtenIn)   { return variantFor (key) + "~" + (writtenIn < 0 ? String ("f") : String (jlimit (0, 11, writtenIn))); }
+    String tabVariantFor (const String& key, TabHow how)
+    {
+        return variantFor (key) + "~" + (how.writtenIn < 0 ? String ("f") : String (jlimit (0, 11, how.writtenIn))) + (how.moveFrets ? "m" : "");      // "Bb~9m": its frets moved
+    }
 
     String idFor (const File& chart, const String& variant)   { return chart.getFullPathName() + "|" + variant; }
 
@@ -224,19 +227,19 @@ void makeNotationPagesAsync (const File& chart, const String& key, std::function
 }
 
 //==============================================================================
-StringArray tabParts (const File& chart, const String& key, int writtenIn)      { return find (chart, tabVariantFor (key, writtenIn)).parts; }
-String tabError (const File& chart, const String& key, int writtenIn)           { return find (chart, tabVariantFor (key, writtenIn)).error; }
+StringArray tabParts (const File& chart, const String& key, TabHow how)      { return find (chart, tabVariantFor (key, how)).parts; }
+String tabError (const File& chart, const String& key, TabHow how)           { return find (chart, tabVariantFor (key, how)).error; }
 
-Array<File> tabPages (const File& chart, const String& key, int writtenIn, int part)
+Array<File> tabPages (const File& chart, const String& key, TabHow how, int part)
 {
     Array<File> pages;
     const auto mark = "-p" + String (part + 1).paddedLeft ('0', 2) + "-";
-    for (const auto& f : find (chart, tabVariantFor (key, writtenIn)).pages)
+    for (const auto& f : find (chart, tabVariantFor (key, how)).pages)
         if (f.getFileName().contains (mark)) pages.add (f);
     return pages;
 }
 
-bool makeTabPages (const File& chart, const String& key, int writtenIn, String& error)
+bool makeTabPages (const File& chart, const String& key, TabHow how, String& error)
 {
     const auto stamp = stampFor (chart);
     Drawn drawn;
@@ -255,7 +258,8 @@ bool makeTabPages (const File& chart, const String& key, int writtenIn, String& 
 
         DynamicObject::Ptr o (new DynamicObject());
         o->setProperty ("to", to);
-        o->setProperty ("from", jlimit (-1, 11, writtenIn));
+        o->setProperty ("from", jlimit (-1, 11, how.writtenIn));
+        o->setProperty ("frets", how.moveFrets);
         o->setProperty ("flats", to == 5 || to == 10 || to == 3 || to == 8 || to == 1 || to == 6);
         o->setProperty ("width", tabPageWidth);
         o->setProperty ("scale", 1.0);
@@ -282,12 +286,12 @@ bool makeTabPages (const File& chart, const String& key, int writtenIn, String& 
             }
         }
     }
-    return keep (chart, tabVariantFor (key, writtenIn), stamp, std::move (drawn), error);
+    return keep (chart, tabVariantFor (key, how), stamp, std::move (drawn), error);
 }
 
-void makeTabPagesAsync (const File& chart, const String& key, int writtenIn, std::function<void()> whenDone)
+void makeTabPagesAsync (const File& chart, const String& key, TabHow how, std::function<void()> whenDone)
 {
-    makeAsync (chart, tabVariantFor (key, writtenIn), [chart, key, writtenIn] (String& error) { return makeTabPages (chart, key, writtenIn, error); }, std::move (whenDone));
+    makeAsync (chart, tabVariantFor (key, how), [chart, key, how] (String& error) { return makeTabPages (chart, key, how, error); }, std::move (whenDone));
 }
 
 } // namespace perf
