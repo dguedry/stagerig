@@ -31,7 +31,7 @@ void finish (FoundSound& s)
 
 static int typeRank (FoundSound::Type t) { return t == FoundSound::Type::ready ? 2 : t == FoundSound::Type::sampled ? 1 : 0; }
 
-std::vector<int> search (const std::vector<FoundSound>& all, const String& query, const String& kind)
+std::vector<int> search (const std::vector<FoundSound>& all, const String& query, const String& kind, const String& plugin)
 {
     const auto words = StringArray::fromTokens (query.toLowerCase(), " ", "\"");
     std::vector<std::pair<int, int>> hits;          // score, index
@@ -39,6 +39,7 @@ std::vector<int> search (const std::vector<FoundSound>& all, const String& query
     {
         const auto& s = all[(size_t) i];
         if (kind.isNotEmpty() && s.kind != kind) continue;
+        if (plugin.isNotEmpty() && s.plugin != plugin) continue;
         const auto name = " " + s.name.toLowerCase();
         int score = typeRank (s.type);
         bool every = true;

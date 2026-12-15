@@ -1671,6 +1671,12 @@ static void testSoundIndex()
     finder.addSounds (all, true);
     finder.setSearch ("pad");
     CHECK (finder.lines().joinIntoString ("|") == "Warm Pad|Pad Warm Strings");
+    finder.setPlugin ("Surge XT");
+    CHECK (finder.lines().joinIntoString ("|") == "Pad Warm Strings");           // one plugin's
+    finder.setSearch ({});
+    CHECK (finder.lines().joinIntoString ("|") == "Analog Bass|Pad Warm Strings");
+    finder.setPlugin ({});
+    CHECK (SoundIndex::search (all, "bass", {}, "Dexed").size() == 1);
     String added;
     finder.add = [&added] (const FoundSound& f) { added = f.name; };
     finder.setSearch ("analog");

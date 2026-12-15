@@ -38,10 +38,12 @@ namespace SoundIndex
     void finish (FoundSound&);
 
     /** The sounds that have every word of `query` somewhere in them (name,
-        plugin, kind, groups, tags), of `kind` unless that is empty, best
+        plugin, kind, groups, tags), of `kind` and played by `plugin` (a
+        FoundSound::plugin: "Dexed", "Sampled instrument") unless those are empty, best
         first: a word that starts a word of the name counts most, ready sounds
         come before sampled instruments and those before presets, then by name. */
-    std::vector<int> search (const std::vector<FoundSound>&, const juce::String& query, const juce::String& kind = {});
+    std::vector<int> search (const std::vector<FoundSound>&, const juce::String& query, const juce::String& kind = {},
+                            const juce::String& plugin = {});
 
     /** The instruments to look through: one version of each plugin, its VST3
         first (the version the makers' sounds are made for), then CLAP, LV2, the rest. */

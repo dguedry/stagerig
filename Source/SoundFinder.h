@@ -5,6 +5,7 @@
 #include "Theme.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <functional>
+#include <map>
 #include <vector>
 
 namespace perf
@@ -40,6 +41,12 @@ public:
         kindBox.setSelectedId (1, juce::dontSendNotification);
         kindBox.onChange = [this] { filter(); };
 
+        // One plugin's sounds (or the ready sounds, or the sampled instruments), filled in as they are found.
+        addAndMakeVisible (pluginBox);
+        pluginBox.setTooltip ("Only the sounds one plugin plays, or only the ready sounds or the sampled instruments");
+        pluginBox.onChange = [this] { filter(); };
+        fillPlugins();
+
         addAndMakeVisible (list);
         list.setModel (this);
         list.setRowHeight (36);
@@ -58,7 +65,7 @@ public:
         hint.setJustificationType (juce::Justification::topLeft);
 
         filter();
-        setSize (640, 640);
+        setSize (760, 640);
     }
 
     ~SoundFinder() override
@@ -77,6 +84,7 @@ public:
         const int keep = row >= 0 && row < (int) shown.size() ? shown[(size_t) row] : -1;
         sounds.insert (sounds.end(), std::make_move_iterator (more.begin()), std::make_move_iterator (more.end()));
         if (done) pending = juce::jmax (0, pending - 1);
+        fillPlugins();
         filter (keep);
     }
 
@@ -90,6 +98,8 @@ public:
         auto r = getLocalBounds().reduced (10);
         auto top = r.removeFromTop (28);
         kindBox.setBounds (top.removeFromRight (170));
+        top.removeFromRight (6);
+        pluginBox.setBounds (top.removeFromRight (210));
         top.removeFromRight (6);
         search.setBounds (top);
         r.removeFromTop (6);
@@ -108,6 +118,13 @@ public:
         return out;
     }
     void setSearch (const juce::String& t) { search.setText (t, false); filter(); }
+    /** Keeps to one plugin's sounds ("Dexed", "Ready sound"), or every one's (empty). For the tests. */
+    void setPlugin (const juce::String& p)
+    {
+        for (int i = 0; i < pluginBox.getNumItems(); ++i)
+            if (pluginOf (pluginBox.getItemId (i)) == p) { pluginBox.setSelectedId (pluginBox.getItemId (i), juce::dontSendNotification); break; }
+        filter();
+    }
 
     /** Up, Down, Page Up and Down move through the list; Return adds the one chosen (the first, after typing). */
     bool navigate (const juce::KeyPress& k)
@@ -160,6 +177,38 @@ private:
         add (sounds[(size_t) shown[(size_t) row]]);
     }
 
+    /** The plugins with sounds in the list, with how many each: the ready sounds and
+        the sampled instruments first, then the plugins by name. Keeps the one chosen. */
+    void fillPlugins()
+    {
+        std::map<juce::String, int> counts;
+        for (const auto& s : sounds) ++counts[s.plugin];
+        juce::StringArray order;
+        for (const char* first : { "Ready sound", "Sampled instrument" }) if (counts.count (first)) order.add (first);
+        const int firsts = order.size();
+        juce::StringArray rest;
+        for (const auto& [name, n] : counts) if (! order.contains (name)) rest.add (name);
+        rest.sortNatural();
+        order.addArray (rest);
+        if (order == plugins && counts == pluginCounts) return;
+        const auto chosen = pluginOf (pluginBox.getSelectedId());
+        plugins = order;
+        pluginCounts = counts;
+        pluginBox.clear (juce::dontSendNotification);
+        pluginBox.addItem ("Every plugin", 1);
+        for (int i = 0; i < plugins.size(); ++i)
+        {
+            const auto& p = plugins[i];
+            const auto label = p == "Ready sound" ? juce::String ("Ready sounds") : p == "Sampled instrument" ? juce::String ("Sampled instruments") : p;
+            pluginBox.addItem (label + "  (" + juce::String (counts[p]) + ")", i + 2);
+            if (i == firsts - 1) pluginBox.addSeparator();             // the plugins after the ready sounds and sampled instruments
+        }
+        const int at = chosen.isEmpty() ? 1 : plugins.indexOf (chosen) + 2;
+        pluginBox.setSelectedId (at >= 2 || chosen.isEmpty() ? at : 1, juce::dontSendNotification);
+    }
+
+    juce::String pluginOf (int id) const { return id >= 2 && id - 2 < plugins.size() ? plugins[id - 2] : juce::String(); }
+
     int selectedSound() const
     {
         const int row = list.getSelectedRow();
@@ -171,7 +220,7 @@ private:
     {
         const int id = kindBox.getSelectedId();
         const auto kind = id > 1 ? kindBox.getItemText (id - 1) : juce::String();
-        shown = SoundIndex::search (sounds, search.getText(), kind);
+        shown = SoundIndex::search (sounds, search.getText(), kind, pluginOf (pluginBox.getSelectedId()));
         list.updateContent();
         list.deselectAllRows();
         if (const auto it = std::find (shown.begin(), shown.end(), keep); keep >= 0 && it != shown.end())
@@ -194,7 +243,9 @@ private:
     int pending = 0;
     juce::String lookingAt;
     juce::TextEditor search;
-    juce::ComboBox kindBox;
+    juce::ComboBox kindBox, pluginBox;
+    juce::StringArray plugins;               // pluginBox's, in its order
+    std::map<juce::String, int> pluginCounts;
     juce::ListBox list;
     juce::Label hint;
     juce::TextButton addBtn { "Add to this sound" };
