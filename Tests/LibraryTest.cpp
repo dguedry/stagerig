@@ -217,7 +217,7 @@ int main()
     // --- StageRig Sounds: the packs as install.sh knows them, and the release's sums -----------
     {
         const auto& packs = SoundsPacks::packs();
-        CHECK (packs.size() == 7 && String (packs.back().id) == "plugins" && packs.back().plugins && packs.back().zip() == "StageRig-Plugins.zip");
+        CHECK (packs.size() == 8 && String (packs.back().id) == "plugins" && packs.back().plugins && packs.back().zip() == "StageRig-Plugins.zip");
         CHECK (String (packs[0].id) == "pianos" && packs[0].zip() == "StageRig-Pianos.zip" && String (packs[0].folder) == "StageRig Pianos");
         const auto sums = SoundsPacks::parseSums ("abc  not-a-sum\n"
                                                   "318830ddbf99e4c54f50a57d0b7063ab5dedac853f314d294b0b231d332705bd  StageRig-Pianos.zip\n"
