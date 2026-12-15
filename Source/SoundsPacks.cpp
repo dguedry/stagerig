@@ -6,14 +6,15 @@ using namespace juce;
 
 const std::vector<Pack>& packs()
 {
-    // The sizes are the zips as released (1.4); a little off is fine, they are for choosing.
+    // The sizes are the zips as released (1.4; Orchestra and World and Percussion 1.11); a little off is fine, they are for choosing.
     static const std::vector<Pack> all {
         { "pianos",             "StageRig Pianos",             "Pianos",             "Grand and upright pianos, sampled",                              992, false },
         { "electric-pianos",    "StageRig Electric Pianos",    "Electric pianos",    "Rhodes, Wurlitzer and a clavinet",                               120, false },
         { "band",               "StageRig Band",               "Band",               "Basses, guitars, saxes, steel pan and more for a band",         1361, false },
         { "drums",              "StageRig Drums",              "Drums",              "Drum kits and percussion",                                      1619, false },
-        { "orchestra",          "StageRig Orchestra",          "Orchestra",          "Strings, solo cello, winds and brass",                           600, false },
+        { "orchestra",          "StageRig Orchestra",          "Orchestra",          "Strings, solo cello, winds, brass and a choir",                  828, false },
         { "organs-and-mallets", "StageRig Organs and Mallets", "Organs and mallets", "Organs, vibes, marimba and bells",                               312, false },
+        { "world-and-percussion", "StageRig World and Percussion", "World and percussion", "Hand percussion, ukulele, banjo, bagpipe, kalimba, folk harp and more", 342, false },
         { "plugins",            "StageRig Plugins",            "Free plugins",       "Surge XT, Dexed, OB-Xf, String Machine, setBfree, Calf, Guitarix, Dragonfly and more synths and effects", 586, true },
     };
     return all;

@@ -205,7 +205,8 @@ opens it after that. Whatever it installs appears in StageRig by itself a
 moment later, ready to add; the status line says so. See *Windows plugins*.
 
 **Options ▸ Sounds and plugins ▸ Download sounds and plugins...** is StageRig Sounds: the sampled
-pianos, electric pianos, band, drums, orchestra and organs, and a set of
+pianos, electric pianos, band, drums, orchestra and choir, organs, world
+instruments and hand percussion, and a set of
 free synths and effects (Surge XT, Dexed, OB-Xf, setBfree, Dragonfly and
 more), each a pack you tick, with its size and whether it is installed, up
 to date or out of date. **Download** fetches them into your home folder and
@@ -532,7 +533,7 @@ When the sound you are on already has instruments, StageRig asks which:
 - **Replace** puts the ready sound in its place: its instruments, effects and
   mappings go. There is no undo.
 
-[StageRig Sounds](#free-sampled-instruments) comes with 59, made from its
+[StageRig Sounds](#free-sampled-instruments) comes with 88, made from its
 instruments and all set to one loudness, so changing from one to the next
 does not jump in level -- *Concert Grand*, *String Section* (violins, violas,
 cellos and basses across the keyboard), *Rhodes with Bass Split*, *Brass
@@ -3460,13 +3461,15 @@ maker recorded, and the sampler reads it from disk as you play, so it is
 ready in under a second and takes little memory. A soundfont is read whole
 into memory.
 
-**The quickest start: StageRig Sounds.** 59 free instruments in six packs,
+**The quickest start: StageRig Sounds.** 86 free instruments in seven packs,
 chosen and tested for playing live: pianos (a grand, an upright, a
 honky-tonk), electric pianos (Rhodes, Wurlitzer, CP-80, Pianet, FM), bass,
-guitar, alto sax, two drum kits on the General MIDI keys, an orchestra
-(strings, brass, woodwinds, harp, timpani), and organs, harpsichord, mallets,
-harmonica and accordion. Each pack also has finished sounds made from its
-instruments, and the Plugins pack (28 free plugins) has more made with its synths -- 117 in all, under **+ Add instrument ▸ Ready sound**: see
+guitar, alto sax, four drum kits on the General MIDI keys, an orchestra
+(strings, brass, woodwinds, harp, timpani, a choir), organs, harpsichord,
+mallets, harmonica and accordion, and world instruments and hand percussion
+(congas, bongos, cajon, a percussion kit on the General MIDI keys, ukulele,
+banjo, bagpipe, kalimba, folk harp and more). Each pack also has finished sounds made from its
+instruments, and the Plugins pack (28 free plugins) has more made with its synths -- 146 in all, under **+ Add instrument ▸ Ready sound**: see
 [Ready sounds](#ready-sounds). They are not part of StageRig; add them from
 the same repository StageRig came from:
 
@@ -3474,7 +3477,7 @@ the same repository StageRig came from:
     sudo dnf install stagerig-sounds        # Fedora
     sudo pacman -S stagerig-sounds          # Arch
 
-That downloads the six packs (about 5.0 GB, plus 0.6 GB for the plugins) into
+That downloads the seven packs (about 5.6 GB, plus 0.6 GB for the plugins) into
 `/usr/share/stagerig/instruments`, where StageRig finds them with nothing to
 add, checks each one, and brings the reverbs the ready sounds play through
 (and the free plugins in
