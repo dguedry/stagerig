@@ -1641,8 +1641,33 @@ static void testSoundIndex()
     CHECK (names ("basses") == "Analog Bass");                                  // the maker's group
     CHECK (names ("organ").isEmpty());
 
+    // Built-in programs: blank ones (generic names) are left out; kept by plugin version.
+    PluginDescription odin; odin.name = "Odin2"; odin.pluginFormatName = "VST3"; odin.fileOrIdentifier = "/x/Odin2.vst3";
+    odin.uniqueId = 7; odin.version = "2.4"; odin.manufacturerName = "TheWaveWarden";
+    const auto progs = SoundIndex::programSounds (odin, { "Warm Pad", "", "Fat Bass" });
+    CHECK (progs.size() == 2 && progs[1].choice.from == SoundChoice::From::program && progs[1].choice.program == 2 && progs[1].kind == "Bass");
+    CHECK (progs[0].words.contains ("wavewarden") && progs[0].words.contains ("built-in programs"));   // the maker is searched too
+    const auto zyn = SoundIndex::programSounds (odin, { "Arpeggios: 0001-Arpeggio1.xiz", "Strings: 0033-Slow Strings.xiz" });
+    CHECK (zyn.size() == 2 && zyn[1].name == "Slow Strings" && zyn[1].choice.group.joinIntoString ("|") == "Built-in programs|Strings"
+           && zyn[1].kind == "Strings" && zyn[0].words.contains ("arpeggios"));
+    {
+        const File kept = File::getSpecialLocation (File::tempDirectory).getChildFile ("StageRigProgramNames-" + String (Time::currentTimeMillis()) + ".json");
+        StringArray got;
+        {
+            SoundIndex::ProgramNames n (kept);
+            CHECK (! n.known (odin, got));
+            n.remember (odin, { "Warm Pad", "", "Fat Bass" });
+        }
+        SoundIndex::ProgramNames again (kept);
+        CHECK (again.known (odin, got) && got.size() == 3 && got[2] == "Fat Bass");
+        auto newer = odin; newer.version = "2.5";
+        CHECK (! again.known (newer, got));                                      // updated: read again
+        kept.deleteFile();
+    }
+
     SoundFinder finder;
     finder.setSize (640, 640);
+    finder.expect (1);
     finder.addSounds (all, true);
     finder.setSearch ("pad");
     CHECK (finder.lines().joinIntoString ("|") == "Warm Pad|Pad Warm Strings");

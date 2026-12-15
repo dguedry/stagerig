@@ -23,12 +23,14 @@ class SoundFinder : public juce::Component,
 {
 public:
     std::function<void (const FoundSound&)> add;
+    /** The window is going: whatever is still looking can stop. */
+    std::function<void()> closing;
 
     SoundFinder()
     {
         addAndMakeVisible (search);
         search.setTextToShowWhenEmpty ("Type a sound, a plugin or a kind: \"warm pad\", \"dx7 bass\", \"surge keys\"", theme::textDim);
-        search.onTextChange = [this] { filter(); };
+        search.onTextChange = [this] { filter(); };   // a new search starts at its best
         search.addKeyListener (this);
 
         addAndMakeVisible (kindBox);
@@ -59,15 +61,27 @@ public:
         setSize (640, 640);
     }
 
-    ~SoundFinder() override { search.removeKeyListener (this); }
+    ~SoundFinder() override
+    {
+        if (closing) closing();
+        search.removeKeyListener (this);
+    }
 
-    /** More sounds found: added to the list, which keeps what is typed. `done` when nothing more is coming. */
+    /** How many lookers will still send sounds (each ends with `done`). */
+    void expect (int lookers) { pending = lookers; filter(); }
+
+    /** More sounds found: added to the list, which keeps what is typed and the line chosen. `done` when that looker has finished. */
     void addSounds (std::vector<FoundSound> more, bool done)
     {
+        const int row = list.getSelectedRow();
+        const int keep = row >= 0 && row < (int) shown.size() ? shown[(size_t) row] : -1;
         sounds.insert (sounds.end(), std::make_move_iterator (more.begin()), std::make_move_iterator (more.end()));
-        looking = ! done;
-        filter();
+        if (done) pending = juce::jmax (0, pending - 1);
+        filter (keep);
     }
+
+    /** What is being looked through now, for the line under the list ("Odin 2's own programs, 3 of 12"). */
+    void setLooking (const juce::String& what) { lookingAt = what; filter (selectedSound()); }
 
     void visibilityChanged() override { if (isShowing()) search.grabKeyboardFocus(); }
 
@@ -146,26 +160,39 @@ private:
         add (sounds[(size_t) shown[(size_t) row]]);
     }
 
-    void filter()
+    int selectedSound() const
+    {
+        const int row = list.getSelectedRow();
+        return row >= 0 && row < (int) shown.size() ? shown[(size_t) row] : -1;
+    }
+
+    /** The list again, as typed and chosen; `keep` stays chosen if it is still listed (sounds arriving must not move it). */
+    void filter (int keep = -1)
     {
         const int id = kindBox.getSelectedId();
         const auto kind = id > 1 ? kindBox.getItemText (id - 1) : juce::String();
         shown = SoundIndex::search (sounds, search.getText(), kind);
         list.updateContent();
         list.deselectAllRows();
-        list.scrollToEnsureRowIsOnscreen (0);
+        if (const auto it = std::find (shown.begin(), shown.end(), keep); keep >= 0 && it != shown.end())
+        {
+            list.selectRow ((int) (it - shown.begin()), true, true);
+        }
+        else list.scrollToEnsureRowIsOnscreen (0);
         list.repaint();
         int presets = 0;
         for (const auto& s : sounds) presets += s.type == FoundSound::Type::preset ? 1 : 0;
         juce::String text = juce::String ((int) shown.size()) + " of " + juce::String ((int) sounds.size()) + " sounds";
-        text << (looking ? ", still looking through the plugins' sounds..." : " (" + juce::String (presets) + " of them plugins' presets).");
+        if (pending > 0) text << ", still looking" << (lookingAt.isNotEmpty() ? ": " + lookingAt : juce::String ("...")) << ".";
+        else text << " (" << presets << " of them plugins' sounds).";
         text << " Return or a double click puts the one chosen into this sound.";
         hint.setText (text, juce::dontSendNotification);
     }
 
     std::vector<FoundSound> sounds;
     std::vector<int> shown;
-    bool looking = true;
+    int pending = 0;
+    juce::String lookingAt;
     juce::TextEditor search;
     juce::ComboBox kindBox;
     juce::ListBox list;

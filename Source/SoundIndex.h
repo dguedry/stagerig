@@ -24,6 +24,7 @@ struct FoundSound
     juce::File file;                       // ready, sampled: the file to open or add
     juce::PluginDescription desc;          // preset: the plugin to add
     SoundChoice choice;                    // preset: the sound to give it, as the Sounds window does
+    juce::String also;                     // searched but not shown: the library's folders, the maker, the product
     juce::String words;                    // everything searched, in lower case
 };
 
@@ -59,6 +60,31 @@ namespace SoundIndex
 
     /** Where kept sounds are, a folder a plugin: "<keptRoot>/Kontakt 8 (VST3)". */
     juce::File keptFolder (const juce::File& keptRoot, const juce::PluginDescription&);
+
+    /** A plugin's own built-in programs (RemotePlugin::getProgramNames, blank
+        for the generic ones) as sounds, each by its number. */
+    std::vector<FoundSound> programSounds (const juce::PluginDescription&, const juce::StringArray& names);
+
+    /** The plugins' own programs, which only the running plugin can list: read
+        once per version of a plugin and kept in a file beside the settings
+        ("Program names.json"), so only a new or updated plugin is run again. Any thread. */
+    class ProgramNames
+    {
+    public:
+        explicit ProgramNames (const juce::File& file);
+        /** The names kept for this very version of the plugin (none, if it has none); false if it was never read. */
+        bool known (const juce::PluginDescription&, juce::StringArray& names) const;
+        void remember (const juce::PluginDescription&, const juce::StringArray& names);
+        /** What says a plugin is the version read: its version and its file's date. */
+        static juce::String stampOf (const juce::PluginDescription&);
+    private:
+        juce::File file;
+        juce::var data;
+        juce::CriticalSection lock;
+    };
+
+    /** Runs the plugin in a host process of its own, long enough to ask its programs' names. */
+    bool readProgramNames (const juce::PluginDescription&, juce::StringArray& names, juce::String& error);
 }
 
 } // namespace perf

@@ -5313,13 +5313,52 @@ void MainComponent::showSoundFinder()
         auto nks = SoundIndex::nksSounds (plugins, *controlMaps);
         quick.insert (quick.end(), std::make_move_iterator (nks.begin()), std::make_move_iterator (nks.end()));
     }
+    /* The plugins' own programs: the ones read before at once, from the kept
+       list; the plugins never read (or updated since) run one at a time, each
+       in a host process of its own, while the window is open. Windows plugins
+       are left out: a Wine start-up for each is slow, and several can hang. */
+    auto names = std::make_shared<SoundIndex::ProgramNames> (settingsFolder.getChildFile ("Program names.json"));
+    std::vector<PluginDescription> toRead;
+    for (const auto& d : plugins)
+    {
+        StringArray n;
+        if (names->known (d, n))
+        {
+            auto own = SoundIndex::programSounds (d, n);
+            quick.insert (quick.end(), std::make_move_iterator (own.begin()), std::make_move_iterator (own.end()));
+        }
+        else if (! PluginHost::isWineBridged (d.fileOrIdentifier) && d.pluginFormatName != "SFZ")
+            toRead.push_back (d);
+    }
+    finder->expect (toRead.empty() ? 1 : 2);
     finder->addSounds (std::move (quick), false);
+    auto stop = std::make_shared<std::atomic<bool>> (false);
+    finder->closing = [stop] { stop->store (true); };
     const auto keptRoot = controlMaps != nullptr ? controlMaps->getFolder().getParentDirectory().getChildFile ("Sounds") : File();
     Thread::launch ([fp = Component::SafePointer<SoundFinder> (finder), plugins, keptRoot]
     {
         auto files = SoundIndex::presetFiles (plugins, keptRoot);
         MessageManager::callAsync ([fp, files = std::move (files)]() mutable { if (fp != nullptr) fp->addSounds (std::move (files), true); });
     });
+    if (! toRead.empty())
+        Thread::launch ([fp = Component::SafePointer<SoundFinder> (finder), toRead, names, stop]
+        {
+            for (size_t i = 0; i < toRead.size() && ! stop->load(); ++i)
+            {
+                const auto& d = toRead[i];
+                MessageManager::callAsync ([fp, what = d.name + "'s own programs, " + String ((int) i + 1) + " of " + String ((int) toRead.size())]
+                                           { if (fp != nullptr) fp->setLooking (what); });
+                StringArray n;
+                String error;
+                // One that will not load is kept as having none, so it is not run again until it changes.
+                if (! SoundIndex::readProgramNames (d, n, error)) n.clear();
+                if (stop->load()) break;           // closed while it ran: read again next time
+                names->remember (d, n);
+                MessageManager::callAsync ([fp, own = SoundIndex::programSounds (d, n)]() mutable
+                                           { if (fp != nullptr) fp->addSounds (std::move (own), false); });
+            }
+            MessageManager::callAsync ([fp] { if (fp != nullptr) { fp->setLooking ({}); fp->addSounds ({}, true); } });
+        });
     if (auto* w = theme::launchDialog (finder, title, 0, 0)) controllerWindows.push_back (w);
 }
 

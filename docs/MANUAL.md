@@ -517,13 +517,15 @@ that -- after you let go with the option on, after the change with it off.
 ### Find a sound
 
 **+ Add instrument... ▸ Find a sound...** searches every sound on this
-computer at once: the ready sounds, the sampled instruments, and the sounds
-your plugins have in files -- Surge XT's and OB-Xf's patches, Odin 2's
-presets, every voice of Dexed's DX7 cartridges, WJ-8000's banks, VST3 presets,
-the makers' NKS sounds, and the ones you kept under an instrument's
-**Presets...**. Type words from a name, a plugin or a kind of sound, in any
-order: *warm pad*, *dx7 bass*, *surge keys*. Every word must be somewhere in
-the sound's name, its plugin, its kind, or the maker's groups and tags; the
+computer at once: the ready sounds, the sampled instruments, every plugin's
+own built-in programs, and the sounds your plugins have in files -- Surge XT's
+and OB-Xf's patches, Odin 2's presets, every voice of Dexed's DX7 cartridges,
+WJ-8000's banks, VST3 presets, the makers' NKS sounds, and the ones you kept
+under an instrument's **Presets...**. Type words from a sound's name, a plugin,
+its maker, a sample library or a kind of sound, in any order: *warm pad*,
+*dx7 bass*, *surge keys*, *zynaddsubfx strings*, *black and blue*. Every word
+must be somewhere in the sound's name, its plugin or maker, its kind, the
+library or pack it is in, or the maker's groups and tags; the
 ones whose names start with your words come first, and ready sounds before the
 rest. The menu beside the box keeps to one kind (Bass, Pads...).
 
@@ -533,12 +535,16 @@ else as a new instrument playing it, which loads and then takes the sound. An
 empty sound takes its name too. The window stays open, so you can add a layer
 after it; take one out with its X.
 
-The list comes in two goes: what is quick to read at once, the plugins' files
-a moment later (the line under the list says when it is still looking).
-Plugin sounds are not set to one loudness as ready sounds are: turn the
-instrument's level once it is in. The plugins' own built-in programs, which only
-the running plugin can list, are under each instrument's **Presets...** as
-before.
+The list fills in as it looks: what is quick to read at once, the plugins'
+files a moment later. A plugin's built-in programs are known only to the
+running plugin, so the first time, and after a plugin is updated, StageRig runs
+each plugin once, by itself in the background, to ask them (the line under the
+list says whose it is reading); the names are kept in *Program names.json*
+beside the settings, so after that they are there at once. Windows plugins are
+not run for this: their sounds come from their files and NKS sounds, and their
+built-in programs stay under each instrument's **Presets...**. Plugin sounds
+are not set to one loudness as ready sounds are: turn the instrument's level
+once it is in.
 
 ### Ready sounds
 

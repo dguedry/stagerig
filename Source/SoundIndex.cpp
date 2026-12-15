@@ -4,7 +4,9 @@
 #include "SamplerPluginFormat.h"
 #include "SfzSynth.h"
 #include "SoundFiles.h"
+#include "RemotePlugin.h"
 #include <algorithm>
+#include <cstring>
 #include <map>
 
 namespace perf::SoundIndex
@@ -24,7 +26,7 @@ String kindFor (const String& name, const StringArray& hints, const String& plug
 void finish (FoundSound& s)
 {
     if (s.kind.isEmpty()) s.kind = kindFor (s.name, StringArray::fromTokens (s.where, ",>", {}), s.desc.category);
-    s.words = (s.name + " " + s.plugin + " " + s.kind + " " + s.where).toLowerCase();
+    s.words = (s.name + " " + s.plugin + " " + s.kind + " " + s.where + " " + s.also + " " + s.desc.manufacturerName).toLowerCase();
 }
 
 static int typeRank (FoundSound::Type t) { return t == FoundSound::Type::ready ? 2 : t == FoundSound::Type::sampled ? 1 : 0; }
@@ -88,6 +90,7 @@ std::vector<FoundSound> readyAndSampled (const File& settingsFolder, PluginHost&
         s.plugin = "Ready sound";
         s.kind = r.kind;
         s.where = r.about;
+        s.also = r.library;
         s.file = r.file;
         finish (s);
         out.push_back (std::move (s));
@@ -100,6 +103,7 @@ std::vector<FoundSound> readyAndSampled (const File& settingsFolder, PluginHost&
         s.plugin = "Sampled instrument";
         s.kind = i.category;
         s.where = i.library;
+        s.also = i.path;                                    // the pack and library it is in: "StageRig Band/Black And Blue Basses/..."
         s.file = i.file;
         finish (s);
         out.push_back (std::move (s));
@@ -138,7 +142,10 @@ std::vector<FoundSound> nksSounds (const std::vector<PluginDescription>& plugins
             // The maker's own type says the kind best; the tags are searched too.
             auto kind = m.kind.isNotEmpty() ? SfzSynth::categoryOf (m.kind) : String();
             if (kind == "Other") kind.clear();
-            out.push_back (preset (d, { SoundChoice::From::nks, m.name, m.tags.joinIntoString (", "), m.file, -1, groups[i] }, kind));
+            auto s = preset (d, { SoundChoice::From::nks, m.name, m.tags.joinIntoString (", "), m.file, -1, groups[i] }, kind);
+            s.also = m.product + " " + m.vendor + " " + m.bank;   // the library it is from: "Scarbee Mark I", "Native Instruments"
+            finish (s);
+            out.push_back (std::move (s));
         }
     }
     return out;
@@ -181,6 +188,80 @@ std::vector<FoundSound> presetFiles (const std::vector<PluginDescription>& plugi
                                             v.file, v.index, v.group }));
     }
     return out;
+}
+
+/* A program's name as some plugins give it, file and all: ZynAddSubFX's
+   "Arpeggios: 0001-Arpeggio1.xiz" is Arpeggio1, in the bank Arpeggios. */
+static void tidyProgramName (String& name, StringArray& group)
+{
+    if (const int colon = name.indexOf (": "); colon > 0 && colon < 40)
+    {
+        group.add (name.substring (0, colon).trim());
+        name = name.substring (colon + 2).trim();
+    }
+    for (const char* ext : { ".xiz", ".xmz", ".fxp", ".fxb", ".vstpreset", ".preset" })
+        if (name.endsWithIgnoreCase (ext)) name = name.dropLastCharacters ((int) std::strlen (ext));
+    int digits = 0;
+    while (digits < name.length() && CharacterFunctions::isDigit (name[digits])) ++digits;
+    if (digits >= 2 && digits < name.length() && (name[digits] == '-' || name[digits] == ' ' || name[digits] == '_'))
+        name = name.substring (digits + 1).trim();
+}
+
+std::vector<FoundSound> programSounds (const PluginDescription& d, const StringArray& names)
+{
+    std::vector<FoundSound> out;
+    for (int i = 0; i < names.size(); ++i)
+    {
+        if (names[i].isEmpty()) continue;
+        auto name = names[i];
+        StringArray group { "Built-in programs" };
+        tidyProgramName (name, group);
+        if (name.isEmpty()) name = names[i];
+        out.push_back (preset (d, { SoundChoice::From::program, name, "program " + String (i + 1), {}, i, group }));
+    }
+    return out;
+}
+
+ProgramNames::ProgramNames (const File& f) : file (f)
+{
+    data = JSON::parse (file);
+    if (! data.isObject()) data = var (new DynamicObject());
+}
+
+String ProgramNames::stampOf (const PluginDescription& d)
+{
+    return d.version + "|" + String (d.lastFileModTime.toMilliseconds());
+}
+
+bool ProgramNames::known (const PluginDescription& d, StringArray& names) const
+{
+    const ScopedLock sl (lock);
+    const auto entry = data[Identifier (d.createIdentifierString())];
+    if (! entry.isObject() || entry["stamp"].toString() != stampOf (d)) return false;
+    names.clear();
+    if (const auto* a = entry["names"].getArray()) for (const auto& n : *a) names.add (n.toString());
+    return true;
+}
+
+void ProgramNames::remember (const PluginDescription& d, const StringArray& names)
+{
+    const ScopedLock sl (lock);
+    auto* entry = new DynamicObject();
+    entry->setProperty ("plugin", d.name);
+    entry->setProperty ("stamp", stampOf (d));
+    Array<var> list;
+    for (const auto& n : names) list.add (n);
+    entry->setProperty ("names", list);
+    if (auto* o = data.getDynamicObject()) o->setProperty (Identifier (d.createIdentifierString()), var (entry));
+    file.replaceWithText (JSON::toString (data, false), false, false, "\n");
+}
+
+bool readProgramNames (const PluginDescription& d, StringArray& names, String& error)
+{
+    RemotePlugin plugin;
+    if (! plugin.load (d, 48000.0, 512, error)) return false;
+    names = plugin.getProgramNames();
+    return true;
 }
 
 } // namespace perf::SoundIndex
