@@ -552,6 +552,11 @@ each is done. A CLAP plugin's sounds are in its **Sounds...** too. Plugin sounds
 are not set to one loudness as ready sounds are: turn the instrument's level
 once it is in.
 
+Not every sound is listed. Some plugins give StageRig no way to see their
+sounds: Kontakt's instruments and Serum 2's presets, for example, show only in
+the plugin's own window. Add the plugin as an instrument and choose the sound
+there; the sound you are editing keeps it.
+
 ### Ready sounds
 
 A ready sound is a whole sound in a file: its instruments, their splits

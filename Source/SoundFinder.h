@@ -112,7 +112,7 @@ public:
         auto bottom = r.removeFromBottom (30);
         addBtn.setBounds (bottom.removeFromRight (200));
         r.removeFromBottom (4);
-        hint.setBounds (r.removeFromBottom (34));
+        hint.setBounds (r.removeFromBottom (50));        // two lines of what was found, one of what is not listed
         list.setBounds (r);
     }
 
@@ -240,7 +240,8 @@ private:
         juce::String text = juce::String ((int) shown.size()) + " of " + juce::String ((int) sounds.size()) + " sounds";
         if (pending > 0) text << ", still looking" << (lookingAt.isNotEmpty() ? ": " + lookingAt : juce::String ("...")) << ".";
         else text << " (" << presets << " of them plugins' sounds).";
-        text << " Return or a double click puts the one chosen into this sound.";
+        text << " Return or a double click puts the one chosen into this sound.\n"
+                "Not every sound is listed: some plugins (Kontakt, Serum 2) show theirs only in their own window.";
         hint.setText (text, juce::dontSendNotification);
     }
 
