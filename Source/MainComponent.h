@@ -134,6 +134,10 @@ public:
     juce::PropertiesFile& getSettings() { return settings; }
     juce::File settingsFolder() { return settings.getFile().getParentDirectory(); }
     void showSoundsFor (int slot);
+    /** Find a sound (SoundFinder): every ready sound, sampled instrument and plugin sound in files, searched together. */
+    void showSoundFinder();
+    /** A sound from Find a sound into that program: a ready sound as Ready sound opens it, anything else as a new instrument playing it. */
+    void addFoundSound (int input, int program, const struct FoundSound&);
     /** Every sound StageRig can find for the plugin there: yours, its own programs, VST3 presets, the maker's. */
     /** Options > Sample libraries > Add a folder: a folder of SFZ instruments, read where it is. */
     void chooseSampleLibrary();
@@ -142,6 +146,8 @@ public:
     std::vector<struct SoundChoice> soundChoicesFor (int input, int program, int slot);
     /** Gives the plugin there that sound, and keeps it with the program. Says what went wrong, or nothing. */
     juce::String giveSound (int input, int program, int slot, const struct SoundChoice&, const juce::MemoryBlock& before, const juce::String& beforeName);
+    /** Gives that sound to an instrument just added once its plugin is running (it loads in the background). */
+    void giveWhenRunning (int input, int program, int slot, const juce::PluginDescription&, const struct SoundChoice&, int tries = 0);
     void showPedals();
     /** The Knobs window for the instrument the input's knobs are on, in the edited program. */
     void showKnobsForFocus();

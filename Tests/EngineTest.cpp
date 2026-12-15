@@ -18,6 +18,8 @@
 #include "MidiEditor.h"
 #include "StagePanel.h"
 #include "SoundBrowser.h"
+#include "SoundFinder.h"
+#include "SoundIndex.h"
 #include "PanelParams.h"
 #include "PropertyExchange.h"
 #include "PluginWatch.h"
@@ -1594,6 +1596,63 @@ static void testDw8000Banks (const File& scratch)
     if (oldData.isEmpty()) ::unsetenv ("XDG_DATA_HOME"); else ::setenv ("XDG_DATA_HOME", oldData.toRawUTF8(), 1);
 }
 
+/* Find a sound: kinds from names and groups, one version of each plugin, and
+   the search -- every word somewhere, the name's words first, ready sounds before presets. */
+static void testSoundIndex()
+{
+    using SoundIndex::kindFor;
+    CHECK (kindFor ("E.PIANO 1", {}) == "Pianos & Keys");
+    CHECK (kindFor ("Zork", { "Factory patches", "Keys" }) == "Pianos & Keys");
+    CHECK (kindFor ("Zork", { "Pads", "Factory" }) == "Synths");                 // the innermost group first: "Factory" says nothing, "Pads" does
+    CHECK (kindFor ("Zork", {}, "Instrument|Synth") == "Synths");
+    CHECK (kindFor ("Zork", {}) == "Other");
+    CHECK (kindFor ("DX7 Bass", {}) == "Bass" && kindFor ("DX7 Brass", {}) == "Brass" && kindFor ("DX7 Lead", {}) == "Synths");
+
+    PluginDescription lv2, vst3, fx;
+    lv2.name = vst3.name = "Dexed"; lv2.pluginFormatName = "LV2"; vst3.pluginFormatName = "VST3";
+    lv2.isInstrument = vst3.isInstrument = true;
+    fx.name = "Reverb"; fx.pluginFormatName = "VST3"; fx.isInstrument = false;
+    Array<PluginDescription> known; known.add (lv2, fx, vst3);
+    const auto chosen = SoundIndex::pluginsToIndex (known);
+    CHECK (chosen.size() == 1 && chosen[0].pluginFormatName == "VST3");
+
+    std::vector<FoundSound> all;
+    auto add = [&all] (FoundSound::Type t, const String& name, const String& plugin, const String& where)
+    {
+        FoundSound s; s.type = t; s.name = name; s.plugin = plugin; s.where = where;
+        SoundIndex::finish (s);
+        all.push_back (s);
+    };
+    add (FoundSound::Type::preset, "Pad Warm Strings", "Surge XT", "Factory patches  >  Pads");
+    add (FoundSound::Type::ready,  "Warm Pad", "Ready sound", "A soft synth pad");
+    add (FoundSound::Type::preset, "Analog Bass", "Surge XT", "Factory patches  >  Basses");
+    add (FoundSound::Type::preset, "BASS 1", "Dexed", "DX7 cartridges  >  rom1a");
+    add (FoundSound::Type::sampled, "Electric Bass", "Sampled instrument", "StageRig Band");
+    auto names = [&all] (const String& q, const String& kind = {})
+    {
+        StringArray out;
+        for (int i : SoundIndex::search (all, q, kind)) out.add (all[(size_t) i].name);
+        return out.joinIntoString ("|");
+    };
+    CHECK (names ("warm pad") == "Warm Pad|Pad Warm Strings");                  // both name words: the ready sound first
+    CHECK (names ("dexed bass") == "BASS 1");                                   // the plugin's name is searched
+    CHECK (names ("bass") == "Electric Bass|Analog Bass|BASS 1");               // sampled before presets, then by name
+    CHECK (names ("", "Bass") == "Electric Bass|Analog Bass|BASS 1");
+    CHECK (names ("basses") == "Analog Bass");                                  // the maker's group
+    CHECK (names ("organ").isEmpty());
+
+    SoundFinder finder;
+    finder.setSize (640, 640);
+    finder.addSounds (all, true);
+    finder.setSearch ("pad");
+    CHECK (finder.lines().joinIntoString ("|") == "Warm Pad|Pad Warm Strings");
+    String added;
+    finder.add = [&added] (const FoundSound& f) { added = f.name; };
+    finder.setSearch ("analog");
+    finder.navigate (KeyPress (KeyPress::returnKey));                           // Return after typing: the best one
+    CHECK (added == "Analog Bass");
+}
+
 /* Presets...: blank presets (INIT) are hidden when asked, everywhere but a kept
    one; the keys move through the groups from wherever the focus is. */
 static void testSoundBrowser()
@@ -1693,6 +1752,7 @@ int main()
     scratchDir.createDirectory();
     struct ScratchCleanup { File d; ~ScratchCleanup() { d.deleteRecursively(); } } scratchCleanup { scratchDir };
     testSoundBrowser();
+    testSoundIndex();
     testDw8000Banks (scratchDir);
     TemporaryFile settingsTmp (scratchDir.getChildFile ("test.settings"));
     PropertiesFile::Options opts;

@@ -30,6 +30,8 @@
 #include "ParamPicker.h"
 #include "ControllerWindows.h"
 #include "SoundBrowser.h"
+#include "SoundFinder.h"
+#include "SoundIndex.h"
 #include "UpdateCheck.h"
 #include "Liveness.h"
 #include "Autostart.h"
@@ -3360,6 +3362,8 @@ private:
         }
 
         PopupMenu menu;
+        menu.addItem (329000, "Find a sound...  (search every ready sound, sampled instrument and plugin preset)");
+        menu.addSeparator();
         menu.addSubMenu ("Ready sound", ready);
         menu.addSeparator();
         menu.addSubMenu ("Plugin instrument", plugins);
@@ -3384,6 +3388,7 @@ private:
         menu.showMenuAsync (PopupMenu::Options().withTargetComponent (&addBtn), [this, types, ports, sampled, sounds] (int result)
         {
             const int in = owner.getSelectedInput(), prog = owner.getEditedProgram();
+            if (result == 329000) { owner.showSoundFinder(); return; }
             const int numShared = (int) engine.getSetup().shared.size();
             if (result >= 400000 && result < 400000 + 16 * numShared)
             {
@@ -5288,6 +5293,83 @@ void MainComponent::showSoundsFor (int slot)
 
     theme::launchDialog (new SoundBrowser (std::move (all), def.soundName, pluginName, std::move (cb),
                                            settings.getBoolValue ("hideInitPresets", false)), title, 0, 0);
+}
+
+void MainComponent::showSoundFinder()
+{
+    const juce::String title = "Find a sound";
+    if (raiseWindow (theme::windowTitle (title))) return;
+    auto* finder = new SoundFinder();
+    auto sp = Component::SafePointer<MainComponent> (this);
+    // Into the sound being edited when it is chosen, wherever that is by then.
+    finder->add = [sp] (const FoundSound& s) { if (sp != nullptr) sp->addFoundSound (sp->selectedInput, sp->getEditedProgram(), s); };
+
+    // What is quick to read at once; the plugins' files after, from another thread.
+    const auto settingsFolder = settings.getFile().getParentDirectory();
+    auto quick = SoundIndex::readyAndSampled (settingsFolder, engine.getPluginHost());
+    const auto plugins = SoundIndex::pluginsToIndex (engine.getPluginHost().getKnownPlugins().getTypes());
+    if (controlMaps != nullptr)
+    {
+        auto nks = SoundIndex::nksSounds (plugins, *controlMaps);
+        quick.insert (quick.end(), std::make_move_iterator (nks.begin()), std::make_move_iterator (nks.end()));
+    }
+    finder->addSounds (std::move (quick), false);
+    const auto keptRoot = controlMaps != nullptr ? controlMaps->getFolder().getParentDirectory().getChildFile ("Sounds") : File();
+    Thread::launch ([fp = Component::SafePointer<SoundFinder> (finder), plugins, keptRoot]
+    {
+        auto files = SoundIndex::presetFiles (plugins, keptRoot);
+        MessageManager::callAsync ([fp, files = std::move (files)]() mutable { if (fp != nullptr) fp->addSounds (std::move (files), true); });
+    });
+    if (auto* w = theme::launchDialog (finder, title, 0, 0)) controllerWindows.push_back (w);
+}
+
+void MainComponent::addFoundSound (int input, int program, const FoundSound& s)
+{
+    const auto& inputs = engine.getSetup().inputs;
+    if (input < 0 || input >= (int) inputs.size() || program < 0 || program >= InputDef::numPrograms) return;
+    if (inputs[(size_t) input].isAudio()) { showStatus ("Choose a keyboard's sound first: " + s.name + " is an instrument."); return; }
+    if (s.type == FoundSound::Type::ready) { openSound (input, program, s.file); return; }
+    const auto& pd = inputs[(size_t) input].programs[(size_t) program];
+    const bool fresh = pd.isEmpty() && pd.name.isEmpty();
+    const auto desc = s.type == FoundSound::Type::sampled ? SamplerPluginFormat::describe (s.file) : s.desc;
+    String error;
+    if (! engine.addSlot (input, program, desc, error)) { showStatus ("Could not load " + desc.name + ": " + error); return; }
+    if (fresh) engine.setProgramName (input, program, s.name);
+    markDirty();
+    if (slotsPanel != nullptr) slotsPanel->refresh();
+    if (s.type == FoundSound::Type::sampled) { showStatus ("Added " + s.name + ", a sampled instrument"); return; }
+    const int slot = (int) engine.getSetup().inputs[(size_t) input].programs[(size_t) program].slots.size() - 1;
+    showStatus ("Adding " + desc.name + " with " + s.name + "...");
+    giveWhenRunning (input, program, slot, desc, s.choice);
+}
+
+void MainComponent::giveWhenRunning (int input, int program, int slot, const PluginDescription& desc, const SoundChoice& c, int tries)
+{
+    Timer::callAfterDelay (250, [sp = Component::SafePointer<MainComponent> (this), input, program, slot, desc, c, tries]
+    {
+        if (sp == nullptr) return;
+        const auto& inputs = sp->engine.getSetup().inputs;
+        if (input >= (int) inputs.size()) return;
+        const auto& slots = inputs[(size_t) input].programs[(size_t) program].slots;
+        // Gone, or another instrument in its place by now: nothing to give.
+        if (slot >= (int) slots.size() || slots[(size_t) slot].plugin.createIdentifierString() != desc.createIdentifierString()) return;
+        if (auto* p = sp->engine.getPlugin (input, program, slot); p != nullptr && p->isAlive())
+        {
+            sp->giveSound (input, program, slot, c, {}, {});
+            return;
+        }
+        if (const auto problem = sp->engine.getPluginLoadError (input, program, slot); problem.isNotEmpty())
+        {
+            sp->showStatus (desc.name + " did not load, so " + c.name + " could not be given: " + problem);
+            return;
+        }
+        if (tries >= 480)
+        {
+            sp->showStatus (desc.name + " is not running yet: choose " + c.name + " under its Sounds... once it is.");
+            return;
+        }
+        sp->giveWhenRunning (input, program, slot, desc, c, tries + 1);
+    });
 }
 
 void MainComponent::showPedals()
