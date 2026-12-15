@@ -5316,7 +5316,7 @@ void MainComponent::showSoundFinder()
     /* The plugins' own programs: the ones read before at once, from the kept
        list; the plugins never read (or updated since) run one at a time, each
        in a host process of its own, while the window is open. Windows plugins
-       are left out: a Wine start-up for each is slow, and several can hang. */
+       come last: each starts Wine, which takes seconds, so the rest are found first. */
     auto names = std::make_shared<SoundIndex::ProgramNames> (settingsFolder.getChildFile ("Program names.json"));
     std::vector<PluginDescription> toRead;
     for (const auto& d : plugins)
@@ -5327,9 +5327,10 @@ void MainComponent::showSoundFinder()
             auto own = SoundIndex::programSounds (d, n);
             quick.insert (quick.end(), std::make_move_iterator (own.begin()), std::make_move_iterator (own.end()));
         }
-        else if (! PluginHost::isWineBridged (d.fileOrIdentifier) && d.pluginFormatName != "SFZ")
+        else if (d.pluginFormatName != "SFZ")
             toRead.push_back (d);
     }
+    const int windows = SoundIndex::windowsLast (toRead);
     finder->expect (toRead.empty() ? 1 : 2);
     finder->addSounds (std::move (quick), false);
     auto stop = std::make_shared<std::atomic<bool>> (false);
@@ -5341,12 +5342,14 @@ void MainComponent::showSoundFinder()
         MessageManager::callAsync ([fp, files = std::move (files)]() mutable { if (fp != nullptr) fp->addSounds (std::move (files), true); });
     });
     if (! toRead.empty())
-        Thread::launch ([fp = Component::SafePointer<SoundFinder> (finder), toRead, names, stop]
+        Thread::launch ([fp = Component::SafePointer<SoundFinder> (finder), toRead, names, stop, windows]
         {
+            const size_t firstWindows = toRead.size() - (size_t) windows;
             for (size_t i = 0; i < toRead.size() && ! stop->load(); ++i)
             {
                 const auto& d = toRead[i];
-                MessageManager::callAsync ([fp, what = d.name + "'s own programs, " + String ((int) i + 1) + " of " + String ((int) toRead.size())]
+                const auto slower = i >= firstWindows ? String (" (a Windows plugin: slower)") : String();
+                MessageManager::callAsync ([fp, what = d.name + "'s own programs" + slower + ", " + String ((int) i + 1) + " of " + String ((int) toRead.size())]
                                            { if (fp != nullptr) fp->setLooking (what); });
                 StringArray n;
                 String error;

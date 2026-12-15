@@ -527,7 +527,9 @@ its maker, a sample library or a kind of sound, in any order: *warm pad*,
 must be somewhere in the sound's name, its plugin or maker, its kind, the
 library or pack it is in, or the maker's groups and tags; the
 ones whose names start with your words come first, and ready sounds before the
-rest. The menu beside the box keeps to one kind (Bass, Pads...).
+rest. The first menu beside the box keeps to one plugin's sounds, or to only
+the ready sounds or only the sampled instruments, each with how many it has;
+the second keeps to one kind (Bass, Pads...).
 
 Return, a double click or **Add to this sound** puts the one chosen into the
 sound you are editing: a ready sound as **Ready sound** opens it, anything
@@ -540,9 +542,11 @@ files a moment later. A plugin's built-in programs are known only to the
 running plugin, so the first time, and after a plugin is updated, StageRig runs
 each plugin once, by itself in the background, to ask them (the line under the
 list says whose it is reading); the names are kept in *Program names.json*
-beside the settings, so after that they are there at once. Windows plugins are
-not run for this: their sounds come from their files and NKS sounds, and their
-built-in programs stay under each instrument's **Presets...**. Plugin sounds
+beside the settings, so after that they are there at once. Windows plugins
+are read last, after every other plugin, since each one starts Wine and takes
+longer; a first look with many of them can take a few minutes, and the list is
+usable all the while. Closing the window stops the reading; the rest are read
+the next time it opens. Plugin sounds
 are not set to one loudness as ready sounds are: turn the instrument's level
 once it is in.
 

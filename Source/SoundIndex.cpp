@@ -265,4 +265,11 @@ bool readProgramNames (const PluginDescription& d, StringArray& names, String& e
     return true;
 }
 
+int windowsLast (std::vector<PluginDescription>& plugins)
+{
+    const auto firstWindows = std::stable_partition (plugins.begin(), plugins.end(),
+                                                     [] (const PluginDescription& d) { return ! PluginHost::isWineBridged (d.fileOrIdentifier); });
+    return (int) std::distance (firstWindows, plugins.end());
+}
+
 } // namespace perf::SoundIndex

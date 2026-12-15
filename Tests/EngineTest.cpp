@@ -1664,6 +1664,20 @@ static void testSoundIndex()
         CHECK (! again.known (newer, got));                                      // updated: read again
         kept.deleteFile();
     }
+    {
+        // Windows plugins (yabridge's) are read after the rest, each group in its own order.
+        const File dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("StageRigWindowsLast-" + String (Time::currentTimeMillis()));
+        const File bridged = dir.getChildFile ("yabridge").getChildFile ("Win Synth.vst3");
+        bridged.createDirectory();
+        auto plugin = [] (const String& name, const String& file) { PluginDescription d; d.name = name; d.fileOrIdentifier = file; return d; };
+        std::vector<PluginDescription> order { plugin ("Win Synth", bridged.getFullPathName()), plugin ("Dexed", "/x/Dexed.vst3"),
+                                               plugin ("Win Synth 2", bridged.getFullPathName()), plugin ("Odin2", "/x/Odin2.vst3") };
+        CHECK (SoundIndex::windowsLast (order) == 2);
+        StringArray got;
+        for (const auto& d : order) got.add (d.name);
+        CHECK (got.joinIntoString ("|") == "Dexed|Odin2|Win Synth|Win Synth 2");
+        dir.deleteRecursively();
+    }
 
     SoundFinder finder;
     finder.setSize (640, 640);

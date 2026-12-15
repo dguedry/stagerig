@@ -87,6 +87,11 @@ namespace SoundIndex
 
     /** Runs the plugin in a host process of its own, long enough to ask its programs' names. */
     bool readProgramNames (const juce::PluginDescription&, juce::StringArray& names, juce::String& error);
+
+    /** Puts the Windows plugins after the rest, in the order they came: each
+        starts Wine and is slow, so every other plugin is read first. Returns
+        how many of them there are. */
+    int windowsLast (std::vector<juce::PluginDescription>& plugins);
 }
 
 } // namespace perf
