@@ -868,7 +868,7 @@ public:
         // The how-to videos: the one thing in the help that needs a connection.
         videos.setComponentID ("helpVideos");
         videos.setTooltip ("Twelve short videos, in order, from a first sound to a full band show (opens YouTube in your browser)");
-        videos.onClick = [] { URL ("https://www.youtube.com/playlist?list=PLc5XG-_7KQ6k").launchInDefaultBrowser(); };
+        videos.onClick = [] { URL ("https://www.youtube.com/playlist?list=PLOYzvuJDQU0g").launchInDefaultBrowser(); };
         addAndMakeVisible (videos);
 
         contents.setColour (ListBox::backgroundColourId, bgPanel);

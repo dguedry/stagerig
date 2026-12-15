@@ -25,10 +25,10 @@ open source, with no licence, no dongle and no account.
 </p>
 
 <p align="center">
-  <a href="https://youtu.be/8rxucvM8AJg"><img src="docs/images/getting-started-video.jpg" alt="StageRig, the basics: a 6-minute video on YouTube" width="640"></a><br>
-  <b>New here?</b> <a href="https://youtu.be/8rxucvM8AJg">Watch the basics in 6 minutes</a>: an input, a sound, layers, a guitar and its effects, outputs.<br>
-  <b>Then:</b> <a href="https://youtu.be/8IXbBv9E07M">Guitar and Vocals</a>: the tuner, input effects, send effects and a mixer.<br>
-  <b>More, in order:</b> <a href="https://youtu.be/ciZ_Tz5RQE0">Songs Deep Dive</a> · <a href="https://youtu.be/sGqH6mEmuDo">Program Changes: a Sound, the Part, or the Song</a> · <a href="https://youtu.be/NYWVRT6iJPI">More Inputs, Footswitches, Knobs and MIDI Out</a> · <a href="https://youtu.be/7CnKzOa5TZ4">StageRig on a Tablet</a> · <a href="https://youtu.be/N4lTiARZYxc">A Chart for Every Player</a> · <a href="https://youtu.be/DOSmnfzg6eM">Backing Tracks and Vamps</a> · <a href="https://youtu.be/svFJpK8aGNo">Play a Song in Another Key Tonight</a> · <a href="https://youtu.be/126c2RUUIbU">Your Own Effects Rack</a> · <a href="https://youtu.be/MXAOd-bzDJw">One Kontakt, Many Sounds</a> · <a href="https://youtu.be/pxMWyc3r5mI">Velocity Curves</a> · <a href="https://www.youtube.com/playlist?list=PLc5XG-_7KQ6k">all twelve in one list</a>
+  <a href="https://youtu.be/SSCcOTr5KkA"><img src="docs/images/getting-started-video.jpg" alt="StageRig, the basics: a 6-minute video on YouTube" width="640"></a><br>
+  <b>New here?</b> <a href="https://youtu.be/SSCcOTr5KkA">Watch the basics in 6 minutes</a>: an input, a sound, layers, a guitar and its effects, outputs.<br>
+  <b>Then:</b> <a href="https://youtu.be/382Ot36g-9M">Guitar and Vocals</a>: the tuner, input effects, send effects and a mixer.<br>
+  <b>More, in order:</b> <a href="https://youtu.be/vR5yD0FFda8">Songs Deep Dive</a> · <a href="https://youtu.be/IduFAPcfQls">Program Changes: a Sound, the Part, or the Song</a> · <a href="https://youtu.be/2Etb9X7BH9E">More Inputs, Footswitches, Knobs and MIDI Out</a> · <a href="https://youtu.be/C7c99W8Hcuc">StageRig on a Tablet</a> · <a href="https://youtu.be/4nIGup4UY14">A Chart for Every Player</a> · <a href="https://youtu.be/uqAeEp8-8nw">Backing Tracks and Vamps</a> · <a href="https://youtu.be/_MVvn1iuYhE">Play a Song in Another Key Tonight</a> · <a href="https://youtu.be/pmDhu2iIB2w">Your Own Effects Rack</a> · <a href="https://youtu.be/ZuyXexgpQEY">One Kontakt, Many Sounds</a> · <a href="https://youtu.be/poY9cXuzvSQ">Velocity Curves</a> · <a href="https://www.youtube.com/playlist?list=PLOYzvuJDQU0g">all twelve in one list</a>
 </p>
 
 A live host is the program a player uses on stage to change sounds from song
@@ -498,7 +498,7 @@ page works: `https://www.soundcraft.com/ui24-software-demo/mixer.html`.
 
 ### Charts: each player's own page
 
-*On video:* [A Chart for Every Player](https://youtu.be/N4lTiARZYxc) puts a chord chart, a score and a
+*On video:* [A Chart for Every Player](https://youtu.be/4nIGup4UY14) puts a chord chart, a score and a
 guitar tab on one song, gives the trumpet its own part, and moves all three to another key.
 
 A song's charts are files in a folder beside the setup, and the tablet's

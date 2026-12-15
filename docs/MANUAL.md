@@ -306,7 +306,7 @@ the panes for the time being and spreads them out again as it grows.
 
 ## Inputs: keyboards, and audio
 
-*On video:* [More Inputs, Footswitches, Knobs and MIDI Out](https://youtu.be/NYWVRT6iJPI) adds pads, pedals and a
+*On video:* [More Inputs, Footswitches, Knobs and MIDI Out](https://youtu.be/2Etb9X7BH9E) adds pads, pedals and a
 footswitch to an input.
 
 An input is a keyboard, usually. **+ Add** under the list offers **Keyboard
@@ -450,7 +450,7 @@ keyboard's instruments.
 
 ### The tuner
 
-*On video:* [Guitar and Vocals](https://youtu.be/8IXbBv9E07M) adds a guitar as an audio input, tunes it,
+*On video:* [Guitar and Vocals](https://youtu.be/382Ot36g-9M) adds a guitar as an audio input, tunes it,
 gives it sounds, input effects and a shared reverb, and opens the mixer.
 
 An audio input's effects panel has a **Tuner** button beside its meter. Play
@@ -1037,7 +1037,7 @@ keyboard, click its row: the keys move to its channel.
 
 ### One plugin, many sounds: shared instruments
 
-*On video:* [One Kontakt, Many Sounds](https://youtu.be/MXAOd-bzDJw) shares a Kontakt,
+*On video:* [One Kontakt, Many Sounds](https://youtu.be/ZuyXexgpQEY) shares a Kontakt,
 puts a second piano in it on channel 2, and plays it from a new sound.
 
 A plugin such as Kontakt holds many instruments at once, one on each MIDI
@@ -1089,7 +1089,7 @@ anywhere.
 
 ### MIDI devices
 
-*On video:* [More Inputs, Footswitches, Knobs and MIDI Out](https://youtu.be/NYWVRT6iJPI) plays a hardware synth,
+*On video:* [More Inputs, Footswitches, Knobs and MIDI Out](https://youtu.be/2Etb9X7BH9E) plays a hardware synth,
 sends notes out and recalls its patches.
 
 A MIDI device is where a keyboard's notes come from; it can also be where an
@@ -1225,7 +1225,7 @@ library's programming. If a sound needs to be hammered to speak, move the curve
 towards *louder*; if it blasts at the slightest touch, move it towards *softer*.
 The extremes of your playing are untouched, only the feel in between changes.
 
-*On video:* [Velocity Curves](https://youtu.be/pxMWyc3r5mI) makes a sound softer and louder with
+*On video:* [Velocity Curves](https://youtu.be/poY9cXuzvSQ) makes a sound softer and louder with
 the bar, draws a curve by points, types one, and bends it with the bar.
 
 **A curve by points**, for when a bar is not enough -- a synth that reaches
@@ -1274,7 +1274,7 @@ and MIDI-controlled effects work.
 When some effects sound right together -- an EQ into an exciter, a compressor
 into a reverb -- keep them, and they can go anywhere else in one step.
 
-*On video:* [Your Own Effects Rack](https://youtu.be/126c2RUUIbU) gives an EQ and an
+*On video:* [Your Own Effects Rack](https://youtu.be/pmDhu2iIB2w) gives an EQ and an
 exciter knobs of their own, keeps them, puts them on the main output and shares them.
 
 - **To keep them:** **Keep...** beside the chain's **+ Add effect...** button,
@@ -1379,7 +1379,7 @@ pedal that bypasses the gate does not also reach the sound.
 
 ### Send effects: one reverb for every sound
 
-*On video:* [Guitar and Vocals](https://youtu.be/8IXbBv9E07M) sets up one reverb for a guitar and a piano.
+*On video:* [Guitar and Vocals](https://youtu.be/382Ot36g-9M) sets up one reverb for a guitar and a piano.
 
 A reverb in every sound means a reverb loaded for every sound, and a reverb
 that stops dead when you change sounds. A **send effect** is loaded once for the
@@ -1415,7 +1415,7 @@ has **Send to Reverb**, with **On / off** for a pedal and **Level** for a knob.
 
 ## MIDI mappings: knobs and pedals
 
-*On video:* [More Inputs, Footswitches, Knobs and MIDI Out](https://youtu.be/NYWVRT6iJPI) teaches a footswitch, an
+*On video:* [More Inputs, Footswitches, Knobs and MIDI Out](https://youtu.be/2Etb9X7BH9E) teaches a footswitch, an
 expression pedal and knobs.
 
 A mapping sends a controller message to one plugin parameter. A CC is a MIDI
@@ -1764,7 +1764,7 @@ the other two reasons remain.
 
 ### The mixer
 
-*On video:* [Guitar and Vocals](https://youtu.be/8IXbBv9E07M) shows the mixer and a part that fades.
+*On video:* [Guitar and Vocals](https://youtu.be/382Ot36g-9M) shows the mixer and a part that fades.
 
 **Options ▸ Audio and sync ▸ Mixer...** puts every level in one window, each
 with a meter:
@@ -1784,7 +1784,7 @@ red when it is about to clip.
 
 ## Songs and set lists
 
-*On video:* [Songs Deep Dive](https://youtu.be/ciZ_Tz5RQE0) shows this
+*On video:* [Songs Deep Dive](https://youtu.be/vR5yD0FFda8) shows this
 chapter and the ones after it -- parts, charts, backing tracks and set lists
 -- being played.
 
@@ -1858,7 +1858,7 @@ it so.
   when the song has a chart that can move. The effects and the chart follow
   at once, and so does the laptop.
 
-  *On video:* [Play a Song in Another Key Tonight](https://youtu.be/svFJpK8aGNo) moves a
+  *On video:* [Play a Song in Another Key Tonight](https://youtu.be/_MVvn1iuYhE) moves a
   song to E flat from the tablet, moves the chart instead, and takes the backing tracks along.
 
 - **Find a song** above the list narrows it as you type -- by name, by stage
@@ -1984,7 +1984,7 @@ Capture and Actions work the same as for a song played by hand.
 
 ### What a program change changes
 
-*On video:* [Program Changes: a Sound, the Part, or the Song](https://youtu.be/sGqH6mEmuDo).
+*On video:* [Program Changes: a Sound, the Part, or the Song](https://youtu.be/IduFAPcfQls).
 
 A MIDI Program Change is the number a keyboard sends when you press one of
 its patch or program buttons (or step through them with its +/- buttons).
@@ -2056,7 +2056,7 @@ status line shows which.
 
 ## Charts on the stand
 
-*On video:* [A Chart for Every Player](https://youtu.be/N4lTiARZYxc) puts a chord chart, a score and a
+*On video:* [A Chart for Every Player](https://youtu.be/4nIGup4UY14) puts a chord chart, a score and a
 guitar tab on one song, gives the trumpet its own part, and moves all three to another key.
 
 A song can carry its sheet music -- a lead sheet, a scan, a typed chord
@@ -2239,7 +2239,7 @@ for a key or a count-in; a chart is for what does not fit on one line.
 
 ## Backing tracks
 
-*On video:* [Backing Tracks and Vamps](https://youtu.be/DOSmnfzg6eM) shows
+*On video:* [Backing Tracks and Vamps](https://youtu.be/uqAeEp8-8nw) shows
 this chapter being played: a MIDI file's parts, an audio track's tempo,
 count-in and click, parts on the timeline, vamps and footswitches.
 
@@ -2592,7 +2592,7 @@ taught for fold into one line per section, tapped to see them; teaching is
 done at the laptop) and **Mixer** (every level, with meters, and the tuner).
 **TAP TEMPO** and **PANIC** are in the header.
 
-*On video:* [StageRig on a Tablet](https://youtu.be/7CnKzOa5TZ4) connects a tablet, picks songs,
+*On video:* [StageRig on a Tablet](https://youtu.be/C7c99W8Hcuc) connects a tablet, picks songs,
 parts and sounds, moves the laptop's knobs from the tablet, uses the mixer, and adds a bookmark
 for the in-ear mixer.
 
@@ -3041,7 +3041,7 @@ was unplugged is followed again when it is back.
 
 ### MIDI clock to hardware
 
-*On video:* [More Inputs, Footswitches, Knobs and MIDI Out](https://youtu.be/NYWVRT6iJPI) shows a drum machine
+*On video:* [More Inputs, Footswitches, Knobs and MIDI Out](https://youtu.be/2Etb9X7BH9E) shows a drum machine
 following the tempo.
 
 **Options ▸ Audio and sync ▸ MIDI clock to hardware** lists the MIDI devices on the computer; tick
