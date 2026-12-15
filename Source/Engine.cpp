@@ -6534,6 +6534,19 @@ String Engine::setPluginProgram (int inputIndex, int program, int slot, int effe
     return {};
 }
 
+String Engine::setPluginPreset (int inputIndex, int program, int slot, int effect, const ClapPreset& preset, const String& soundName)
+{
+    auto* p = getPlugin (inputIndex, program, slot, effect);
+    if (p == nullptr || ! p->isAlive()) return "The plugin is not running.";
+    if (! p->loadPreset (preset))
+    {
+        const auto why = p->getLastError();
+        return why.isNotEmpty() ? why : String ("The plugin did not change its sound.");
+    }
+    keepPluginState (inputIndex, program, slot, effect, soundName, {});
+    return {};
+}
+
 void Engine::keepPluginState (int inputIndex, int program, int slot, int effect, const String& soundName, const MemoryBlock& otherwise)
 {
     auto* p = getPlugin (inputIndex, program, slot, effect);

@@ -447,6 +447,41 @@ private:
                 return ok();
             }
 
+            case ipc::Msg::getPresets:
+            {
+                if (instance == nullptr) return fail ("no plugin");
+                const auto presets = clapPresets (*instance);
+                MemoryOutputStream out;
+                out.writeInt ((int) presets.size());
+                for (const auto& p : presets)
+                {
+                    out.writeString (p.name);
+                    out.writeInt (p.kind);
+                    out.writeString (p.location);
+                    out.writeString (p.loadKey);
+                    out.writeString (p.group.joinIntoString ("\n"));
+                    out.writeString (p.also);
+                }
+                return ok (out);
+            }
+
+            case ipc::Msg::loadPreset:
+            {
+                if (instance == nullptr) return fail ("no plugin");
+                const int kind = in.readInt();
+                const auto location = in.readString();
+                const auto key = in.readString();
+                String error;
+                suppressNotifications = true;
+                bool loaded;
+                {
+                    const TakingSound taking (takingSound);      // as setState: the audio keeps running, unheard
+                    loaded = clapLoadPreset (*instance, kind, location, key, error);
+                }
+                suppressNotifications = false;
+                return loaded ? ok() : fail (error);
+            }
+
             default:
                 return fail ("unknown request");
         }

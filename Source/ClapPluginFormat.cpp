@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <map>
 #include <poll.h>
 #include <vector>
 
@@ -76,6 +77,15 @@ namespace
         {
             if (entry == nullptr) return nullptr;
             return static_cast<const clap_plugin_factory_t*> (entry->get_factory (CLAP_PLUGIN_FACTORY_ID));
+        }
+
+        /** The bundle's preset-discovery factory, by its released id or the draft one. */
+        const clap_preset_discovery_factory_t* presetFactory() const
+        {
+            if (entry == nullptr) return nullptr;
+            if (auto* f = entry->get_factory (CLAP_PRESET_DISCOVERY_FACTORY_ID))
+                return static_cast<const clap_preset_discovery_factory_t*> (f);
+            return static_cast<const clap_preset_discovery_factory_t*> (entry->get_factory (CLAP_PRESET_DISCOVERY_FACTORY_ID_COMPAT));
         }
 
     private:
@@ -393,6 +403,13 @@ public:
     }
 
     const clap_plugin_t* getPlugin() const { return plugin; }
+    const Bundle& getBundle() const        { return *bundle; }
+    juce::String getClapId() const         { return ClapPluginFormat::pluginIdFromIdentifier (description.fileOrIdentifier); }
+
+    /* What the plugin said of the last preset it was asked to load
+       (clap.preset-load, host side): loaded, or why not. Any thread. */
+    std::atomic<int> presetAnswer { 0 };          // 0 nothing yet, 1 loaded, 2 failed
+    juce::String presetError;                     // written before presetAnswer becomes 2
 
     /** The host struct a plugin is created with; it must outlive the plugin. */
     const clap_host_t* hostStruct() const { return &host; }
@@ -429,6 +446,9 @@ private:
            out-of-process host. */
         if (std::strcmp (id, CLAP_EXT_THREAD_CHECK) == 0) return &hostThreadCheckExt;
 
+        // So a plugin can say a preset it was given has loaded, or why it could not.
+        if (std::strcmp (id, CLAP_EXT_PRESET_LOAD) == 0 || std::strcmp (id, CLAP_EXT_PRESET_LOAD_COMPAT) == 0) return &hostPresetLoadExt;
+
         /* Anything else: null is the normal answer for a host that does not
            implement something, and every plugin handles it. */
         return nullptr;
@@ -459,6 +479,20 @@ private:
     static bool CLAP_ABI hostGuiRequestShow (const clap_host_t*) { return false; }
     static bool CLAP_ABI hostGuiRequestHide (const clap_host_t*) { return false; }
     static void CLAP_ABI hostGuiClosed (const clap_host_t*, bool) {}
+
+    static void CLAP_ABI hostPresetError (const clap_host_t* h, uint32_t, const char*, const char*, int32_t, const char* msg)
+    {
+        if (auto* inst = self (h))
+        {
+            inst->presetError = msg != nullptr ? String::fromUTF8 (msg) : String ("the plugin could not load it");
+            inst->presetAnswer.store (2);
+        }
+    }
+    static void CLAP_ABI hostPresetLoaded (const clap_host_t* h, uint32_t, const char*, const char*)
+    {
+        if (auto* inst = self (h)) inst->presetAnswer.store (1);
+    }
+    static constexpr clap_host_preset_load_t hostPresetLoadExt { &hostPresetError, &hostPresetLoaded };
 
     static constexpr clap_host_gui_t hostGuiExt
     {
@@ -1417,6 +1451,223 @@ void ClapPluginFormat::createPluginInstance (const PluginDescription& desc, doub
     auto instance = createInstance (desc, sampleRate, blockSize, error);
     if (callback != nullptr)
         callback (std::move (instance), error);
+}
+
+//==============================================================================
+namespace
+{
+    /** One run of preset discovery: what the providers declare (the indexer's
+        side), then what they say of each file (the metadata receiver's side). */
+    struct Discovery
+    {
+        String wantedId;                            // this plugin's CLAP id: presets for another of the bundle's are left out
+        int limit = 20000;
+
+        // Declared by the provider.
+        StringArray extensions;                     // without the dot, lower case; empty: any file
+        bool anyFile = false;
+        struct Location { String name; uint32_t kind; String path; };
+        std::vector<Location> locations;
+        std::map<String, String> packs;             // sound pack id -> name
+
+        // Said of the file (or the plugin) being read now.
+        uint32_t kind = CLAP_PRESET_DISCOVERY_LOCATION_FILE;
+        String path;
+        StringArray group;
+        std::vector<ClapPreset> found;
+        bool currentWanted = true, currentNamed = false;
+        std::vector<bool> forOther;                 // per preset: names plugins, none of them this one
+
+        ClapPreset* current() { return found.empty() ? nullptr : &found.back(); }
+
+        static Discovery& of (const clap_preset_discovery_indexer_t* i) { return *static_cast<Discovery*> (i->indexer_data); }
+        static Discovery& of (const clap_preset_discovery_metadata_receiver_t* r) { return *static_cast<Discovery*> (r->receiver_data); }
+
+        static bool CLAP_ABI declareFiletype (const clap_preset_discovery_indexer_t* i, const clap_preset_discovery_filetype_t* t)
+        {
+            if (t == nullptr) return false;
+            auto& d = of (i);
+            const auto ext = String::fromUTF8 (t->file_extension != nullptr ? t->file_extension : "").trimCharactersAtStart (".").toLowerCase();
+            if (ext.isEmpty()) d.anyFile = true; else d.extensions.addIfNotAlreadyThere (ext);
+            return true;
+        }
+        static bool CLAP_ABI declareLocation (const clap_preset_discovery_indexer_t* i, const clap_preset_discovery_location_t* l)
+        {
+            if (l == nullptr) return false;
+            of (i).locations.push_back ({ String::fromUTF8 (l->name != nullptr ? l->name : ""), l->kind,
+                                          String::fromUTF8 (l->location != nullptr ? l->location : "") });
+            return true;
+        }
+        static bool CLAP_ABI declareSoundpack (const clap_preset_discovery_indexer_t* i, const clap_preset_discovery_soundpack_t* p)
+        {
+            if (p == nullptr || p->id == nullptr) return false;
+            of (i).packs[String::fromUTF8 (p->id)] = String::fromUTF8 (p->name != nullptr ? p->name : p->id);
+            return true;
+        }
+        static const void* CLAP_ABI indexerExtension (const clap_preset_discovery_indexer_t*, const char*) { return nullptr; }
+
+        static void CLAP_ABI onError (const clap_preset_discovery_metadata_receiver_t*, int32_t, const char*) {}
+        static bool CLAP_ABI beginPreset (const clap_preset_discovery_metadata_receiver_t* r, const char* name, const char* key)
+        {
+            auto& d = of (r);
+            if ((int) d.found.size() >= d.limit) return false;
+            ClapPreset p;
+            p.kind = (int) d.kind;
+            p.location = d.path;
+            p.loadKey = String::fromUTF8 (key != nullptr ? key : "");
+            p.name = String::fromUTF8 (name != nullptr ? name : "").trim();
+            if (p.name.isEmpty()) p.name = File (d.path).getFileNameWithoutExtension();
+            p.group = d.group;
+            d.found.push_back (std::move (p));
+            d.forOther.push_back (false);
+            d.currentNamed = false;
+            return true;
+        }
+        static void CLAP_ABI addPluginId (const clap_preset_discovery_metadata_receiver_t* r, const clap_universal_plugin_id_t* id)
+        {
+            auto& d = of (r);
+            if (d.found.empty() || id == nullptr || id->abi == nullptr || id->id == nullptr) return;
+            // For this plugin if any id it names is this one's; a preset that names none is for every plugin of the bundle.
+            const bool ours = String::fromUTF8 (id->abi) == "clap" && String::fromUTF8 (id->id) == d.wantedId;
+            if (! d.currentNamed) { d.forOther.back() = ! ours; d.currentNamed = true; }
+            else if (ours) d.forOther.back() = false;
+        }
+        static void CLAP_ABI setSoundpack (const clap_preset_discovery_metadata_receiver_t* r, const char* pack)
+        {
+            auto& d = of (r);
+            if (auto* p = d.current(); p != nullptr && pack != nullptr)
+                if (const auto it = d.packs.find (String::fromUTF8 (pack)); it != d.packs.end() && it->second.isNotEmpty())
+                    p->group.insert (0, it->second);
+        }
+        static void CLAP_ABI setFlags (const clap_preset_discovery_metadata_receiver_t*, uint32_t) {}
+        static void CLAP_ABI addWords (const clap_preset_discovery_metadata_receiver_t* r, const char* text)
+        {
+            if (auto* p = of (r).current(); p != nullptr && text != nullptr) p->also << " " << String::fromUTF8 (text);
+        }
+        static void CLAP_ABI setTimestamps (const clap_preset_discovery_metadata_receiver_t*, clap_timestamp, clap_timestamp) {}
+        static void CLAP_ABI addExtra (const clap_preset_discovery_metadata_receiver_t*, const char*, const char*) {}
+
+        /** Reads one provider: its declarations, then every file in its locations. */
+        void read (const clap_preset_discovery_factory_t& factory, const char* providerId)
+        {
+            clap_preset_discovery_indexer_t indexer {};
+            indexer.clap_version = CLAP_VERSION;
+            indexer.name = "StageRig";
+            indexer.indexer_data = this;
+            indexer.declare_filetype = &declareFiletype;
+            indexer.declare_location = &declareLocation;
+            indexer.declare_soundpack = &declareSoundpack;
+            indexer.get_extension = &indexerExtension;
+
+            extensions.clear(); anyFile = false; locations.clear(); packs.clear();
+            const auto* provider = factory.create (&factory, &indexer, providerId);
+            if (provider == nullptr) return;
+            if (provider->init != nullptr && provider->init (provider) && provider->get_metadata != nullptr)
+            {
+                clap_preset_discovery_metadata_receiver_t receiver {};
+                receiver.receiver_data = this;
+                receiver.on_error = &onError;
+                receiver.begin_preset = &beginPreset;
+                receiver.add_plugin_id = &addPluginId;
+                receiver.set_soundpack_id = &setSoundpack;
+                receiver.set_flags = &setFlags;
+                receiver.add_creator = &addWords;
+                receiver.set_description = &addWords;
+                receiver.set_timestamps = &setTimestamps;
+                receiver.add_feature = &addWords;
+                receiver.add_extra_info = &addExtra;
+
+                for (const auto& l : locations)
+                {
+                    if ((int) found.size() >= limit) break;
+                    kind = l.kind;
+                    if (l.kind == CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN)
+                    {
+                        path.clear();
+                        group = l.name.isNotEmpty() ? StringArray { l.name } : StringArray();
+                        provider->get_metadata (provider, CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN, nullptr, &receiver);
+                        continue;
+                    }
+                    const File root (l.path);
+                    Array<File> files;
+                    if (root.isDirectory())
+                    {
+                        for (const auto& f : root.findChildFiles (File::findFiles, true, "*"))
+                            if (anyFile || extensions.isEmpty() || extensions.contains (f.getFileExtension().trimCharactersAtStart (".").toLowerCase()))
+                                files.add (f);
+                        files.sort();
+                    }
+                    else if (root.existsAsFile())
+                        files.add (root);
+                    for (const auto& f : files)
+                    {
+                        if ((int) found.size() >= limit) break;
+                        path = f.getFullPathName();
+                        // The location, then the folders the file is in below it.
+                        group.clear();
+                        if (l.name.isNotEmpty()) group.add (l.name);
+                        if (root.isDirectory())
+                            for (const auto& part : StringArray::fromTokens (f.getParentDirectory().getRelativePathFrom (root), "/", ""))
+                                if (part.isNotEmpty() && part != ".") group.add (part);
+                        provider->get_metadata (provider, CLAP_PRESET_DISCOVERY_LOCATION_FILE, path.toRawUTF8(), &receiver);
+                    }
+                }
+            }
+            if (provider->destroy != nullptr) provider->destroy (provider);
+        }
+    };
+}
+
+std::vector<ClapPreset> clapPresets (AudioPluginInstance& instance, int limit)
+{
+    auto* clap = dynamic_cast<ClapInstance*> (&instance);
+    if (clap == nullptr) return {};
+    const auto* factory = clap->getBundle().presetFactory();
+    if (factory == nullptr || factory->count == nullptr || factory->get_descriptor == nullptr || factory->create == nullptr) return {};
+
+    Discovery d;
+    d.wantedId = clap->getClapId();
+    d.limit = limit;
+    const uint32_t providers = factory->count (factory);
+    for (uint32_t i = 0; i < providers; ++i)
+        if (const auto* desc = factory->get_descriptor (factory, i); desc != nullptr && desc->id != nullptr)
+            d.read (*factory, desc->id);
+
+    std::vector<ClapPreset> out;
+    for (size_t i = 0; i < d.found.size(); ++i)
+        if (! d.forOther[i])
+        {
+            d.found[i].also = d.found[i].also.trim();
+            out.push_back (std::move (d.found[i]));
+        }
+    return out;
+}
+
+bool clapLoadPreset (AudioPluginInstance& instance, int kind, const String& location, const String& loadKey, String& error)
+{
+    auto* clap = dynamic_cast<ClapInstance*> (&instance);
+    if (clap == nullptr || clap->getPlugin() == nullptr) { error = "not a CLAP plugin"; return false; }
+    const auto* p = clap->getPlugin();
+    auto* ext = static_cast<const clap_plugin_preset_load_t*> (p->get_extension (p, CLAP_EXT_PRESET_LOAD));
+    if (ext == nullptr) ext = static_cast<const clap_plugin_preset_load_t*> (p->get_extension (p, CLAP_EXT_PRESET_LOAD_COMPAT));
+    if (ext == nullptr || ext->from_location == nullptr) { error = "the plugin cannot be given its presets"; return false; }
+
+    const bool inFile = kind == CLAP_PRESET_DISCOVERY_LOCATION_FILE;
+    // Gone since it was listed: some plugins say yes to a file that is not there and change nothing.
+    if (inFile && ! File (location).existsAsFile()) { error = File (location).getFileName() + " is not there any more"; return false; }
+    clap->presetAnswer.store (0);
+    if (! ext->from_location (p, (uint32_t) kind, inFile ? location.toRawUTF8() : nullptr,
+                              loadKey.isNotEmpty() ? loadKey.toRawUTF8() : nullptr))
+    {
+        error = clap->presetAnswer.load() == 2 ? clap->presetError : String ("the plugin could not load it");
+        return false;
+    }
+    /* A plugin may finish loading later, on its audio thread (which runs on its
+       own here), and say so: waited for a moment, so the sound kept after this
+       is the new one. One that never says goes on after that moment. */
+    for (int waited = 0; clap->presetAnswer.load() == 0 && waited < 1000; waited += 5) Thread::sleep (5);
+    if (clap->presetAnswer.load() == 2) { error = clap->presetError; return false; }
+    return true;
 }
 
 //==============================================================================

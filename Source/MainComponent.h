@@ -11,6 +11,7 @@
 #include "PluginWatch.h"
 #include "Surfaces.h"
 #include "SoundsPacks.h"
+#include "SoundIndex.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <map>
 #include <mutex>
@@ -231,6 +232,12 @@ private:
        file and sends nothing). New or updated packs put a button in the status
        bar, said once per release (settings "soundsNewsSeen"). */
     void checkForSounds();
+    /** Plugins never read (installed, updated, or from before) are read for their own sounds, in the background. */
+    void readNewPluginSounds();
+    SoundIndex::SoundReader& getSoundReader();
+    std::unique_ptr<SoundIndex::SoundReader> soundReader;
+    juce::int64 pluginsReadFor = 0;           // the plugin list the reader last looked through
+    juce::uint32 pluginsCheckAt = 0;
     void showSoundsButton();
     /** The demo (in the free-plugins pack): a fresh copy beside the settings opened,
         its keyboard input given the keyboard plugged in. What was open is kept. */

@@ -875,6 +875,8 @@ public:
     juce::String setPluginState (int inputIndex, int program, int slot, int effect, const juce::MemoryBlock&, const juce::String& soundName);
     /** Switches a plugin to one of its own programs (RemotePlugin::getProgramNames), kept the same way. */
     juce::String setPluginProgram (int inputIndex, int program, int slot, int effect, int index, const juce::String& soundName);
+    /** Gives a CLAP plugin one of the sounds it lists (RemotePlugin::getPresets), kept the same way. */
+    juce::String setPluginPreset (int inputIndex, int program, int slot, int effect, const ClapPreset&, const juce::String& soundName);
     /** The plugin's state now, into the program under that name (`otherwise` if it cannot be read). */
     void keepPluginState (int inputIndex, int program, int slot, int effect, const juce::String& soundName, const juce::MemoryBlock& otherwise = {});
     /** Exchanges an instrument's plugin for another in place (the sampler's

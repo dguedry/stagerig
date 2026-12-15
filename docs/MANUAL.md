@@ -538,15 +538,17 @@ empty sound takes its name too. The window stays open, so you can add a layer
 after it; take one out with its X.
 
 The list fills in as it looks: what is quick to read at once, the plugins'
-files a moment later. A plugin's built-in programs are known only to the
-running plugin, so the first time, and after a plugin is updated, StageRig runs
-each plugin once, by itself in the background, to ask them (the line under the
-list says whose it is reading); the names are kept in *Program names.json*
-beside the settings, so after that they are there at once. Windows plugins
-are read last, after every other plugin, since each one starts Wine and takes
-longer; a first look with many of them can take a few minutes, and the list is
-usable all the while. Closing the window stops the reading; the rest are read
-the next time it opens. Plugin sounds
+files a moment later. Some sounds are known only to the running plugin: its
+built-in programs, and the sounds a CLAP plugin lists of its own (the
+standard way a CLAP tells its host where its sounds are: Surge XT lists
+nearly 3,000). So StageRig runs each plugin once, by
+itself in the background, to ask: on its own, half a minute after it
+starts and whenever a plugin is installed or updated, waiting while the rig
+loads its sounds. Windows plugins come last, since each one starts Wine and
+takes longer. The answers are kept in *Program names.json* beside the
+settings, so Find a sound has them at once; opened while plugins are still
+being read, the line under the list says whose, and their sounds come in as
+each is done. A CLAP plugin's sounds are in its **Sounds...** too. Plugin sounds
 are not set to one loudness as ready sounds are: turn the instrument's level
 once it is in.
 

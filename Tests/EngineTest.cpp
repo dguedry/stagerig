@@ -10,6 +10,7 @@
 #include "PluginIcons.h"
 #include "MappingSuggestions.h"
 #include "ClapPluginFormat.h"
+#include "RemotePlugin.h"
 #include "GmSynth.h"
 #include "SamplerPluginFormat.h"
 #include "SoundFiles.h"
@@ -1698,6 +1699,105 @@ static void testSoundIndex()
     CHECK (added == "Analog Bass");
 }
 
+/* A CLAP plugin's own sounds (preset discovery): kept with its programs, not
+   listed twice beside the same sound from a file, read by itself in the
+   background; and, with Surge XT's CLAP, listed and given for real. */
+static void testClapPresets()
+{
+    PluginDescription vst3, clap, other;
+    vst3.name = clap.name = "Surge XT"; vst3.pluginFormatName = "VST3"; clap.pluginFormatName = "CLAP";
+    vst3.fileOrIdentifier = "/x/Surge XT.vst3"; clap.fileOrIdentifier = "/x/Surge XT.clap|org.surge-synth-team.surge-xt";
+    other.name = "Odin2"; other.pluginFormatName = "CLAP"; other.fileOrIdentifier = "/x/Odin2.clap|odin";
+    vst3.isInstrument = clap.isInstrument = other.isInstrument = true;
+    Array<PluginDescription> known; known.add (vst3, clap, other);
+    // The VST3 is the version indexed; its CLAP is read too, for the sounds only a CLAP lists.
+    StringArray read;
+    for (const auto& d : SoundIndex::pluginsToRead (known)) read.add (d.name + " " + d.pluginFormatName);
+    read.sort (true);
+    CHECK (read.joinIntoString ("|") == "Odin2 CLAP|Surge XT CLAP|Surge XT VST3");
+
+    ClapPreset a; a.name = "Warm Pad"; a.location = "/p/Pads/Warm Pad.fxp"; a.group = { "Factory", "Pads" }; a.also = "pad soft";
+    ClapPreset b; b.name = "Deep Bass"; b.kind = 1; b.loadKey = "7"; b.group = { "Built in" };
+    {
+        const File kept = File::getSpecialLocation (File::tempDirectory).getChildFile ("StageRigPresets-" + String (Time::currentTimeMillis()) + ".json");
+        {
+            SoundIndex::ProgramNames n (kept);
+            n.remember (clap, { "Init" }, { a, b });
+        }
+        SoundIndex::ProgramNames again (kept);
+        StringArray names;
+        std::vector<ClapPreset> presets;
+        CHECK (again.known (clap, names, &presets) && presets.size() == 2);
+        CHECK (presets[1].kind == 1 && presets[1].loadKey == "7" && presets[0].group.joinIntoString ("|") == "Factory|Pads" && presets[0].also == "pad soft");
+        kept.deleteFile();
+    }
+    const auto own = SoundIndex::ownSounds (clap, { "Init Program" }, { a, b }, false);
+    CHECK (own.size() == 2 && own[0].choice.from == SoundChoice::From::clapPreset && own[0].kind == "Synths" && own[1].kind == "Bass");
+    CHECK (own[1].choice.key == "7" && own[1].choice.program == 1 && own[1].choice.file == File());
+    CHECK (own[0].words.contains ("soft"));                                        // its features are searched
+
+    // Not twice: the same sound from a file of the plugin is the one kept, whichever comes first.
+    FoundSound fromFile; fromFile.type = FoundSound::Type::preset; fromFile.name = "Warm Pad"; fromFile.plugin = "Surge XT";
+    fromFile.choice.from = SoundChoice::From::fxp; fromFile.desc = vst3;
+    std::vector<FoundSound> all { fromFile };
+    SoundIndex::addWithoutTwins (all, own);
+    CHECK (all.size() == 2 && all[0].choice.from == SoundChoice::From::fxp && all[1].name == "Deep Bass");
+    SoundIndex::addWithoutTwins (all, own);                                        // the same reading come twice
+    CHECK (all.size() == 2);
+    std::vector<FoundSound> later (own.begin(), own.end());
+    SoundIndex::addWithoutTwins (later, { fromFile });
+    CHECK (later.size() == 2 && later[1].choice.from == SoundChoice::From::fxp);
+
+    // For real, with Surge XT's CLAP when it is here.
+    const File surge ("/usr/lib/clap/Surge XT.clap");
+    if (! surge.existsAsFile()) { std::printf ("skip Surge XT CLAP presets: not installed\n"); return; }
+    ClapPluginFormat format;
+    OwnedArray<PluginDescription> types;
+    format.findAllTypesForFile (types, surge.getFullPathName());
+    const PluginDescription* synth = nullptr;
+    for (auto* t : types) if (t->isInstrument) synth = t;
+    CHECK (synth != nullptr);
+    if (synth == nullptr) return;
+    {
+        RemotePlugin plugin;
+        String error;
+        CHECK (plugin.load (*synth, 48000.0, 512, error));
+        const auto presets = plugin.getPresets();
+        std::printf ("Surge XT CLAP lists %d sounds\n", (int) presets.size());
+        CHECK (presets.size() > 100);
+        const ClapPreset* pick = nullptr;
+        for (const auto& p : presets) if (pick == nullptr && p.name.containsIgnoreCase ("bass") && p.kind == 0) pick = &p;
+        CHECK (pick != nullptr && File (pick->location).existsAsFile() && ! pick->group.isEmpty());
+        if (pick != nullptr)
+        {
+            MemoryBlock before, after;
+            CHECK (plugin.getState (before, 10000));
+            CHECK (plugin.loadPreset (*pick));
+            CHECK (plugin.getState (after, 10000) && after != before);           // it plays that sound now
+            ClapPreset nothing; nothing.location = "/no/such/patch.fxp";
+            CHECK (! plugin.loadPreset (nothing));
+        }
+    }
+    // The reader by itself: reads it once, keeps it, says so as it goes, and not again.
+    {
+        const File kept = File::getSpecialLocation (File::tempDirectory).getChildFile ("StageRigReader-" + String (Time::currentTimeMillis()) + ".json");
+        SoundIndex::SoundReader reader (kept);
+        size_t got = 0;
+        bool done = false;
+        StringArray looked;
+        reader.found = [&got] (std::vector<FoundSound> more) { got += more.size(); };
+        reader.looking = [&looked] (const String& w) { looked.add (w); };
+        reader.finished = [&done] { done = true; };
+        Array<PluginDescription> list; list.add (*synth);
+        CHECK (reader.read (list) && reader.isReading());
+        for (int i = 0; i < 600 && ! done; ++i) MessageManager::getInstance()->runDispatchLoopUntil (50);
+        CHECK (done && ! reader.isReading() && got > 100);
+        CHECK (looked.size() == 2 && looked[0].startsWith ("Reading Surge XT's own sounds") && looked[1].isEmpty());
+        CHECK (! reader.read (list));                                              // known now: nothing to do
+        kept.deleteFile();
+    }
+}
+
 /* Presets...: blank presets (INIT) are hidden when asked, everywhere but a kept
    one; the keys move through the groups from wherever the focus is. */
 static void testSoundBrowser()
@@ -1798,6 +1898,7 @@ int main()
     struct ScratchCleanup { File d; ~ScratchCleanup() { d.deleteRecursively(); } } scratchCleanup { scratchDir };
     testSoundBrowser();
     testSoundIndex();
+    testClapPresets();
     testDw8000Banks (scratchDir);
     TemporaryFile settingsTmp (scratchDir.getChildFile ("test.settings"));
     PropertiesFile::Options opts;

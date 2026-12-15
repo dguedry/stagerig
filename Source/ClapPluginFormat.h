@@ -82,6 +82,30 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ClapPluginFormat)
 };
 
+/** A sound a CLAP plugin lists through preset discovery: the standard way a
+    CLAP plugin tells its host where its sounds are (clap.preset-discovery-factory)
+    and lets the host give it any of them (clap.preset-load). */
+struct ClapPreset
+{
+    juce::String name;
+    int kind = 0;                    // where it is: 0 a file (CLAP_PRESET_DISCOVERY_LOCATION_FILE), 1 inside the plugin
+    juce::String location;           // the file, for kind 0
+    juce::String loadKey;            // which sound of the file (or of the plugin), when it holds several
+    juce::StringArray group;         // where it sits: the location's name, then its folders, or its sound pack
+    juce::String also;               // searched, not shown: who made it, its features, its description
+};
+
+/** Every sound the plugin's preset providers list for this plugin (a bundle
+    can hold several: only the ones for this one), at most `limit`. Empty for a
+    plugin of another format, or one that lists none. Any thread but the audio one. */
+std::vector<ClapPreset> clapPresets (juce::AudioPluginInstance&, int limit = 20000);
+
+/** Gives the plugin one of those sounds. False, with `error` set, when it is
+    not a CLAP plugin, cannot load presets, or says it could not. The plugin's
+    main thread: in the plugin host, its message thread. */
+bool clapLoadPreset (juce::AudioPluginInstance&, int kind, const juce::String& location,
+                     const juce::String& loadKey, juce::String& error);
+
 /** Asks a CLAP plugin to stop processing at its next block, which is the only
     place CLAP lets that happen (stop_processing is the audio thread's call).
     For whoever is about to prepare it again while holding the audio back:

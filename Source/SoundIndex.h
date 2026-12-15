@@ -1,8 +1,12 @@
 #pragma once
 
 #include "SoundBrowser.h"
+#include "ClapPluginFormat.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <vector>
+#include <atomic>
+#include <functional>
+#include <memory>
 
 namespace perf
 {
@@ -67,6 +71,24 @@ namespace SoundIndex
         for the generic ones) as sounds, each by its number. */
     std::vector<FoundSound> programSounds (const juce::PluginDescription&, const juce::StringArray& names);
 
+    /** The sounds a CLAP plugin lists of its own (preset discovery), as sounds to give it. */
+    std::vector<FoundSound> presetSounds (const juce::PluginDescription&, const std::vector<ClapPreset>&);
+
+    /** The plugins to run for what only a running plugin can list: the ones of
+        pluginsToIndex, and the CLAP version of any of them chosen in another
+        format, since only a CLAP lists its sounds that way. */
+    std::vector<juce::PluginDescription> pluginsToRead (const juce::Array<juce::PluginDescription>& known);
+
+    /** What reading a plugin found, as sounds: its programs (only for the
+        version pluginsToIndex chose, `programsToo`: another's are the same ones) and its presets. */
+    std::vector<FoundSound> ownSounds (const juce::PluginDescription&, const juce::StringArray& names,
+                                       const std::vector<ClapPreset>&, bool programsToo);
+
+    /** Adds `more` to `all`, leaving out a sound twice over: a CLAP plugin's
+        listed sound that a file of the same plugin already gives by the same
+        name (Surge XT's patches, read from its files and listed by its CLAP). */
+    void addWithoutTwins (std::vector<FoundSound>& all, std::vector<FoundSound> more);
+
     /** The plugins' own programs, which only the running plugin can list: read
         once per version of a plugin and kept in a file beside the settings
         ("Program names.json"), so only a new or updated plugin is run again. Any thread. */
@@ -74,9 +96,9 @@ namespace SoundIndex
     {
     public:
         explicit ProgramNames (const juce::File& file);
-        /** The names kept for this very version of the plugin (none, if it has none); false if it was never read. */
-        bool known (const juce::PluginDescription&, juce::StringArray& names) const;
-        void remember (const juce::PluginDescription&, const juce::StringArray& names);
+        /** The names (and a CLAP's listed sounds) kept for this very version of the plugin; false if it was never read. */
+        bool known (const juce::PluginDescription&, juce::StringArray& names, std::vector<ClapPreset>* presets = nullptr) const;
+        void remember (const juce::PluginDescription&, const juce::StringArray& names, const std::vector<ClapPreset>& presets = {});
         /** What says a plugin is the version read: its version and its file's date. */
         static juce::String stampOf (const juce::PluginDescription&);
     private:
@@ -85,8 +107,38 @@ namespace SoundIndex
         juce::CriticalSection lock;
     };
 
-    /** Runs the plugin in a host process of its own, long enough to ask its programs' names. */
-    bool readProgramNames (const juce::PluginDescription&, juce::StringArray& names, juce::String& error);
+    /** Runs the plugin in a host process of its own, long enough to ask its
+        programs' names and, a CLAP, the sounds it lists. */
+    bool readPluginSounds (const juce::PluginDescription&, juce::StringArray& names, std::vector<ClapPreset>& presets, juce::String& error);
+
+    /** Reads, in the background and one plugin at a time, what only a running
+        plugin can list, for every plugin never read or changed since, and keeps
+        it (ProgramNames). Started as plugins become known -- installed, found by
+        a scan, at start -- so Find a sound has them before it is opened; a
+        window that wants them as they come sets the callbacks. Message thread,
+        but for the reading itself. */
+    class SoundReader
+    {
+    public:
+        explicit SoundReader (const juce::File& keptIn);
+        ~SoundReader();
+
+        ProgramNames& names();
+        /** Queues the plugins of `known` that need reading, Windows plugins
+            last (each starts Wine, which is slow). True while there is reading to do. */
+        bool read (const juce::Array<juce::PluginDescription>& known);
+        bool isReading() const;
+        /** While held (the rig loading its sounds), the next plugin waits. */
+        void hold (bool);
+
+        std::function<void (std::vector<FoundSound>)> found;    // a plugin's sounds, as it is read
+        std::function<void (const juce::String&)> looking;      // what it is reading; empty once done
+        std::function<void()> finished;                         // nothing left to read
+
+        struct State;                                           // shared with the reading thread
+    private:
+        std::shared_ptr<State> state;
+    };
 
     /** Puts the Windows plugins after the rest, in the order they came: each
         starts Wine and is slow, so every other plugin is read first. Returns

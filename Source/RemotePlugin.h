@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ParamInfo.h"
+#include "ClapPluginFormat.h"
 #include "Ipc/Protocol.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <atomic>
@@ -109,6 +110,10 @@ public:
     juce::StringArray getProgramNames();
     /** Switches the plugin to one of its own programs. */
     bool setProgram (int index);
+    /** A CLAP plugin's own list of its sounds (preset discovery); empty for any other. */
+    std::vector<ClapPreset> getPresets();
+    /** Gives a CLAP plugin one of those. */
+    bool loadPreset (const ClapPreset&);
     bool showEditor (const juce::String& title);
     bool hideEditor();
     /** Keep the editor above every other window, or stop doing so. */

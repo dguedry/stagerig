@@ -493,6 +493,41 @@ bool RemotePlugin::setProgram (int index)
     return ok;
 }
 
+std::vector<ClapPreset> RemotePlugin::getPresets()
+{
+    std::vector<ClapPreset> presets;
+    MemoryBlock data;
+    // Reads every preset file's details: thousands, for some, so it is given its time.
+    const GraceFor slow (kSlowGraceMs);
+    if (! request (ipc::Msg::getPresets, {}, kStateTimeoutMs, &data)) return presets;
+    MemoryInputStream in (data, false);
+    const int n = in.readInt();
+    for (int i = 0; i < n && ! in.isExhausted(); ++i)
+    {
+        ClapPreset p;
+        p.name = in.readString();
+        p.kind = in.readInt();
+        p.location = in.readString();
+        p.loadKey = in.readString();
+        p.group = StringArray::fromLines (in.readString());
+        p.group.removeEmptyStrings();
+        p.also = in.readString();
+        presets.push_back (std::move (p));
+    }
+    return presets;
+}
+
+bool RemotePlugin::loadPreset (const ClapPreset& p)
+{
+    MemoryOutputStream out;
+    out.writeInt (p.kind);
+    out.writeString (p.location);
+    out.writeString (p.loadKey);
+    const bool ok = request (ipc::Msg::loadPreset, out.getMemoryBlock(), kStateTimeoutMs, nullptr, true);
+    if (ok) stateDirty.store (true);
+    return ok;
+}
+
 bool RemotePlugin::showEditor (const String& title)
 {
     MemoryOutputStream out;

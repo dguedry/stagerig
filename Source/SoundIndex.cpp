@@ -8,6 +8,9 @@
 #include <algorithm>
 #include <cstring>
 #include <map>
+#include <deque>
+#include <mutex>
+#include <set>
 
 namespace perf::SoundIndex
 {
@@ -231,20 +234,37 @@ ProgramNames::ProgramNames (const File& f) : file (f)
 
 String ProgramNames::stampOf (const PluginDescription& d)
 {
-    return d.version + "|" + String (d.lastFileModTime.toMilliseconds());
+    // A CLAP's are read again once for the sounds it lists, which the first reading did not ask.
+    return d.version + "|" + String (d.lastFileModTime.toMilliseconds()) + (d.pluginFormatName == "CLAP" ? "|presets" : "");
 }
 
-bool ProgramNames::known (const PluginDescription& d, StringArray& names) const
+bool ProgramNames::known (const PluginDescription& d, StringArray& names, std::vector<ClapPreset>* presets) const
 {
     const ScopedLock sl (lock);
     const auto entry = data[Identifier (d.createIdentifierString())];
     if (! entry.isObject() || entry["stamp"].toString() != stampOf (d)) return false;
     names.clear();
     if (const auto* a = entry["names"].getArray()) for (const auto& n : *a) names.add (n.toString());
+    if (presets != nullptr)
+    {
+        presets->clear();
+        if (const auto* a = entry["presets"].getArray())
+            for (const auto& v : *a)
+            {
+                ClapPreset p;
+                p.name = v["name"].toString();
+                p.kind = (int) v["kind"];
+                p.location = v["location"].toString();
+                p.loadKey = v["key"].toString();
+                if (const auto* g = v["group"].getArray()) for (const auto& x : *g) p.group.add (x.toString());
+                p.also = v["also"].toString();
+                presets->push_back (std::move (p));
+            }
+    }
     return true;
 }
 
-void ProgramNames::remember (const PluginDescription& d, const StringArray& names)
+void ProgramNames::remember (const PluginDescription& d, const StringArray& names, const std::vector<ClapPreset>& presets)
 {
     const ScopedLock sl (lock);
     auto* entry = new DynamicObject();
@@ -253,15 +273,223 @@ void ProgramNames::remember (const PluginDescription& d, const StringArray& name
     Array<var> list;
     for (const auto& n : names) list.add (n);
     entry->setProperty ("names", list);
+    if (! presets.empty())
+    {
+        Array<var> sounds;
+        for (const auto& p : presets)
+        {
+            auto* o = new DynamicObject();
+            o->setProperty ("name", p.name);
+            if (p.kind != 0) o->setProperty ("kind", p.kind);
+            if (p.location.isNotEmpty()) o->setProperty ("location", p.location);
+            if (p.loadKey.isNotEmpty()) o->setProperty ("key", p.loadKey);
+            if (! p.group.isEmpty()) { Array<var> g; for (const auto& x : p.group) g.add (x); o->setProperty ("group", g); }
+            if (p.also.isNotEmpty()) o->setProperty ("also", p.also);
+            sounds.add (var (o));
+        }
+        entry->setProperty ("presets", sounds);
+    }
     if (auto* o = data.getDynamicObject()) o->setProperty (Identifier (d.createIdentifierString()), var (entry));
     file.replaceWithText (JSON::toString (data, false), false, false, "\n");
 }
 
-bool readProgramNames (const PluginDescription& d, StringArray& names, String& error)
+bool readPluginSounds (const PluginDescription& d, StringArray& names, std::vector<ClapPreset>& presets, String& error)
 {
     RemotePlugin plugin;
     if (! plugin.load (d, 48000.0, 512, error)) return false;
     names = plugin.getProgramNames();
+    presets.clear();
+    if (d.pluginFormatName == "CLAP") presets = plugin.getPresets();
+    return true;
+}
+
+std::vector<FoundSound> presetSounds (const PluginDescription& d, const std::vector<ClapPreset>& presets)
+{
+    std::vector<FoundSound> out;
+    for (const auto& p : presets)
+    {
+        if (p.name.isEmpty() || isBlankPresetName (p.name)) continue;
+        SoundChoice c { SoundChoice::From::clapPreset, p.name, {}, p.location.isNotEmpty() ? File (p.location) : File(), p.kind, p.group };
+        c.key = p.loadKey;
+        // Its features and description say what kind of sound it is, when its name and folders do not.
+        auto hints = p.group;
+        hints.addTokens (p.also, " ,;", "");
+        auto s = preset (d, c, kindFor (p.name, hints, d.category));
+        s.also = (s.also + " " + p.also).trim();
+        finish (s);
+        out.push_back (std::move (s));
+    }
+    return out;
+}
+
+std::vector<PluginDescription> pluginsToRead (const Array<PluginDescription>& known)
+{
+    auto out = pluginsToIndex (known);
+    std::set<String> chosen;
+    for (const auto& d : out) if (d.pluginFormatName != "CLAP") chosen.insert (d.name.toLowerCase().trim());
+    std::set<String> added;
+    for (const auto& d : known)
+        if (d.isInstrument && d.pluginFormatName == "CLAP" && chosen.count (d.name.toLowerCase().trim()) != 0
+            && added.insert (d.name.toLowerCase().trim()).second)
+            out.push_back (d);
+    return out;
+}
+
+std::vector<FoundSound> ownSounds (const PluginDescription& d, const StringArray& names, const std::vector<ClapPreset>& presets, bool programsToo)
+{
+    auto out = programsToo ? programSounds (d, names) : std::vector<FoundSound>();
+    auto listed = presetSounds (d, presets);
+    out.insert (out.end(), std::make_move_iterator (listed.begin()), std::make_move_iterator (listed.end()));
+    return out;
+}
+
+static String twinKey (const FoundSound& s) { return s.plugin.toLowerCase() + "|" + s.name.toLowerCase().trim(); }
+static bool listedByPlugin (const FoundSound& s) { return s.type == FoundSound::Type::preset && s.choice.from == SoundChoice::From::clapPreset; }
+static bool fromFile (const FoundSound& s)
+{
+    using F = SoundChoice::From;
+    return s.type == FoundSound::Type::preset && (s.choice.from == F::fxp || s.choice.from == F::vst3Preset || s.choice.from == F::nks);
+}
+
+/** What a running plugin listed, exactly: the same one read twice (as the window opened) is one. */
+static String ownKey (const FoundSound& s)
+{
+    return twinKey (s) + "|" + s.desc.createIdentifierString() + "|" + String ((int) s.choice.from) + "|" + String (s.choice.program)
+         + "|" + s.choice.key + "|" + s.choice.file.getFullPathName();
+}
+static bool readFromPlugin (const FoundSound& s)
+{
+    return s.type == FoundSound::Type::preset && (s.choice.from == SoundChoice::From::clapPreset || s.choice.from == SoundChoice::From::program);
+}
+
+void addWithoutTwins (std::vector<FoundSound>& all, std::vector<FoundSound> more)
+{
+    std::set<String> files, incomingFiles, own;
+    for (const auto& s : all)  if (readFromPlugin (s)) own.insert (ownKey (s));
+    for (const auto& s : all)  if (fromFile (s)) files.insert (twinKey (s));
+    for (const auto& s : more) if (fromFile (s)) incomingFiles.insert (twinKey (s));
+    if (! incomingFiles.empty())
+        all.erase (std::remove_if (all.begin(), all.end(), [&] (const FoundSound& s) { return listedByPlugin (s) && incomingFiles.count (twinKey (s)) != 0; }),
+                   all.end());
+    for (auto& s : more)
+    {
+        if (listedByPlugin (s) && (files.count (twinKey (s)) != 0 || incomingFiles.count (twinKey (s)) != 0)) continue;
+        if (readFromPlugin (s) && ! own.insert (ownKey (s)).second) continue;
+        all.push_back (std::move (s));
+    }
+}
+
+//==============================================================================
+struct SoundReader::State
+{
+    explicit State (const File& f) : names (f) {}
+    ProgramNames names;
+    SoundReader* owner = nullptr;                   // message thread; null once it is gone
+    std::mutex lock;
+    struct Item { PluginDescription desc; bool programsToo, windows; };
+    std::deque<Item> queue;
+    std::set<String> waiting;                       // queued or being read, by identifier
+    bool running = false;
+    std::atomic<bool> stop { false }, held { false };
+};
+
+namespace
+{
+    /** Runs `f` with the reader on the message thread, if it is still there. */
+    void onReader (const std::weak_ptr<SoundReader::State>& w, std::function<void (SoundReader&)> f)
+    {
+        MessageManager::callAsync ([w, f = std::move (f)]
+        {
+            if (auto st = w.lock(); st != nullptr && st->owner != nullptr) f (*st->owner);
+        });
+    }
+}
+
+SoundReader::SoundReader (const File& keptIn) : state (std::make_shared<State> (keptIn))
+{
+    state->owner = this;
+}
+
+SoundReader::~SoundReader()
+{
+    state->owner = nullptr;
+    state->stop.store (true);           // a plugin being read is let finish, and not kept
+}
+
+ProgramNames& SoundReader::names() { return state->names; }
+void SoundReader::hold (bool h) { state->held.store (h); }
+
+bool SoundReader::isReading() const
+{
+    const std::lock_guard<std::mutex> l (state->lock);
+    return state->running;
+}
+
+bool SoundReader::read (const Array<PluginDescription>& known)
+{
+    std::set<String> main;
+    for (const auto& d : pluginsToIndex (known)) main.insert (d.createIdentifierString());
+    std::vector<State::Item> fresh;
+    for (const auto& d : pluginsToRead (known))
+    {
+        StringArray n;
+        if (state->names.known (d, n)) continue;
+        fresh.push_back ({ d, main.count (d.createIdentifierString()) != 0, PluginHost::isWineBridged (d.fileOrIdentifier) });
+    }
+
+    const std::lock_guard<std::mutex> l (state->lock);
+    for (auto& i : fresh)
+        if (state->waiting.insert (i.desc.createIdentifierString()).second) state->queue.push_back (std::move (i));
+    std::stable_partition (state->queue.begin(), state->queue.end(), [] (const State::Item& i) { return ! i.windows; });
+    if (state->queue.empty() || state->running) return state->running;
+    state->running = true;
+
+    Thread::launch ([w = std::weak_ptr<State> (state)]
+    {
+        for (;;)
+        {
+            auto st = w.lock();
+            if (st == nullptr) return;
+            State::Item item;
+            size_t after = 0;
+            {
+                const std::lock_guard<std::mutex> l2 (st->lock);
+                if (st->stop.load() || st->queue.empty()) { st->running = false; break; }
+                item = st->queue.front();
+                st->queue.pop_front();
+                after = st->queue.size();
+            }
+            while (st->held.load() && ! st->stop.load()) Thread::sleep (250);
+            const auto what = "Reading " + item.desc.name + "'s own sounds" + (item.windows ? String (" (a Windows plugin: slower)") : String())
+                            + (after > 0 ? ", " + String ((int) after) + " more after it" : String());
+            onReader (w, [what] (SoundReader& r) { if (r.looking) r.looking (what); });
+
+            StringArray names;
+            std::vector<ClapPreset> presets;
+            String error;
+            const bool stopped = st->stop.load();
+            // One that will not load is kept as having none, so it is not run again until it changes.
+            if (stopped || ! readPluginSounds (item.desc, names, presets, error)) { names.clear(); presets.clear(); }
+            if (st->stop.load())
+            {
+                const std::lock_guard<std::mutex> l2 (st->lock);
+                st->running = false;
+                break;
+            }
+            st->names.remember (item.desc, names, presets);
+            {
+                const std::lock_guard<std::mutex> l2 (st->lock);
+                st->waiting.erase (item.desc.createIdentifierString());
+            }
+            onReader (w, [sounds = ownSounds (item.desc, names, presets, item.programsToo)] (SoundReader& r) mutable
+                      { if (r.found) r.found (std::move (sounds)); });
+        }
+        onReader (w, [] (SoundReader& r)
+        {
+            if (r.looking) r.looking ({});
+            if (r.finished) r.finished();
+        });
+    });
     return true;
 }
 

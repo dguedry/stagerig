@@ -81,8 +81,14 @@ public:
     void addSounds (std::vector<FoundSound> more, bool done)
     {
         const int row = list.getSelectedRow();
-        const int keep = row >= 0 && row < (int) shown.size() ? shown[(size_t) row] : -1;
-        sounds.insert (sounds.end(), std::make_move_iterator (more.begin()), std::make_move_iterator (more.end()));
+        const int was = row >= 0 && row < (int) shown.size() ? shown[(size_t) row] : -1;
+        // The one chosen stays chosen: found again by what it is, since twins can leave the list.
+        const auto chosen = was >= 0 ? sounds[(size_t) was] : FoundSound();
+        SoundIndex::addWithoutTwins (sounds, std::move (more));
+        int keep = -1;
+        if (was >= 0)
+            for (size_t i = 0; i < sounds.size() && keep < 0; ++i)
+                if (sounds[i].name == chosen.name && sounds[i].plugin == chosen.plugin && sounds[i].where == chosen.where) keep = (int) i;
         if (done) pending = juce::jmax (0, pending - 1);
         fillPlugins();
         filter (keep);

@@ -98,6 +98,8 @@ enum class Msg : uint32_t
     setProgram,           // index
     getParameterText,     // index, value -> what the plugin's own window would show there ("+5.0 dB")
     getParameterValueForText, // index, text -> the value (0..1) the plugin reads that text as
+    getPresets,           // -> count, then each: name, kind(int), location, loadKey, group (lines), also -- a CLAP plugin's discovered presets
+    loadPreset,           // kind(int), location, loadKey: give a CLAP plugin one of them
 
     // plugin -> host
     response = 100,       // requestId matches; payload: ok(bool), then request-specific data

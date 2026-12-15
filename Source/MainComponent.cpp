@@ -5146,6 +5146,22 @@ std::vector<SoundChoice> MainComponent::soundChoicesFor (int input, int program,
     // Beside your own and the plugin's programs they go under one heading, unless they are whole libraries.
     if (firstMakers > 0 && products.size() <= 1)
         for (size_t i = firstMakers; i < all.size(); ++i) all[i].group.insert (0, "The maker's sounds");
+
+    /* A CLAP plugin's own list of its sounds (preset discovery): kept from
+       reading it before, or asked of it now. One a file above gives already
+       by that name is not listed twice. */
+    if (desc.pluginFormatName == "CLAP")
+    {
+        StringArray names;
+        std::vector<ClapPreset> presets;
+        if (! getSoundReader().names().known (desc, names, &presets)) presets = plugin->getPresets();
+        std::set<String> given;
+        for (const auto& c : all)
+            if (c.from == SoundChoice::From::fxp || c.from == SoundChoice::From::vst3Preset || c.from == SoundChoice::From::nks)
+                given.insert (c.name.toLowerCase().trim());
+        for (const auto& f : SoundIndex::presetSounds (desc, presets))
+            if (given.count (f.name.toLowerCase().trim()) == 0) all.push_back (f.choice);
+    }
     return all;
 }
 
@@ -5203,6 +5219,15 @@ String MainComponent::giveSound (int input, int program, int slot, const SoundCh
         case SoundChoice::From::nks:
             problem = e.setPluginSound (input, program, slot, -1, s.file, s.name);
             break;
+        case SoundChoice::From::clapPreset:
+        {
+            ClapPreset p;
+            p.kind = s.program;
+            p.location = s.file == File() ? String() : s.file.getFullPathName();
+            p.loadKey = s.key;
+            problem = e.setPluginPreset (input, program, slot, -1, p, s.name);
+            break;
+        }
         case SoundChoice::From::fxp:
         case SoundChoice::From::dexed:
         case SoundChoice::From::dw8000:
@@ -5313,56 +5338,74 @@ void MainComponent::showSoundFinder()
         auto nks = SoundIndex::nksSounds (plugins, *controlMaps);
         quick.insert (quick.end(), std::make_move_iterator (nks.begin()), std::make_move_iterator (nks.end()));
     }
-    /* The plugins' own programs: the ones read before at once, from the kept
-       list; the plugins never read (or updated since) run one at a time, each
-       in a host process of its own, while the window is open. Windows plugins
-       come last: each starts Wine, which takes seconds, so the rest are found first. */
-    auto names = std::make_shared<SoundIndex::ProgramNames> (settingsFolder.getChildFile ("Program names.json"));
-    std::vector<PluginDescription> toRead;
-    for (const auto& d : plugins)
+    /* What only a running plugin can list (its programs, a CLAP's own sounds):
+       the plugins read before, at once from what was kept; any not read yet
+       are read now in the background, as the reader does by itself when a
+       plugin is installed, and come into the list as each one is done. */
+    auto& reader = getSoundReader();
+    const auto known = engine.getPluginHost().getKnownPlugins().getTypes();
+    std::set<String> main;
+    for (const auto& d : plugins) main.insert (d.createIdentifierString());
+    std::vector<FoundSound> own;
+    for (const auto& d : SoundIndex::pluginsToRead (known))
     {
         StringArray n;
-        if (names->known (d, n))
+        std::vector<ClapPreset> presets;
+        if (reader.names().known (d, n, &presets))
         {
-            auto own = SoundIndex::programSounds (d, n);
-            quick.insert (quick.end(), std::make_move_iterator (own.begin()), std::make_move_iterator (own.end()));
+            auto sounds = SoundIndex::ownSounds (d, n, presets, main.count (d.createIdentifierString()) != 0);
+            own.insert (own.end(), std::make_move_iterator (sounds.begin()), std::make_move_iterator (sounds.end()));
         }
-        else if (d.pluginFormatName != "SFZ")
-            toRead.push_back (d);
     }
-    const int windows = SoundIndex::windowsLast (toRead);
-    finder->expect (toRead.empty() ? 1 : 2);
+    SoundIndex::addWithoutTwins (quick, std::move (own));
+    const bool reading = reader.read (known);
+    finder->expect (reading ? 2 : 1);
     finder->addSounds (std::move (quick), false);
-    auto stop = std::make_shared<std::atomic<bool>> (false);
-    finder->closing = [stop] { stop->store (true); };
+    const auto fp = Component::SafePointer<SoundFinder> (finder);
+    reader.found    = [fp] (std::vector<FoundSound> more) { if (fp != nullptr) fp->addSounds (std::move (more), false); };
+    reader.looking  = [fp] (const String& what) { if (fp != nullptr) fp->setLooking (what); };
+    reader.finished = [fp] { if (fp != nullptr) fp->addSounds ({}, true); };
+    // Closed: the reading goes on by itself, for next time.
+    finder->closing = [sp]
+    {
+        if (sp == nullptr || sp->soundReader == nullptr) return;
+        sp->soundReader->found = nullptr;
+        sp->soundReader->looking = nullptr;
+        sp->soundReader->finished = nullptr;
+    };
     const auto keptRoot = controlMaps != nullptr ? controlMaps->getFolder().getParentDirectory().getChildFile ("Sounds") : File();
-    Thread::launch ([fp = Component::SafePointer<SoundFinder> (finder), plugins, keptRoot]
+    Thread::launch ([fp, plugins, keptRoot]
     {
         auto files = SoundIndex::presetFiles (plugins, keptRoot);
         MessageManager::callAsync ([fp, files = std::move (files)]() mutable { if (fp != nullptr) fp->addSounds (std::move (files), true); });
     });
-    if (! toRead.empty())
-        Thread::launch ([fp = Component::SafePointer<SoundFinder> (finder), toRead, names, stop, windows]
-        {
-            const size_t firstWindows = toRead.size() - (size_t) windows;
-            for (size_t i = 0; i < toRead.size() && ! stop->load(); ++i)
-            {
-                const auto& d = toRead[i];
-                const auto slower = i >= firstWindows ? String (" (a Windows plugin: slower)") : String();
-                MessageManager::callAsync ([fp, what = d.name + "'s own programs" + slower + ", " + String ((int) i + 1) + " of " + String ((int) toRead.size())]
-                                           { if (fp != nullptr) fp->setLooking (what); });
-                StringArray n;
-                String error;
-                // One that will not load is kept as having none, so it is not run again until it changes.
-                if (! SoundIndex::readProgramNames (d, n, error)) n.clear();
-                if (stop->load()) break;           // closed while it ran: read again next time
-                names->remember (d, n);
-                MessageManager::callAsync ([fp, own = SoundIndex::programSounds (d, n)]() mutable
-                                           { if (fp != nullptr) fp->addSounds (std::move (own), false); });
-            }
-            MessageManager::callAsync ([fp] { if (fp != nullptr) { fp->setLooking ({}); fp->addSounds ({}, true); } });
-        });
     if (auto* w = theme::launchDialog (finder, title, 0, 0)) controllerWindows.push_back (w);
+}
+
+SoundIndex::SoundReader& MainComponent::getSoundReader()
+{
+    if (soundReader == nullptr)
+        soundReader = std::make_unique<SoundIndex::SoundReader> (settings.getFile().getParentDirectory().getChildFile ("Program names.json"));
+    return *soundReader;
+}
+
+void MainComponent::readNewPluginSounds()
+{
+    // While the rig loads its sounds, the reading waits: those come first.
+    if (soundReader != nullptr) soundReader->hold (engine.hasPendingLoads());
+    const auto now = Time::getMillisecondCounter();
+    if (pluginsCheckAt == 0) pluginsCheckAt = now + 30000;      // after the start, once the rig is up
+    if (now < pluginsCheckAt) return;
+    pluginsCheckAt = now + 10000;
+    // The list as it stands: a plugin added, removed or updated changes it.
+    const auto known = engine.getPluginHost().getKnownPlugins().getTypes();
+    String seen;
+    for (const auto& d : known) seen << d.createIdentifierString() << d.version << String (d.lastFileModTime.toMilliseconds()) << ";";
+    const auto stamp = seen.hashCode64();
+    if (stamp == pluginsReadFor) return;
+    pluginsReadFor = stamp;
+    getSoundReader().hold (engine.hasPendingLoads());
+    getSoundReader().read (known);
 }
 
 void MainComponent::addFoundSound (int input, int program, const FoundSound& s)
@@ -5702,6 +5745,7 @@ void MainComponent::timerCallback()
     PluginView::dropDeadSessions();      // a mirrored window that was closed ends its session
     checkForUpdates();                    // once a day, when the player said yes
     checkForSounds();                     // new sounds in StageRig Sounds, once a run and daily after
+    readNewPluginSounds();                // a plugin installed or updated: its own sounds, in the background
     if (const auto w = whereText(); w != whereLabel.getText()) whereLabel.setText (w, dontSendNotification);
     if (engine.getClockFrom().name.isNotEmpty() && engine.isClockArriving() != shownClockArriving) updateTempoLabel();
     {
