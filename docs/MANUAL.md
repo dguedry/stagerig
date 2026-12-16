@@ -798,6 +798,15 @@ play. The sound keeps the last one chosen, and the instrument's row shows its
 name (`Super 8: Moon Harp`). **The preset before** at the top puts back what
 the plugin had when the list was opened.
 
+**Favorites.** Click the star at the end of a preset's line (or right-click it,
+or press **Ctrl+D** on the line chosen) to make it a favorite: its star is lit
+wherever you meet it again, in any cartridge, bank or folder. **Favorites**,
+beside the search box, shows only your favorites for that plugin, from every
+group at once, each saying where it is; typing searches just those. Click the
+star again to take one out. Favorites are kept a list per plugin, in the
+settings. The tablet's sound list has the same stars and a **★ Favorites**
+button: a star tapped on either one shows on the other.
+
 **Keep the preset playing now...** is for a plugin whose presets StageRig
 cannot list -- Kontakt's instruments, for one. Choose it in the plugin's own
 **Window** as usual, then keep it under a name: from then on it is in that

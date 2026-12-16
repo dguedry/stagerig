@@ -42,6 +42,8 @@ public:
         for the instrument in that slot of the input's current program; and one of them given to it. */
     std::function<juce::var (int input, int slot)> onSoundList;
     std::function<juce::String (int input, int program, int slot, int index, const juce::String& name)> onSoundChoose;
+    /** A sound of the list starred (on) or no longer: an error to show, or empty. */
+    std::function<juce::String (int input, int program, int slot, int index, const juce::String& name, bool on)> onSoundFavorite;
     std::function<juce::String()> onSetupName;       // the open setup's name; nothing for one never saved
     std::function<juce::var()> onSetupList;
     std::function<juce::String (const juce::String& name, bool over)> onSetupSave;
