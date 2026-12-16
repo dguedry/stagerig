@@ -7096,11 +7096,11 @@ bool MainComponent::startRemote()
             return giveSound (input, program, slot, *pick, {}, {});
         };
         /* A star set (or taken off) on the stand: the same favorites as Presets... on the computer. */
-        remote->onSoundFavorite = [this] (int input, int slot, int index, const String& name, bool on) -> String
+        remote->onSoundFavorite = [this] (int input, int program, int slot, int index, const String& name, bool on) -> String
         {
             const auto& inputs = engine.getSetup().inputs;
-            if (input < 0 || input >= (int) inputs.size()) return "That keyboard is gone.";
-            const int program = inputs[(size_t) input].currentProgram;
+            // As choosing: a tap that arrives after the program changed belongs to the old one.
+            if (input < 0 || input >= (int) inputs.size() || inputs[(size_t) input].currentProgram != program) return "The program changed: open Sounds again.";
             const auto& slots = inputs[(size_t) input].programs[(size_t) program].slots;
             if (slot < 0 || slot >= (int) slots.size()) return "The program changed: open Sounds again.";
             auto all = soundChoicesFor (input, program, slot);

@@ -346,7 +346,9 @@ private:
         if (! search.hasKeyboardFocus (false)) search.grabKeyboardFocus();
     }
     void returnKeyPressed (int row) override { open (row); }
-    void selectedRowsChanged (int row) override { if (! quiet && row >= 0) pick (row); }
+    /* Being selected plays nothing: the list selects a row on any click before it
+       says where the click was, and one on the star, or the right button, must
+       leave the sound playing as it is. Clicks play in open(), keys in navigate(). */
 
     /** A click or Return: into a group, back out of one, or the sound. */
     void open (int row)

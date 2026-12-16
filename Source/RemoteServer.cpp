@@ -865,7 +865,7 @@ function drawSounds() {
       ev.stopPropagation();
       const on = !c.favorite;
       try {
-        await api("/api/sounds/favorite?input=" + sndCtx.input + "&slot=" + sndCtx.slot + "&index=" + idx + "&name=" + encodeURIComponent(c.name) + "&on=" + (on ? 1 : 0), { method: "POST" });
+        await api("/api/sounds/favorite?input=" + sndCtx.input + "&program=" + sndCtx.program + "&slot=" + sndCtx.slot + "&index=" + idx + "&name=" + encodeURIComponent(c.name) + "&on=" + (on ? 1 : 0), { method: "POST" });
         c.favorite = on; drawSounds();
       } catch (e) { if (!e.gate) document.getElementById("sndNote").textContent = e.message; }
     };
@@ -4441,15 +4441,15 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
     }
     if (path.startsWith ("/api/sounds/favorite"))
     {
-        // POST ...?input=&slot=&index=&name=&on=1|0   a sound starred, or no longer: the computer's favorites
-        const int input = arg ("input"), slot = arg ("slot"), index = arg ("index", -1);
+        // POST ...?input=&program=&slot=&index=&name=&on=1|0   a sound starred, or no longer: the computer's favorites
+        const int input = arg ("input"), program = arg ("program", -1), slot = arg ("slot"), index = arg ("index", -1);
         const bool on = arg ("on") != 0;
         const String name = query["name"];
         String out;
-        const bool answered = produceOnMessageThread ([this, input, slot, index, name, on]() -> String
+        const bool answered = produceOnMessageThread ([this, input, program, slot, index, name, on]() -> String
         {
             DynamicObject::Ptr o (new DynamicObject());
-            const auto wrong = onSoundFavorite ? onSoundFavorite (input, slot, index, name, on) : String ("The computer cannot do that.");
+            const auto wrong = onSoundFavorite ? onSoundFavorite (input, program, slot, index, name, on) : String ("The computer cannot do that.");
             if (wrong.isNotEmpty()) o->setProperty ("error", wrong); else o->setProperty ("ok", true);
             return JSON::toString (var (o.get()), true);
         }, out, 20000);

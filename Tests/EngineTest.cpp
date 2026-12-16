@@ -2317,6 +2317,34 @@ static void testSoundBrowser()
     fav.showFavoritesOnly (false);
     CHECK (fav.lines().contains ("B0") && fav.lines().contains ("B3"));   // back in the group it was in
 
+    // A click on a star is the star's alone: the sound playing stays. One on the name plays it.
+    auto clickB3 = [&] (bool onStar)
+    {
+        SoundBrowser clicked (withStar, {}, "Dexed", cb, true);
+        clicked.setSize (480, 600);
+        clicked.showFavoritesOnly (true);
+        clicked.addToDesktop (0);                        // the list has its rows once it shows
+        clicked.setVisible (true);
+        pump (200);
+        played.clear();
+        starredNow.clear();
+        ListBox* list = nullptr;
+        for (auto* c : clicked.getChildren()) if (auto* l = dynamic_cast<ListBox*> (c)) list = l;
+        auto* row = list != nullptr ? list->getViewport()->getViewedComponent()->getComponentAt (5, list->getRowHeight() * clicked.lines().indexOf ("B3") + 5) : nullptr;
+        CHECK (row != nullptr);
+        if (row == nullptr) return;
+        const Point<float> at (onStar ? (float) list->getVisibleRowWidth() - 10.0f : 20.0f, 10.0f);
+        const auto now = Time::getCurrentTime();
+        const MouseEvent e (Desktop::getInstance().getMainMouseSource(), at, ModifierKeys (ModifierKeys::leftButtonModifier),
+                            0.0f, 0.0f, 0.0f, 0.0f, 0.0f, row, row, now, at, now, 1, false);
+        row->mouseDown (e);
+        row->mouseUp (e);
+    };
+    clickB3 (true);
+    CHECK (played.isEmpty() && starredNow.size() == 1 && starredNow[0] == std::make_pair (String ("B3"), false));
+    clickB3 (false);
+    CHECK (played == StringArray ("B3") && starredNow.empty());
+
     // The key a favorite is kept by: a cartridge's voice by its file and place.
     SoundChoice v1 { SoundChoice::From::dexed, "BRASS 1", {}, File ("/c/rom1a.syx"), 0, {} };
     auto v2 = v1; v2.program = 1;
