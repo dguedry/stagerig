@@ -208,8 +208,8 @@ moment later, ready to add; the status line says so. See *Windows plugins*.
 **Options ▸ Sounds and plugins ▸ Download sounds and plugins...** is StageRig Sounds: the sampled
 pianos, electric pianos, band, drums, orchestra and choir, organs, world
 instruments and hand percussion, and a set of
-free synths and effects (Surge XT, Dexed, OB-Xf, setBfree, Dragonfly and
-more), each a pack you tick, with its size and whether it is installed, up
+free synths and effects (Surge XT, Dexed, OB-Xf, a Juno, a pipe organ,
+modelled pianos, setBfree, Dragonfly and more), each a pack you tick, with its size and whether it is installed, up
 to date or out of date. **Download** fetches them into your home folder and
 shows how it goes; a download that stopped is picked up where it was. The
 first time StageRig starts with none of them it asks, with **Not now** and
