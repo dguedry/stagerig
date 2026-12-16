@@ -375,6 +375,21 @@ String RemotePlugin::parameterText (int index, float value)
     return in.readString();
 }
 
+String RemotePlugin::stepText (int index, float value)
+{
+    for (const auto& p : params)
+    {
+        if (p.index != index) continue;
+        if (p.numSteps < 2 || p.numSteps > 32) return {};
+        const int place = roundToInt (jlimit (0.0f, 1.0f, value) * (float) (p.numSteps - 1));
+        if (const auto it = stepTexts.find ({ index, place }); it != stepTexts.end()) return it->second;
+        const auto text = isAlive() ? parameterText (index, (float) place / (float) (p.numSteps - 1)).trim() : String();
+        if (text.isNotEmpty()) stepTexts[{ index, place }] = text;
+        return text;
+    }
+    return {};
+}
+
 bool RemotePlugin::parameterValueForText (int index, const String& text, float& value)
 {
     MemoryOutputStream out;

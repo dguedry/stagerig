@@ -81,6 +81,10 @@ public:
     /** What the plugin's own window would show for the parameter at `value`
         (0..1): "+5.0 dB", "2500 Hz". Empty when it will not say. */
     juce::String parameterText (int index, float value);
+    /** The same for a setting of a few named places ("V1", "C3"): asked once for
+        each place and remembered, so it can be drawn as often as wanted.
+        Empty for a setting that runs smoothly. Message thread. */
+    juce::String stepText (int index, float value);
     /** The value (0..1) the plugin reads a typed text as: "2.5", "+5 dB". */
     bool parameterValueForText (int index, const juce::String& text, float& value);
 
@@ -121,6 +125,10 @@ public:
     bool isEditorOpen() const                               { return editorOpen.load(); }
 
     void setListener (Listener* l)                          { listener.store (l); }
+
+private:
+    std::map<std::pair<int, int>, juce::String> stepTexts;      // stepText's, by parameter and place
+public:
 
     // Real-time ------------------------------------------------------------------------------
     /** Queue a parameter change to be applied with the next block. Audio thread only. */

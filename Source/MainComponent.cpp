@@ -1069,7 +1069,7 @@ public:
         const auto knobs = isMidi() ? std::vector<PanelKnob>() : engine.getPanel (inputIndex, program, slot);
         bool same = knobs.size() == controls.size();
         for (size_t i = 0; same && i < knobs.size(); ++i)
-            same = controls[i]->isSwitch == knobs[i].isSwitch && controls[i]->label.getText() == knobs[i].name;
+            same = controls[i]->isSwitch == knobs[i].isSwitch && controls[i]->name == knobs[i].name;
         if (! same)
         {
             controls.clear();
@@ -1095,7 +1095,9 @@ public:
     }
 
     static constexpr int panelHeight = 108;
-    int preferredHeight() const { return (int) rows.size() * rowHeight + (controls.empty() ? 0 : panelHeight) + (addBtn.isVisible() ? rowHeight : 0); }
+    /** A sound with all its drawbars has more than fit side by side: two lines of them then. */
+    int panelLines() const { return controls.empty() ? 0 : controls.size() > 10 ? 2 : 1; }
+    int preferredHeight() const { return (int) rows.size() * rowHeight + panelLines() * panelHeight + (addBtn.isVisible() ? rowHeight : 0); }
 
     void resized() override
     {
@@ -1104,12 +1106,15 @@ public:
             row->setBounds (r.removeFromTop (rowHeight));
         if (! controls.empty())
         {
-            auto strip = r.removeFromTop (panelHeight).reduced (0, 3);
+            const int lines = panelLines(), perLine = ((int) controls.size() + lines - 1) / lines;
+            auto strip = r.removeFromTop (lines * panelHeight).reduced (0, 3);
             strip.removeFromLeft (18);
-            const int each = jlimit (60, 150, (strip.getWidth() - 8) / jmax (1, (int) controls.size()));
-            panelBox = strip.withWidth (jmin (strip.getWidth(), each * (int) controls.size() + 8));
+            const int each = jlimit (60, 150, (strip.getWidth() - 8) / jmax (1, perLine));
+            panelBox = strip.withWidth (jmin (strip.getWidth(), each * perLine + 8));
             strip = panelBox.reduced (4, 2);
-            for (auto& c : controls) c->setBounds (strip.removeFromLeft (each));
+            const int high = strip.getHeight() / lines;
+            for (int i = 0; i < (int) controls.size(); ++i)
+                controls[(size_t) i]->setBounds (strip.getX() + (i % perLine) * each, strip.getY() + (i / perLine) * high, each, high);
         }
         auto last = r.removeFromTop (rowHeight).reduced (0, 2);
         addBtn.setBounds (last.removeFromRight (110));
@@ -1148,7 +1153,7 @@ private:
     /** One knob or switch of the chain's panel (PanelKnob). */
     struct PanelControl : public Component
     {
-        PanelControl (EffectChainComponent& c, int idx, const PanelKnob& k) : chain (c), index (idx), isSwitch (k.isSwitch)
+        PanelControl (EffectChainComponent& c, int idx, const PanelKnob& k) : chain (c), index (idx), isSwitch (k.isSwitch), name (k.name)
         {
             label.setText (k.name, dontSendNotification);
             label.setJustificationType (Justification::centred);
@@ -1180,6 +1185,7 @@ private:
 
         void show (const PanelKnob& k, const std::vector<EffectDef>& effects)
         {
+            if (! isSwitch) showPlace (k);
             /* What it turns, said under it: the effect by name and the setting, one a line. */
             StringArray what;
             turns.clear();
@@ -1201,10 +1207,20 @@ private:
             else          { if (! slider.isMouseButtonDown()) slider.setValue (k.value, dontSendNotification); slider.setTooltip (tip); }
         }
 
+        /** A knob with a few places says which it is at, as the plugin names them: "Vibrato: C3". */
+        void showPlace (const PanelKnob& k)
+        {
+            const auto a = chain.address();
+            const auto place = chain.engine.panelTextNow (a.first, a.second, k);
+            label.setText (place.isEmpty() ? name : name + ": " + place, dontSendNotification);
+        }
+
         void turn (float v)
         {
             const auto a = chain.address();
             chain.engine.setPanelKnob (a.first, a.second, chain.slot, index, v);
+            if (! isSwitch)
+                if (const auto knobs = chain.engine.getPanel (a.first, a.second, chain.slot); index < (int) knobs.size()) showPlace (knobs[(size_t) index]);
             chain.owner.markDirty();
         }
 
@@ -1226,6 +1242,7 @@ private:
         EffectChainComponent& chain;
         int index;
         bool isSwitch;
+        String name;
         Label label;
         Slider slider;
         ToggleButton toggle;
@@ -7941,7 +7958,7 @@ class PanelEditor : public Component
 public:
     PanelEditor (Engine& e, MainComponent& o, int a, int p, int s) : engine (e), owner (o), address (a), program (p), slot (s)
     {
-        for (auto* c : std::initializer_list<Component*> { &knobBox, &newKnobBtn, &newSwitchBtn, &removeBtn, &nameLabel, &nameEd, &ccLabel, &ccBox, &turnsLabel, &view, &addBtn, &windowsBtn, &hint, &tryLabel, &trySlider })
+        for (auto* c : std::initializer_list<Component*> { &knobBox, &newKnobBtn, &newSwitchBtn, &removeBtn, &nameLabel, &nameEd, &ccLabel, &ccBox, &latchBox, &turnsLabel, &view, &addBtn, &windowsBtn, &hint, &tryLabel, &trySlider })
             addAndMakeVisible (c);
         windowsBtn.setTooltip ("Opens the windows of the effects this knob turns, to set each where an end of the knob should put it");
         windowsBtn.onClick = [this]
@@ -8010,10 +8027,15 @@ public:
                 hint.setText ("CC " + String (cc) + " already turns another knob here. Pick another, or take it off that one first.", dontSendNotification);
                 return;
             }
+            // The sustain pedal and its kind come up again by themselves: a switch on one is switched by each press, unless told otherwise
+            if (k->isSwitch && k->cc == 0 && cc >= 64 && cc <= 69) { k->latch = true; latchBox.setToggleState (true, dontSendNotification); }
             k->cc = cc;
             if (rig && cc > 0) hint.setText ("CC " + String (cc) + " now turns it from any keyboard, and still reaches the sounds too.", dontSendNotification);
             commit (false);
         };
+        latchBox.setTooltip ("On: a footswitch or a button that comes up again by itself switches it on with one press and off with the next. "
+                             "Off: it is on only while the controller is down, or past half way on a wheel");
+        latchBox.onClick = [this] { if (auto* k = now()) { k->latch = latchBox.getToggleState(); commit (false); } };
         trySlider.onValueChange = [this] { if (auto* k = now()) { k->value = (float) trySlider.getValue(); engine.setPanelKnob (address, program, slot, current, k->value); owner.markDirty(); } };
         addBtn.onClick        = [this] { showAddMenu(); };
 
@@ -8037,6 +8059,7 @@ public:
         r.removeFromTop (6);
         row = r.removeFromTop (24);
         ccLabel.setBounds (row.removeFromLeft (150)); ccBox.setBounds (row.removeFromLeft (120));
+        row.removeFromLeft (12); latchBox.setBounds (row);
         r.removeFromTop (6);
         row = r.removeFromTop (24);
         tryLabel.setBounds (row.removeFromLeft (150)); trySlider.setBounds (row.removeFromLeft (220));
@@ -8218,6 +8241,8 @@ private:
         {
             if (! nameEd.hasKeyboardFocus (true)) nameEd.setText (k->name, dontSendNotification);
             ccBox.setSelectedId (1 + k->cc, dontSendNotification);
+            latchBox.setVisible (k->isSwitch);
+            latchBox.setToggleState (k->latch, dontSendNotification);
             trySlider.setValue (k->value, dontSendNotification);
             for (int i = 0; i < (int) k->targets.size(); ++i)
             {
@@ -8226,7 +8251,10 @@ private:
             }
         }
         else
+        {
             nameEd.setText ({}, dontSendNotification);
+            latchBox.setVisible (false);
+        }
         layoutList();
     }
 
@@ -8373,6 +8401,7 @@ private:
     Label nameLabel, ccLabel, turnsLabel, hint, tryLabel;
     TextEditor nameEd;
     Slider trySlider;
+    ToggleButton latchBox { "Each press switches it" };
     Viewport view;
     Component list;
     std::vector<std::unique_ptr<TargetRow>> targetRows;

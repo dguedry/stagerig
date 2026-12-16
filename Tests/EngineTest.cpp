@@ -540,6 +540,28 @@ static void checkOrganControls()
     render (engine, 4);
     CHECK (at (o, "upper.drawbar8") > 0.99f);
 
+    // The two it never writes down itself: kept, changed and kept again
+    {
+        const int drive = o->findParameterIndex ("overdrive.inputgain"), outGain = o->findParameterIndex ("overdrive.outputgain");
+        MemoryBlock driven, again;
+        for (const float v : { 0.2f, 0.6f })
+        {
+            CHECK (o->setParameterValue (drive, v) && o->setParameterValue (outGain, 0.1f));
+            render (engine, 8); pump (600);      // long enough for the organ to have been read again
+            CHECK (std::abs (at (o, "overdrive.inputgain") - v) < 0.01f);
+            CHECK (o->getState (driven, 5000) && driven.toString().contains ("M overdrive.inputgain=" + String (roundToInt (v * 127.0f))) && driven.toString().contains ("M overdrive.outputgain=13"));
+            CHECK (o->setParameterValue (drive, 0.0f));
+            render (engine, 8);
+            CHECK (o->setState (driven));
+            render (engine, 10); pump (300); render (engine, 10);
+            std::printf ("     organ: overdrive input kept at %.1f came back as %.3f\n", v, at (o, "overdrive.inputgain"));
+            CHECK (std::abs (at (o, "overdrive.inputgain") - v) < 0.01f);
+            CHECK (o->getState (again, 5000) && again.toString() == driven.toString());
+        }
+        CHECK (o->setState (state));
+        render (engine, 10); pump (300); render (engine, 10);
+    }
+
     // A saved organ comes back as it was saved when its sound is loaded again, before any of it has been played
     {
         auto again = engine.getSetup().inputs[0].programs[0];
@@ -566,6 +588,7 @@ static void checkOrganControls()
     {
         host.getKnownPlugins().addType (organ);
         host.getKnownPlugins().addType (whirl);
+        if (const auto room = find ("urn:dragonfly:room"); room.name.isNotEmpty()) host.getKnownPlugins().addType (room);      // some have one behind the Leslie
         ProgramDef ready; StringArray left; String wrong;
         CHECK (SoundFiles::read (File (f), scratch, host, ready, left, wrong) && left.isEmpty());
         engine.replaceProgram (0, 1, ready);
@@ -576,7 +599,32 @@ static void checkOrganControls()
         if (organ2 != nullptr && whirl2 != nullptr)
         {
             auto cc = [&] (int n, int v) { engine.injectMidi (0, MidiMessage::controllerEvent (1, n, v)); render (engine, 4); pump (50); render (engine, 4); return at (whirl2, "sym:rt_speed"); };
-            const float rest = at (whirl2, "sym:rt_speed"), wheel0 = cc (1, 0), wheel = cc (1, 127), back = cc (1, 0), pedal = cc (64, 127), up = cc (64, 0);
+            // Everything its panel turns is there to be turned
+            for (const auto& pk : engine.getPanel (0, 1, -1))
+                for (const auto& t : pk.targets)
+                    if (! t.isOnOff() && engine.panelTargetParam (0, 1, -1, t) < 0) { std::printf ("     %s turns nothing: %s\n", pk.name.toRawUTF8(), t.paramId.toRawUTF8()); CHECK (false); }
+            const bool pressed = std::any_of (ready.panel.begin(), ready.panel.end(), [] (const PanelKnob& pk) { return pk.latch && pk.cc == 64; });
+            const float rest = at (whirl2, "sym:rt_speed"), wheel0 = cc (1, 0), wheel = cc (1, 127), back = cc (1, 0);
+            float pedal = 1.0f, up = 0.5f;
+            if (! pressed) { pedal = cc (64, 127); up = cc (64, 0); }
+            else
+            {
+                // Its pedal switches the Leslie itself, one press off and the next on, and neither is much louder
+                const float with = level();
+                cc (64, 127); cc (64, 0);
+                CHECK (engine.effectBypassedNow (0, 1, -1, 0));
+                const float without = level();
+                cc (64, 127); cc (64, 0);
+                CHECK (! engine.effectBypassedNow (0, 1, -1, 0));
+                std::printf ("     a note with the Leslie %.4f, without %.4f\n", with, without);
+                CHECK (with < without * 2.0f && without < with * 2.0f);
+                for (const auto& pk : engine.getPanel (0, 1, -1)) std::printf ("       %s = %s\n", pk.name.toRawUTF8(), (engine.panelTextNow (0, 1, pk) + " (" + String (pk.value, 2) + ")").toRawUTF8());
+                // Sounding: each switch of the organ's own, and the drive
+                auto turn = [&] (const String& n, float v) { const auto all = engine.getPanel (0, 1, -1); for (int i = 0; i < (int) all.size(); ++i) if (all[(size_t) i].name == n) engine.setPanelKnob (0, 1, -1, i, v); render (engine, 8); pump (100); render (engine, 8); };
+                for (const char* n : { "Vibrato", "Percussion", "Overdrive" }) { turn (n, 1.0f); std::printf ("       %s on: %.4f\n", n, level()); }
+                for (const float v : { 0.0f, 0.5f, 1.0f }) { turn ("Drive", v); const float p = level(); std::printf ("       Drive %.1f: %.4f\n", v, p); CHECK (p > with * 0.3f && p < with * 3.0f); }
+                for (const char* n : { "Vibrato", "Percussion", "Overdrive" }) turn (n, 0.0f);
+            }
             std::printf ("     %s: Whirl speed %.2f; wheel down %.2f, up %.2f, down %.2f; pedal %.2f, let go %.2f; 4' at %.2f; panel of %d, its first knob's targets %d %d\n", ready.name.toRawUTF8(), rest, wheel0, wheel, back, pedal, up,
                          at (organ2, "upper.drawbar4"), (int) ready.panel.size(), (int) engine.getPanel (0, 1, -1)[0].targets.size(), (int) engine.getPanel (0, 1, -1)[1].targets.size());
             CHECK (std::abs (rest - 0.5f) < 0.01f && wheel > 0.99f && std::abs (back - 0.5f) < 0.01f && pedal > 0.99f && std::abs (up - 0.5f) < 0.01f);
@@ -610,6 +658,39 @@ static void checkOrganControls()
     CHECK (at (o, "upper.drawbar1") < 0.01f && std::abs (at (w, horn.id) - 0.2f) < 0.02f);
     const auto round = ProgramDef::fromVar (engine.getSetup().inputs[0].programs[0].toVar());
     CHECK (round.panel.size() == 1 && round.panel[0].targets.size() == 2 && round.panel[0].targets[0].instrument() == 0);
+    /* A switch on a footswitch that comes up again by itself: one press on, the next off,
+       and it stands where the effect does, whatever else switched that. */
+    {
+        PanelKnob rotary, type;
+        rotary.name = "Leslie"; rotary.isSwitch = true; rotary.latch = true; rotary.cc = 64; rotary.value = 1.0f;
+        PanelKnob::Target on; on.effect = 0; on.paramId = "#on";
+        rotary.targets = { on };
+        type.name = "Vibrato"; type.value = 1.0f;
+        PanelKnob::Target vib; vib.effect = PanelKnob::Target::instrumentTarget (0); vib.paramId = "vibrato.knob";
+        type.targets = { vib };
+        engine.setPanel (0, 0, -1, { rotary, type });
+        auto press = [&] (int v) { engine.injectMidi (0, MidiMessage::controllerEvent (1, 64, v)); render (engine, 4); pump (120); render (engine, 4); };
+        auto isOn = [&] { return ! engine.effectBypassedNow (0, 0, -1, 0); };
+        auto shown = [&] { return engine.getPanel (0, 0, -1)[0].value >= 0.5f; };
+        CHECK (isOn() && shown());
+        press (127); CHECK (! isOn() && ! shown());
+        press (0);   CHECK (! isOn() && ! shown());
+        press (127); CHECK (isOn() && shown());
+        press (0);   CHECK (isOn() && shown());
+        engine.setEffectBypassed (0, 0, -1, 0, true);       // its own row
+        CHECK (! shown());
+        press (127); press (0); CHECK (isOn() && shown());
+        CHECK (ProgramDef::fromVar (engine.getSetup().inputs[0].programs[0].toVar()).panel[0].latch);
+        const char* const places[] = { "V1", "C1", "V2", "C2", "V3", "C3" };
+        for (int i = 0; i < 6; ++i)
+        {
+            engine.setPanelKnob (0, 0, -1, 1, (float) i / 5.0f);
+            CHECK (engine.panelTextNow (0, 0, engine.getPanel (0, 0, -1)[1]) == places[i]);
+        }
+        CHECK (engine.panelTextNow (0, 0, engine.getPanel (0, 0, -1)[0]) == "On");
+        engine.setPanel (0, 0, -1, { k });
+    }
+
     // Kept as a set of effects it keeps its effect; an instrument in front goes, and the knob follows its own down
     std::vector<EffectDef> fx; std::vector<MappingDef> maps; std::vector<PanelKnob> kept;
     CHECK (engine.captureEffects (0, 0, -1, fx, maps, &kept) && kept.size() == 1);

@@ -301,6 +301,7 @@ struct PanelKnob
     float value = 0.5f;                   // where it stands, 0..1
     int slot = -1;                        // the chain it belongs to, as ProgramDef addresses chains
     int cc = 0;                           // the controller that turns it too; 0 = none
+    bool latch = false;                   // a switch: each press of that controller switches it, where it would be on only while held
     std::vector<Target> targets;
 
     juce::var toVar() const;

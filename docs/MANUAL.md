@@ -1344,6 +1344,17 @@ plugin instrument, with or without effects:
    too. On a sound's or an input's effects it is that input's controller; on
    an output's or a send's effects it works from any keyboard, as an output's
    volume does.
+5. For a switch, **Each press switches it** is for a footswitch or a button
+   that comes up again by itself: one press on, the next off. It ticks itself
+   when you give a switch the sustain pedal (CC 64) or its neighbours. Without
+   it the switch is on only while the controller is down, or past half way on a
+   wheel. A pedal that turns one of these switches no longer sustains notes in
+   that sound.
+
+A switch that turns an effect on and off always shows how the effect is, also
+when its own row or a pedal switched it. A knob on a setting with a few named
+places shows the one it is at: an organ's vibrato knob says V1, C1, V2, C2, V3
+or C3.
 
 The knobs then sit in a box under the effects. Under each is what it turns,
 the effect and the setting, and pointing at one lights up the effects it

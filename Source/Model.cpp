@@ -468,6 +468,7 @@ var PanelKnob::toVar() const
     o->setProperty ("value", value);
     o->setProperty ("slot", slot);
     if (cc > 0) o->setProperty ("cc", cc);
+    if (latch) o->setProperty ("latch", true);
     Array<var> arr;
     for (const auto& t : targets)
     {
@@ -491,6 +492,7 @@ PanelKnob PanelKnob::fromVar (const var& v)
     k.value    = jlimit (0.0f, 1.0f, prop<float> (v, "value", 0.5f));
     k.slot     = prop<int>   (v, "slot", -1);
     k.cc       = jlimit (0, 127, prop<int> (v, "cc", 0));
+    k.latch    = prop<bool>  (v, "latch", false);
     if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("targets").getArray() : nullptr)
         for (auto& tv : *arr)
         {

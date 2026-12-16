@@ -3576,8 +3576,9 @@ String RemoteServer::panelJson (int input) const
             const int n = placeInChain[pk.slot]++;
             if (ProgramDef::isMidiChain (pk.slot) || prog.chainFor (pk.slot) == nullptr) continue;
             const String group = pk.slot < 0 ? String ("Effects") : slotName (prog.slots[(size_t) pk.slot]) + " effects";
-            const String text = pk.isSwitch ? (pk.value >= 0.5f ? String ("On") : String ("Off")) : String (roundToInt (pk.value * 100.0f)) + "%";
-            knob ("c:" + String (pk.slot) + ":" + String (n), pk.name, pk.value, text, pk.isSwitch, group);
+            auto text = engine.panelTextNow (input, program, pk);
+            if (text.isEmpty()) text = String (roundToInt (pk.value * 100.0f)) + "%";
+            knob ("c:" + String (pk.slot) + ":" + String (n), pk.name, engine.panelValueNow (input, program, pk), text, pk.isSwitch, group);
         }
     }
     o->setProperty ("knobs", knobs);

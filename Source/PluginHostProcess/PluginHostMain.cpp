@@ -373,6 +373,7 @@ private:
                 if (instance == nullptr) return fail ("no plugin");
                 MemoryBlock state;
                 instance->getStateInformation (state);
+                midiControls.complete (state);
                 MemoryOutputStream out;
                 out.write (state.getData(), state.getSize());
                 return ok (out);
@@ -394,7 +395,7 @@ private:
                     instance->setStateInformation (payload.getData(), (int) payload.getSize());
                     settleOrgan();
                 }
-                midiControls.readState (payload.getData(), payload.getSize(), MidiControlParameter::turns.load());
+                midiControls.readState (payload.getData(), payload.getSize(), MidiControlParameter::turns.load(), true);
                 suppressNotifications = false;
                 return ok();
             }

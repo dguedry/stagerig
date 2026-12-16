@@ -288,7 +288,7 @@ struct Engine::MappingRuntime
     /* A built-in target instead of a plugin parameter: the instrument or
        effect itself -- on or off from a pedal, a level from a knob -- so a
        layer or an effect can be worked without a plugin in the loop. */
-    enum BuiltIn { none, onOff, toggle, level };
+    enum BuiltIn { none, onOff, toggle, level, panelPress };      // panelPress: a panel switch that each press switches
     BuiltIn builtIn = none;
     SlotRuntime* slotNode = nullptr;
     EffectRuntime* effectNode = nullptr;
@@ -6604,6 +6604,12 @@ void Engine::setEffectBypassed (int inputIndex, int program, int slot, int effec
         if (auto* chain = runtimeChainFor (*rt, slot))
             if (effect < (int) chain->size())
                 (*chain)[(size_t) effect]->bypassed.store (b);
+    for (const auto& k : def.panel)         // a switch of the player's that stands for it goes with it
+        if (k.slot == slot && k.isSwitch && std::any_of (k.targets.begin(), k.targets.end(), [effect] (const PanelKnob::Target& t) { return t.isOnOff() && t.effect == effect; }))
+        {
+            panelKnobsMoved (inputIndex, program);
+            break;
+        }
 }
 
 Engine::PluginNode* Engine::getNode (int inputIndex, int program, int slot, int effect) const
@@ -7180,6 +7186,19 @@ void Engine::resolveMappings (ProgramRuntime& rt, const ProgramDef& def)
         if (k.cc <= 0 || ProgramDef::isMidiChain (k.slot)) continue;
         auto* chain = runtimeChainFor (rt, k.slot);
         if (chain == nullptr) continue;
+        if (k.isSwitch && k.latch)
+        {
+            // Switched on the message thread, where it stands and everything it turns are known
+            if (k.targets.empty()) continue;
+            MappingRuntime mr;
+            mr.builtIn = MappingRuntime::panelPress;
+            mr.panelKnob = place;
+            mr.def.source = MappingDef::Source::CC;
+            mr.def.number = k.cc;
+            mr.def.slot = k.slot;
+            resolved.push_back (mr);
+            continue;
+        }
         bool first = true;
         for (const auto& t : k.targets)
         {
@@ -7274,8 +7293,33 @@ std::vector<PanelKnob> Engine::getPanel (int inputIndex, int program, int slot) 
     std::vector<PanelKnob> out;
     if (const auto* def = defFor (inputIndex, program))
         for (const auto& k : def->panel)
-            if (k.slot == slot) out.push_back (k);
+            if (k.slot == slot) { out.push_back (k); out.back().value = panelValueNow (inputIndex, program, k); }
     return out;
+}
+
+float Engine::panelValueNow (int inputIndex, int program, const PanelKnob& k) const
+{
+    if (! k.isSwitch) return k.value;
+    const auto* def = defFor (inputIndex, program);
+    const auto* chain = def != nullptr ? def->chainFor (k.slot) : nullptr;
+    if (chain == nullptr) return k.value;
+    for (const auto& t : k.targets)
+        if (t.isOnOff() && t.effect >= 0 && t.effect < (int) chain->size())
+        {
+            const bool on = ! (validInput (inputIndex) ? effectBypassedNow (inputIndex, program, k.slot, t.effect) : (*chain)[(size_t) t.effect].bypassed);
+            return on == (t.at (1.0f) >= 0.5f) ? 1.0f : 0.0f;
+        }
+    return k.value;
+}
+
+String Engine::panelTextNow (int inputIndex, int program, const PanelKnob& k) const
+{
+    if (k.isSwitch) return panelValueNow (inputIndex, program, k) >= 0.5f ? "On" : "Off";
+    if (k.targets.size() != 1 || k.targets[0].isOnOff()) return {};
+    const auto& t = k.targets[0];
+    if (auto* plugin = panelTargetPlugin (inputIndex, program, k.slot, t))
+        if (const int index = panelParamIndex (*plugin, t); index >= 0) return plugin->stepText (index, t.at (k.value));
+    return {};
 }
 
 void Engine::panelKnobsMoved (int address, int program)
@@ -7521,18 +7565,34 @@ void Engine::handleAsyncUpdate()
                 break;
             }
 
+            case Event::panelPressed:
+            {
+                // a = program, b = the chain, c = which of its knobs
+                const auto knobs = getPanel (e.input, e.a, e.b);
+                if (e.c < 0 || e.c >= (int) knobs.size()) break;
+                setPanelKnob (e.input, e.a, e.b, e.c, knobs[(size_t) e.c].value >= 0.5f ? 0.0f : 1.0f);
+                panelKnobsMoved (e.input, e.a);
+                break;
+            }
+
             case Event::rigPanelCC:
             {
                 const int cc = e.a;
                 if (cc <= 0 || cc > 127) break;
                 rigPanelPending[(size_t) cc].store (false);
+                const bool pressed = (rigPanelPresses[(size_t) cc].exchange (0) & 1) != 0;       // twice is back where it was
                 const float v = (float) rigPanelValue[(size_t) cc].load() / 127.0f;
                 auto turn = [&] (int address, const ProgramDef& chain)
                 {
                     bool any = false;
                     int n = 0;
                     for (const auto& k : chain.panel)
-                        if (k.slot == -1) { if (k.cc == cc) { setPanelKnob (address, 0, -1, n, v); any = true; } ++n; }
+                    {
+                        if (k.slot != -1) continue;
+                        if (k.cc == cc && ! (k.isSwitch && k.latch)) { setPanelKnob (address, 0, -1, n, v); any = true; }
+                        else if (k.cc == cc && pressed) { setPanelKnob (address, 0, -1, n, panelValueNow (address, 0, k) >= 0.5f ? 0.0f : 1.0f); any = true; }
+                        ++n;
+                    }
                     if (any) notifyContent (address, 0);       // the knob on the screen goes with it
                 };
                 for (int o = 0; o < (int) setup.outputs.size(); ++o) turn (outputAddress (o), setup.outputs[(size_t) o].chain);
@@ -8108,6 +8168,8 @@ void Engine::routeMidi (InputRuntime& in, int i, const MidiMessage& m, int64 exa
         {
             // A panel knob on an output's or a send's effects: turned on the message thread, the newest value only
             rigPanelValue[(size_t) cc].store (m.getControllerValue(), std::memory_order_relaxed);
+            const bool high = m.getControllerValue() >= 64;
+            if (! rigPanelHigh[(size_t) cc].exchange (high) && high) rigPanelPresses[(size_t) cc].fetch_add (1);
             if (! rigPanelPending[(size_t) cc].exchange (true)) postEvent ({ Event::rigPanelCC, i, cc, 0, 0, 0 });
             /* Not used up: the same controller still reaches the sounds (and an
                output's volume), so a master knob on the mod wheel never silently
@@ -8968,6 +9030,15 @@ bool Engine::applyMappings (ProgramRuntime& prog, const MidiMessage& m)
                 postEvent ({ Event::panelMoved, prog.address.load (std::memory_order_relaxed), prog.program, map.def.slot, map.panelKnob,
                              roundToInt (norm * 16383.0f) });
         };
+        if (map.builtIn == MappingRuntime::panelPress)
+        {
+            const bool high = normalisedValueOf (m, map.def.source, prog.exact) >= 0.5f;
+            if (high && ! map.wasHigh)
+                postEvent ({ Event::panelPressed, prog.address.load (std::memory_order_relaxed), prog.program, map.def.slot, map.panelKnob, 0 });
+            map.wasHigh = high;
+            consumed = true;
+            continue;
+        }
         if (map.builtIn != MappingRuntime::none)
         {
             /* The instrument or effect itself. Changed here, at once, and

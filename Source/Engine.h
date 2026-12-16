@@ -849,6 +849,12 @@ public:
     std::vector<PanelKnob> getPanel (int inputIndex, int program, int slot) const;
     void setPanel (int inputIndex, int program, int slot, const std::vector<PanelKnob>& knobs);
     void setPanelKnob (int inputIndex, int program, int slot, int knob, float value);
+    /** Where a knob stands now. A switch that turns an effect on and off stands
+        where the effect does, whatever switched it: its own row, a pedal, a song's part. */
+    float panelValueNow (int inputIndex, int program, const PanelKnob&) const;
+    /** What it stands at, in words: "On", "Off", the place of a setting that
+        has a few ("C3"); empty for a knob that runs smoothly. */
+    juce::String panelTextNow (int inputIndex, int program, const PanelKnob&) const;
     /** A panel knob moved from outside the screen (a keyboard knob, the tablet):
         the screens showing that program's panel are told, shortly, once. */
     void panelKnobsMoved (int address, int program);
@@ -1036,7 +1042,7 @@ private:
     struct Event
     {
         enum Type { programChange, learn, touched, pluginDied, pluginLoaded, tapTempo, pedalLearn,
-                    songStep, editorClosed, outputVolume, outputLearn, rigPanelCC, panelMoved,
+                    songStep, editorClosed, outputVolume, outputLearn, rigPanelCC, panelMoved, panelPressed,
                     transport, trackFinished, sectionPedal, sectionEntered, mappedSwitch,
                     linkTempo, linkStartStop, clockTempo, clockStartStop, surfaceKnob, surfaceButton, surfaceLearn, tunerPedal };
         Type type; int input = 0, a = 0, b = 0, c = 0, d = 0;
@@ -1174,8 +1180,8 @@ private:
        like an output's volume they belong to the rig, and are heard on any
        input and channel. The MIDI thread leaves the newest value of each and
        asks the message thread, once, to turn the knobs. */
-    std::array<std::atomic<bool>, 128> rigPanelCC {}, rigPanelPending {};
-    std::array<std::atomic<int>, 128> rigPanelValue {};
+    std::array<std::atomic<bool>, 128> rigPanelCC {}, rigPanelPending {}, rigPanelHigh {};
+    std::array<std::atomic<int>, 128> rigPanelValue {}, rigPanelPresses {};    // the presses: for a switch that each one switches
     void refreshRigPanelCCs();
     /* A panel knob turned by its controller, on the audio thread: where it now
        stands is put in the setup, and the screen is told a moment later, once

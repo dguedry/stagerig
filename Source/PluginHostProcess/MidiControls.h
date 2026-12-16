@@ -85,6 +85,13 @@ struct MidiControl
         return (float) c / 127.0f;
     }
 
+    /** The organ takes these two and never writes them down again: its state goes on
+        saying what the last one loaded said, or nothing. So where they stand is
+        StageRig's to know, and to write into what is saved (MidiControls::complete). */
+    bool isUnsaid() const { return cc == 21 || cc == 22; }
+    /** Where the organ starts with it, for those; the rest are read from it. */
+    float atFirst() const { return cc == 21 ? 0.3567f : cc == 22 ? 0.07873f : 0.0f; }
+
     juce::String text (float v) const
     {
         v = juce::jlimit (0.0f, 1.0f, v);
@@ -130,12 +137,12 @@ struct MidiControl
 class MidiControlParameter : public juce::AudioPluginInstance::HostedParameter
 {
 public:
-    explicit MidiControlParameter (const MidiControl& c) : control (c) {}
+    explicit MidiControlParameter (const MidiControl& c) : control (c), value (c.atFirst()) {}
 
     float getValue() const override                                     { return value.load (std::memory_order_relaxed); }
-    void  setValue (float v) override                                   { value.store (juce::jlimit (0.0f, 1.0f, v), std::memory_order_relaxed);
+    void  setValue (float v) override                                   { known.store (true); value.store (juce::jlimit (0.0f, 1.0f, v), std::memory_order_relaxed);
                                                                           turns.fetch_add (1); state.store (waiting, std::memory_order_release); }
-    float getDefaultValue() const override                              { return 0.0f; }
+    float getDefaultValue() const override                              { return control.atFirst(); }
     juce::String getName (int max) const override                       { return juce::String (control.name).substring (0, max); }
     juce::String getLabel() const override                              { return {}; }
     juce::String getText (float v, int) const override                  { return control.text (v); }
@@ -154,7 +161,8 @@ public:
     }
 
     const MidiControl& control;
-    std::atomic<float> value { 0.0f };
+    std::atomic<bool> known { false };      // isUnsaid(): turned here, or said by the state that was loaded
+    std::atomic<float> value;
     /* Turned and not yet sent, sent with the block being rendered, or taken in. */
     enum State { idle, waiting, sending };
     std::atomic<int> state { idle };
@@ -197,14 +205,49 @@ public:
 
     /** Where the organ says everything stands; returns the ones that had moved.
         `turnsThen`: MidiControlParameter::turns from before the state was asked for. */
-    std::vector<MidiControlParameter*> readState (const void* data, size_t size, int turnsThen)
+    std::vector<MidiControlParameter*> readState (const void* data, size_t size, int turnsThen, bool loaded = false)
     {
         std::vector<MidiControlParameter*> moved;
         if (params.empty() || data == nullptr || turnsThen != MidiControlParameter::turns.load()) return moved;
         const auto text = juce::String::fromUTF8 (static_cast<const char*> (data), (int) size);
         for (auto* p : params)
-            if (const int cc = p->control.ccInState (text); cc >= 0 && p->learn (p->control.fromCc (cc))) moved.push_back (p);
+        {
+            if (p->control.isUnsaid() && ! loaded) continue;       // what it says of these is what it was given, not where they are
+            const int cc = p->control.ccInState (text);
+            if (cc < 0) continue;
+            if (loaded) p->known.store (true);
+            if (p->learn (p->control.fromCc (cc))) moved.push_back (p);
+        }
         return moved;
+    }
+
+    /** The organ's state, with what it leaves out of it put in (MidiControl::isUnsaid). */
+    void complete (juce::MemoryBlock& state) const
+    {
+        bool any = false;
+        for (auto* p : params) any = any || (p->control.isUnsaid() && p->known.load());
+        if (! any || state.isEmpty()) return;
+        auto text = juce::String::fromUTF8 (static_cast<const char*> (state.getData()), (int) state.getSize());
+        for (auto* p : params)
+        {
+            if (! p->control.isUnsaid() || ! p->known.load()) continue;
+            const juce::String mark = "M " + juce::String (p->control.key) + "=";
+            const juce::String value (p->control.toCc (p->getValue()));
+            if (const int at = text.lastIndexOf (mark); at >= 0)
+            {
+                int end = at + mark.length();
+                while (juce::CharacterFunctions::isDigit (text[end])) ++end;
+                text = text.substring (0, at) + mark + value + text.substring (end);
+                continue;
+            }
+            // Before a line it always writes, ended as that one is: a real line end, or one written as \n
+            const int before = text.indexOf ("M reverb.mix=");
+            if (before < 0) continue;
+            int end = before + 13;
+            while (juce::CharacterFunctions::isDigit (text[end])) ++end;
+            text = text.substring (0, before) + mark + value + (text[end] == '\\' ? "\\n" : "\n") + text.substring (before);
+        }
+        state.replaceAll (text.toRawUTF8(), text.getNumBytesAsUTF8());
     }
 
 private:
