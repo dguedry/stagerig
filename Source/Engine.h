@@ -717,6 +717,18 @@ public:
     void setSlotEnabled   (int inputIndex, int program, int slot, bool);
     bool editIsForThePart (int inputIndex, int program) const;
     void setSlotGainDb    (int inputIndex, int program, int slot, float);
+    /** What brings an instrument to the loudness of the others (SlotDef::matchDb), under its level. */
+    void setSlotMatchDb   (int inputIndex, int program, int slot, float);
+    /** Listens to an instrument as it is played, until cancelled or it has heard
+        enough; levelMatch() then says so once, and what it would be matched by. */
+    bool startLevelMatch  (int inputIndex, int program, int slot);
+    void cancelLevelMatch();
+    struct LevelMatch { int input = -1, program = -1, slot = -1; float heard = 0.0f; bool done = false; float matchDb = 0.0f; };
+    /** The one under way: `input` -1 when there is none. `heard` runs from 0 to 1. */
+    LevelMatch levelMatch();
+    /** A sampled instrument just added (or put in another's place) is matched by
+        itself, from its files, in the background; what each came to is kept beside the settings. */
+    void setMatchSampledInstruments (bool b) { matchSampled = b; }
     /** The same, always on the sound itself. */
     void setSlotEnabledInSound (int inputIndex, int program, int slot, bool);
     void setSlotGainDbInSound  (int inputIndex, int program, int slot, float);
@@ -842,6 +854,8 @@ public:
     void panelKnobsMoved (int address, int program);
     /** Which of its plugin's parameters a panel knob's target is, found by id then by name; -1: not there (or not loaded). */
     int panelTargetParam (int inputIndex, int program, int slot, const PanelKnob::Target&) const;
+    /** The plugin a panel knob's target is a setting of: an effect of the chain, or an instrument before it. */
+    RemotePlugin* panelTargetPlugin (int inputIndex, int program, int slot, const PanelKnob::Target&) const;
     /** What an address holds, as the setup has it: a sound, or the one program
         that is an output's, an input's or a send's chain. Null: no such place. */
     const ProgramDef* programAt (int address, int program) const { return defFor (address, program); }
@@ -1169,6 +1183,12 @@ private:
     std::set<std::pair<int, int>> panelMovedAt;
     bool panelNotifyQueued = false;
     std::shared_ptr<bool> stillHere = std::make_shared<bool> (true);
+    bool matchSampled = true;
+    LevelMatch matching;
+    SlotRuntime* matchingNode() const;
+    void matchSampledInstrument (int inputIndex, int program, int slot);
+    juce::File instrumentLevelsFile() const;
+    std::unique_ptr<juce::ThreadPool> matchPool;       // one thread, made when first wanted
     std::atomic<int> outputLearn { -1 };                        // which output is waiting for its volume controller
     juce::StringArray lastDeviceWarnings;
     pthread_t callbackThread {};

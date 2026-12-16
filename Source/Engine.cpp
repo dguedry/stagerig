@@ -1,3 +1,4 @@
+#include "Loudness.h"
 #include "Engine.h"
 #if JUCE_LINUX
  #include <alsa/asoundlib.h>
@@ -153,6 +154,9 @@ static inline void notePeak (std::atomic<float>& peak, float level)
     if (level > peak.load (std::memory_order_relaxed)) peak.store (level, std::memory_order_relaxed);
 }
 
+/** How much playing a level is matched from: five seconds with sound in them. */
+static constexpr int matchTenths = 50;
+
 struct Engine::SlotRuntime : public PluginNode
 {
     SlotRuntime (Engine& e, int in, int prog, int slot) : PluginNode (e, in, prog, slot, -1) {}
@@ -182,6 +186,12 @@ struct Engine::SlotRuntime : public PluginNode
         a part that fades its instruments. Never less than a click-free moment. */
     std::atomic<float> glideSeconds { 0.0f };
     // Audio thread: the level heard now, where it is heading, and how fast.
+    std::atomic<float> match { 1.0f };          // SlotDef::matchDb, under the gain
+    /* Listening to it as it is played, to match its level: asked for and read
+       on the message thread, worked by the audio thread while it is `on`. */
+    enum Listening { off, asked, on, finished };
+    std::atomic<int> listening { off }, listenedTenths { 0 };
+    Loudness heard;
     float shownGain = -1.0f, glideTarget = -1.0f, glideStep = 0.0f;
     std::atomic<float> peak { 0.0f };            // the loudest it has been in the mix since the mixer last looked
     uint32 mixedAtMs = 0;
@@ -194,6 +204,7 @@ struct Engine::SlotRuntime : public PluginNode
     {
         enabled.store (d.enabled);
         gain.store (Decibels::decibelsToGain (d.gainDb, -60.0f));
+        match.store (Decibels::decibelsToGain (d.matchDb));
         glideSeconds.store (0.0f);
         transpose.store (d.transpose);
         lowKey.store (d.lowKey);
@@ -632,6 +643,8 @@ Engine::Engine (PluginHost& h, PropertiesFile& s, bool startAudioDevice) : host 
 Engine::~Engine()
 {
     *stillHere = false;
+    if (matchPool != nullptr) matchPool->removeAllJobs (true, -1);      // an instrument being measured is waited for, never killed: a second or two
+    matchPool.reset();
     stopTimer();
     cancelPendingUpdate();
     midiDeviceList.reset();
@@ -5131,7 +5144,12 @@ int Engine::addProgramAlongside (int inputIndex, int program, const ProgramDef& 
     for (auto m : def.mappings)
         if (m.slot >= 0) { m.slot = moved (m.slot); merged.mappings.push_back (m); }
     for (auto k : def.panel)
-        if (k.slot >= 0) { k.slot = moved (k.slot); merged.panel.push_back (k); }
+        if (k.slot >= 0)
+        {
+            k.slot = moved (k.slot);
+            for (auto& t : k.targets) if (t.instrument() >= 0) t.effect = PanelKnob::Target::instrumentTarget (t.instrument() + base);
+            merged.panel.push_back (k);
+        }
     for (auto msg : def.messages)
     {
         if (msg.ownDevice()) msg.slot += base;
@@ -5625,6 +5643,7 @@ bool Engine::addSlot (int inputIndex, int program, const PluginDescription& desc
         const ScopedLock sl (lock);
         rt->slots.push_back (std::move (slot));
     }
+    matchSampledInstrument (inputIndex, program, slotIndex);
     notifyContent (inputIndex, program);
     return ok;
 }
@@ -5649,6 +5668,12 @@ void Engine::removeSlot (int inputIndex, int program, int slotIndex)
     {
         if (it->slot == slotIndex)       it = def.panel.erase (it);
         else { if (it->slot > slotIndex) --it->slot; ++it; }
+    }
+    for (auto& k : def.panel)      // and what the sound's own knobs turned on it
+    {
+        auto& ts = k.targets;
+        ts.erase (std::remove_if (ts.begin(), ts.end(), [slotIndex] (const PanelKnob::Target& t) { return t.instrument() == slotIndex; }), ts.end());
+        for (auto& t : ts) if (t.instrument() > slotIndex) t.effect = PanelKnob::Target::instrumentTarget (t.instrument() - 1);
     }
     for (auto it = def.messages.begin(); it != def.messages.end();)  // messages to its device go with it
     {
@@ -5814,7 +5839,94 @@ float Engine::slotGainDbNow (int inputIndex, int program, int slotIndex) const
     return saved;
 }
 PERF_SLOT_SETTER (setSlotGainDbInSound, gainDb,     gain.store (Decibels::decibelsToGain (v, -60.0f)))
+PERF_SLOT_SETTER (setSlotMatchDb,    matchDb,    match.store (Decibels::decibelsToGain (v)))
 PERF_SLOT_SETTER (setSlotTranspose,  transpose,  transpose.store (v))
+
+Engine::SlotRuntime* Engine::matchingNode() const
+{
+    if (matching.input < 0 || ! validInput (matching.input)) return nullptr;
+    auto* rt = getLoaded (matching.input, matching.program);
+    return rt != nullptr && matching.slot < (int) rt->slots.size() ? rt->slots[(size_t) matching.slot].get() : nullptr;
+}
+
+bool Engine::startLevelMatch (int inputIndex, int program, int slot)
+{
+    cancelLevelMatch();
+    if (! validInput (inputIndex) || ! validProgram (program) || slot < 0) return false;
+    matching = {};
+    matching.input = inputIndex; matching.program = program; matching.slot = slot;
+    auto* node = matchingNode();
+    if (node == nullptr || node->isSharedSlot || node->isInputSlot) { matching = {}; return false; }
+    node->listenedTenths.store (0);
+    node->listening.store (SlotRuntime::asked, std::memory_order_release);
+    return true;
+}
+
+void Engine::cancelLevelMatch()
+{
+    if (auto* node = matchingNode()) node->listening.store (SlotRuntime::off);
+    matching = {};
+}
+
+Engine::LevelMatch Engine::levelMatch()
+{
+    auto* node = matchingNode();
+    if (node == nullptr || node->listening.load() == SlotRuntime::off) { matching = {}; return {}; }   // the sound went, or its instrument
+    auto m = matching;
+    m.heard = jlimit (0.0f, 1.0f, (float) node->listenedTenths.load() / (float) matchTenths);
+    if (node->listening.load (std::memory_order_acquire) == SlotRuntime::finished)
+    {
+        m.done = true;
+        m.matchDb = Loudness::matchDb (node->heard.playing(), Loudness::playingTarget, node->heard.peakDb(), -3.0f);
+        node->listening.store (SlotRuntime::off);
+        matching = {};
+    }
+    return m;
+}
+
+File Engine::instrumentLevelsFile() const { return settings.getFile().getSiblingFile ("Instrument levels.json"); }
+
+void Engine::matchSampledInstrument (int inputIndex, int program, int slot)
+{
+    if (! matchSampled || ! validInput (inputIndex) || ! validProgram (program)) return;
+    const auto& slots = setup.inputs[(size_t) inputIndex].programs[(size_t) program].slots;
+    if (slot < 0 || slot >= (int) slots.size() || slots[(size_t) slot].plugin.pluginFormatName != "SFZ") return;
+    const File file (slots[(size_t) slot].plugin.fileOrIdentifier);
+    if (! file.existsAsFile()) return;
+    const String path = file.getFullPathName(), stamp = String (file.getLastModificationTime().toMilliseconds()) + "/" + String (file.getSize());
+
+    const auto known = JSON::parse (instrumentLevelsFile());
+    if (const auto was = known.getProperty (path, var()); was.getProperty ("file", var()).toString() == stamp)
+    {
+        setSlotMatchDb (inputIndex, program, slot, (float) (double) was.getProperty ("matchDb", 0.0));
+        return;
+    }
+    if (matchPool == nullptr) matchPool = std::make_unique<ThreadPool> (ThreadPoolOptions().withThreadName ("level match").withNumberOfThreads (1).withDesiredThreadPriority (Thread::Priority::low));
+    matchPool->addJob ([this, here = std::weak_ptr<bool> (stillHere), file, path, stamp, inputIndex, program, slot]
+    {
+        const float dB = matchForInstrument (file);
+        MessageManager::callAsync ([this, here, path, stamp, inputIndex, program, slot, dB]
+        {
+            if (const auto h = here.lock(); h == nullptr || ! *h) return;
+            auto all = JSON::parse (instrumentLevelsFile());
+            if (all.getDynamicObject() == nullptr) all = var (new DynamicObject());
+            auto* one = new DynamicObject();
+            one->setProperty ("file", stamp);
+            one->setProperty ("matchDb", dB);
+            all.getDynamicObject()->setProperty (path, var (one));
+            instrumentLevelsFile().replaceWithText (JSON::toString (all));
+            if (! validInput (inputIndex)) return;
+            // Where it was added, or wherever it has moved to since: that one alone, and not if it was matched by hand meanwhile
+            const auto& now = setup.inputs[(size_t) inputIndex].programs[(size_t) program].slots;
+            auto isIt = [&] (int s) { return s >= 0 && s < (int) now.size() && now[(size_t) s].plugin.fileOrIdentifier == path && now[(size_t) s].matchDb == 0.0f; };
+            int at = slot;
+            if (! isIt (at)) for (at = (int) now.size(); --at >= 0 && ! isIt (at);) {}
+            if (at < 0) return;
+            setSlotMatchDb (inputIndex, program, at, dB);
+            notifyContent (inputIndex, program);
+        });
+    });
+}
 void Engine::setSlotOutChannel (int inputIndex, int program, int slotIndex, int channel)
 {
     if (! validInput (inputIndex) || ! validProgram (program)) return;
@@ -6050,6 +6162,7 @@ int Engine::shareSlot (int inputIndex, int program, int slotIndex)
     sd.soundName.clear();
     sd.soundFile.clear();
     sd.gainDb = 0.0f;
+    sd.matchDb = 0.0f;
     sd.pan = 0.0f;
     sd.effects.clear();
     sd.panelParams.clear();
@@ -6341,7 +6454,15 @@ bool Engine::captureEffects (int inputIndex, int program, int slot, std::vector<
     mappings.clear();
     for (const auto& m : defPtr->mappings)
         if (m.slot == slot && m.effect >= 0 && m.effect < (int) effects.size()) mappings.push_back (m);
-    if (panel != nullptr) *panel = getPanel (inputIndex, program, slot);
+    if (panel != nullptr)
+    {
+        // The set goes without the sound's instruments: a knob that turned only those stays behind
+        *panel = getPanel (inputIndex, program, slot);
+        panel->erase (std::remove_if (panel->begin(), panel->end(), [] (const PanelKnob& k)
+        {
+            return ! k.targets.empty() && std::all_of (k.targets.begin(), k.targets.end(), [] (const PanelKnob::Target& t) { return t.instrument() >= 0; });
+        }), panel->end());
+    }
     return true;
 }
 
@@ -6380,8 +6501,11 @@ void Engine::removeEffect (int inputIndex, int program, int slot, int effect)
         return true;
     });
     chainDef->erase (chainDef->begin() + effect);
-    if (chainDef->empty())
-        def.panel.erase (std::remove_if (def.panel.begin(), def.panel.end(), [slot] (const PanelKnob& k) { return k.slot == slot; }), def.panel.end());
+    if (chainDef->empty())          // no effects left: its knobs go, but for one that turns an instrument
+        def.panel.erase (std::remove_if (def.panel.begin(), def.panel.end(), [slot] (const PanelKnob& k)
+        {
+            return k.slot == slot && std::none_of (k.targets.begin(), k.targets.end(), [] (const PanelKnob::Target& t) { return t.instrument() >= 0; });
+        }), def.panel.end());
 
     if (auto* rt = getLoaded (inputIndex, program))
     {
@@ -6934,6 +7058,11 @@ String Engine::replaceSlotPlugin (int inputIndex, int program, int slot, const P
     sd.state.reset();          // the old one's settings mean nothing to the new
     sd.soundName.clear();
     reloadPlugin (inputIndex, program, slot);
+    if (validInput (inputIndex))
+    {
+        setSlotMatchDb (inputIndex, program, slot, 0.0f);      // the old one's, too
+        matchSampledInstrument (inputIndex, program, slot);
+    }
     notifyContent (inputIndex, program);
     return {};
 }
@@ -7054,8 +7183,10 @@ void Engine::resolveMappings (ProgramRuntime& rt, const ProgramDef& def)
         bool first = true;
         for (const auto& t : k.targets)
         {
-            if (t.effect < 0 || t.effect >= (int) chain->size()) continue;
-            auto* node = (*chain)[(size_t) t.effect].get();
+            const int inst = t.instrument();
+            if (inst >= 0 ? inst >= (int) rt.slots.size() || t.isOnOff() : t.effect < 0 || t.effect >= (int) chain->size()) continue;
+            auto* node = inst >= 0 ? nullptr : (*chain)[(size_t) t.effect].get();
+            auto* plugin = inst >= 0 ? (rt.slots[(size_t) inst] != nullptr ? rt.slots[(size_t) inst]->plugin.get() : nullptr) : node->plugin.get();
             MappingRuntime mr;
             if (first) { mr.panelKnob = place; first = false; }
             mr.def.source = MappingDef::Source::CC;
@@ -7071,10 +7202,10 @@ void Engine::resolveMappings (ProgramRuntime& rt, const ProgramDef& def)
                 mr.builtIn = MappingRuntime::onOff;
                 mr.effectNode = node;
             }
-            else if (node->plugin != nullptr)
+            else if (plugin != nullptr)
             {
-                mr.plugin = node->plugin.get();
-                mr.paramIndex = panelParamIndex (*node->plugin, t);
+                mr.plugin = plugin;
+                mr.paramIndex = panelParamIndex (*plugin, t);
                 mr.resolveSteps();
             }
             resolved.push_back (mr);
@@ -7098,8 +7229,14 @@ void Engine::refreshRigPanelCCs()
 
 int Engine::panelTargetParam (int inputIndex, int program, int slot, const PanelKnob::Target& t) const
 {
-    if (auto* plugin = getPlugin (inputIndex, program, slot, t.effect)) return panelParamIndex (*plugin, t);
+    if (auto* plugin = panelTargetPlugin (inputIndex, program, slot, t)) return panelParamIndex (*plugin, t);
     return -1;
+}
+
+RemotePlugin* Engine::panelTargetPlugin (int inputIndex, int program, int slot, const PanelKnob::Target& t) const
+{
+    if (const int inst = t.instrument(); inst >= 0) return getPlugin (inputIndex, program, inst);
+    return t.effect >= 0 ? getPlugin (inputIndex, program, slot, t.effect) : nullptr;
 }
 
 void Engine::setPanel (int inputIndex, int program, int slot, const std::vector<PanelKnob>& knobs)
@@ -7120,7 +7257,12 @@ void Engine::setPanel (int inputIndex, int program, int slot, const std::vector<
         k.slot = slot;
         k.value = jlimit (0.0f, 1.0f, k.value);
         auto& ts = k.targets;
-        ts.erase (std::remove_if (ts.begin(), ts.end(), [&] (const PanelKnob::Target& t) { return t.effect < 0 || t.effect >= (int) chain->size(); }), ts.end());
+        ts.erase (std::remove_if (ts.begin(), ts.end(), [&] (const PanelKnob::Target& t)
+        {
+            // An instrument: any of the sound's on its own panel, its own on one instrument's
+            if (const int inst = t.instrument(); inst >= 0) return inst >= (int) def.slots.size() || (slot >= 0 && inst != slot) || t.isOnOff();
+            return t.effect < 0 || t.effect >= (int) chain->size();
+        }), ts.end());
         put = all.insert (put, k) + 1;
     }
     if (auto* rt = getLoaded (inputIndex, program)) { const ScopedLock sl (lock); resolveMappings (*rt, def); }
@@ -7179,7 +7321,7 @@ void Engine::setPanelKnob (int inputIndex, int program, int slot, int knob, floa
             }
             continue;
         }
-        if (auto* plugin = getPlugin (inputIndex, program, slot, t.effect))
+        if (auto* plugin = panelTargetPlugin (inputIndex, program, slot, t))
         {
             const int index = panelParamIndex (*plugin, t);
             if (index >= 0) plugin->setParameterValue (index, jlimit (0.0f, 1.0f, t.at (v)), 100);
@@ -8816,7 +8958,8 @@ bool Engine::applyMappings (ProgramRuntime& prog, const MidiMessage& m)
         auto taken = [&] (float norm, float now, int steps) -> float
         {
             const float span = map.def.maxValue - map.def.minValue;
-            if (map.def.source != MappingDef::Source::CC || std::abs (span) < 1.0e-4f) return norm;
+            const bool pedal = map.def.number >= 64 && map.def.number <= 69;      // sustain and its kind: up or down, with nowhere to wait
+            if (map.def.source != MappingDef::Source::CC || pedal || std::abs (span) < 1.0e-4f) return norm;
             return map.takeover.move (norm, (now - map.def.minValue) / span, perf::takeoverTolerance (steps), mode, ms);
         };
         auto moved = [&] (float norm)        // the knob on the screen goes where the controller put it
@@ -9171,7 +9314,23 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
            in a moment for an ordinary change (no click), over the part's
            fade time when a part asked for one. A sound that was not playing
            starts where it should be. */
-        const float target = slot->enabled.load() ? slot->gain.load() : 0.0f;
+        if (const int l = slot->listening.load (std::memory_order_acquire); l == SlotRuntime::asked || l == SlotRuntime::on)
+        {
+            if (l == SlotRuntime::asked)
+            {
+                slot->heard.prepare (sampleRate);
+                int was = SlotRuntime::asked;
+                slot->listening.compare_exchange_strong (was, SlotRuntime::on);
+            }
+            slot->heard.add (stereo.getReadPointer (0), stereo.getReadPointer (1), numSamples);
+            slot->listenedTenths.store (slot->heard.tenthsHeard(), std::memory_order_relaxed);
+            if (slot->heard.tenthsHeard() >= matchTenths)
+            {
+                int was = SlotRuntime::on;
+                slot->listening.compare_exchange_strong (was, SlotRuntime::finished, std::memory_order_release);
+            }
+        }
+        const float target = slot->enabled.load() ? slot->gain.load() * slot->match.load (std::memory_order_relaxed) : 0.0f;
         if (slot->shownGain < 0.0f || mixNowMs - slot->mixedAtMs > 1)
             slot->shownGain = slot->glideTarget = target;
         slot->mixedAtMs = mixNowMs;

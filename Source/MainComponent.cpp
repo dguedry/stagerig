@@ -1024,8 +1024,12 @@ public:
         addBtn.setVisible (! isMidi());
         addBtn.onClick = [this] { showAddMenu(); };
         // Keeping and sharing what is here, in plain sight beside Add: shown once there is an effect to keep
+        addChildComponent (knobsBtn);
         addChildComponent (keepBtn);
         addChildComponent (shareBtn);
+        knobsBtn.setTooltip (slot < 0 ? "Make knobs and switches of your own: each turns settings of these effects, or of the sound's instruments"
+                                      : "Make knobs and switches of your own: each turns settings of this instrument or of its effects");
+        knobsBtn.onClick = [this] { const auto a = address(); owner.editPanel (a.first, a.second, slot); };
         keepBtn.setTooltip ("Keep these effects as they are set, with their knobs, under a name: Add effect > Ready effects then puts them anywhere");
         shareBtn.setTooltip ("Share these effects, as they are set and with their knobs, with other players in the community library");
         keepBtn.onClick  = [this] { const auto a = address(); owner.keepEffects (a.first, a.second, slot); };
@@ -1078,6 +1082,12 @@ public:
         for (size_t i = 0; i < knobs.size(); ++i) controls[i]->show (knobs[i], effects);
         bool anyPlugin = false;
         for (const auto& e : effects) anyPlugin = anyPlugin || e.kind == EffectDef::Kind::plugin;
+        // The sound's own row has it for its instruments too, effects or none
+        bool anyInstrument = false;
+        if (slot < 0 && ! isMidi())
+            if (const auto* def = engine.programAt (inputIndex, program))
+                for (const auto& sd : def->slots) anyInstrument = anyInstrument || sd.isPlugin();
+        knobsBtn.setVisible (! isMidi() && (anyPlugin || anyInstrument));
         keepBtn.setVisible (anyPlugin && ! isMidi());
         shareBtn.setVisible (anyPlugin && ! isMidi());
         lit.clear();
@@ -1105,7 +1115,8 @@ public:
         addBtn.setBounds (last.removeFromRight (110));
         last.removeFromRight (6);
         if (shareBtn.isVisible()) { shareBtn.setBounds (last.removeFromRight (70)); last.removeFromRight (6); }
-        if (keepBtn.isVisible())  keepBtn.setBounds (last.removeFromRight (70));
+        if (keepBtn.isVisible())  { keepBtn.setBounds (last.removeFromRight (70)); last.removeFromRight (6); }
+        if (knobsBtn.isVisible()) knobsBtn.setBounds (last.removeFromRight (76));
     }
 
     void paint (Graphics& g) override
@@ -1174,14 +1185,17 @@ private:
             turns.clear();
             for (const auto& t : k.targets)
             {
-                const auto effect = isPositiveAndBelow (t.effect, (int) effects.size()) ? effects[(size_t) t.effect].displayName() : String ("?");
+                const auto a = chain.address();
+                const auto* def = t.instrument() >= 0 ? chain.engine.programAt (a.first, a.second) : nullptr;
+                const auto effect = def != nullptr && t.instrument() < (int) def->slots.size() ? def->slots[(size_t) t.instrument()].displayName()
+                                  : isPositiveAndBelow (t.effect, (int) effects.size()) ? effects[(size_t) t.effect].displayName() : String ("?");
                 what.add (effect + ": " + (t.isOnOff() ? String ("on / off") : t.paramName));
                 if (std::find (turns.begin(), turns.end(), t.effect) == turns.end()) turns.push_back (t.effect);
             }
             caption.setText (what.isEmpty() ? String ("turns nothing yet")
                              : what.size() <= 2 ? what.joinIntoString ("\n")
                              : what[0] + "\nand " + String (what.size() - 1) + " more", dontSendNotification);
-            const auto tip = k.name + (what.isEmpty() ? String (": turns nothing yet (+ Add effect... > Knobs for these effects...)") : " turns  " + what.joinIntoString (",  "))
+            const auto tip = k.name + (what.isEmpty() ? String (": turns nothing yet (Knobs... gives it something)") : " turns  " + what.joinIntoString (",  "))
                              + (k.cc > 0 ? "   [CC " + String (k.cc) + "]" : String());
             if (isSwitch) { toggle.setToggleState (k.value >= 0.5f, dontSendNotification); toggle.setTooltip (tip); }
             else          { if (! slider.isMouseButtonDown()) slider.setValue (k.value, dontSendNotification); slider.setTooltip (tip); }
@@ -1651,8 +1665,10 @@ private:
             readyMenu.addItem (openFileId, "Open an effects file...");
             readyMenu.addItem (libraryId, "Community library...  (effects other players shared, and sharing yours)");
             anyHere = any;
+            if (const auto* def = engine.programAt (a0.first, a0.second); def != nullptr && slot < 0)
+                for (const auto& sd : def->slots) anyHere = anyHere || sd.isPlugin();
         }
-        const String knobsItem ("Knobs for these effects...  (one knob or switch of your own turning several settings)");
+        const String knobsItem ("Knobs of your own...  (one knob or switch turning several settings)");
         if (! slotChain)
         {
             menu.addSubMenu ("Ready effects", readyMenu);
@@ -1772,7 +1788,7 @@ private:
     int slot;
     TextButton addBtn { "+ Add effect..." };
     std::vector<std::unique_ptr<Row>> rows;
-    TextButton keepBtn { "Keep..." }, shareBtn { "Share..." };
+    TextButton knobsBtn { "Knobs..." }, keepBtn { "Keep..." }, shareBtn { "Share..." };
     std::vector<std::unique_ptr<PanelControl>> controls;
     Rectangle<int> panelBox;
     std::vector<int> lit;
@@ -2288,6 +2304,8 @@ public:
             name.setInterceptsMouseClicks (false, false);
             icon.setInterceptsMouseClicks (false, false);
             addAndMakeVisible (gain);
+            addAndMakeVisible (matchBtn);
+            matchBtn.onClick = [this] { matchClicked(); };
             addAndMakeVisible (transpose);
             addAndMakeVisible (keyRange);
             addAndMakeVisible (outCh);
@@ -2525,6 +2543,9 @@ public:
                 name.setTooltip (error.isNotEmpty() ? error : "File: " + def.plugin.fileOrIdentifier);
             }
             gain.setValue (def.gainDb, dontSendNotification);
+            const String matched = def.matchDb == 0.0f ? String ("as it comes") : "turned " + String (def.matchDb > 0.0f ? "up " : "down ") + String (std::abs (def.matchDb), 1) + " dB";
+            matchBtn.setColour (TextButton::buttonColourId, def.matchDb != 0.0f ? accentDim : bgRaised);
+            matchBtn.setTooltip ("Brings this instrument to the same loudness as your other sounds, whatever its level here says: click, then play for a few seconds. Now: " + matched + ".");
             transpose.setValue (def.transpose, dontSendNotification);
             keyRange.setMinAndMaxValues (def.lowKey, def.highKey, dontSendNotification);
             updateKeyCaption();
@@ -2609,6 +2630,7 @@ public:
                 noAudioNote.setVisible (none);
                 resized();
             }
+            matchBtn.setVisible (! noAudio && ! shared && ! inputSlot);
             chain.setNotesOnly (noAudio);
             chain.setVisible (! shared);
             knobsBtn.setVisible (def.isPlugin());
@@ -2687,6 +2709,7 @@ public:
             else if (showsOutput)
             {
                 column (16, gainCap, gain);
+                { auto g = gain.getBounds(); matchBtn.setBounds (g.removeFromRight (48)); gain.setBounds (g.withTrimmedRight (2)); }
                 column (10, panCap, pan);
                 column (11, transposeCap, transpose);
                 column (20, inChCap, inCh);
@@ -2697,6 +2720,7 @@ public:
             else
             {
                 column (20, gainCap, gain);
+                { auto g = gain.getBounds(); matchBtn.setBounds (g.removeFromRight (48)); gain.setBounds (g.withTrimmedRight (2)); }
                 column (12, panCap, pan);
                 column (14, transposeCap, transpose);
                 column (27, inChCap, inCh);
@@ -2719,6 +2743,26 @@ public:
                 midiChain.setBounds (r.removeFromTop (mh).withTrimmedLeft (24).withTrimmedBottom (2));
             if (noAudio) noAudioNote.setBounds (r.removeFromTop (20).withTrimmedLeft (24));
             chain.setBounds (r.withTrimmedLeft (24));
+        }
+
+        /** Match: at once when it is as it comes; one already matched can be matched again or put back. */
+        void matchClicked()
+        {
+            auto& o = panel.owner;
+            const int in = o.getSelectedInput(), prog = o.getEditedProgram();
+            if (slotDef.matchDb == 0.0f || panel.engine.levelMatch().input >= 0) { o.matchLevel (in, prog, index); return; }
+            PopupMenu m;
+            m.addSectionHeader ("Turned " + String (slotDef.matchDb > 0.0f ? "up " : "down ") + String (std::abs (slotDef.matchDb), 1) + " dB to match your other sounds");
+            m.addItem (1, "Match it again  (play for a few seconds)");
+            m.addItem (2, "Leave it as it comes");
+            m.showMenuAsync (PopupMenu::Options().withTargetComponent (matchBtn), [self = SafePointer<SlotRow> (this), &o, in, prog, index = index] (int r)
+            {
+                if (self == nullptr || r == 0) return;
+                if (r == 1) { o.matchLevel (in, prog, index); return; }
+                self->panel.engine.setSlotMatchDb (in, prog, index, 0.0f);
+                o.markDirty();
+                self->panel.refresh();
+            });
         }
 
         /** The button says whether a curve is drawn; the bar bends it either way. */
@@ -2899,6 +2943,7 @@ public:
         ImageComponent icon;
         ToggleButton enabled;
         Label name;
+        TextButton matchBtn { "Match" };
         TextButton curveBtn { "Draw..." };
         bool curveDrawn = false;                    // the bar's text: "drawn curve" in the middle, not "linear"
         Slider gain, transpose, pan, velCurve, keyRange { Slider::TwoValueHorizontal, Slider::NoTextBox }, velRange { Slider::TwoValueHorizontal, Slider::NoTextBox };
@@ -7911,6 +7956,12 @@ public:
                         if ((*chain)[(size_t) e].kind == EffectDef::Kind::plugin && engine.isPluginAlive (address, program, slot, e)
                             && (wanted.empty() || wanted.count (e) > 0))
                             owner.openPluginEditor (address, program, slot, e);
+            // And the instruments': the ones it turns, or the one instrument this is for
+            if (const auto* def = engine.programAt (address, program))
+                for (int s = 0; s < (int) def->slots.size(); ++s)
+                    if (def->slots[(size_t) s].isPlugin() && engine.isPluginAlive (address, program, s)
+                        && (wanted.count (PanelKnob::Target::instrumentTarget (s)) > 0 || (wanted.empty() && s == slot)))
+                        owner.openPluginEditor (address, program, s, -1);
         };
         view.setViewedComponent (&list, false);
         view.setScrollBarsShown (true, false);
@@ -8111,6 +8162,10 @@ private:
 
     String effectName (int effect) const
     {
+        PanelKnob::Target t;
+        t.effect = effect;
+        if (const auto* def = engine.programAt (address, program); def != nullptr && t.instrument() >= 0)
+            return t.instrument() < (int) def->slots.size() ? def->slots[(size_t) t.instrument()].displayName() : String ("?");
         if (const auto* def = engine.programAt (address, program))
             if (const auto* chain = def->chainFor (slot); chain != nullptr && effect >= 0 && effect < (int) chain->size())
                 return (*chain)[(size_t) effect].plugin.name;
@@ -8212,7 +8267,7 @@ private:
         auto* k = now();
         if (k == nullptr || index < 0 || index >= (int) k->targets.size()) return {};
         const auto& t = k->targets[(size_t) index];
-        if (auto* plugin = engine.getPlugin (address, program, slot, t.effect))
+        if (auto* plugin = engine.panelTargetPlugin (address, program, slot, t))
             if (const int i = engine.panelTargetParam (address, program, slot, t); i >= 0)
                 return plugin->parameterText (i, v);
         return {};
@@ -8223,7 +8278,7 @@ private:
         auto* k = now();
         if (k == nullptr || index < 0 || index >= (int) k->targets.size()) return false;
         const auto& t = k->targets[(size_t) index];
-        if (auto* plugin = engine.getPlugin (address, program, slot, t.effect))
+        if (auto* plugin = engine.panelTargetPlugin (address, program, slot, t))
             if (const int i = engine.panelTargetParam (address, program, slot, t); i >= 0)
                 return plugin->parameterValueForText (i, text, v);
         return false;
@@ -8234,7 +8289,7 @@ private:
         auto* k = now();
         if (k == nullptr || index < 0 || index >= (int) k->targets.size()) return false;
         const auto& t = k->targets[(size_t) index];
-        if (auto* plugin = engine.getPlugin (address, program, slot, t.effect))
+        if (auto* plugin = engine.panelTargetPlugin (address, program, slot, t))
             if (const int i = engine.panelTargetParam (address, program, slot, t); i >= 0)
                 return plugin->fetchParameterValue (i, v);
         owner.showStatus ("That plugin is not answering: Reload on its row.");
@@ -8248,6 +8303,22 @@ private:
         if (chain == nullptr || now() == nullptr) return;
         constexpr int perEffect = 100000;
         PopupMenu m;
+        // The instruments first, numbered after the effects: any in the sound on its own row, the one on an instrument's
+        std::vector<int> instruments;
+        for (int s = 0; s < (int) def->slots.size(); ++s)
+            if (def->slots[(size_t) s].isPlugin() && (slot < 0 || s == slot)) instruments.push_back (s);
+        const int firstInstrument = (int) chain->size();
+        for (int n = 0; n < (int) instruments.size(); ++n)
+        {
+            PopupMenu sub;
+            int listed = 0;
+            if (auto* plugin = engine.getPlugin (address, program, instruments[(size_t) n]))
+                for (const auto& p : plugin->getParameters())
+                    if (p.midiController < 0 && p.index + 2 < perEffect) { sub.addItem (2 + p.index + (firstInstrument + n) * perEffect, p.name.isNotEmpty() ? p.name : p.id); ++listed; }
+            if (listed == 0) sub.addItem (-1, "It offers no settings to turn from outside its window", false);
+            m.addSubMenu (def->slots[(size_t) instruments[(size_t) n]].displayName(), sub);
+        }
+        if (! instruments.empty() && ! chain->empty()) m.addSeparator();
         for (int e = 0; e < (int) chain->size(); ++e)
         {
             if ((*chain)[(size_t) e].kind != EffectDef::Kind::plugin) continue;
@@ -8259,16 +8330,21 @@ private:
                     if (p.index + 2 < perEffect) sub.addItem (2 + p.index + e * perEffect, p.name.isNotEmpty() ? p.name : p.id);
             m.addSubMenu ((*chain)[(size_t) e].plugin.name, sub);
         }
-        m.showMenuAsync (PopupMenu::Options().withTargetComponent (&addBtn), [self = SafePointer<PanelEditor> (this)] (int r)
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (&addBtn), [self = SafePointer<PanelEditor> (this), instruments, firstInstrument] (int r)
         {
             if (self == nullptr || r <= 0) return;
             auto* k = self->now();
             if (k == nullptr) return;
             PanelKnob::Target t;
             t.effect = (r - 1) / perEffect;
+            if (t.effect >= firstInstrument)
+            {
+                if (t.effect - firstInstrument >= (int) instruments.size()) return;
+                t.effect = PanelKnob::Target::instrumentTarget (instruments[(size_t) (t.effect - firstInstrument)]);
+            }
             const int which = (r - 1) % perEffect;
             if (which == 0) { t.paramId = "#on"; t.paramName = "on / off"; t.minValue = 0.0f; t.maxValue = 1.0f; }
-            else if (auto* plugin = self->engine.getPlugin (self->address, self->program, self->slot, t.effect))
+            else if (auto* plugin = self->engine.panelTargetPlugin (self->address, self->program, self->slot, t))
             {
                 for (const auto& p : plugin->getParameters())
                     if (p.index == which - 1) { t.paramId = p.id; t.paramName = p.name.isNotEmpty() ? p.name : p.id; }
@@ -8293,7 +8369,7 @@ private:
     std::vector<PanelKnob> knobs;
     int current = -1;
     ComboBox knobBox, ccBox;
-    TextButton newKnobBtn { "New knob" }, newSwitchBtn { "New switch" }, removeBtn { "Remove" }, addBtn { "+ Add a setting it turns..." }, windowsBtn { "Open the effects' windows" };
+    TextButton newKnobBtn { "New knob" }, newSwitchBtn { "New switch" }, removeBtn { "Remove" }, addBtn { "+ Add a setting it turns..." }, windowsBtn { "Open their windows" };
     Label nameLabel, ccLabel, turnsLabel, hint, tryLabel;
     TextEditor nameEd;
     Slider trySlider;
@@ -8302,14 +8378,44 @@ private:
     std::vector<std::unique_ptr<TargetRow>> targetRows;
 };
 
+void MainComponent::matchLevel (int input, int program, int slot)
+{
+    if (engine.levelMatch().input >= 0) { engine.cancelLevelMatch(); showStatus ("Stopped listening: the level is as it was."); return; }
+    const auto* def = engine.programAt (input, program);
+    if (def == nullptr || slot < 0 || slot >= (int) def->slots.size()) return;
+    if (! engine.startLevelMatch (input, program, slot)) { showStatus ("That instrument is not loaded yet: try again in a moment."); return; }
+    followLevelMatch (def->slots[(size_t) slot].displayName(), 0);
+}
+
+/** Four times a second: how much of the playing it has heard, and the level once it has enough. */
+void MainComponent::followLevelMatch (const String& name, int ticks)
+{
+    const auto m = engine.levelMatch();
+    if (m.input < 0) return;                    // stopped, or the instrument went
+    if (m.done)
+    {
+        engine.setSlotMatchDb (m.input, m.program, m.slot, m.matchDb);
+        markDirty();
+        if (slotsPanel != nullptr) slotsPanel->refresh();
+        showStatus (name + (std::abs (m.matchDb) < 0.05f ? String (" is as loud as your other sounds already.")
+                                                         : " is turned " + String (m.matchDb > 0.0f ? "up " : "down ") + String (std::abs (m.matchDb), 1) + " dB to match your other sounds. Its level is still yours to set."));
+        return;
+    }
+    if (ticks > 240) { engine.cancelLevelMatch(); showStatus ("Nothing more was played, so " + name + " is as it was."); return; }
+    showStatus ("Play " + name + " the way you would in a song... " + String (roundToInt (m.heard * 100.0f)) + " %   (Match again to stop)");
+    Timer::callAfterDelay (250, [self = SafePointer<MainComponent> (this), name, ticks] { if (self != nullptr) self->followLevelMatch (name, ticks + 1); });
+}
+
 void MainComponent::editPanel (int address, int program, int slot)
 {
     const auto* def = engine.programAt (address, program);
     const auto* chain = def != nullptr ? def->chainFor (slot) : nullptr;
-    if (chain == nullptr || chain->empty()) { showStatus ("Add an effect first: the knobs are for the effects here."); return; }
+    if (chain == nullptr) return;
+    const bool anyInstrument = std::any_of (def->slots.begin(), def->slots.end(), [] (const SlotDef& s) { return s.isPlugin(); });
+    if (chain->empty() && ! anyInstrument) { showStatus ("Add an instrument or an effect first: the knobs turn their settings."); return; }
     auto* content = new PanelEditor (engine, *this, address, program, slot);
     content->setSize (700, 430);
-    perf::theme::launchDialog (content, "Knobs for these effects", 0, 0);
+    perf::theme::launchDialog (content, "Knobs of your own", 0, 0);
 }
 
 void MainComponent::keepEffects (int address, int program, int slot)

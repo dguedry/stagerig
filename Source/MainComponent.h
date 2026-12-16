@@ -102,6 +102,9 @@ public:
     void keepEffects (int address, int program, int slot);
     /** The window where a chain's own knobs and switches are made (PanelKnob). */
     void editPanel (int address, int program, int slot);
+    /** Listens to an instrument as it is played and sets what brings it to the loudness of the others. Called again: stops. */
+    void matchLevel (int input, int program, int slot);
+    void followLevelMatch (const juce::String& name, int ticks);
     void addReadyEffects (int address, int program, int slot, const juce::File&);
     /** The community library's sets of effects, for that chain (LibraryWindow, Context::effects). */
     void showEffectsLibrary (int address, int program, int slot, bool shareNow = false);

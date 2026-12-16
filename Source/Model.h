@@ -114,6 +114,7 @@ struct SlotDef
     juce::String soundFile;
     bool enabled = true;
     float gainDb = 0.0f;
+    float matchDb = 0.0f;             // what brings it to the loudness of other sounds (Loudness.h), under the level the player sets
     int transpose = 0;                // semitones
     int lowKey = 0, highKey = 127;    // key zone
     int lowVelocity = 1, highVelocity = 127;   // note-ons outside are dropped (velocity layers)
@@ -274,8 +275,8 @@ struct MappingDef
 };
 
 /** A knob or a switch of a chain's own panel: one control, named by the
-    player, that turns one or more settings of the chain's effects at once,
-    each over its own range -- "Process" raising an EQ's high shelf and an
+    player, that turns one or more settings of the chain's effects, and of the
+    instruments before them, at once, each over its own range -- "Process" raising an EQ's high shelf and an
     exciter's amount together; "In/Out" switching both off. It is drawn under
     the chain, travels with the chain when it is kept as ready effects, and a
     keyboard's knob or pedal can be given to it. */
@@ -283,11 +284,15 @@ struct PanelKnob
 {
     struct Target
     {
-        int effect = 0;                   // index into the chain
+        int effect = 0;                   // index into the chain, or instrumentTarget (a slot): the instrument there
         juce::String paramId;             // the plugin's parameter; "#on" is the effect itself, on from half way up
         juce::String paramName;           // for display, and to find it when the id does not
         float minValue = 0.0f, maxValue = 1.0f;   // where the control's two ends put it (max below min turns it the other way)
         bool isOnOff() const { return paramId == "#on"; }
+        static constexpr int instrumentBase = -1000;
+        static int instrumentTarget (int slotIndex) { return instrumentBase - slotIndex; }
+        /** The slot whose instrument it turns, or -1: one of the chain's effects. */
+        int instrument() const { return effect <= instrumentBase ? instrumentBase - effect : -1; }
         float at (float v) const { return minValue + (maxValue - minValue) * juce::jlimit (0.0f, 1.0f, v); }
     };
 

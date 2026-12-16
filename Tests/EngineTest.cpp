@@ -1,6 +1,7 @@
 // Headless integration test: loads a real LV2 instrument, routes MIDI through the
 // engine and checks audio, program changes, mappings and learn.
 #include <cstring>
+#include "../Source/Loudness.h"
 #include "Engine.h"
 #include "TempoDetect.h"
 #include "Stretch.h"
@@ -455,6 +456,267 @@ static void knowPackPlugins (PluginHost& host, const String& packDir)
     host.preferPackPlugins();
 }
 
+/** setBfree publishes no parameters: the plugin process makes its controllers into some
+    (MidiControls.h). Turned, they must be heard, be saved, and be read back when the organ
+    is moved by something else -- and a panel knob must turn an instrument and an effect
+    together. Skipped where the organ is not installed. STAGERIG_TEST_ORGAN=1 runs only this. */
+static void checkOrganControls()
+{
+    const File scratch = File::getSpecialLocation (File::tempDirectory).getChildFile ("StageRigOrganTest-" + String (Time::currentTimeMillis()));
+    scratch.createDirectory();
+    struct Cleanup { File d; ~Cleanup() { d.deleteRecursively(); } } cleanup { scratch };
+    PropertiesFile::Options opts;
+    opts.applicationName = "StageRigOrganTest";
+    opts.filenameSuffix = "settings";
+    PropertiesFile settings (scratch.getChildFile ("test.settings"), opts);
+    builtPluginsPack();
+    PluginHost host (settings);
+    auto find = [&host] (const String& uri)
+    {
+        OwnedArray<PluginDescription> types;
+        for (auto* f : host.getFormatManager().getFormats())
+            if (f->getName() == "LV2") f->findAllTypesForFile (types, uri);
+        return types.isEmpty() ? PluginDescription() : *types[0];
+    };
+    const auto organ = find ("http://gareus.org/oss/lv2/b_synth"), whirl = find ("http://gareus.org/oss/lv2/b_whirl#extended");
+    if (organ.name.isEmpty() || whirl.name.isEmpty()) { std::printf ("     (setBfree or x42 Whirl not installed: organ controls not checked)\n"); return; }
+
+    Engine engine (host, settings, /*startAudioDevice*/ false);
+    auto settle = [&engine] { pump (30); for (const auto t0 = Time::getMillisecondCounterHiRes(); engine.hasPendingLoads() && Time::getMillisecondCounterHiRes() - t0 < 60000.0;) pump (20); };
+    ProgramDef def;
+    def.name = "Organ";
+    SlotDef sd; sd.plugin = organ; def.slots.push_back (sd);
+    EffectDef ed; ed.plugin = whirl; def.effects.push_back (ed);
+    engine.replaceProgram (0, 0, def);
+    engine.selectProgram (0, 0);
+    settle();
+    auto* o = engine.getPlugin (0, 0, 0);
+    auto* w = engine.getPlugin (0, 0, -1, 0);
+    CHECK (o != nullptr && w != nullptr);
+    if (o == nullptr || w == nullptr) return;
+    std::printf ("     organ: %d controls; Whirl: %d\n", (int) o->getParameters().size(), (int) w->getParameters().size());
+    CHECK (o->getParameters().size() == 34 && w->getParameters().size() > 30);
+    auto at = [&] (RemotePlugin* p, const String& id) { float v = -1.0f; p->fetchParameterValue (p->findParameterIndex (id), v); return v; };
+    auto named = [] (RemotePlugin* p, const String& n) { for (const auto& i : p->getParameters()) if (i.name == n) return i; return ParamInfo(); };
+    CHECK (o->parameterText (o->findParameterIndex ("upper.drawbar16"), 1.0f) == "8");
+    CHECK (o->parameterText (o->findParameterIndex ("vibrato.knob"), 1.0f) == "C3");
+    CHECK (std::abs (at (o, "reverb.mix") - 0.1f) < 0.02f);        // read from the organ: its own default
+    auto level = [&]
+    {
+        engine.injectMidi (0, MidiMessage::noteOn (1, 60, (uint8) 100));
+        render (engine, 20);
+        const float peak = render (engine, 20);
+        engine.injectMidi (0, MidiMessage::noteOff (1, 60));
+        render (engine, 40);
+        return peak;
+    };
+    const char* bars[] = { "16", "513", "8", "4", "223", "2", "135", "113", "1" };
+    auto all = [&] (float v) { for (const char* b : bars) CHECK (o->setParameterValue (o->findParameterIndex (String ("upper.drawbar") + b), v)); render (engine, 4); pump (50); render (engine, 8); };
+    level(); pump (300); level();       // it goes on setting itself up for its first moments, its default drawbars with it
+    all (0.0f);
+    const float shut = level();
+    all (1.0f);
+    const float out = level();
+    std::printf ("     organ: peak %.4f with the drawbars in, %.4f with them out\n", shut, out);
+    CHECK (out > 0.02f && shut < out * 0.1f);
+    CHECK (at (o, "upper.drawbar8") > 0.99f);
+
+    // Saved, and back where it was
+    MemoryBlock state;
+    CHECK (o->setParameterValue (o->findParameterIndex ("upper.drawbar8"), 0.5f));
+    CHECK (o->setParameterValue (o->findParameterIndex ("rotary.speed-preset"), 1.0f));
+    render (engine, 4);
+    CHECK (o->getState (state, 5000));
+    all (0.0f);
+    CHECK (o->setParameterValue (o->findParameterIndex ("rotary.speed-preset"), 0.0f));
+    render (engine, 4);
+    CHECK (at (o, "upper.drawbar8") < 0.01f && at (o, "rotary.speed-preset") < 0.01f);
+    CHECK (o->setState (state));
+    render (engine, 10); pump (300); render (engine, 10);
+    std::printf ("     organ: drawbar 8' kept at 0.5 came back as %.3f, Leslie %.1f\n", at (o, "upper.drawbar8"), at (o, "rotary.speed-preset"));
+    CHECK (std::abs (at (o, "upper.drawbar8") - 0.5f) < 0.01f && at (o, "rotary.speed-preset") > 0.99f);
+    // Moved by a controller of its own, as its window would: known all the same
+    engine.injectMidi (0, MidiMessage::controllerEvent (1, 72, 0));
+    render (engine, 4);
+    CHECK (at (o, "upper.drawbar8") > 0.99f);
+
+    // A saved organ comes back as it was saved when its sound is loaded again, before any of it has been played
+    {
+        auto again = engine.getSetup().inputs[0].programs[0];
+        again.slots[0].state = state;
+        again.panel.clear();
+        engine.replaceProgram (0, 2, again);
+        engine.selectProgram (0, 2);
+        settle();
+        auto* loaded = engine.getPlugin (0, 2, 0);
+        CHECK (loaded != nullptr);
+        if (loaded != nullptr)
+        {
+            std::printf ("     organ: loaded again, drawbar 8' at %.3f, Leslie %.1f\n", at (loaded, "upper.drawbar8"), at (loaded, "rotary.speed-preset"));
+            MemoryBlock now;
+            CHECK (loaded->getState (now, 5000) && now.toString().contains ("M rotary.speed-preset=1"));
+            CHECK (std::abs (at (loaded, "upper.drawbar8") - 0.5f) < 0.01f && at (loaded, "upper.drawbar1") > 0.99f);
+        }
+        engine.selectProgram (0, 0);
+        settle();
+    }
+
+    // STAGERIG_TEST_ORGAN_SOUND=/a/file: a ready organ sound through the Whirl, whose speed the wheel and the pedal turn
+    if (const char* f = std::getenv ("STAGERIG_TEST_ORGAN_SOUND"); f != nullptr && *f != 0)
+    {
+        host.getKnownPlugins().addType (organ);
+        host.getKnownPlugins().addType (whirl);
+        ProgramDef ready; StringArray left; String wrong;
+        CHECK (SoundFiles::read (File (f), scratch, host, ready, left, wrong) && left.isEmpty());
+        engine.replaceProgram (0, 1, ready);
+        engine.selectProgram (0, 1);
+        settle(); pump (300); render (engine, 40);
+        auto* organ2 = engine.getPlugin (0, 1, 0); auto* whirl2 = engine.getPlugin (0, 1, -1, 0);
+        CHECK (organ2 != nullptr && whirl2 != nullptr);
+        if (organ2 != nullptr && whirl2 != nullptr)
+        {
+            auto cc = [&] (int n, int v) { engine.injectMidi (0, MidiMessage::controllerEvent (1, n, v)); render (engine, 4); pump (50); render (engine, 4); return at (whirl2, "sym:rt_speed"); };
+            const float rest = at (whirl2, "sym:rt_speed"), wheel0 = cc (1, 0), wheel = cc (1, 127), back = cc (1, 0), pedal = cc (64, 127), up = cc (64, 0);
+            std::printf ("     %s: Whirl speed %.2f; wheel down %.2f, up %.2f, down %.2f; pedal %.2f, let go %.2f; 4' at %.2f; panel of %d, its first knob's targets %d %d\n", ready.name.toRawUTF8(), rest, wheel0, wheel, back, pedal, up,
+                         at (organ2, "upper.drawbar4"), (int) ready.panel.size(), (int) engine.getPanel (0, 1, -1)[0].targets.size(), (int) engine.getPanel (0, 1, -1)[1].targets.size());
+            CHECK (std::abs (rest - 0.5f) < 0.01f && wheel > 0.99f && std::abs (back - 0.5f) < 0.01f && pedal > 0.99f && std::abs (up - 0.5f) < 0.01f);
+            const float peak = level();
+            std::printf ("     a note of it: %.4f\n", peak);
+            CHECK (peak > 0.01f);
+        }
+        engine.selectProgram (0, 0);
+        settle();
+    }
+
+    /* One knob of the player's, on CC 22: the organ's drawbar and the Whirl's horn together. */
+    const auto horn = named (w, "Horn Level");
+    CHECK (horn.id.isNotEmpty());
+    PanelKnob k;
+    k.name = "Bright"; k.cc = 23;
+    PanelKnob::Target a, b;
+    a.effect = PanelKnob::Target::instrumentTarget (0); a.paramId = "upper.drawbar1"; a.paramName = "Upper drawbar 1'"; a.minValue = 0.0f; a.maxValue = 1.0f;
+    b.effect = 0; b.paramId = horn.id; b.paramName = horn.name; b.minValue = 0.2f; b.maxValue = 0.8f;
+    k.targets = { a, b };
+    engine.setPanel (0, 0, -1, { k });
+    CHECK (engine.getPanel (0, 0, -1).size() == 1 && engine.getPanel (0, 0, -1)[0].targets.size() == 2);
+    engine.setPanelKnob (0, 0, -1, 0, 1.0f);
+    render (engine, 4);
+    CHECK (at (o, "upper.drawbar1") > 0.99f && std::abs (at (w, horn.id) - 0.8f) < 0.02f);
+    engine.injectMidi (0, MidiMessage::controllerEvent (1, 23, 127));       // picked up where it stands, as a real knob is
+    render (engine, 4);
+    engine.injectMidi (0, MidiMessage::controllerEvent (1, 23, 0));
+    render (engine, 4);
+    std::printf ("     one knob from CC 23: drawbar %.2f, horn %.2f\n", at (o, "upper.drawbar1"), at (w, horn.id));
+    CHECK (at (o, "upper.drawbar1") < 0.01f && std::abs (at (w, horn.id) - 0.2f) < 0.02f);
+    const auto round = ProgramDef::fromVar (engine.getSetup().inputs[0].programs[0].toVar());
+    CHECK (round.panel.size() == 1 && round.panel[0].targets.size() == 2 && round.panel[0].targets[0].instrument() == 0);
+    // Kept as a set of effects it keeps its effect; an instrument in front goes, and the knob follows its own down
+    std::vector<EffectDef> fx; std::vector<MappingDef> maps; std::vector<PanelKnob> kept;
+    CHECK (engine.captureEffects (0, 0, -1, fx, maps, &kept) && kept.size() == 1);
+    String err;
+    CHECK (engine.addSlot (0, 0, organ, err));
+    settle();
+    k.targets[0].effect = PanelKnob::Target::instrumentTarget (1);
+    engine.setPanel (0, 0, -1, { k });
+    engine.removeSlot (0, 0, 0);
+    CHECK (engine.getPanel (0, 0, -1)[0].targets.size() == 2 && engine.getPanel (0, 0, -1)[0].targets[0].instrument() == 0);
+    engine.removeSlot (0, 0, 0);
+    CHECK (engine.getPanel (0, 0, -1)[0].targets.size() == 1 && engine.getPanel (0, 0, -1)[0].targets[0].instrument() < 0);
+}
+
+/** Loudness.h: a known tone measures what the standard says, a quiet and a loud sampled
+    instrument both come to the target, and one added to a sound is matched by itself. */
+static void checkLoudness()
+{
+    auto tone = [] (double rate, double hz, float amp)
+    {
+        Loudness m;
+        m.prepare (rate);
+        std::vector<float> s ((size_t) rate);
+        for (size_t i = 0; i < s.size(); ++i) s[i] = amp * (float) std::sin (2.0 * MathConstants<double>::pi * hz * (double) i / rate);
+        m.add (s.data(), s.data(), (int) s.size());
+        return m.loudest();
+    };
+    CHECK (std::abs (tone (48000.0, 997.0, 0.1f) + 20.0f) < 0.1f);          // -20 dB in both sides: -20 LUFS
+    CHECK (std::abs (tone (44100.0, 997.0, 0.1f) + 20.0f) < 0.1f);
+    CHECK (tone (48000.0, 40.0, 0.1f) < -22.0f && tone (48000.0, 5000.0, 0.1f) > -18.0f);
+    CHECK (Loudness::matchDb (-50.0f, -29.0f, -40.0f, -6.0f) == 21.0f);
+    CHECK (Loudness::matchDb (-50.0f, -29.0f, -10.0f, -6.0f) == 4.0f);      // its peaks come first
+    CHECK (Loudness::matchDb (-10.0f, -29.0f, 0.0f, -6.0f) == -19.0f);
+    CHECK (Loudness::matchDb (Loudness::silent, -29.0f, -100.0f, -6.0f) == 0.0f);
+
+    const File scratch = File::getSpecialLocation (File::tempDirectory).getChildFile ("StageRigLoudnessTest-" + String (Time::currentTimeMillis()));
+    scratch.createDirectory();
+    struct Cleanup { File d; ~Cleanup() { d.deleteRecursively(); } } cleanup { scratch };
+    auto instrument = [&scratch] (const String& name, float amp)
+    {
+        AudioBuffer<float> b (1, 48000);
+        for (int i = 0; i < 48000; ++i) b.setSample (0, i, amp * (float) std::sin (2.0 * MathConstants<double>::pi * 440.0 * i / 48000.0));
+        const auto wav = scratch.getChildFile (name + ".wav");
+        {
+            WavAudioFormat f;
+            std::unique_ptr<AudioFormatWriter> w (f.createWriterFor (new FileOutputStream (wav), 48000.0, 1, 24, {}, 0));
+            w->writeFromAudioSampleBuffer (b, 0, 48000);
+        }
+        const auto sfz = scratch.getChildFile (name + ".sfz");
+        sfz.replaceWithText ("<region> sample=" + name + ".wav lokey=0 hikey=127 pitch_keycenter=69 amp_veltrack=0\n");
+        return sfz;
+    };
+    const auto quiet = instrument ("Quiet", 0.01f), loud = instrument ("Loud", 0.8f);
+    float q = 0.0f, l = 0.0f;
+    const float qDb = matchForInstrument (quiet, &q), lDb = matchForInstrument (loud, &l);
+    std::printf ("     sampled instruments: quiet %.1f LUFS, turned %+.1f dB; loud %.1f LUFS, turned %+.1f dB\n", q, qDb, l, lDb);
+    CHECK (std::abs ((l - q) - 38.06f) < 0.5f);
+    CHECK (qDb > 12.0f && std::abs (l + lDb - Loudness::noteTarget) < 0.2f);
+    CHECK (matchForInstrument (scratch.getChildFile ("Not there.sfz")) == 0.0f);
+
+    PropertiesFile::Options opts;
+    opts.applicationName = "StageRigLoudnessTest";
+    opts.filenameSuffix = "settings";
+    PropertiesFile settings (scratch.getChildFile ("test.settings"), opts);
+    PluginHost host (settings);
+    Engine engine (host, settings, /*startAudioDevice*/ false);
+    String error;
+    CHECK (engine.addSlot (0, 0, SamplerPluginFormat::describe (loud), error));
+    auto matched = [&] { return engine.getSetup().inputs[0].programs[0].slots[0].matchDb; };
+    for (int i = 0; i < 200 && matched() == 0.0f; ++i) pump (50);
+    CHECK (std::abs (matched() - lDb) < 0.05f);
+    CHECK (std::abs (SlotDef::fromVar (engine.getSetup().inputs[0].programs[0].slots[0].toVar()).matchDb - lDb) < 0.05f);
+    CHECK (scratch.getChildFile ("Instrument levels.json").existsAsFile());
+
+    // Played and listened to: it comes to the playing target, whatever it was matched by before
+    engine.selectProgram (0, 0);
+    pump (50);
+    for (const auto t0 = Time::getMillisecondCounterHiRes(); engine.hasPendingLoads() && Time::getMillisecondCounterHiRes() - t0 < 30000.0;) pump (20);
+    auto hold = [&] (int blocks, Loudness* meter)
+    {
+        AudioBuffer<float> buf (2, kBlock);
+        for (int b = 0; b < blocks; ++b)
+        {
+            if (b % 60 == 0) engine.injectMidi (0, MidiMessage::noteOn (1, 69, (uint8) 90));
+            buf.clear();
+            engine.renderBlockForTesting (buf.getArrayOfWritePointers(), 2, kBlock);
+            if (meter != nullptr) meter->add (buf.getReadPointer (0), buf.getReadPointer (1), kBlock);
+            if (b % 60 == 55) engine.injectMidi (0, MidiMessage::noteOff (1, 69));
+        }
+    };
+    CHECK (engine.startLevelMatch (0, 0, 0));
+    Engine::LevelMatch m;
+    for (int i = 0; i < 40 && ! m.done; ++i) { hold (60, nullptr); m = engine.levelMatch(); if (m.input < 0) break; }
+    std::printf ("     listened: %.0f %%, to be turned %+.1f dB\n", m.heard * 100.0f, m.matchDb);
+    CHECK (m.done && engine.levelMatch().input == -1);
+    engine.setSlotMatchDb (0, 0, 0, m.matchDb);
+    hold (60, nullptr);
+    Loudness after;
+    after.prepare (engine.getSampleRate());
+    hold (300, &after);
+    std::printf ("     then it plays at %.1f LUFS\n", after.playing());
+    CHECK (std::abs (after.playing() - Loudness::playingTarget) < 1.5f);
+    CHECK (engine.startLevelMatch (0, 0, 0));
+    engine.cancelLevelMatch();
+    CHECK (engine.levelMatch().input == -1);
+}
+
 /** STAGERIG_TEST_LEVELS=/folder: every ready sound in it opened into a
     program and played the same way -- a chord (the kick, snare and hi-hat
     for drums) held for a second and a half, in time -- and how loud it is:
@@ -522,9 +784,19 @@ static int probeLevels (const String& path)
     Array<File> files;
     for (const auto& f : File (path).findChildFiles (File::findFiles, true, String ("*") + SoundFiles::extension)) files.add (f);
     files.sort();
-    int program = 0;
+    // STAGERIG_TEST_LEVELS_PART=2/4: the second quarter of them, so four can run at once
+    int part = 0, parts = 1;
+    if (const char* w = std::getenv ("STAGERIG_TEST_LEVELS_PART"); w != nullptr) { part = String (w).getIntValue() - 1; parts = jmax (1, String (w).fromFirstOccurrenceOf ("/", false, false).getIntValue()); }
+    // STAGERIG_TEST_LEVELS_SKIP=/a/log: those it measured already are left out, so a run cut short goes on
+    StringArray skip;
+    if (const char* w = std::getenv ("STAGERIG_TEST_LEVELS_SKIP"); w != nullptr)
+        for (const auto& l : StringArray::fromLines (File (w).loadFileAsString()))
+            if (l.startsWith ("MATCH ")) skip.add (l.fromFirstOccurrenceOf ("MATCH ", false, false).fromFirstOccurrenceOf (" ", false, false));
+    int program = 0, nth = 0;
     for (const auto& f : files)
     {
+        if (nth++ % parts != part) continue;
+        if (skip.contains (f.getFullPathName())) continue;
         ProgramDef def;
         StringArray left;
         String err;
@@ -546,6 +818,40 @@ static int probeLevels (const String& path)
         if (const char* w = std::getenv ("STAGERIG_TEST_LEVELS_WAIT"); w != nullptr)
             for (const auto t0 = Time::getMillisecondCounterHiRes(); Time::getMillisecondCounterHiRes() - t0 < String (w).getDoubleValue();) { pump (10); play (1); }
         play (20);
+        /* STAGERIG_TEST_LEVELS_MATCH=1: instead, as the ear has it -- one note after another
+           over the sound's keys (Loudness.h), and "MATCH <dB> <file>", how far to turn it. */
+        if (std::getenv ("STAGERIG_TEST_LEVELS_MATCH") != nullptr)
+        {
+            Loudness meter;
+            meter.prepare (engine.getSampleRate());
+            double sum = 0.0; int sounded = 0; float peak = -100.0f;
+            auto note = [&] (int n)
+            {
+                meter.reset();
+                engine.injectMidi (0, MidiMessage::noteOn (1, n, (uint8) 90));
+                for (int b = 0; b < (int) (1700.0 / blockMs); ++b)
+                {
+                    const auto t = Time::getMillisecondCounterHiRes();
+                    if (b == (int) (1500.0 / blockMs)) engine.injectMidi (0, MidiMessage::noteOff (1, n));
+                    buf.clear();
+                    engine.renderBlockForTesting (buf.getArrayOfWritePointers(), 2, kBlock);
+                    meter.add (buf.getReadPointer (0), buf.getReadPointer (1), kBlock);
+                    if (const auto took = Time::getMillisecondCounterHiRes() - t; took < blockMs) Thread::sleep ((int) (blockMs - took));
+                }
+                if (meter.loudest() < -60.0f) return;
+                sum += std::pow (10.0, meter.loudest() / 10.0); ++sounded; peak = jmax (peak, meter.peakDb());
+            };
+            const auto name = f.getFileNameWithoutExtension();
+            if (name.containsIgnoreCase ("drum kit") || name.containsIgnoreCase ("drums") || name.containsIgnoreCase ("percussion kit")) for (int n : { 36, 38, 42, 45, 46, 49, 51, 54, 60, 63 }) note (n);
+            else for (int n : { 60, 65, 71, 77, 84, 53, 47, 41, 36 }) note (n);
+            if (sounded == 0) for (int n = 37; n <= 96; n += 3) note (n);
+            const float lufs = sounded > 0 ? (float) (10.0 * std::log10 (sum / sounded)) : Loudness::silent;
+            engine.clearProgram (0, p);
+            std::printf ("MATCH %.1f %s\nLUFS %.1f peak %.1f notes %d %s\n", Loudness::matchDb (lufs, Loudness::noteTarget, peak, -6.0f), f.getFullPathName().toRawUTF8(),
+                         lufs, peak, sounded, f.getFileName().toRawUTF8());
+            std::fflush (stdout);
+            continue;
+        }
         const bool drums = f.getFileNameWithoutExtension().containsIgnoreCase ("drum");
         const std::vector<int> notes = ! asked.empty() ? asked : drums ? std::vector<int> { 36, 38, 42 } : std::vector<int> { 48, 60, 64, 67 };
         const int longer = asked.empty() ? 0 : (int) std::lround (3000.0 / blockMs);
@@ -1918,6 +2224,14 @@ int main()
         return exportSounds (String (n));
     if (const char* n = std::getenv ("STAGERIG_TEST_OPEN_SETUP"); n != nullptr && *n != 0)
         return openSetup (String (n));
+    if (const char* n = std::getenv ("STAGERIG_TEST_ORGAN"); n != nullptr && *n != 0)
+    {
+        checkOrganControls();
+        checkLoudness();
+        std::printf (failures == 0 ? "EngineTest: organ checks passed\n" : "EngineTest: %d failure(s)\n", failures);
+        std::fflush (stdout);
+        std::_Exit (failures == 0 ? 0 : 1);
+    }
     if (const char* n = std::getenv ("STAGERIG_TEST_LEVELS"); n != nullptr && *n != 0)
         return probeLevels (String (n));
     if (const char* n = std::getenv ("STAGERIG_TEST_READY_NEEDS"); n != nullptr && *n != 0)
@@ -9280,6 +9594,9 @@ int main()
         vst3.getChildFile ("New.vst3").createDirectory();
         CHECK (perf::PluginWatch::formatsToScan (seeded, folders) == StringArray ({ "VST3" }));
     }
+
+    checkOrganControls();
+    checkLoudness();
 
     std::printf (failures == 0 ? "EngineTest: all checks passed\n" : "EngineTest: %d failure(s)\n", failures);
     return failures == 0 ? 0 : 1;

@@ -549,8 +549,8 @@ takes longer. The answers are kept in *Program names.json* beside the
 settings, so Find a sound has them at once; opened while plugins are still
 being read, the line under the list says whose, and their sounds come in as
 each is done. A CLAP plugin's sounds are in its **Sounds...** too. Plugin sounds
-are not set to one loudness as ready sounds are: turn the instrument's level
-once it is in.
+are not set to one loudness as ready sounds are: click **Match** beside the
+instrument's level once it is in, and play for a few seconds.
 
 Not every sound is listed. Some plugins give StageRig no way to see their
 sounds: Kontakt's instruments and Serum 2's presets, for example, show only in
@@ -743,6 +743,7 @@ transpose, curve and channels decide which notes enter at all. Left to right:
 | **Window** | Opens the plugin's own window. Shows **Reload** instead if the plugin crashed and was left off (see *When something fails on stage*); a MIDI device has **Device...** here, the General MIDI player **Presets...**. |
 | **X** | Removes the instrument, and asks first. |
 | **LEVEL** | Level of this instrument, applied after its effects, from -60 to +12 dB. Double-click for 0 dB. A MIDI device shows it (with **PAN**, **TO OUTPUT** and its effects) only once its audio comes back on interface inputs (see *MIDI devices*). |
+| **Match** | Beside the level: brings this instrument to the same loudness as your other sounds. Click it and play as you would in a song; after about five seconds of sound it is turned up or down, by up to 30 dB, and the level stays at 0 for you to set by taste. Lit once it is matched: click again to match it again or put it back as it came. A sampled instrument is matched by itself, from its files, a moment after you add it. Sounds saved before this are left as they are. |
 | **PAN** | Stereo position, `centre`, `L 40`, `R 25`. Double-click for centre. |
 | **TRANSPOSE** | Shifts this instrument's incoming notes in semitones, up to three octaves either way; `+12 st` is an octave up. (A song's **Transpose** is a different thing: it shifts every keyboard for that number. See *Making a song*.) |
 | **FROM CHANNEL** | Which MIDI channels this instrument takes notes from: *All channels*, normally, or any set of them: the first channel you pick means that one alone, each pick after it adds or removes one, and unticking the last goes back to all. With the input on *All channels*, one sound can give each channel its own instruments -- see *Routing by channel* below. |
@@ -1318,23 +1319,25 @@ effects, the same window the sounds have:
 file from anywhere, such as one downloaded from the library's web page, and
 files it under Ready effects.
 
-### Knobs of your own for a set of effects
+### Knobs of your own for a sound and its effects
 
-A set of effects can have its own small panel: knobs and switches that you
-name, each turning one or more settings of the effects at once. One knob
+A sound, or any set of effects, can have its own small panel: knobs and switches that you
+name, each turning one or more settings of the effects, or of
+the sound's instruments, at once. One knob
 called *Process* can raise an EQ's high shelf and an exciter's amount
 together; one switch can turn both effects off.
 
-**+ Add effect... ▸ Knobs for these effects...** opens the window where they
-are made:
+**Knobs...** beside the effects opens the window where they are made (also in
+**+ Add effect... ▸ Knobs of your own...**). A sound has it as soon as it has a
+plugin instrument, with or without effects:
 
 1. **New knob** or **New switch**, and give it a name.
-2. **+ Add a setting it turns...** and choose an effect and one of its
-   settings, or the effect's own **On / off**. Add as many as the knob should
+2. **+ Add a setting it turns...** and choose an instrument or an
+   effect and one of its settings, or an effect's own **On / off**. Add as many as the knob should
    turn.
 3. Set each setting's two ends: where the bottom of the knob leaves it, and
    where the top does. Drag a bar, or double-click it and type the value as
-   the plugin shows it. Or **Open the effects' windows**, put the plugin
+   the plugin shows it. Or **Open their windows**, put the plugin
    where an end should be and click **Low = now** or **High = now**. A high
    end below the low one turns that setting the other way.
 4. **Keyboard knob or pedal** gives it a controller, so a real knob turns it
@@ -1345,7 +1348,15 @@ are made:
 The knobs then sit in a box under the effects. Under each is what it turns,
 the effect and the setting, and pointing at one lights up the effects it
 turns. They are saved with your setup, and **Keep these effects...** keeps them with the effects, so a set
-you add somewhere else arrives with its panel.
+you add somewhere else arrives with its panel. (A knob that turns only an
+instrument stays with the sound, as the set goes without its instruments.)
+
+**setBfree** has no settings that a plugin host can normally see: it is played
+by MIDI controllers alone. StageRig gives it 34 of its own: the drawbars of
+both manuals and the pedals, the Leslie's speed, percussion, vibrato and
+chorus, overdrive, reverb and the swell pedal. They are listed wherever other
+plugins' settings are, so a keyboard's knobs can be its drawbars, and one
+switch can turn its Leslie and another effect together.
 
 A sound's panel knobs are on the tablet too: in **Sounds**, under the
 keyboard's level, pan and page of knobs, headed **Effects** for the sound's
@@ -3873,6 +3884,7 @@ problem, include the log and say what you were doing and when.
 | `~/.config/StageRig/Knob layouts/` | Your knob layouts, one `*.stagerig-controls` file each: import and export them from an instrument's **Knobs** button. |
 | `~/.config/StageRig/icons/` | Cached plugin icons. |
 | `~/.config/StageRig/Instruments/` | Sampled instruments for the built-in sampler: a folder each, with its `.sfz` file and recordings. |
+| `~/.config/StageRig/Instrument levels.json` | How far each sampled instrument you have added is turned to match the others, so it is measured once. |
 | `~/.config/StageRig/My sounds/` | Ready sounds you saved, one `.stagerig-sound` file each. |
 | `~/.config/StageRig/My effects/` | Ready effects you kept, one `.stagerig-effects` file each. |
 | `~/.config/StageRig/Sample libraries.txt` | The sample library folders added in **Options ▸ Sounds and plugins ▸ Your own sample libraries**, one a line. |

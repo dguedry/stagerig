@@ -17,6 +17,7 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "../Ipc/Protocol.h"
 #include "../Ipc/ProcWork.h"
+#include "MidiControls.h"
 #include "BinaryData.h"
 #if JUCE_PLUGINHOST_VST3
  // Headers only: the IIDs are defined inside JUCE's own VST3 host translation unit.
@@ -182,6 +183,29 @@ private:
         return out.getMemoryBlock();
     }
 
+    /** setBfree takes a sound by building a second organ and changing over to it
+        in the next block it plays; until it has, and has thrown the first away,
+        it turns down every other sound it is given ("restore ignored. re-init in
+        progress"). Being prepared is such a sound too (JUCE gives a new instance
+        the old one's), so a sound sent to one just loaded, before any audio, was
+        always lost: a saved organ came back as the one it starts as. So: a few
+        silent blocks, with time between them for its worker. Message thread. */
+    void settleOrgan()
+    {
+        if (instance == nullptr || midiControls.isEmpty()) return;
+        for (int i = 0; i < 4; ++i)
+        {
+            {
+                const std::lock_guard<std::mutex> l (processMutex);
+                AudioBuffer<float> quiet (jmax (2, instance->getTotalNumInputChannels(), instance->getTotalNumOutputChannels()), jlimit (1, (int) ipc::kMaxBlock, blockSize));
+                quiet.clear();
+                MidiBuffer none;
+                try { instance->processBlock (quiet, none); } catch (...) {}
+            }
+            Thread::sleep (5);
+        }
+    }
+
     MemoryBlock handleRequest (ipc::Msg type, const MemoryBlock& payload)
     {
         MemoryInputStream in (payload, false);
@@ -199,6 +223,7 @@ private:
                 auto inst = formatManager.createPluginInstance (desc, sr, bs, error);
                 if (inst == nullptr) return fail (error.isEmpty() ? "could not create plugin" : error);
 
+                midiControls.addTo (*inst);      // setBfree: its drawbars and switches as parameters
                 inst->enableAllBuses();
                 inst->setNonRealtime (false);
                 playHead = std::make_unique<HostPlayHead> (shm);
@@ -218,10 +243,12 @@ private:
                     audioParamPending = std::make_unique<std::atomic<bool>[]>  ((size_t) jmax (1, audioParamCount));
                     for (int i = 0; i < audioParamCount; ++i) audioParamPending[(size_t) i].store (false);
                     audioParamsPending.store (false);
+                    readMidiControls();
                     const int ch = jmax (2, instance->getTotalNumInputChannels(), instance->getTotalNumOutputChannels());
                     scratch.setSize (ch, ipc::kMaxBlock);
                     midi.ensureSize (4096);
                 }
+                settleOrgan();
                 startAudioThread();
                 return ok();
             }
@@ -244,10 +271,13 @@ private:
                     for (int waited = 0; idleBlockWanted.load() && waited < 500; ++waited) Thread::sleep (1);
                     idleBlockWanted.store (false);
                 }
-                const std::lock_guard<std::mutex> l (processMutex);
-                instance->releaseResources();
-                instance->prepareToPlay (sr, bs);
-                sampleRate = sr; blockSize = bs;
+                {
+                    const std::lock_guard<std::mutex> l (processMutex);
+                    instance->releaseResources();
+                    instance->prepareToPlay (sr, bs);
+                    sampleRate = sr; blockSize = bs;
+                }
+                settleOrgan();
                 return ok();
             }
 
@@ -299,6 +329,7 @@ private:
             {
                 auto* p = paramAt (in.readInt());
                 if (p == nullptr) return fail ("bad parameter");
+                if (dynamic_cast<MidiControlParameter*> (p) != nullptr) readMidiControls();   // moved in its window or by a program change, maybe
                 MemoryOutputStream out;
                 out.writeFloat (p->getValue());
                 return ok (out);
@@ -359,8 +390,11 @@ private:
                        down as stuck thirty seconds later, the program left with the old
                        sound. What it plays meanwhile is not let out (takingSound). */
                     const TakingSound taking (takingSound);
+                    settleOrgan();
                     instance->setStateInformation (payload.getData(), (int) payload.getSize());
+                    settleOrgan();
                 }
+                midiControls.readState (payload.getData(), payload.getSize(), MidiControlParameter::turns.load());
                 suppressNotifications = false;
                 return ok();
             }
@@ -616,6 +650,16 @@ private:
     /** Message thread: sends what the audio thread noted since the last tick. */
     void timerCallback() override
     {
+        /* The organ's window says nothing of a drawbar pulled in it: asked for
+           while the window is open, so a knob on it follows and the mappings'
+           "Use last moved" knows it. */
+        if (! midiControls.isEmpty() && editorWindow != nullptr && editorWindow->isVisible() && ++midiControlsTick % 10 == 0)
+            for (auto* p : readMidiControls())
+            {
+                MemoryOutputStream out; out.writeInt (p->getParameterIndex()); out.writeFloat (p->getValue());
+                notify (ipc::Msg::notifyParamChanged, out);
+                notify (ipc::Msg::notifyParamTouched, out);
+            }
         if (! audioParamsPending.exchange (false, std::memory_order_acquire)) return;
         for (int i = 0; i < audioParamCount; ++i)
             if (audioParamPending[(size_t) i].exchange (false, std::memory_order_acquire))
@@ -881,6 +925,7 @@ private:
             }
             suppressNotifications = false;
         }
+        midiControls.takeMidi (midi);
 
         AudioBuffer<float> view (scratch.getArrayOfWritePointers(), scratch.getNumChannels(), n);
         view.clear();
@@ -899,6 +944,7 @@ private:
         }
 
         instance->processBlock (view, midi);
+        midiControls.taken();
         if (playHead != nullptr) playHead->samplesElapsed += n;
 
         /* The formats leave the plugin's own MIDI output in the buffer (VST3
@@ -936,6 +982,18 @@ private:
     }
 
     //==============================================================================
+    /** Message thread: where the organ's drawbars and switches stand now, by the state it would save. */
+    std::vector<MidiControlParameter*> readMidiControls()
+    {
+        if (midiControls.isEmpty() || instance == nullptr) return {};
+        const int turns = MidiControlParameter::turns.load();
+        MemoryBlock state;
+        instance->getStateInformation (state);
+        return midiControls.readState (state.getData(), state.getSize(), turns);
+    }
+
+    MidiControls midiControls;
+    int midiControlsTick = 0;
     std::unique_ptr<HostPlayHead> playHead;
     ipc::SharedBlock* shm;
     int socketFd;

@@ -108,6 +108,8 @@ public:
     /** Audio thread: a control moved, 0..1. */
     void setControl (int cc, float value);
 
+    /** For rendering that nobody hears as it happens: each sample is waited for, however slow the disk. Before it is played. */
+    void waitForSamples();
     /** Audio thread: every note and sound off, now. */
     void silence();
     /** Audio thread: renders `numSamples` with the events in `midi` at their

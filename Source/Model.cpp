@@ -246,6 +246,7 @@ var SlotDef::toVar() const
     if (soundFile.isNotEmpty()) o->setProperty ("soundFile", soundFile);
     o->setProperty ("enabled", enabled);
     o->setProperty ("gainDb", gainDb);
+    if (matchDb != 0.0f) o->setProperty ("matchDb", matchDb);
     o->setProperty ("transpose", transpose);
     o->setProperty ("lowKey", lowKey);
     o->setProperty ("highKey", highKey);
@@ -330,6 +331,7 @@ SlotDef SlotDef::fromVar (const var& v)
     s.soundFile  = propStr (v, "soundFile");
     s.enabled    = prop<bool>  (v, "enabled", true);
     s.gainDb     = prop<float> (v, "gainDb", 0.0f);
+    s.matchDb    = jlimit (-30.0f, 30.0f, prop<float> (v, "matchDb", 0.0f));
     s.transpose  = prop<int>   (v, "transpose", 0);
     s.lowKey     = prop<int>   (v, "lowKey", 0);
     s.highKey    = prop<int>   (v, "highKey", 127);
@@ -1393,6 +1395,7 @@ ProgramDef Setup::standalone (const ProgramDef& def) const
         sd.soundName = own.soundName;
         sd.soundFile = own.soundFile;
         sd.gainDb = own.gainDb;
+        sd.matchDb = own.matchDb;
         sd.pan = own.pan;
         sd.effects = own.effects;
         sd.sharedIndex = -1;

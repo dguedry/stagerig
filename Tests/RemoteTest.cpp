@@ -19,6 +19,9 @@
 #include <thread>
 #include <atomic>
 
+// The engine measures sampled instruments with the sampler (Loudness.cpp), which this test is built without.
+namespace perf { float matchForInstrument (const juce::File&, float*) { return 0.0f; } }
+
 using namespace juce;
 
 static int failures = 0;

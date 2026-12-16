@@ -423,6 +423,11 @@ void SfzSynth::setControl (int cc, float value)
     if (synth != nullptr) synth->hdcc (0, cc, jlimit (0.0f, 1.0f, value));
 }
 
+void SfzSynth::waitForSamples()
+{
+    if (synth != nullptr) synth->enableFreeWheeling();
+}
+
 void SfzSynth::silence()
 {
     if (synth != nullptr) synth->allSoundOff();
