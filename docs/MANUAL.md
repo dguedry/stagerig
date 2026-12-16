@@ -562,8 +562,9 @@ there; the sound you are editing keeps it.
 A ready sound is a whole sound in a file: its instruments, their splits
 and layers and levels, its effects, its knob mappings. **+ Add instrument...
 ▸ Ready sound** lists the ones on this computer by kind of sound (Pianos &
-Keys, Strings, Organs...); choose one and it becomes the sound you are on,
-named after it. From there it is an ordinary sound: change anything.
+Keys, Strings, Organs...), each with what makes it in parentheses: the
+plugin, *Warm Pad (Surge XT)*, or *sampled* for sampled instruments. Choose one
+and it becomes the sound you are on, named after it. From there it is an ordinary sound: change anything.
 
 When the sound you are on already has instruments, StageRig asks which:
 

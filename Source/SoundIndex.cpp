@@ -94,7 +94,8 @@ std::vector<FoundSound> readyAndSampled (const File& settingsFolder, PluginHost&
         s.plugin = "Ready sound";
         s.kind = r.kind;
         s.where = r.about;
-        s.also = r.library;
+        s.engine = r.engine;
+        s.also = r.library + " " + r.engine;                // "surge pad" finds the ready sounds on Surge XT too
         s.file = r.file;
         finish (s);
         out.push_back (std::move (s));

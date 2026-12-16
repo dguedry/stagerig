@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SoundIndex.h"
+#include "SoundFiles.h"
 #include "SfzSynth.h"
 #include "Theme.h"
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -160,7 +161,7 @@ private:
         g.fillAll (selected ? theme::selected : (row % 2 == 0 ? theme::bgDark : theme::bgDark.brighter (0.03f)));
         g.setColour (juce::Colours::white);
         g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
-        g.drawText (s.name, 10, 2, w - 20, 17, juce::Justification::centredLeft);
+        g.drawText (SoundFiles::withEngine (s.name, s.engine), 10, 2, w - 20, 17, juce::Justification::centredLeft);
         // What plays it, in amber for the finished ones.
         g.setFont (juce::FontOptions (12.0f));
         const auto who = s.plugin + "  -  " + s.kind;

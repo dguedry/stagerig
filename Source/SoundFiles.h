@@ -29,9 +29,19 @@ struct SoundFiles
     {
         juce::File file;
         juce::String name, kind, about, library;
+        /** What makes the sound: its plugins by name ("Surge XT"), "sampled" for
+            sampled instruments; "Surge XT + sampled" for a layer of both. */
+        juce::String engine;
         /** The plugins it plays that this computer does not have, by name. */
         juce::StringArray needs;
+
+        /** The name with the engine after it, "Warm Pad (Surge XT)"; alone when it says the engine already ("Six Sines Bass"). */
+        juce::String title() const { return withEngine (name, engine); }
     };
+
+    static juce::String withEngine (const juce::String& name, const juce::String& engine);
+    /** Info::engine for a sound playing these instruments. */
+    static juce::String engineOf (const std::vector<juce::PluginDescription>& instruments);
 
     /** Every ready sound on this computer, sorted by kind then name: in the
         folders instruments are looked for, and in My sounds. */

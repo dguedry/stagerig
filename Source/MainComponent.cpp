@@ -3258,7 +3258,7 @@ private:
             auto item = [&] (PopupMenu& m, int i)
             {
                 const auto& snd = sounds.getReference (i);
-                m.addItem (330000 + i, snd.needs.isEmpty() ? snd.name : snd.name + "  -- needs " + snd.needs.joinIntoString (", "),
+                m.addItem (330000 + i, snd.needs.isEmpty() ? snd.title() : snd.title() + "  -- needs " + snd.needs.joinIntoString (", "),
                            snd.needs.isEmpty());
             };
             auto addRun = [&] (PopupMenu& into, const std::vector<int>& run, const String& prefix)

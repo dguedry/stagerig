@@ -335,6 +335,24 @@ void SoundFiles::resolveProgram (const var& asWritten, const File& here, const F
     }
 }
 
+String SoundFiles::withEngine (const String& name, const String& engine)
+{
+    return engine.isEmpty() || name.containsIgnoreCase (engine) ? name : name + " (" + engine + ")";
+}
+
+String SoundFiles::engineOf (const std::vector<PluginDescription>& instruments)
+{
+    StringArray names;
+    bool sampled = false;
+    for (const auto& d : instruments)
+        if (isSampler (d)) sampled = true;
+        else names.addIfNotAlreadyThere (d.name.trim(), true);
+    names.removeEmptyStrings();
+    if (sampled) names.add ("sampled");
+    if (names.size() > 3) { const int more = names.size() - 2; names.removeRange (2, more); names.add (String (more) + " more"); }
+    return names.joinIntoString (" + ");
+}
+
 Array<SoundFiles::Info> SoundFiles::installed (const File& settingsFolder, PluginHost& host)
 {
     Array<Info> found;
@@ -399,6 +417,7 @@ Array<SoundFiles::Info> SoundFiles::installed (const File& settingsFolder, Plugi
                                 sd.plugin.fileOrIdentifier = here_.getChildFile (sd.plugin.fileOrIdentifier).getFullPathName();
                             c.plugins.push_back (sd.plugin);
                         }
+                    c.info.engine = engineOf (c.plugins);
                 }
             }
             if (! c.ok) continue;

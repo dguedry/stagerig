@@ -1680,6 +1680,21 @@ static void testSoundIndex()
         dir.deleteRecursively();
     }
 
+    {   // A ready sound says what makes it
+        PluginDescription surge, kr, sfz;
+        surge.name = "Surge XT"; kr.name = "Ultramaster KR-106"; surge.pluginFormatName = kr.pluginFormatName = "VST3";
+        sfz.name = "Grand Piano"; sfz.pluginFormatName = "SFZ";
+        CHECK (SoundFiles::engineOf ({ surge, surge }) == "Surge XT");
+        CHECK (SoundFiles::engineOf ({ sfz, surge, sfz }) == "Surge XT + sampled");
+        CHECK (SoundFiles::engineOf ({}).isEmpty());
+        auto b = surge, c = surge, e = surge;
+        b.name = "B"; c.name = "C"; e.name = "E";
+        CHECK (SoundFiles::engineOf ({ surge, b, c, e }) == "Surge XT + B + 2 more");
+        CHECK (SoundFiles::withEngine ("Juno Strings", SoundFiles::engineOf ({ kr })) == "Juno Strings (Ultramaster KR-106)");
+        CHECK (SoundFiles::withEngine ("Six Sines Bass", "Six Sines") == "Six Sines Bass");
+        CHECK (SoundFiles::withEngine ("Old Sound", {}) == "Old Sound");
+    }
+
     SoundFinder finder;
     finder.setSize (640, 640);
     finder.expect (1);
@@ -7273,6 +7288,7 @@ int main()
                 for (int i = 0; i < found.size(); ++i) if (found[i].file == movedFile) at = i;
                 CHECK (at >= 0 && found[at].name == "Felt Room" && found[at].kind == "Pianos & Keys" && found[at].needs.isEmpty()
                        && found[at].library == "Moved Pack");
+                CHECK (at >= 0 && found[at].engine == "sampled" && found[at].title() == "Felt Room (sampled)");
 
                 /* Hundreds of ready sounds (the free-plugins pack brings ~780): the
                    Add menu scans on every open, so a scan after the first reads
