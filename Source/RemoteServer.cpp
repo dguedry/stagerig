@@ -245,6 +245,12 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
   .dlg .note { color:var(--dim); font-size:13px; margin:10px 0 0; }
   .dlg .file { flex-wrap:wrap; }
   .dlg .file small { flex-basis:100%; color:var(--dim); font-size:12px; font-weight:400; margin-top:2px; }
+  .dlg .sndtop { display:flex; gap:8px; align-items:flex-start; }
+  .dlg .sndtop .find { flex:1; }
+  .dlg #sndFav { flex:none; padding:11px 12px; border-radius:10px; border:1px solid var(--border); background:var(--bg); color:var(--dim); font-size:15px; }
+  .dlg #sndFav.on { color:#f5b301; border-color:#f5b301; background:color-mix(in srgb, #f5b301 15%, transparent); }
+  .dlg .file .star { flex:none; align-self:center; font-style:normal; font-size:22px; line-height:1; padding:2px 4px 2px 10px; color:var(--dim); opacity:.45; }
+  .dlg .file .star.lit { color:#f5b301; opacity:1; }
   .dlg .find { width:100%; font-size:16px; padding:11px 12px; border-radius:10px; border:1px solid var(--border); background:var(--bg); color:var(--text); margin-bottom:8px; }
   .dlg .head { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
   .dlg .head .cur { flex:1; margin:0; }
@@ -602,7 +608,7 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
 <div id="snd" class="dlg"><div class="box">
   <h2>SOUNDS</h2>
   <div class="head"><p class="cur" id="sndName"></p><button id="sndClose">Close</button></div>
-  <input class="find" id="sndFind" placeholder="Search every group (pad warm)" autocomplete="off" spellcheck="false">
+  <div class="sndtop"><input class="find" id="sndFind" placeholder="Search every group (pad warm)" autocomplete="off" spellcheck="false"><button id="sndFav" title="Only your favorites, from every group">&#9733; Favorites</button></div>
   <p class="where" id="sndWhere"></p>
   <div id="sndList" class="list"></div>
   <p class="note" id="sndNote"></p>
@@ -812,7 +818,9 @@ function drawSounds() {
     while (sndThrough(at)) at = at.concat(sndGroups(at).names[0]);
   }
   sndCtx.at = at;
-  const browsing = grouped && !words.length;
+  const favs = sndCtx.favs;
+  document.getElementById("sndFav").classList.toggle("on", favs);
+  const browsing = grouped && !words.length && !favs;
   const row = (cls, name, small, side) => {
     const b = document.createElement("button"); b.className = "file " + cls;
     const n = document.createElement("b"); n.textContent = name; b.appendChild(n);
@@ -836,6 +844,7 @@ function drawSounds() {
   sndCtx.sounds.forEach((c, idx) => {
     if (browsing) { if (c.group.length !== at.length || !under(c.group, at)) return; }
     else {
+      if (favs && !c.favorite) return;
       const text = (c.name + " " + c.group.join(" ") + " " + (c.detail || "")).toLowerCase();
       if (!words.every(w => text.includes(w))) return;
     }
@@ -848,6 +857,18 @@ function drawSounds() {
       if (where) { const h = document.createElement("div"); h.className = "ghead"; h.textContent = where; host.appendChild(h); }
     }
     const b = row(c.name === sndCtx.current ? "on" : "", c.name, c.detail, "");
+    // The star: a tap on it makes the sound a favorite (or no longer), without choosing it.
+    const star = document.createElement("i"); star.className = "star" + (c.favorite ? " lit" : "");
+    star.textContent = c.favorite ? "\u2605" : "\u2606"; star.title = c.favorite ? "Favorite: tap to take it out" : "Make it a favorite";
+    b.insertBefore(star, b.querySelector("small"));
+    star.onclick = async (ev) => {
+      ev.stopPropagation();
+      const on = !c.favorite;
+      try {
+        await api("/api/sounds/favorite?input=" + sndCtx.input + "&slot=" + sndCtx.slot + "&index=" + idx + "&name=" + encodeURIComponent(c.name) + "&on=" + (on ? 1 : 0), { method: "POST" });
+        c.favorite = on; drawSounds();
+      } catch (e) { if (!e.gate) document.getElementById("sndNote").textContent = e.message; }
+    };
     b.onclick = async () => {
       const note = document.getElementById("sndNote"); note.textContent = "Loading " + c.name + "...";
       const input = sndCtx.input;
@@ -862,13 +883,14 @@ function drawSounds() {
   });
   document.getElementById("sndWhere").textContent = browsing && at.length ? at.join(" › ") : "";
   document.getElementById("sndNote").textContent = !sndCtx.sounds.length ? "No sounds were found to list for " + sndCtx.plugin + ". Choose one in its own window (GUI)."
-    : more ? more + " more: type to narrow the list." : browsing || shown ? "" : "Nothing matches.";
+    : more ? more + " more: type to narrow the list." : browsing || shown ? ""
+    : favs && !words.length ? "No favorites yet: tap the \u2606 at the end of a sound to make it one." : "Nothing matches.";
 }
 async function openSounds(input, slot) {
   let d;
   try { d = await api("/api/sounds?input=" + input + "&slot=" + slot); } catch (e) { if (!e.gate) show(e.message); return; }
   if (!d.plugin) { show("That instrument has no sounds to list."); return; }
-  sndCtx = { input: input, slot: slot, program: d.program, plugin: d.plugin, current: d.current || "", sounds: (d.sounds || []).map(c => Object.assign(c, { group: c.group || [] })), at: [] };
+  sndCtx = { input: input, slot: slot, program: d.program, plugin: d.plugin, current: d.current || "", sounds: (d.sounds || []).map(c => Object.assign(c, { group: c.group || [], favorite: !!c.favorite })), at: [], favs: false };
   const now = sndCtx.sounds.find(c => c.name === sndCtx.current); if (now) sndCtx.at = now.group;     // opens where the sound playing now is
   document.getElementById("sndName").textContent = d.plugin;
   snd.style.setProperty("--accent", hue(input));
@@ -877,6 +899,7 @@ async function openSounds(input, slot) {
   snd.style.display = "flex";
 }
 document.getElementById("sndFind").oninput = drawSounds;
+document.getElementById("sndFav").onclick = () => { if (!sndCtx) return; sndCtx.favs = !sndCtx.favs; drawSounds(); document.querySelector("#snd .box").scrollTop = 0; };
 document.getElementById("sndClose").onclick = () => { snd.style.display = "none"; sndCtx = null; };
 snd.onclick = (e) => { if (e.target === snd) { snd.style.display = "none"; sndCtx = null; } };
 
@@ -4414,6 +4437,24 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         String body;
         if (produceOnMessageThread ([this] { return controlsJson(); }, body, 2000)) sendJson (sock, "200 OK", body);
         else sendBusy (sock);
+        return;
+    }
+    if (path.startsWith ("/api/sounds/favorite"))
+    {
+        // POST ...?input=&slot=&index=&name=&on=1|0   a sound starred, or no longer: the computer's favorites
+        const int input = arg ("input"), slot = arg ("slot"), index = arg ("index", -1);
+        const bool on = arg ("on") != 0;
+        const String name = query["name"];
+        String out;
+        const bool answered = produceOnMessageThread ([this, input, slot, index, name, on]() -> String
+        {
+            DynamicObject::Ptr o (new DynamicObject());
+            const auto wrong = onSoundFavorite ? onSoundFavorite (input, slot, index, name, on) : String ("The computer cannot do that.");
+            if (wrong.isNotEmpty()) o->setProperty ("error", wrong); else o->setProperty ("ok", true);
+            return JSON::toString (var (o.get()), true);
+        }, out, 20000);
+        if (! answered) { sendBusy (sock); return; }
+        sendJson (sock, JSON::parse (out).hasProperty ("error") ? "409 Conflict" : "200 OK", out);
         return;
     }
     if (path.startsWith ("/api/sounds"))

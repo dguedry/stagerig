@@ -5099,6 +5099,38 @@ static File keptSoundsFolder (const ControlMapLibrary& lib, const PluginDescript
               .getChildFile (File::createLegalFileName (d.name + " (" + d.pluginFormatName + ")"));
 }
 
+/* Favorite sounds, starred in Presets...: in the settings, one list a plugin,
+   "Dexed (VST3)" -> its sounds' favoriteKey. The built-in sampler's are one list
+   for all its instruments, since choosing one there changes the instrument. */
+static String favoritesPluginKey (const PluginDescription& d)
+{
+    return d.pluginFormatName == "SFZ" ? String ("SFZ") : d.name + " (" + d.pluginFormatName + ")";
+}
+
+static StringArray favoriteSounds (PropertiesFile& settings, const PluginDescription& d)
+{
+    StringArray keys;
+    const auto all = JSON::parse (settings.getValue ("favoriteSounds"));
+    if (const auto* list = all[Identifier (favoritesPluginKey (d))].getArray())
+        for (const auto& k : *list) keys.add (k.toString());
+    return keys;
+}
+
+static void setFavoriteSound (PropertiesFile& settings, const PluginDescription& d, const SoundChoice& c, bool on)
+{
+    auto all = JSON::parse (settings.getValue ("favoriteSounds"));
+    if (all.getDynamicObject() == nullptr) all = var (new DynamicObject());
+    auto keys = favoriteSounds (settings, d);
+    const auto key = favoriteKey (c);
+    if (on) keys.addIfNotAlreadyThere (key);
+    else    keys.removeString (key);
+    Array<var> list;
+    for (const auto& k : keys) list.add (k);
+    if (list.isEmpty()) all.getDynamicObject()->removeProperty (Identifier (favoritesPluginKey (d)));
+    else                all.getDynamicObject()->setProperty (Identifier (favoritesPluginKey (d)), list);
+    settings.setValue ("favoriteSounds", JSON::toString (all, true));
+}
+
 std::vector<SoundChoice> MainComponent::soundChoicesFor (int input, int program, int slot)
 {
     std::vector<SoundChoice> all;
@@ -5329,6 +5361,9 @@ void MainComponent::showSoundsFor (int slot)
     const auto desc = def.plugin;
     const auto folder = keptSoundsFolder (*controlMaps, desc);
     auto all = soundChoicesFor (input, program, slot);
+    // The stars, lit wherever the sound is listed.
+    const auto favorites = favoriteSounds (settings, desc);
+    for (auto& c : all) c.favorite = favorites.contains (favoriteKey (c));
 
     // The sound it has now, to go back to.
     MemoryBlock before;
@@ -5375,8 +5410,14 @@ void MainComponent::showSoundsFor (int slot)
         if (sp->slotsPanel != nullptr) sp->slotsPanel->refresh();
         return SoundChoice { SoundChoice::From::kept, file.getFileNameWithoutExtension(), {}, file, -1, { "Kept by you" } };
     };
-    cb.forget = [] (const SoundChoice& s) { return s.file.deleteFile(); };
+    cb.forget = [sp, desc] (const SoundChoice& s)
+    {
+        if (! s.file.deleteFile()) return false;
+        if (sp != nullptr && s.favorite) setFavoriteSound (sp->settings, desc, s, false);
+        return true;
+    };
     cb.hideBlanks = [sp] (bool hide) { if (sp != nullptr) sp->settings.setValue ("hideInitPresets", hide); };
+    cb.favorite = [sp, desc] (const SoundChoice& s, bool on) { if (sp != nullptr) setFavoriteSound (sp->settings, desc, s, on); };
 
     theme::launchDialog (new SoundBrowser (std::move (all), def.soundName, pluginName, std::move (cb),
                                            settings.getBoolValue ("hideInitPresets", false)), title, 0, 0);
@@ -7027,10 +7068,12 @@ bool MainComponent::startRemote()
             // As on the computer's Presets...: Hide INIT leaves out blank presets. Choosing below asks for the same list.
             auto choices = soundChoicesFor (input, program, slot);
             if (settings.getBoolValue ("hideInitPresets", false)) choices = withoutBlankPresets (std::move (choices));
+            const auto favorites = favoriteSounds (settings, sd.plugin);     // the stars, as on the computer
             for (const auto& c : choices)
             {
                 DynamicObject::Ptr e (new DynamicObject());
                 e->setProperty ("name", c.name);
+                if (favorites.contains (favoriteKey (c))) e->setProperty ("favorite", true);
                 e->setProperty ("detail", c.detail);
                 Array<var> group;
                 for (const auto& g : c.group) group.add (g);
@@ -7051,6 +7094,22 @@ bool MainComponent::startRemote()
             if (pick == nullptr) for (const auto& c : all) if (c.name == name) { pick = &c; break; }
             if (pick == nullptr) return name + " is not in the list any more.";
             return giveSound (input, program, slot, *pick, {}, {});
+        };
+        /* A star set (or taken off) on the stand: the same favorites as Presets... on the computer. */
+        remote->onSoundFavorite = [this] (int input, int slot, int index, const String& name, bool on) -> String
+        {
+            const auto& inputs = engine.getSetup().inputs;
+            if (input < 0 || input >= (int) inputs.size()) return "That keyboard is gone.";
+            const int program = inputs[(size_t) input].currentProgram;
+            const auto& slots = inputs[(size_t) input].programs[(size_t) program].slots;
+            if (slot < 0 || slot >= (int) slots.size()) return "The program changed: open Sounds again.";
+            auto all = soundChoicesFor (input, program, slot);
+            if (settings.getBoolValue ("hideInitPresets", false)) all = withoutBlankPresets (std::move (all));
+            const SoundChoice* pick = index >= 0 && index < (int) all.size() && all[(size_t) index].name == name ? &all[(size_t) index] : nullptr;
+            if (pick == nullptr) for (const auto& c : all) if (c.name == name) { pick = &c; break; }
+            if (pick == nullptr) return name + " is not in the list any more.";
+            setFavoriteSound (settings, slots[(size_t) slot].plugin, *pick, on);
+            return {};
         };
         remote->onSetupName = [this] { return currentFile != File() ? setupNameOf (currentFile) : String(); };
         remote->onSetupList = [this, setupsHere]

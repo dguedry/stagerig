@@ -2280,6 +2280,49 @@ static void testSoundBrowser()
     CHECK (hidden.navigate (KeyPress (KeyPress::backspaceKey)) && hidden.lines() == top);
     CHECK (! hidden.navigate (KeyPress ('a')));          // typing is the search box's
     CHECK (! saved);
+
+    // Favorites: a star in one cartridge, one in another, both lit where they are
+    // and together in Favorites; one starred before comes in lit.
+    auto withStar = all;
+    withStar[25].favorite = true;                        // B3
+    CHECK (withStar[25].name == "B3");
+    std::vector<std::pair<String, bool>> starredNow;
+    cb.favorite = [&starredNow] (const SoundChoice& c, bool on) { starredNow.push_back ({ c.name, on }); };
+    SoundBrowser fav (withStar, {}, "Dexed", cb, true);
+    fav.setSize (480, 600);
+    const auto favTop = fav.lines();
+    while (fav.selectedLine() < favTop.indexOf ("Alpha")) fav.navigate (KeyPress (KeyPress::downKey));
+    fav.navigate (KeyPress (KeyPress::rightKey));
+    const int a5 = fav.lines().indexOf ("A5");
+    CHECK (a5 > 0 && ! fav.starred (a5));
+    fav.toggleFavorite (a5);
+    CHECK (fav.starred (a5) && starredNow.size() == 1 && starredNow[0] == std::make_pair (String ("A5"), true));
+    fav.toggleFavorite (1);                              // the way out: no star there
+    CHECK (starredNow.size() == 1);
+    fav.navigate (KeyPress (KeyPress::leftKey));
+    while (fav.selectedLine() < favTop.indexOf ("Beta")) fav.navigate (KeyPress (KeyPress::downKey));
+    fav.navigate (KeyPress (KeyPress::rightKey));
+    const int b3 = fav.lines().indexOf ("B3");
+    CHECK (b3 > 0 && fav.starred (b3));
+    fav.showFavoritesOnly (true);
+    CHECK (fav.lines() == StringArray ({ "The preset before", "A5", "B3" }));
+    // Ctrl+D on a favorite there takes it out of the list.
+    played.clear();
+    fav.navigate (KeyPress (KeyPress::downKey));         // the sound before
+    fav.navigate (KeyPress (KeyPress::downKey));
+    CHECK (fav.selectedLine() == 1 && played[played.size() - 1] == "A5");
+    CHECK (fav.navigate (KeyPress ('D', ModifierKeys::commandModifier, 0)));
+    CHECK (fav.lines() == StringArray ({ "The preset before", "B3" }));
+    CHECK (starredNow.back() == std::make_pair (String ("A5"), false));
+    fav.showFavoritesOnly (false);
+    CHECK (fav.lines().contains ("B0") && fav.lines().contains ("B3"));   // back in the group it was in
+
+    // The key a favorite is kept by: a cartridge's voice by its file and place.
+    SoundChoice v1 { SoundChoice::From::dexed, "BRASS 1", {}, File ("/c/rom1a.syx"), 0, {} };
+    auto v2 = v1; v2.program = 1;
+    auto v3 = v1; v3.file = File ("/c/rom1b.syx");
+    CHECK (favoriteKey (v1) == favoriteKey (SoundChoice (v1)));
+    CHECK (favoriteKey (v1) != favoriteKey (v2) && favoriteKey (v1) != favoriteKey (v3));
 }
 
 int main()
