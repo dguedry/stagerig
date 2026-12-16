@@ -32,11 +32,11 @@ static MemoryBlock part (const MemoryBlock& state, const char* name)
     return state;       // a CLAP or LV2 state: all of it
 }
 
-/** `named`: the one plugin wanted from a bundle that holds several (Surge XT's holds its effects too). */
-static void tryPlugin (ControlMapLibrary& lib, AudioPluginFormat& fmt, const File& bundle, const String& named = {})
+/** The plugin in a bundle, or null (said why). `named`: the one plugin wanted
+    from a bundle that holds several (Surge XT's holds its effects too). */
+static std::unique_ptr<PluginDescription> findPlugin (AudioPluginFormat& fmt, const File& bundle, const String& named)
 {
-    std::cout << "\n" << bundle.getFileNameWithoutExtension() << " (" << fmt.getName() << ")" << std::endl;
-    if (! bundle.exists()) { std::cout << "  (not installed: skipped)" << std::endl; return; }
+    if (! bundle.exists()) { std::cout << "  (not installed: skipped)" << std::endl; return nullptr; }
     OwnedArray<PluginDescription> types;
     if (fmt.getName() == "LV2")
     {
@@ -55,10 +55,35 @@ static void tryPlugin (ControlMapLibrary& lib, AudioPluginFormat& fmt, const Fil
         for (int i = types.size(); --i >= 0;)
             if (named.isNotEmpty() && types[i]->name != named) types.remove (i);
     }
-    if (types.isEmpty()) { check (false, "the plugin is found in its bundle"); return; }
-    const auto& desc = *types[0];
+    if (types.isEmpty()) { check (false, "the plugin is found in its bundle"); return nullptr; }
+    return std::unique_ptr<PluginDescription> (types.removeAndReturn (0));
+}
+
+/** The share of bytes that differ between two states. */
+static double apart (const MemoryBlock& x, const MemoryBlock& y)
+{
+    const auto n = jmax (x.getSize(), y.getSize());
+    if (n == 0) return 0.0;
+    size_t diff = n - jmin (x.getSize(), y.getSize());
+    for (size_t i = 0; i < jmin (x.getSize(), y.getSize()); ++i) diff += (size_t) (x[i] != y[i]);
+    return (double) diff / (double) n;
+}
+
+/** `libraryOptional`: the plugin's maker ships no NKS sounds, so they come
+    only from a library someone made, which this computer need not have. */
+static void tryPlugin (ControlMapLibrary& lib, AudioPluginFormat& fmt, const File& bundle, const String& named = {}, bool libraryOptional = false)
+{
+    std::cout << "\n" << bundle.getFileNameWithoutExtension() << " (" << fmt.getName() << ")" << std::endl;
+    const auto found = findPlugin (fmt, bundle, named);
+    if (found == nullptr) return;
+    const auto& desc = *found;
 
     const auto sounds = lib.soundsFor (desc);
+    if (sounds.empty() && libraryOptional)
+    {
+        std::cout << "  (no NKS library for " << desc.name << " in ~/.config/StageRig/Sounds: skipped)" << std::endl;
+        return;
+    }
     check (sounds.size() >= 2, String ((int) sounds.size()) + " sounds found for " + desc.name);
     if (sounds.size() < 2) return;
     for (const auto& s : sounds)
@@ -94,14 +119,6 @@ static void tryPlugin (ControlMapLibrary& lib, AudioPluginFormat& fmt, const Fil
     if (! load (a, first) || ! load (b, second) || ! load (a, again)) return;
     check (first != before || second != before, "the plugin's sound changed");
     check (first != second, a.name + " and " + b.name + " are different sounds in the plugin");
-    auto apart = [] (const MemoryBlock& x, const MemoryBlock& y)    // the share of bytes that differ
-    {
-        const auto n = jmax (x.getSize(), y.getSize());
-        if (n == 0) return 0.0;
-        size_t diff = n - jmin (x.getSize(), y.getSize());
-        for (size_t i = 0; i < jmin (x.getSize(), y.getSize()); ++i) diff += (size_t) (x[i] != y[i]);
-        return (double) diff / (double) n;
-    };
     const auto same = apart (part (first, "IComponent"), part (again, "IComponent"));
     const auto other = apart (part (first, "IComponent"), part (second, "IComponent"));
     std::cout << "    " << a.name << " twice: " << String (same * 100.0, 2) << "% apart; from " << b.name << ": " << String (other * 100.0, 2) << "%" << std::endl;
@@ -140,6 +157,50 @@ static void tryPlugin (ControlMapLibrary& lib, AudioPluginFormat& fmt, const Fil
     (void) inst.release();
 }
 
+/* The maker's own patch files (Surge XT's .fxp, installed with it): found for
+   the plugin, and loaded into it -- two patches are two sounds, and one
+   loaded twice is the same sound. */
+static void tryFxp (AudioPluginFormat& fmt, const File& bundle, const String& named)
+{
+    std::cout << "\n" << bundle.getFileNameWithoutExtension() << " (" << fmt.getName() << ", .fxp patches)" << std::endl;
+    const auto found = findPlugin (fmt, bundle, named);
+    if (found == nullptr) return;
+    const auto& desc = *found;
+
+    const auto patches = fxpPatchFilesFor (desc);
+    check (patches.size() >= 2, String ((int) patches.size()) + " patch files found for " + desc.name);
+    if (patches.size() < 2) return;
+    std::cout << "  e.g. " << patches.front().file.getFileNameWithoutExtension() << " (" << patches.front().group.joinIntoString (" > ") << ")" << std::endl;
+
+    String err;
+    auto inst = fmt.createInstanceFromDescription (desc, 48000, 256, err);
+    if (inst == nullptr) { check (false, "the plugin loads: " + err); return; }
+    MemoryBlock before;
+    inst->getStateInformation (before);
+
+    auto load = [&] (const File& f, MemoryBlock& after) -> bool
+    {
+        MemoryBlock state;
+        const auto r = fxpState (f, before, state);
+        check (r.wasOk(), "a state is made for " + f.getFileNameWithoutExtension() + (r.failed() ? ": " + r.getErrorMessage() : String()));
+        if (r.failed()) return false;
+        inst->setStateInformation (state.getData(), (int) state.getSize());
+        inst->getStateInformation (after);
+        return true;
+    };
+    MemoryBlock first, second, again;
+    const auto& a = patches.front().file;
+    const auto& b = patches.back().file;
+    if (! load (a, first) || ! load (b, second) || ! load (a, again)) return;
+    check (first != before || second != before, "the plugin's sound changed");
+    check (first != second, a.getFileNameWithoutExtension() + " and " + b.getFileNameWithoutExtension() + " are different sounds in the plugin");
+    const auto same = apart (first, again), other = apart (first, second);
+    std::cout << "    " << a.getFileNameWithoutExtension() << " twice: " << String (same * 100.0, 2) << "% apart; from "
+              << b.getFileNameWithoutExtension() << ": " << String (other * 100.0, 2) << "%" << std::endl;
+    check (same < 0.01 && same * 10.0 < other, a.getFileNameWithoutExtension() + " loaded twice is the same sound");
+    (void) inst.release();
+}
+
 static String only;
 
 static int run()
@@ -166,11 +227,15 @@ static int run()
     if (only.isEmpty() || String ("Surge XT").containsIgnoreCase (only))
     {
         VST3PluginFormat v;
-        tryPlugin (lib, v, File ("/usr/lib/vst3/Surge XT.vst3"), "Surge XT");
+        tryPlugin (lib, v, File ("/usr/lib/vst3/Surge XT.vst3"), "Surge XT", true);
         ClapPluginFormat c;
-        tryPlugin (lib, c, File ("/usr/lib/clap/Surge XT.clap"), "Surge XT");
+        tryPlugin (lib, c, File ("/usr/lib/clap/Surge XT.clap"), "Surge XT", true);
         LV2PluginFormat l;
-        tryPlugin (lib, l, File ("/usr/lib/lv2/Surge XT.lv2"), "Surge XT");
+        tryPlugin (lib, l, File ("/usr/lib/lv2/Surge XT.lv2"), "Surge XT", true);
+        // Its own patches, which every Surge XT has: the same files in each version.
+        tryFxp (v, File ("/usr/lib/vst3/Surge XT.vst3"), "Surge XT");
+        tryFxp (c, File ("/usr/lib/clap/Surge XT.clap"), "Surge XT");
+        tryFxp (l, File ("/usr/lib/lv2/Surge XT.lv2"), "Surge XT");
     }
     dir.deleteRecursively();
     std::cout << "\nPresetTest: " << (failures == 0 ? String ("all checks passed") : String (failures) + " check(s) failed") << std::endl;
