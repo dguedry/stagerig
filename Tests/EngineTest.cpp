@@ -2323,13 +2323,11 @@ static void testSoundBrowser()
         SoundBrowser clicked (withStar, {}, "Dexed", cb, true);
         clicked.setSize (480, 600);
         clicked.showFavoritesOnly (true);
-        clicked.addToDesktop (0);                        // the list has its rows once it shows
-        clicked.setVisible (true);
-        pump (200);
         played.clear();
         starredNow.clear();
         ListBox* list = nullptr;
         for (auto* c : clicked.getChildren()) if (auto* l = dynamic_cast<ListBox*> (c)) list = l;
+        if (list != nullptr) list->updateContent();      // its rows, without a window: the build servers have no window manager
         auto* row = list != nullptr ? list->getViewport()->getViewedComponent()->getComponentAt (5, list->getRowHeight() * clicked.lines().indexOf ("B3") + 5) : nullptr;
         CHECK (row != nullptr);
         if (row == nullptr) return;
