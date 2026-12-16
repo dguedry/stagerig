@@ -416,6 +416,45 @@ static int probeNks (const String& wanted)
     return 0;
 }
 
+/** STAGERIG_TEST_PLUGINS_PACK=<a "StageRig Plugins" folder>: the free-plugins pack
+    as built, before it is installed. Called before the host starts (LV2_PATH is
+    read then); empty = not asked for. */
+static String builtPluginsPack()
+{
+    const String packDir (std::getenv ("STAGERIG_TEST_PLUGINS_PACK") != nullptr ? std::getenv ("STAGERIG_TEST_PLUGINS_PACK") : "");
+    if (packDir.isNotEmpty())
+    {
+        const auto was = SystemStats::getEnvironmentVariable ("LV2_PATH", "~/.lv2:/usr/lib/lv2:/usr/local/lib/lv2");
+        ::setenv ("LV2_PATH", (File (packDir).getChildFile ("lv2").getFullPathName() + ":" + was).toRawUTF8(), 1);
+    }
+    return packDir;
+}
+
+/** The free-plugins pack's plugins into the host's list, the built pack's (above) first. */
+static void knowPackPlugins (PluginHost& host, const String& packDir)
+{
+    for (auto* f : host.getFormatManager().getFormats())
+    {
+        auto folders = PluginHost::packPluginFolders (f->getName());
+        if (packDir.isNotEmpty() && (f->getName() == "VST3" || f->getName() == "LV2" || f->getName() == "CLAP"))
+            folders.insert (0, File (packDir).getChildFile (f->getName().toLowerCase()));
+        for (const auto& folder : folders)
+            for (const auto& bundle : folder.findChildFiles (File::findFilesAndDirectories, false))
+            {
+                OwnedArray<PluginDescription> types;
+                f->findAllTypesForFile (types, bundle.getFullPathName());
+                for (auto* t : types) host.getKnownPlugins().addType (*t);
+            }
+    }
+    // The pack as built counts as the pack: its copy of a plugin wins, as it does installed.
+    if (packDir.isNotEmpty())
+        for (const auto& d : host.getKnownPlugins().getTypes())
+            if (! d.fileOrIdentifier.startsWith (packDir) && (d.pluginFormatName == "VST3" || d.pluginFormatName == "CLAP"))
+                for (const auto& o : host.getKnownPlugins().getTypes())
+                    if (o.fileOrIdentifier.startsWith (packDir) && stablePluginId (o) == stablePluginId (d)) { host.getKnownPlugins().removeType (d); break; }
+    host.preferPackPlugins();
+}
+
 /** STAGERIG_TEST_LEVELS=/folder: every ready sound in it opened into a
     program and played the same way -- a chord (the kick, snare and hi-hat
     for drums) held for a second and a half, in time -- and how loud it is:
@@ -425,7 +464,8 @@ static int probeNks (const String& wanted)
     STAGERIG_TEST_LEVELS_AUDIO=/folder also keeps what each sound played, as
     "<sound>.f32" (stereo float samples), to compare a sound with a
     reference; STAGERIG_TEST_LEVELS_NOTES="60 64" plays those keys instead,
-    for three seconds, with three seconds after. */
+    for three seconds, with three seconds after. STAGERIG_TEST_PLUGINS_PACK
+    (above) for sounds made with the free-plugins pack as built. */
 static int probeLevels (const String& path)
 {
     const File scratch = File::getSpecialLocation (File::tempDirectory).getChildFile ("StageRigLevelsTest-" + String (Time::currentTimeMillis()));
@@ -435,7 +475,9 @@ static int probeLevels (const String& path)
     opts.applicationName = "StageRigLevelsTest";
     opts.filenameSuffix = "settings";
     PropertiesFile settings (scratch.getChildFile ("test.settings"), opts);
+    const String packDir = builtPluginsPack();
     PluginHost host (settings);
+    if (packDir.isNotEmpty()) knowPackPlugins (host, packDir);
     Engine engine (host, settings, /*startAudioDevice*/ false);
     engine.setPreloadAllPrograms (false);   // Free up memory, as these checks were written for; preloading has its own
     auto settle = [&engine] { pump (30); for (const auto t0 = Time::getMillisecondCounterHiRes(); engine.hasPendingLoads() && Time::getMillisecondCounterHiRes() - t0 < 180000.0;) pump (20); };
@@ -500,6 +542,9 @@ static int probeLevels (const String& path)
                 std::printf ("ERROR %s: slot %d: %s\n", f.getFileName().toRawUTF8(), s, engine.getPluginLoadError (0, p, s).toRawUTF8());
             }
         if (! alive) continue;
+        // STAGERIG_TEST_LEVELS_WAIT=<ms>: for a plugin that goes on loading after it opened (a modelled piano).
+        if (const char* w = std::getenv ("STAGERIG_TEST_LEVELS_WAIT"); w != nullptr)
+            for (const auto t0 = Time::getMillisecondCounterHiRes(); Time::getMillisecondCounterHiRes() - t0 < String (w).getDoubleValue();) { pump (10); play (1); }
         play (20);
         const bool drums = f.getFileNameWithoutExtension().containsIgnoreCase ("drum");
         const std::vector<int> notes = ! asked.empty() ? asked : drums ? std::vector<int> { 36, 38, 42 } : std::vector<int> { 48, 60, 64, 67 };
@@ -1101,12 +1146,7 @@ static int openSetup (const String& path)
     PropertiesFile settings (scratch.getChildFile ("test.settings"), opts);
     /* STAGERIG_TEST_PLUGINS_PACK=<a "StageRig Plugins" folder> and STAGERIG_TEST_LIBRARIES=<folders, colon-separated>:
        the packs as built, before they are installed (LV2_PATH is read when the host starts). */
-    const String packDir (std::getenv ("STAGERIG_TEST_PLUGINS_PACK") != nullptr ? std::getenv ("STAGERIG_TEST_PLUGINS_PACK") : "");
-    if (packDir.isNotEmpty())
-    {
-        const auto was = SystemStats::getEnvironmentVariable ("LV2_PATH", "~/.lv2:/usr/lib/lv2:/usr/local/lib/lv2");
-        ::setenv ("LV2_PATH", (File (packDir).getChildFile ("lv2").getFullPathName() + ":" + was).toRawUTF8(), 1);
-    }
+    const String packDir = builtPluginsPack();
     File soundsSettings = File::getSpecialLocation (File::userApplicationDataDirectory).getChildFile ("StageRig");
     if (const char* libs = std::getenv ("STAGERIG_TEST_LIBRARIES"); libs != nullptr && *libs != 0)
     {
@@ -1119,26 +1159,7 @@ static int openSetup (const String& path)
         for (auto* v : xml->getChildWithTagNameIterator ("VALUE"))
             if (v->getStringAttribute ("name") == "pluginList")
                 if (auto* kp = v->getChildByName ("KNOWNPLUGINS")) host.getKnownPlugins().recreateFromXml (*kp);
-    for (auto* f : host.getFormatManager().getFormats())
-    {
-        auto folders = PluginHost::packPluginFolders (f->getName());
-        if (packDir.isNotEmpty() && (f->getName() == "VST3" || f->getName() == "LV2"))
-            folders.insert (0, File (packDir).getChildFile (f->getName().toLowerCase()));
-        for (const auto& folder : folders)
-            for (const auto& bundle : folder.findChildFiles (File::findFilesAndDirectories, false))
-            {
-                OwnedArray<PluginDescription> types;
-                f->findAllTypesForFile (types, bundle.getFullPathName());
-                for (auto* t : types) host.getKnownPlugins().addType (*t);
-            }
-    }
-    // The pack as built counts as the pack: its copy of a plugin wins, as it does installed.
-    if (packDir.isNotEmpty())
-        for (const auto& d : host.getKnownPlugins().getTypes())
-            if (! d.fileOrIdentifier.startsWith (packDir) && d.pluginFormatName == "VST3")
-                for (const auto& o : host.getKnownPlugins().getTypes())
-                    if (o.fileOrIdentifier.startsWith (packDir) && stablePluginId (o) == stablePluginId (d)) { host.getKnownPlugins().removeType (d); break; }
-    host.preferPackPlugins();
+    knowPackPlugins (host, packDir);
 
     Setup setup;
     if (const auto r = Setup::loadFromFile (File (path), setup); r.failed()) { std::printf ("OPEN: could not read %s: %s\n", path.toRawUTF8(), r.getErrorMessage().toRawUTF8()); return 1; }

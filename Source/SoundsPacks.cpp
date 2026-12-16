@@ -15,7 +15,7 @@ const std::vector<Pack>& packs()
         { "orchestra",          "StageRig Orchestra",          "Orchestra",          "Strings, solo cello, winds, brass and a choir",                  828, false },
         { "organs-and-mallets", "StageRig Organs and Mallets", "Organs and mallets", "Organs, vibes, marimba and bells",                               312, false },
         { "world-and-percussion", "StageRig World and Percussion", "World and percussion", "Hand percussion, ukulele, banjo, bagpipe, kalimba, folk harp and more", 342, false },
-        { "plugins",            "StageRig Plugins",            "Free plugins",       "Surge XT, Dexed, a Juno, a pipe organ, modelled pianos, setBfree, Guitarix, Dragonfly and more synths and effects", 634, true },
+        { "plugins",            "StageRig Plugins",            "Free plugins",       "Surge XT, Dexed, a Juno, a pipe organ, modelled pianos, setBfree, Guitarix, Dragonfly and more synths and effects", 646, true },
     };
     return all;
 }
