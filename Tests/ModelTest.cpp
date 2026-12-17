@@ -96,7 +96,7 @@ int main()
         EffectDef hum; hum.kind = EffectDef::Kind::humanize; hum.humanTimingMs = 25; hum.humanVelocity = 0;
         EffectDef phr; phr.kind = EffectDef::Kind::phrase; phr.phraseName = "lick"; phr.phraseBeats = 2.0f; phr.phraseRoot = 60; phr.phraseStop = true; phr.phraseLoop = true;
         phr.phraseNotes = { { 0.0f, 0.5f, 60, 100 }, { 0.5f, 0.25f, 62, 90 }, { 1.0f, 1.0f, 64, 110 } };
-        EffectDef vo; vo.kind = EffectDef::Kind::voice; vo.voicePick = 3; vo.voiceShort = 1; vo.voiceGatherMs = 25;
+        EffectDef vo; vo.kind = EffectDef::Kind::voice; vo.voicePick = 3; vo.voiceShort = 1; vo.voiceGatherMs = 25; vo.voiceLow = 52; vo.voiceHigh = 84; vo.voiceTrill = 2; vo.voiceTrillRate = 7.0f;
         gm.midiEffects = { arpB, ch, sc, run, band, hum, phr, vo };
         gm.panelParams = { "cutoff", "7" };
         upper.programs[9].slots.push_back (gm);
@@ -395,7 +395,7 @@ int main()
         CHECK (fx[1].kind == EffectDef::Kind::chord && fx[1].chordType == 4 && fx[1].bypassed && fx[1].displayName() == "Chord");
         CHECK (fx[2].kind == EffectDef::Kind::scale && fx[2].scaleRoot == 9 && fx[2].scaleMode == 1 && fx[2].isBuiltIn() && ! fx[2].isSend());
         CHECK (! fx[2].followSongKey && fx[3].followSongKey && fx[0].followSongKey);
-        CHECK (fx.size() == 8 && fx[7].kind == EffectDef::Kind::voice && fx[7].voicePick == 3 && fx[7].voiceShort == 1 && fx[7].voiceGatherMs == 25 && fx[7].isBuiltIn());
+        CHECK (fx.size() == 8 && fx[7].voiceLow == 52 && fx[7].voiceHigh == 84 && fx[7].voiceTrill == 2 && fx[7].voiceTrillRate > 6.9f && fx[7].kind == EffectDef::Kind::voice && fx[7].voicePick == 3 && fx[7].voiceShort == 1 && fx[7].voiceGatherMs == 25 && fx[7].isBuiltIn());
         CHECK (fx.size() == 8 && fx[3].kind == EffectDef::Kind::run && fx[3].scaleRoot == 2 && fx[3].scaleMode == 3 && fx[3].runNotes == 7
                && std::abs (fx[3].runBeats - 2.0f) < 1e-6f && fx[3].runDegree == 2 && fx[3].runDown == 1 && fx[3].runToKey == 1 && ! fx[3].runHoldLast && fx[3].displayName() == "Run");
         CHECK (fx[4].kind == EffectDef::Kind::bigBand && fx[4].scaleRoot == 5 && fx[4].followSongKey && fx[4].displayName() == "Big band" && fx[4].bandChords.size() == 12

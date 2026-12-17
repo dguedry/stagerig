@@ -12,6 +12,7 @@
 #include "SfzSynth.h"
 #include "SoundFiles.h"
 #include "LibraryWindow.h"
+#include "SongFiles.h"
 #include "PluginInstall.h"
 #include "DecentSampler.h"
 #include "SamplerPluginFormat.h"
@@ -965,6 +966,11 @@ static int sampledStyles (const Array<SfzSynth::Instrument>& all, const SfzSynth
     return n;
 }
 
+/* Ready sounds' (and My sounds'), starred in Find a sound: a list of their own, each by its file. */
+static const char* const readyFavorites = "Ready sounds";
+
+static StringArray favoriteSounds (PropertiesFile&, const String& listName);
+
 /** The sampled instruments, by kind of sound: one entry an instrument,
     which plays its first style (the list is sorted so that comes first).
     Each id is idBase + its index in `all`. */
@@ -1452,6 +1458,30 @@ private:
             m.addSubMenu ("Plays", which);
             m.addSubMenu ("With fewer notes held than that", fewer, def.voicePick >= 2);
             m.addSubMenu ("Takes keys as one chord when they are within", gather);
+            /* Its range: a note outside it moves by octaves, where a sampled horn would be silent */
+            auto noteName = [] (int n) { return MidiMessage::getMidiNoteName (n, true, true, 4); };
+            PopupMenu range, low, high, trill, speed;
+            range.addItem (2500, "Any note, as played", true, def.voiceLow == 0 && def.voiceHigh == 127);
+            const auto& horns = MidiFx::hornRanges();
+            for (int i = 0; i < (int) horns.size(); ++i)
+                range.addItem (2501 + i, String (horns[(size_t) i].name) + "  (" + noteName (horns[(size_t) i].low) + " to " + noteName (horns[(size_t) i].high) + ")", true,
+                               def.voiceLow == horns[(size_t) i].low && def.voiceHigh == horns[(size_t) i].high);
+            for (int n = 21; n <= 96; ++n) low.addItem (2600 + n, noteName (n), true, def.voiceLow == n, nullptr);
+            for (int n = 33; n <= 108; ++n) high.addItem (2800 + n, noteName (n), true, def.voiceHigh == n, nullptr);
+            range.addSeparator();
+            range.addSubMenu ("Its lowest note", low);
+            range.addSubMenu ("Its highest note", high);
+            m.addSubMenu ("Its range  (a note outside it is played an octave nearer)", range);
+            const char* trills[] = { "Never", "By itself, whenever two keys are held", "While the mod wheel is up  (further up, faster)", "While a key is pressed harder  (aftertouch)" };
+            trill.addItem (3000, trills[0], true, def.voiceTrill == 0);
+            trill.addItem (3004, "By hand: hold a key and tap a higher one", true, def.voiceTrill == 4);
+            for (int i = 1; i < 4; ++i) trill.addItem (3000 + i, trills[i], true, def.voiceTrill == i);
+            trill.addSeparator();
+            const float rates[] = { 4.5f, 6.0f, 7.5f, 9.0f };
+            const char* rateNames[] = { "Slow", "Medium", "Fast", "As fast as lips go" };
+            for (int i = 0; i < 4; ++i) speed.addItem (3010 + i, rateNames[i], true, std::abs (def.voiceTrillRate - rates[i]) < 0.1f);
+            trill.addSubMenu ("How fast", speed, def.voiceTrill > 0 && def.voiceTrill < 4);      // by hand it is as fast as the finger
+            m.addSubMenu ("Lip trill", trill);
         }
         else if (def.kind == EffectDef::Kind::phrase)
         {
@@ -1558,9 +1588,27 @@ private:
             else if (r >= 2200 && r <= 2208) d.voicePick = r - 2200;
             else if (r >= 2300 && r <= 2302) d.voiceShort = r - 2300;
             else if (r >= 2400 && r <= 2450) d.voiceGatherMs = r - 2400;
+            else if (r == 2500) { d.voiceLow = 0; d.voiceHigh = 127; }
+            else if (r > 2500 && r <= 2500 + (int) MidiFx::hornRanges().size()) { const auto& h = MidiFx::hornRanges()[(size_t) (r - 2501)]; d.voiceLow = h.low; d.voiceHigh = h.high; }
+            else if (r >= 2600 && r < 2728) { d.voiceLow = r - 2600; if (d.voiceHigh < d.voiceLow + 11) d.voiceHigh = jmin (127, d.voiceLow + 11); }       // an octave at least, or some notes have no place in it
+            else if (r >= 2800 && r < 2928) { d.voiceHigh = r - 2800; if (d.voiceLow > d.voiceHigh - 11) d.voiceLow = jmax (0, d.voiceHigh - 11); }
+            else if (r >= 3000 && r <= 3004) d.voiceTrill = r - 3000;
+            else if (r >= 3010 && r <= 3013) { const float rates[] = { 4.5f, 6.0f, 7.5f, 9.0f }; d.voiceTrillRate = rates[r - 3010]; }
             else if (r == 2000) d.phraseStop = ! d.phraseStop;
             else if (r == 2001) d.phraseLoop = ! d.phraseLoop;
             engine.setBuiltInMidiEffect (a.first, a.second, s, index, d);
+            if (r == 3004 && a.first >= 0 && a.first < (int) engine.getSetup().inputs.size() && a.second >= 0 && a.second < (int) engine.getSetup().inputs[(size_t) a.first].programs.size())
+            {
+                // The rest of the section as well: they hold their notes while a key is tapped over the chord.
+                const auto slots = engine.getSetup().inputs[(size_t) a.first].programs[(size_t) a.second].slots;
+                for (int sl = 0; sl < (int) slots.size(); ++sl)
+                    for (int e = 0; e < (int) slots[(size_t) sl].midiEffects.size(); ++e)
+                        if (auto other = slots[(size_t) sl].midiEffects[(size_t) e]; other.kind == EffectDef::Kind::voice && other.voiceTrill != 4)
+                        {
+                            other.voiceTrill = 4;
+                            engine.setBuiltInMidiEffect (a.first, a.second, sl, e, other);
+                        }
+            }
             owner.markDirty();
         });
     }
@@ -1711,6 +1759,7 @@ private:
             procMenu.addItem (300006, "Humanize  (notes land a little late, a little louder or softer, as a player's do)");
             procMenu.addItem (300007, "Phrase  (each key plays a short MIDI file, moved to the key pressed)");
             procMenu.addItem (300008, "Voice  (this instrument plays one note of the chord: four horns, a note apiece)");
+            procMenu.addItem (300009, "Lip trill  (a trumpet's: hold a key and tap a higher one)");
             procMenu.addSectionHeader ("Plugins");
             addPluginsToMenu (procMenu, all, engine.getPluginHost().getIcons(), midiBase);
             if (all.isEmpty()) procMenu.addItem (99998, "No plugins known yet: scan under Plugins...", false);
@@ -1738,12 +1787,12 @@ private:
             if (result == openFileId) { owner.openEffectsFile (a.first, a.second, slot); return; }
             if (result == knobsId) { owner.editPanel (a.first, a.second, slot); return; }
             if (result >= readyBase && result < readyBase + ready.size()) { owner.addReadyEffects (a.first, a.second, slot, ready[result - readyBase].file); return; }
-            if (result >= 300001 && result <= 300008)
+            if (result >= 300001 && result <= 300009)
             {
                 const auto kind = result == 300001 ? EffectDef::Kind::arpeggio : result == 300002 ? EffectDef::Kind::chord
                                 : result == 300003 ? EffectDef::Kind::scale : result == 300005 ? EffectDef::Kind::bigBand
                                 : result == 300006 ? EffectDef::Kind::humanize : result == 300007 ? EffectDef::Kind::phrase
-                                : result == 300008 ? EffectDef::Kind::voice : EffectDef::Kind::run;
+                                : result >= 300008 ? EffectDef::Kind::voice : EffectDef::Kind::run;
                 /* A Voice takes the next note down from those the sound's other
                    instruments already have: added to four horns in turn, they are
                    the top, the 2nd, the 3rd and the 4th with nothing to set. */
@@ -1751,11 +1800,22 @@ private:
                 const int s = ProgramDef::slotOfChain (slot);
                 const auto& inputs = engine.getSetup().inputs;
                 const bool ours = a.first >= 0 && a.first < (int) inputs.size() && a.second >= 0 && a.second < (int) inputs[(size_t) a.first].programs.size();
-                if (kind == EffectDef::Kind::voice && ours)
+                if (kind == EffectDef::Kind::voice && result != 300009 && ours)
                     for (const auto& sl : inputs[(size_t) a.first].programs[(size_t) a.second].slots)
                         for (const auto& e : sl.midiEffects)
                             if (e.kind == EffectDef::Kind::voice && e.voicePick >= nextVoice) nextVoice = jmin (8, e.voicePick + 1);
                 if (! engine.addBuiltInMidiEffect (a.first, a.second, slot, kind)) return;
+                if (result == 300009 && ours)
+                {
+                    // A Voice on the top note that trills: what Lip trill is
+                    const auto& chain = inputs[(size_t) a.first].programs[(size_t) a.second].slots[(size_t) s].midiEffects;
+                    EffectDef d = chain.back();
+                    d.voiceTrill = 4;
+                    engine.setBuiltInMidiEffect (a.first, a.second, s, (int) chain.size() - 1, d);
+                    owner.showStatus ("Added: hold a key and tap a higher one, and it slurs up and back with every tap. Settings... on its row can make it trill by itself instead.");
+                    owner.markDirty();
+                    return;
+                }
                 if (kind == EffectDef::Kind::voice && ours && nextVoice > 1)
                 {
                     const auto& chain = inputs[(size_t) a.first].programs[(size_t) a.second].slots[(size_t) s].midiEffects;
@@ -2803,11 +2863,20 @@ public:
             m.addSeparator();
             for (int c = 1; c <= 16; ++c)
                 m.addItem (1 + c, "Channel " + String (c), true, ! slotDef.hearsAll() && slotDef.hears (c));
+            m.addSeparator();
+            m.addItem (100, "Held by the sustain pedal", true, slotDef.hearsPedal);
             m.showMenuAsync (PopupMenu::Options().withTargetComponent (inCh), [self = SafePointer<SlotRow> (this)] (int r)
             {
                 if (r < 1 || self == nullptr) return;       // gone: the rows were rebuilt under the open menu
                 auto& e = self->panel.engine;
                 auto& o = self->panel.owner;
+                if (r == 100)
+                {
+                    e.setSlotHearsPedal (o.getSelectedInput(), o.getEditedProgram(), self->index, ! self->slotDef.hearsPedal);
+                    o.markDirty();
+                    self->panel.refresh();
+                    return;
+                }
                 int mask = self->slotDef.listensTo;
                 if (r == 1) mask = SlotDef::kAllChannels;
                 else
@@ -3336,6 +3405,18 @@ private:
                     into.addSubMenu (key (run[a]) + " - " + key (run[b]), piece);
                 }
             };
+            // The ones starred in Find a sound, first.
+            const auto starred = favoriteSounds (owner.getSettings(), readyFavorites);
+            std::vector<int> favorites;
+            for (int i = 0; i < sounds.size(); ++i) if (starred.contains (sounds.getReference (i).file.getFullPathName())) favorites.push_back (i);
+            if (! favorites.empty())
+            {
+                std::sort (favorites.begin(), favorites.end(), [&] (int a, int b) { return sounds.getReference (a).name.compareNatural (sounds.getReference (b).name) < 0; });
+                PopupMenu favMenu;
+                addRun (favMenu, favorites, {});
+                ready.addSubMenu ("Favorites  (" + String ((int) favorites.size()) + ")", favMenu);
+                ready.addSeparator();
+            }
             for (const auto& k : SfzSynth::categories())
             {
                 auto it = byKind.find (k);
@@ -4449,6 +4530,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
        the rest of the time. */
     songsPanel = std::make_unique<SongsPanel> (engine);
     songsPanel->onShowPedals = [this] { showPedals(); };
+    songsPanel->onSongLibrary = [this] (bool shareNow) { showSongLibrary (shareNow); };
     songsPanel->selectedInputProvider = [this] { return getSelectedInput(); };
     songsPanel->settings = &settings;
 
@@ -5107,29 +5189,31 @@ static String favoritesPluginKey (const PluginDescription& d)
     return d.pluginFormatName == "SFZ" ? String ("SFZ") : d.name + " (" + d.pluginFormatName + ")";
 }
 
-static StringArray favoriteSounds (PropertiesFile& settings, const PluginDescription& d)
+static StringArray favoriteSounds (PropertiesFile& settings, const String& listName)
 {
     StringArray keys;
     const auto all = JSON::parse (settings.getValue ("favoriteSounds"));
-    if (const auto* list = all[Identifier (favoritesPluginKey (d))].getArray())
+    if (const auto* list = all[Identifier (listName)].getArray())
         for (const auto& k : *list) keys.add (k.toString());
     return keys;
 }
 
-static void setFavoriteSound (PropertiesFile& settings, const PluginDescription& d, const SoundChoice& c, bool on)
+static void setFavoriteSound (PropertiesFile& settings, const String& listName, const String& key, bool on)
 {
     auto all = JSON::parse (settings.getValue ("favoriteSounds"));
     if (all.getDynamicObject() == nullptr) all = var (new DynamicObject());
-    auto keys = favoriteSounds (settings, d);
-    const auto key = favoriteKey (c);
+    auto keys = favoriteSounds (settings, listName);
     if (on) keys.addIfNotAlreadyThere (key);
     else    keys.removeString (key);
     Array<var> list;
     for (const auto& k : keys) list.add (k);
-    if (list.isEmpty()) all.getDynamicObject()->removeProperty (Identifier (favoritesPluginKey (d)));
-    else                all.getDynamicObject()->setProperty (Identifier (favoritesPluginKey (d)), list);
+    if (list.isEmpty()) all.getDynamicObject()->removeProperty (Identifier (listName));
+    else                all.getDynamicObject()->setProperty (Identifier (listName), list);
     settings.setValue ("favoriteSounds", JSON::toString (all, true));
 }
+
+static StringArray favoriteSounds (PropertiesFile& settings, const PluginDescription& d) { return favoriteSounds (settings, favoritesPluginKey (d)); }
+static void setFavoriteSound (PropertiesFile& settings, const PluginDescription& d, const SoundChoice& c, bool on) { setFavoriteSound (settings, favoritesPluginKey (d), favoriteKey (c), on); }
 
 std::vector<SoundChoice> MainComponent::soundChoicesFor (int input, int program, int slot)
 {
@@ -5432,9 +5516,13 @@ void MainComponent::showSoundFinder()
     // Into the sound being edited when it is chosen, wherever that is by then.
     finder->add = [sp] (const FoundSound& s) { if (sp != nullptr) sp->addFoundSound (sp->selectedInput, sp->getEditedProgram(), s); };
 
+    finder->favorite = [sp] (const FoundSound& s, bool on) { if (sp != nullptr) setFavoriteSound (sp->settings, readyFavorites, s.file.getFullPathName(), on); };
+
     // What is quick to read at once; the plugins' files after, from another thread.
     const auto settingsFolder = settings.getFile().getParentDirectory();
     auto quick = SoundIndex::readyAndSampled (settingsFolder, engine.getPluginHost());
+    const auto starred = favoriteSounds (settings, readyFavorites);
+    for (auto& s : quick) s.favorite = s.type == FoundSound::Type::ready && starred.contains (s.file.getFullPathName());
     const auto plugins = SoundIndex::pluginsToIndex (engine.getPluginHost().getKnownPlugins().getTypes());
     if (controlMaps != nullptr)
     {
@@ -8617,6 +8705,35 @@ void MainComponent::showEffectsLibrary (int address, int program, int slot, bool
         String name;
         for (const auto& e : effects) name << (name.isEmpty() ? "" : " + ") << e.plugin.name;
         return EffectChains::write (f, name.substring (0, 60), EffectChains::kindOf (effects), {}, effects, mappings, error, panel);
+    };
+    LibraryWindow::show (ctx);
+}
+
+void MainComponent::showSongLibrary (bool shareNow)
+{
+    if (library == nullptr) library = std::make_unique<Library> (settings);
+    LibraryWindow::Context ctx;
+    ctx.songs = true;
+    ctx.shareNow = shareNow;
+    ctx.library = library.get();
+    ctx.host = &engine.getPluginHost();
+    ctx.settingsFolder = settingsFolder();
+    ctx.openIntoProgram = [this] (const File& f) -> String
+    {
+        if (songsPanel == nullptr) return "The songs panel is gone.";
+        songsPanel->openSongFile (f);
+        return {};
+    };
+    // The song selected when Share is pressed: the panel stays in use while the library is open
+    ctx.writeProgramAsSound = [this] (const File& f, String& error)
+    {
+        const int song = songsPanel != nullptr ? songsPanel->getSelectedSong() : -1;
+        if (song < 0 || song >= (int) engine.getSongs().size()) { error = "Select a song in the songs panel first, then share it."; return false; }
+        SongFiles::Song taken;
+        StringArray notes;
+        if (! SongFiles::take (engine, song, settingsFolder(), taken, notes, error) || ! SongFiles::write (f, taken, error)) return false;
+        error = notes.joinIntoString ("\n");          // said in the share form: what does not go with it
+        return true;
     };
     LibraryWindow::show (ctx);
 }

@@ -19,9 +19,9 @@ class Loudness
 {
 public:
     /** What ordinary two-handed playing is matched to. */
-    static constexpr float playingTarget = -23.0f;
+    static constexpr float playingTarget = -17.0f;
     /** What one held note at an everyday touch (velocity 90) is matched to: a chord of them makes about the other. */
-    static constexpr float noteTarget = -29.0f;
+    static constexpr float noteTarget = -23.0f;
     /** The furthest a sound is turned to match, either way. */
     static constexpr float maxMatchDb = 30.0f;
     static constexpr float silent = -70.0f;

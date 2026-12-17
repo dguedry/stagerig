@@ -30,6 +30,10 @@ public:
             openIntoProgram adds a fetched set to it and writeProgramAsSound
             writes that chain as a set to share. */
         bool effects = false;
+        /** Opened for songs (.stagerig-song): openIntoProgram asks who plays what and adds a fetched one to the setup,
+            writeProgramAsSound writes the selected song as a file to share, and leaves in
+            `error` what of it stays behind. */
+        bool songs = false;
         /** Go straight to sharing what the window was opened for: sign-in first if
             there is none, then the share form. */
         bool shareNow = false;

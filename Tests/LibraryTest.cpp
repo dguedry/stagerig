@@ -474,7 +474,7 @@ int main()
             for (const auto& e : entries) amongSounds = amongSounds || e.id == fxId || e.effects;
             CHECK (got.wasOk() && ! amongSounds);
             done = false;
-            lib.list ([&] (Result r, Array<Library::Entry> es) { got = r; entries = es; done = true; }, true);
+            lib.list ([&] (Result r, Array<Library::Entry> es) { got = r; entries = es; done = true; }, Library::What::effects);
             pumpUntil ([&] { return done; }, 15000);
             const Library::Entry* mineFx = nullptr;
             bool allFx = true;
@@ -495,6 +495,91 @@ int main()
             pumpUntil ([&] { return done; }, 15000);
             CHECK (done && got.wasOk());
             fxFile.deleteFile();
+        }
+
+        // A song: listed apart, its charts with it, made into its file again when fetched
+        {
+            const auto songFolder = dir.getFile().getChildFile ("song");
+            songFolder.createDirectory();
+            MemoryBlock pdf ("%PDF\0\xff\x01", 7);
+            pdf.append (soundJson, 4000);
+            songFolder.getChildFile (CharPointer_UTF8 ("\xc3\x9c" "ber & so (1).pdf")).replaceWithData (pdf.getData(), pdf.getSize());
+            songFolder.getChildFile ("Chords.cho").replaceWithText ("[C]One [F]two");
+            const StringArray names { String (CharPointer_UTF8 ("\xc3\x9c" "ber & so (1).pdf")), "Chords.cho" };
+            auto v = JSON::parse ("{\"stagerigSong\":1,\"name\":\"T\",\"main\":0,\"song\":{\"name\":\"T\",\"tempoBpm\":125,\"key\":2,\"keyMode\":0,\"markers\":[{\"name\":\"Intro\"},{\"name\":\"Solo\"}],\"charts\":[]}}");
+            for (const auto& n : names)
+            {
+                auto* c = new DynamicObject();
+                c->setProperty ("file", n);
+                if (n == "Chords.cho") c->setProperty ("title", "Chords");
+                v.getProperty ("song", var()).getProperty ("charts", var()).getArray()->add (var (c));
+            }
+            auto* kb = new DynamicObject();
+            kb->setProperty ("name", "Upper");
+            kb->setProperty ("start", 0);
+            kb->setProperty ("sounds", Array<var> { JSON::parse (soundJson).getProperty ("program", var()) });
+            v.getDynamicObject()->setProperty ("keyboards", Array<var> { var (kb) });
+            const auto songFile = songFolder.getChildFile ("T.stagerig-song");
+            CHECK (Library::writeSongFile (songFile, JSON::toString (v), songFolder, names));
+            Result sr = Result::ok();
+            auto song = Library::describe (songFile, sr);
+            CHECK (sr.wasOk() && song.song && ! song.effects && song.plugins.size() == 3 && song.charts.size() == 2 && song.charts[1].title == "Chords");
+            song.name = "Song " + String (Time::currentTimeMillis() % 100000);
+            song.kind = "Pop"; song.artist = "The Testers";
+            auto find = [&] (const String& wanted)
+            {
+                done = false;
+                lib.list ([&] (Result r, Array<Library::Entry> es) { got = r; entries = es; done = true; }, Library::What::songs);
+                pumpUntil ([&] { return done; }, 15000);
+                for (const auto& e : entries) { CHECK (e.song); if (e.id == wanted) return e; }
+                return Library::Entry();
+            };
+            done = false; String songId;
+            lib.share (songFile, song, [&] (Result r, String newId) { got = r; songId = newId; done = true; });
+            pumpUntil ([&] { return done; }, 30000);
+            CHECK (done && got.wasOk() && songId.length() == 20);
+            if (got.failed()) std::printf ("  share song: %s\n", got.getErrorMessage().toRawUTF8());
+            auto listed = find (songId);
+            CHECK (listed.mine && listed.artist == "The Testers" && listed.tempo == 125.0 && listed.keyRoot == 2 && listed.parts.size() == 2
+                   && listed.keyboards.size() == 1 && listed.keyboards[0].sounds[0] == "Test Pad" && listed.charts.size() == 2);
+            const auto back = songFolder.getChildFile ("back.stagerig-song");
+            auto fetch = [&] { done = false; lib.download (listed, back, [&] (Result r) { got = r; done = true; }); pumpUntil ([&] { return done; }, 20000); CHECK (got.wasOk()); };
+            fetch();
+            {
+                ZipFile zip (back);
+                const auto bv = JSON::parse (Library::textOf (back));
+                CHECK (bv.getProperty ("name", "").toString() == song.name && bv.getProperty ("libraryId", "").toString() == songId && bv.getProperty ("artist", "").toString() == "The Testers");
+                CHECK (bv.getProperty ("song", var()).getProperty ("charts", var()).size() == 2);
+                MemoryBlock got2;
+                if (const auto* e = zip.getEntry ("charts/" + names[0])) { std::unique_ptr<InputStream> in (zip.createStreamForEntry (*e)); in->readIntoMemoryBlock (got2); }
+                CHECK (got2 == pdf);                              // byte for byte
+            }
+            // Updated with its charts left out: the library has none, and the fetched song names none
+            done = false;
+            auto without = song;
+            without.id = songId;
+            without.charts.clear();
+            lib.replace (songFile, without, [&] (Result r) { got = r; done = true; });
+            pumpUntil ([&] { return done; }, 20000);
+            CHECK (done && got.wasOk());
+            listed = find (songId);
+            CHECK (listed.charts.isEmpty());
+            fetch();
+            CHECK (JSON::parse (Library::textOf (back)).getProperty ("song", var()).getProperty ("charts", var()).size() == 0);
+            // A chart that cannot go takes the whole share with it
+            auto broken = song;
+            broken.name = "Broken " + song.name;
+            broken.charts.add ({ {}, "Not in the file.pdf", {}, 1 });
+            done = false;
+            lib.share (songFile, broken, [&] (Result r, String) { got = r; done = true; });
+            pumpUntil ([&] { return done; }, 30000);
+            CHECK (done && got.failed() && got.getErrorMessage().contains ("Not in the file.pdf"));
+            find (songId);
+            for (const auto& e : entries) CHECK (e.name != broken.name);
+            done = false;
+            lib.remove (songId, [&] (Result r) { got = r; done = true; });
+            pumpUntil ([&] { return done; }, 15000);
+            CHECK (done && got.wasOk());
         }
         lib.signOut();
     }

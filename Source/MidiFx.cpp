@@ -961,9 +961,17 @@ namespace
         plays on without a new attack. A key coming up stops the voice that
         was on it, at once, and nothing else: the other horns hold. Only if
         keys are still down a moment later does a voice left with nothing take
-        its note of what remains -- so a line played with the fingers
-        overlapping keeps every horn, and a chord let go a finger at a time
-        does not make the horns jump about on the way out. */
+        its note of what remains -- so a chord let go a finger at a time does
+        not make the horns jump about on the way out.
+
+        Going from one note or chord to the next with the fingers overlapping
+        is told from adding to what is held: the new keys are shared out at
+        once, and a horn there is no new key for stays on its old note until
+        the old keys are up -- then it goes with the rest, with no gap -- or
+        until a moment has passed and they are plainly being held.
+
+        Each instrument has its range. A note outside it is played the octave
+        that is inside, as a section does, not left out. */
     class Voice : public MidiFx
     {
     public:
@@ -973,101 +981,128 @@ namespace
             pick.store (jlimit (0, 8, d.voicePick));
             whenShort.store (jlimit (0, 2, d.voiceShort));
             gatherMs.store (jlimit (0, 50, d.voiceGatherMs));
+            lowest.store (jlimit (0, 127, d.voiceLow));
+            highest.store (jlimit (0, 127, d.voiceHigh));
+            trill.store (jlimit (0, 4, d.voiceTrill));
+            trillRate.store (jlimit (2.0f, 12.0f, d.voiceTrillRate));
         }
-        void reset() override
-        {
-            for (auto& c : chans)
-            {
-                for (auto& n : c.count) n = 0;
-                for (auto& v : c.velocity) v = 0;
-                c.held = 0; c.sounding = -1; c.source = -1; c.gatherDue = -1; c.rejoinDue = -1; c.pedal = false;
-                c.offNote = -1; c.offDue = -1; c.onAt = -1000000;
-            }
-        }
+        void reset() override { for (auto& c : chans) { c = {}; } }
+
         void process (const MidiBuffer& in, MidiBuffer& out, int numSamples, double sampleRate, double) override
         {
-            const int gather = (int) (sampleRate * gatherMs.load() / 1000.0);
+            rate = sampleRate;
+            const int gather = samples (gatherMs.load());
             /* Long enough for a hand to come off a chord, finger by finger,
                without the horns chasing the keys that are left on the way up. */
-            const int rejoin = (int) (sampleRate * 0.2);
+            const int rejoin = samples (200.0);
             /* No note shorter than this: a key tapped inside the gather time
                would start and end on one sample, and samplers hang on that. */
-            const int shortest = jmax (1, (int) (sampleRate * 0.01));
+            const int shortest = jmax (1, samples (10.0));
             for (const auto meta : in)
             {
                 const auto m = meta.getMessage();
                 const int at = meta.samplePosition;
                 fireDue (out, at);                       // what fell due before this event
+                const int ch = jlimit (1, 16, jmax (1, m.getChannel()));
+                auto& c = chans[ch - 1];
                 if (m.isNoteOn())
                 {
-                    auto& c = chans[jlimit (1, 16, m.getChannel()) - 1];
                     const int key = m.getNoteNumber();
                     if (c.count[key]++ == 0) ++c.held;
                     c.velocity[key] = m.getVelocity();
-                    if (c.gatherDue < 0) c.gatherDue = at + gather;      // from the chord's first key
+                    if (c.gatherDue < 0)
+                    {
+                        c.gatherDue = at + gather;                       // from the chord's first key
+                        for (auto& f : c.fresh) f = false;
+                    }
+                    c.fresh[key] = true;
                     c.rejoinDue = -1;                                    // the chord's own sharing-out covers it
                 }
                 else if (m.isNoteOff())
                 {
-                    const int ch = jlimit (1, 16, m.getChannel());
-                    auto& c = chans[ch - 1];
                     const int key = m.getNoteNumber();
                     if (c.count[key] == 0) continue;                     // not one of ours
                     // A key tapped shorter than the gather time still plays: the chord is settled first.
-                    if (c.gatherDue >= 0) { c.gatherDue = -1; share (out, ch, at, true); }
+                    if (c.gatherDue >= 0) { c.gatherDue = -1; gathered (out, ch, at); }
                     if (--c.count[key] > 0) continue;                    // two keys gave this note: the other still holds it
                     --c.held;
-                    if (c.sounding >= 0 && c.source == key)
+                    const bool changing = c.settleDue >= 0;
+                    if (! changing && trill.load() == 4) tapLetGo (out, ch, at, key);
+                    if (changing)
+                    {
+                        if (numOld (c) == 0) { c.settleDue = -1; if (c.held > 0) share (out, ch, at, true); }      // the last of the old keys: everyone is on the new ones
+                        else if (! c.fresh[key]) c.settleDue = jmin (c.settleDue, at + samples (15.0));            // the hand is on its way: a finger or two to go
+                    }
+                    else if (c.trillDue >= 0 && c.sounding >= 0 && (key == c.source || key == c.partner))
+                        trillEnds (out, ch, at, key);                    // the other of the two keys is still down: it plays on
+                    /* In the middle of a change of chord a horn whose old key is up holds on,
+                       the moment it takes the rest to lift: it goes to its new note from there. */
+                    const bool holdsOn = c.settleDue >= 0 && c.held > 0;
+                    if (c.sounding >= 0 && ! holdsOn && (c.source == key || c.held == 0))
                     {
                         if (at - c.onAt >= shortest)
                             out.addEvent (MidiMessage::noteOff (ch, c.sounding), at);
                         else
                         {
                             if (c.offNote >= 0) out.addEvent (MidiMessage::noteOff (ch, c.offNote), at);
-                            c.offNote = c.sounding; c.offDue = c.onAt + shortest;
+                            c.offNote = c.sounding; c.offOn = c.onAt; c.offDue = c.onAt + shortest;
                         }
-                        c.sounding = -1; c.source = -1;
+                        c.sounding = c.main = c.source = c.partner = -1;
+                        c.trillDue = -1;
                     }
-                    c.rejoinDue = c.held > 0 ? at + rejoin : -1;
+                    if (! changing) c.rejoinDue = c.held > 0 ? at + rejoin : -1;
                 }
                 else if (m.isAllNotesOff() || m.isAllSoundOff())
                 {
-                    const int ch = jlimit (1, 16, m.getChannel());
-                    auto& c = chans[ch - 1];
                     if (c.sounding >= 0) out.addEvent (MidiMessage::noteOff (ch, c.sounding), at);
                     if (c.offNote >= 0) out.addEvent (MidiMessage::noteOff (ch, c.offNote), at);
-                    for (auto& n : c.count) n = 0;
-                    c.held = 0; c.sounding = -1; c.source = -1; c.gatherDue = -1; c.rejoinDue = -1; c.offNote = -1; c.offDue = -1;
+                    const auto pedal = c.pedal; const auto push = c.push;
+                    c = {};
+                    c.pedal = pedal; c.push = push;
                     out.addEvent (m, at);
                 }
                 else
                 {
-                    if (m.isController() && m.getControllerNumber() == 64)
-                        chans[jlimit (1, 16, m.getChannel()) - 1].pedal = m.getControllerValue() >= 64;
+                    const int how = trill.load();
+                    if (m.isController() && m.getControllerNumber() == 64) c.pedal = m.getControllerValue() >= 64;
+                    if (how == 2 && m.isController() && m.getControllerNumber() == 1) { c.push = m.getControllerValue(); checkTrill (ch, at); continue; }      // the wheel is the trill's: not vibrato as well
+                    if (how == 3 && (m.isChannelPressure() || m.isAftertouch())) { c.push = m.isChannelPressure() ? m.getChannelPressureValue() : m.getAfterTouchValue(); checkTrill (ch, at); continue; }
                     out.addEvent (m, at);
                 }
+                checkTrill (ch, at);
             }
             fireDue (out, numSamples);
-            for (auto& c : chans)
+            for (int ch = 1; ch <= 16; ++ch)
             {
-                if (c.gatherDue >= 0) c.gatherDue -= numSamples;
-                if (c.rejoinDue >= 0) c.rejoinDue -= numSamples;
+                auto& c = chans[ch - 1];
+                checkTrill (ch, jmax (0, numSamples - 1));
+                for (auto* due : { &c.gatherDue, &c.rejoinDue, &c.settleDue, &c.trillDue }) if (*due >= 0) *due = jmax (0, *due - numSamples);
                 if (c.offNote >= 0)   c.offDue -= numSamples;
                 c.onAt = jmax (-1000000, c.onAt - numSamples);
+                c.offOn = jmax (-1000000, c.offOn - numSamples);
             }
         }
     private:
         struct Chan
         {
-            uint8 count[128];        // how many keys hold each note (a chord effect ahead may give one note twice)
-            uint8 velocity[128];
-            int held;                // notes with a count
-            int sounding, source;    // the note this voice plays, and the held note it comes from (not the same an octave down)
-            int gatherDue, rejoinDue;  // block positions; -1 = not waiting
-            int offNote, offDue;     // a note let go sooner than the shortest note there is: its note-off, waiting
-            int onAt;                // where this voice's last note began (block position, going negative as blocks pass)
-            bool pedal;              // the sustain pedal is down: what was let go rings on, and nothing is added to it
+            uint8 count[128] {};        // how many keys hold each note (a chord effect ahead may give one note twice)
+            uint8 velocity[128] {};
+            bool fresh[128] {};         // pressed in the chord that came last: the others, if still held, are old
+            int held = 0;               // notes with a count
+            int sounding = -1, source = -1;    // the note this voice plays, and the held key it comes from
+            int main = -1, partner = -1;       // the note it is on when not trilling, and the key of the one it trills with
+            int gatherDue = -1, rejoinDue = -1, settleDue = -1, trillDue = -1;  // block positions; -1 = not waiting
+            int offNote = -1, offDue = -1;     // a note that ends a little later than it was let go: its note-off, waiting
+            int offOn = -1000000;       // and where that note began
+            int onAt = -1000000;        // where this voice's last note began (block position, going negative as blocks pass)
+            int tap = -1, tapBase = -1; // a key played above what is held, and the top of what it was played over
+            bool tapOverOne = false;    // that was a single key: it may be the next note of a line, not a trill
+            int push = 0;               // how far up the wheel is, or how hard the key is pressed
+            bool pedal = false;         // the sustain pedal is down: what was let go rings on, and nothing is added to it
         };
+
+        int samples (double ms) const { return (int) (rate * ms / 1000.0); }
+        static int numOld (const Chan& c) { int n = 0; for (int k = 0; k < 128; ++k) n += c.count[k] > 0 && ! c.fresh[k] ? 1 : 0; return n; }
 
         /** Everything due before `before`, in this block. */
         void fireDue (MidiBuffer& out, int before)
@@ -1077,17 +1112,56 @@ namespace
                 auto& c = chans[ch - 1];
                 for (;;)        // in the order they fall due: one may set off another
                 {
-                    const int off    = c.offNote >= 0 && c.offDue < before ? c.offDue : std::numeric_limits<int>::max();
-                    const int gather = c.gatherDue >= 0 && c.gatherDue < before ? c.gatherDue : std::numeric_limits<int>::max();
-                    const int rejoin = c.rejoinDue >= 0 && c.rejoinDue < before ? c.rejoinDue : std::numeric_limits<int>::max();
-                    const int first = jmin (off, gather, rejoin);
-                    if (first == std::numeric_limits<int>::max()) break;
+                    constexpr int never = std::numeric_limits<int>::max();
+                    auto when = [before] (bool waiting, int due) { return waiting && due < before ? due : never; };
+                    const int off    = when (c.offNote >= 0, c.offDue);
+                    const int gather = when (c.gatherDue >= 0, c.gatherDue);
+                    const int settle = when (c.settleDue >= 0, c.settleDue);
+                    const int rejoin = when (c.rejoinDue >= 0, c.rejoinDue);
+                    const int turn   = when (c.trillDue >= 0, c.trillDue);
+                    const int first = jmin (jmin (off, gather, rejoin), settle, turn);
+                    if (first == never) break;
                     const int at = jmax (0, first);
-                    if (gather == first)       { c.gatherDue = -1; share (out, ch, at, true); }
+                    if (gather == first)       { c.gatherDue = -1; gathered (out, ch, at); }
+                    else if (settle == first)  { c.settleDue = -1; share (out, ch, at, true); }
                     else if (off == first)     { out.addEvent (MidiMessage::noteOff (ch, c.offNote), at); c.offNote = -1; }
-                    else                       { c.rejoinDue = -1; if (! c.pedal) share (out, ch, at, false); }
+                    else if (rejoin == first)  { c.rejoinDue = -1; if (! c.pedal) share (out, ch, at, false); }
+                    else                       turnTrill (out, ch, at);
                 }
             }
+        }
+
+        /** The chord just played is all down: whose note is whose. */
+        void gathered (MidiBuffer& out, int ch, int at)
+        {
+            auto& c = chans[ch - 1];
+            c.settleDue = -1;
+            const int old = numOld (c), now = c.held - old;
+            int oldTop = -1, newTop = -1;
+            for (int k = 0; k < 128; ++k) if (c.count[k] > 0) (c.fresh[k] ? newTop : oldTop) = k;
+            if (trill.load() == 4)
+            {
+                /* One key played above those held is the top horn's alone: it slurs up to it, and
+                   back when the key is let go (tapLetGo). The rest of the section holds its notes. */
+                if (now == 1 && old > 0 && newTop > oldTop && newTop - oldTop <= 12)
+                {
+                    if (c.tap < 0 || c.count[c.tap] == 0 || c.count[c.tapBase] == 0) { c.tapBase = oldTop; c.tapOverOne = old == 1; }
+                    c.tap = newTop;
+                    if (pick.load() == 1) moveTo (out, ch, at, inRange (newTop), newTop, true);
+                    return;
+                }
+                if (now > 1) c.tap = c.tapBase = -1;
+            }
+            /* Old keys still down under a new chord, or one key under another:
+               most likely on their way up. One new key under a chord (or over
+               it) is added to it, and shared out with it as ever. */
+            if (old == 0 || now == 0 || ! (now >= 2 || old == 1)) { share (out, ch, at, true); return; }
+            c.settleDue = at + samples (80.0);
+            const int want = pick.load();
+            if (want < 1 || want > now || (now == 1 && newTop < oldTop)) return;       // nothing new for this one yet, or a key under the one held: it may be an addition
+            int seen = 0;
+            for (int k = 127; k >= 0; --k)
+                if (c.count[k] > 0 && c.fresh[k] && ++seen == want) { moveTo (out, ch, at, inRange (k), k, true); return; }
         }
 
         /** Puts the voice on its note of what is held now. `move`: even if it
@@ -1117,7 +1191,21 @@ namespace
                     default: break;
                 }
             }
-            if (note == c.sounding) { c.source = from; return; }
+            moveTo (out, ch, at, note >= 0 ? inRange (note) : -1, from, move);
+        }
+
+        int inRange (int note) const
+        {
+            const int low = lowest.load(), high = highest.load();
+            while (note < low && note + 12 <= jmin (127, high)) note += 12;
+            while (note > high && note - 12 >= low) note -= 12;
+            return note;
+        }
+
+        void moveTo (MidiBuffer& out, int ch, int at, int note, int from, bool move)
+        {
+            auto& c = chans[ch - 1];
+            if (note == c.main && (note < 0 || c.sounding >= 0)) { c.source = from; return; }
             const bool resumes = note >= 0 && note == c.offNote;      // struck again before its short note was over: it plays on
             if (note >= 0 && ! resumes && at <= c.onAt)
             {
@@ -1125,23 +1213,131 @@ namespace
                 (move ? c.gatherDue : c.rejoinDue) = c.onAt + 1;
                 return;
             }
-            if (resumes) c.offNote = -1;
-            if (c.sounding >= 0)
+            const int was = c.sounding, wasOn = c.onAt;
+            if (resumes) { c.offNote = -1; c.onAt = c.offOn; }
+            c.sounding = c.main = note; c.source = from;
+            c.partner = -1; c.trillDue = -1;
+            if (note >= 0 && ! resumes && note != was)
             {
-                if (at > c.onAt) out.addEvent (MidiMessage::noteOff (ch, c.sounding), at);
-                else
-                {
-                    if (c.offNote >= 0) out.addEvent (MidiMessage::noteOff (ch, c.offNote), at);
-                    c.offNote = c.sounding; c.offDue = c.onAt + 1;
-                }
+                endNow (out, ch, at);
+                out.addEvent (MidiMessage::noteOn (ch, note, (uint8) jlimit (1, 127, (int) c.velocity[from])), at);
+                c.onAt = at;
             }
-            c.sounding = note; c.source = from;
-            if (note < 0 || resumes) return;
-            out.addEvent (MidiMessage::noteOn (ch, note, (uint8) jlimit (1, 127, (int) c.velocity[from])), at);
-            c.onAt = at;
+            if (was >= 0 && was != note) endSlurred (out, ch, at, was, wasOn);
         }
 
-        std::atomic<int> pick { 1 }, whenShort { 0 }, gatherMs { 10 };
+        /** The note before, let go a moment after the next began: an instrument that slurs hears a slur, and no other hears a gap. */
+        void endSlurred (MidiBuffer& out, int ch, int at, int note, int began)
+        {
+            auto& c = chans[ch - 1];
+            endNow (out, ch, at);
+            c.offNote = note; c.offOn = began;
+            c.offDue = jmax (at + jmax (1, samples (5.0)), began + samples (10.0));      // and never no length at all
+        }
+
+        /** What is still waiting to end, ended: never more than two notes at once. */
+        void endNow (MidiBuffer& out, int ch, int at)
+        {
+            auto& c = chans[ch - 1];
+            if (c.offNote >= 0) out.addEvent (MidiMessage::noteOff (ch, c.offNote), at);
+            c.offNote = -1;
+        }
+
+        //======================================================================
+        // The lip trill: to the next held note below and back, a slur each way
+        int halfTurn (Chan& c)
+        {
+            const double r = trillRate.load() * (trill.load() >= 2 ? 0.75 + 0.6 * jlimit (0, 127, c.push) / 127.0 : 1.0);
+            return jmax (samples (30.0), (int) (rate / (2.0 * r) * (0.94 + 0.12 * lips.nextDouble())));      // lips are not a clock
+        }
+
+        /** The key it would trill with now, or -1. */
+        int partnerFor (const Chan& c) const
+        {
+            const int how = trill.load();
+            if (how == 0 || how == 4 || c.sounding < 0 || c.source < 0 || c.count[c.source] == 0 || c.settleDue >= 0 || (how >= 2 && c.push < 12)) return -1;
+            for (int k = c.source - 1; k >= jmax (0, c.source - 12); --k)
+                if (c.count[k] > 0) return k + c.main - c.source >= jmax (0, lowest.load()) ? k : -1;       // below the horn's lowest note: it has no such note
+            return -1;
+        }
+
+        void checkTrill (int ch, int at)
+        {
+            auto& c = chans[ch - 1];
+            const int with = partnerFor (c);
+            if (with < 0 && c.trillDue < 0) return;
+            if (with < 0)
+            {
+                // It ends on its own note, a sample from now: what else comes with this event may move it first.
+                if (c.partner >= 0) { c.partner = -1; c.trillDue = c.sounding >= 0 && c.sounding != c.main ? at + 1 : -1; }
+                return;
+            }
+            c.partner = with;
+            if (c.trillDue < 0) c.trillDue = at + jmax (halfTurn (c), trill.load() == 1 ? samples (110.0) : 0);      // two keys on their way past each other are not a trill
+        }
+
+        void turnTrill (MidiBuffer& out, int ch, int at)
+        {
+            auto& c = chans[ch - 1];
+            c.trillDue = -1;
+            if (c.sounding < 0) return;
+            if (c.partner < 0) { if (c.source >= 0) turnTo (out, ch, at, c.main, c.source); return; }
+            const bool away = c.sounding == c.main;
+            turnTo (out, ch, at, away ? jlimit (0, 127, c.partner + c.main - c.source) : c.main, away ? c.partner : c.source);
+            c.trillDue = at + halfTurn (c);
+        }
+
+        void turnTo (MidiBuffer& out, int ch, int at, int note, int key)
+        {
+            auto& c = chans[ch - 1];
+            if (note == c.sounding) return;
+            const int was = c.sounding, wasOn = c.onAt;
+            if (note == c.offNote) { c.offNote = -1; c.onAt = c.offOn; }        // it has not ended yet: it plays on
+            else { endNow (out, ch, at); c.onAt = at; out.addEvent (MidiMessage::noteOn (ch, note, (uint8) jlimit (1, 127, (int) c.velocity[key])), at); }
+            c.sounding = note;
+            endSlurred (out, ch, at, was, wasOn);
+        }
+
+        /** The trill played by hand: the key above is let go, and the horn slurs back to the one still held. */
+        void tapLetGo (MidiBuffer& out, int ch, int at, int key)
+        {
+            auto& c = chans[ch - 1];
+            if (c.tap < 0) return;
+            if (key == c.tapBase)
+            {
+                // The note underneath let go first: it was a line, and the horns doubling it go on to the next note.
+                const bool line = c.tapOverOne && c.count[c.tap] > 0;
+                c.tap = c.tapBase = -1;
+                if (line && pick.load() != 1 && c.sounding >= 0 && c.source == key) share (out, ch, at, true);
+                return;
+            }
+            if (key != c.tap) return;
+            int top = c.tapBase;
+            for (int k = c.tapBase + 1; k < 128; ++k) if (c.count[k] > 0) top = k;
+            c.tap = top > c.tapBase ? top : -1;
+            if (pick.load() != 1 || c.sounding < 0 || c.source != key) return;
+            /* As long after the key as a note is after its own, so the trill is as even as the hand
+               -- and a hand coming off everything at once does not leave a blip of the lower note. */
+            c.main = inRange (top); c.source = top; c.partner = -1;
+            c.trillDue = jmax (at + samples (gatherMs.load()), c.onAt + jmax (1, samples (10.0)));
+        }
+
+        /** One of the trill's two keys came up: it stays on the other. */
+        void trillEnds (MidiBuffer& out, int ch, int at, int key)
+        {
+            auto& c = chans[ch - 1];
+            const int stays = key == c.source ? c.partner : c.source;
+            const int note = key == c.source ? jlimit (0, 127, c.partner + c.main - c.source) : c.main;
+            c.trillDue = c.partner = -1;
+            if (stays < 0 || c.count[stays] == 0 || at <= c.onAt) return;       // (several keys up on one sample: one landing is enough)
+            turnTo (out, ch, at, note, stays);
+            c.main = note; c.source = stays;
+        }
+
+        std::atomic<int> pick { 1 }, whenShort { 0 }, gatherMs { 10 }, lowest { 0 }, highest { 127 }, trill { 0 };
+        std::atomic<float> trillRate { 6.0f };
+        double rate = 48000.0;
+        Random lips { 20261216 };
         Chan chans[16];
     };
 }
@@ -1237,9 +1433,19 @@ String MidiFx::describe (const EffectDef& d)
             return voiceName (d.voicePick) + (d.voicePick == 0 || d.voicePick == 1 ? String()
                      : d.voiceShort == 0 ? ", or the lowest when fewer are held"
                      : d.voiceShort == 1 ? ", or the top note an octave down when fewer are held"
-                                         : ", silent when fewer are held");
+                                         : ", silent when fewer are held")
+                   + (d.voiceLow > 0 || d.voiceHigh < 127 ? ", " + MidiMessage::getMidiNoteName (d.voiceLow, true, true, 4) + " to " + MidiMessage::getMidiNoteName (d.voiceHigh, true, true, 4) : String())
+                   + (d.voiceTrill == 1 ? ", trills between two keys" : d.voiceTrill == 2 ? ", lip trill on the mod wheel" : d.voiceTrill == 3 ? ", lip trill on aftertouch" : d.voiceTrill == 4 ? ", lip trill by tapping a higher key" : "");
         default: return {};
     }
+}
+
+const std::vector<MidiFx::Range>& MidiFx::hornRanges()
+{
+    static const std::vector<Range> ranges { { "Trumpet", 52, 84 }, { "Flugelhorn", 52, 81 }, { "French horn", 41, 77 }, { "Trombone", 40, 65 }, { "Tuba", 28, 58 },
+                                             { "Soprano sax", 56, 87 }, { "Alto sax", 49, 80 }, { "Tenor sax", 44, 76 }, { "Baritone sax", 36, 68 },
+                                             { "Flute", 60, 96 }, { "Clarinet", 50, 91 } };
+    return ranges;
 }
 
 String MidiFx::voiceName (int pick)

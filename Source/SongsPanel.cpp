@@ -15,6 +15,7 @@
 #include "SectionActions.h"
 #include <thread>
 #include "PatchDialog.h"
+#include "SongFileWindows.h"
 #include <cmath>
 #include <map>
 
@@ -47,6 +48,11 @@ SongsPanel::SongsPanel (Engine& e) : engine (e)
     findBox.setColour (TextEditor::backgroundColourId, bgRow);
     findBox.onTextChange = [this] { refresh(); };
     findBox.onEscapeKey = [this] { findBox.clear(); refresh(); };
+
+    addAndMakeVisible (filesBtn);
+    filesBtn.setTooltip ("A song as a file of its own, its sounds and charts in it: save the selected one to give to another player, or open one you were given. "
+                         "A song file can also be dropped on this list.");
+    filesBtn.onClick = [this] { showFilesMenu(); };
 
     songsList.setModel (&songsModel);
     setList.setModel (&setModel);
@@ -208,7 +214,10 @@ void SongsPanel::resized()
     r.removeFromTop (6);
 
     songsHeader.setBounds (songsArea.removeFromTop (14));
-    findBox.setBounds (songsArea.removeFromTop (22));
+    auto findRow = songsArea.removeFromTop (22);
+    filesBtn.setBounds (findRow.removeFromRight (64));
+    findRow.removeFromRight (4);
+    findBox.setBounds (findRow);
     songsArea.removeFromTop (3);
     auto songFiles = songsArea.removeFromBottom (26);
     songsArea.removeFromBottom (2);
@@ -441,7 +450,10 @@ void SongsPanel::refreshSceneStrip()
         String name;
         if (track) name = engine.getTrackSectionName (i) + (engine.isTrackSectionVamp (i) ? "  (vamp: repeats until Next part)" : String());
         else if (const auto& markers = songs[(size_t) song].markers; i < (int) markers.size()) name = markers[(size_t) i].name;
-        b.setTooltip (name.isNotEmpty() ? name : "Part " + String (i + 1));
+        const int part = track ? engine.getTrackSectionMarker (i) : i;
+        const auto& marks = songs[(size_t) song].markers;
+        const auto key = part >= 0 && part < (int) marks.size() ? engine.describeTrigger (marks[(size_t) part].trigger) : String();
+        b.setTooltip ((name.isNotEmpty() ? name : "Part " + String (i + 1)) + (key.isNotEmpty() ? "  (" + key + ")" : String()));
         const auto colour = i == current ? amberDim : i == queued ? perf::theme::gold.darker (0.45f) : getLookAndFeel().findColour (TextButton::buttonColourId);
         b.setColour (TextButton::buttonColourId, colour);
         b.setColour (TextButton::textColourOffId, i == current || i == queued ? Colours::white : getLookAndFeel().findColour (TextButton::textColourOffId));
@@ -1276,6 +1288,12 @@ void SongsPanel::attachChartFile (const File& f, int songIndex)
     if (! dest.existsAsFile() && ! f.copyFileTo (dest)) return;
 
     engine.addSongChart (songIndex, { dest.getFileName(), {} });
+    prepareChart (dest, songIndex);
+    refresh();
+}
+
+void SongsPanel::prepareChart (const File& dest, int songIndex)
+{
     if (chartKindFor (dest) == "pdf")
         prerenderPdfPagesAsync (dest);      // pages appear on the tablet as they are made
     if (chartKindFor (dest) == "musicxml")
@@ -1286,18 +1304,78 @@ void SongsPanel::attachChartFile (const File& f, int songIndex)
         if (const auto& songs = engine.getSongs(); songIndex >= 0 && songIndex < (int) songs.size())      // a tab: every part's pages, the same way
             makeTabPagesAsync (dest, notationKeyFor (songs[(size_t) songIndex].hasKey() ? songs[(size_t) songIndex].chartRoot() : -1,
                                                      MidiFx::keyIsMinor (songs[(size_t) songIndex].keyMode)), -1);
-    refresh();
+}
+
+//==============================================================================
+File SongsPanel::settingsFolder() const
+{
+    return settings != nullptr ? settings->getFile().getParentDirectory() : File();
+}
+
+void SongsPanel::showFilesMenu()
+{
+    const auto& songs = engine.getSongs();
+    const bool have = selectedSong >= 0 && selectedSong < (int) songs.size();
+    PopupMenu m;
+    const auto name = have ? "\"" + songs[(size_t) selectedSong].name + "\"" : String ("a song  (select one first)");
+    m.addItem (3, "Find songs in the community library...");
+    m.addItem (4, have ? "Share " + name + " in the community library..." : "Share " + name, have);
+    m.addSeparator();
+    m.addItem (2, "Open a song file...");
+    m.addItem (1, have ? "Save " + name + " as a file to send..." : "Save " + name, have);
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (filesBtn), [self = SafePointer<SongsPanel> (this), idx = selectedSong] (int r)
+    {
+        if (self == nullptr) return;
+        if ((r == 3 || r == 4) && self->onSongLibrary) self->onSongLibrary (r == 4);
+        if (r == 1)
+            SongFileWindows::share (self->engine, idx, self->settingsFolder(), self->songFilesFolder(), [self] (const File& f)
+            {
+                if (self != nullptr) self->rememberSongFilesFolder ({ f });
+                AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, "Song saved",
+                                                  f.getFullPathName() + "\n\nSend that file to another player: they open it with Share... > Open a song file..., in the songs panel.");
+            });
+        else if (r == 2)
+        {
+            self->chooser = std::make_unique<FileChooser> ("Open a song file", self->songFilesFolder(), "*" + String (SongFiles::extension));
+            self->chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [self] (const FileChooser& fc)
+            {
+                if (self == nullptr || fc.getResult() == File()) return;
+                self->rememberSongFilesFolder (fc.getResults());
+                self->openSongFile (fc.getResult());
+            });
+        }
+    });
+}
+
+void SongsPanel::openSongFile (const File& f)
+{
+    SongFileWindows::open (engine, f, settingsFolder(), [self = SafePointer<SongsPanel> (this)] (int song)
+    {
+        if (self == nullptr) return;
+        const auto& songs = self->engine.getSongs();
+        if (song < 0 || song >= (int) songs.size()) return;
+        std::vector<String> charts;
+        for (const auto& c : songs[(size_t) song].charts) charts.push_back (c.file);
+        for (const auto& c : charts) self->prepareChart (self->engine.getChartsFolder().getChildFile (c), song);
+        self->findBox.clear();
+        self->selectedSong = song;       // shown, not played: what is sounding now goes on
+        self->refresh();
+    });
 }
 
 bool SongsPanel::isInterestedInFileDrag (const StringArray& files)
 {
     for (const auto& p : files)
-        if (isChartFile (File (p)) || isTrackFile (File (p))) return true;
+        if (isChartFile (File (p)) || isTrackFile (File (p)) || File (p).hasFileExtension (SongFiles::extension)) return true;
     return false;
 }
 
 void SongsPanel::filesDropped (const StringArray& files, int x, int y)
 {
+    // A song file is a song of its own, wherever it is dropped.
+    for (const auto& p : files)
+        if (File (p).hasFileExtension (SongFiles::extension)) { openSongFile (File (p)); return; }
+
     /* Dropped on a song: that song. Dropped on the set: the song at that
        position. Anywhere else: the selected song. */
     const auto& songs = engine.getSongs();
@@ -1569,6 +1647,7 @@ public:
 
     ~TracksComponent() override
     {
+        engine.cancelPartLearn();
         if (detectStop != nullptr) detectStop->store (true);
         if (detectThread.joinable()) detectThread.join();
     }
@@ -1623,7 +1702,7 @@ public:
         partsIntro.setText (byHand
             ? String ("A part is a stretch of the song -- intro, verse, chorus, solo -- and what every keyboard plays in it: its sound, each instrument "
                       "on or off and at its level, plus anything under Actions. Set the keyboards up for the first part and press + Add part; "
-                      "set them for the next and add another. Next part (songs panel, footswitch, tablet) steps through them; Go jumps to one.")
+                      "set them for the next and add another. Next part (songs panel, footswitch, tablet) steps through them; Go jumps to one, and Learn gives it a key, pad or pedal that does.")
             : String ("The track plays from part to part by itself, each starting where its flag is on the timeline: double-click the timeline to start "
                       "one, or press + Add part while it plays. Next part and Go jump, landing as \"A part asked for starts\" says below. "
                       "A vamp part repeats until Next part. Capture makes a part what every keyboard plays now."),
@@ -2189,12 +2268,30 @@ private:
             actions.setButtonText (m.actions.empty() ? "Actions..." : String ((int) m.actions.size()) + (m.actions.size() == 1 ? " action..." : " actions..."));
             actions.setTooltip ("What happens on going to this part: each keyboard's sound and instruments, a backing-track part muted, an effect bypassed, a cue to the lights");
             actions.onClick = [this] { owner.editActions (index); };
+            addAndMakeVisible (learn);
+            learn.onClick = [this] { owner.learnTrigger (index, learn); };
+            refreshTrigger();
             addAndMakeVisible (go);
             go.setTooltip (byHand ? "Go to this part now" : "Go here when the current part ends (while the track plays), or start Play here");
             go.onClick = [this] { owner.goToMarker (index); };
             addAndMakeVisible (remove);
             remove.setTooltip (byHand ? "Remove this part" : "Remove this part (the music is untouched)");
             remove.onClick = [this] { owner.removeMarker (index); };
+        }
+        /** The Learn button: what goes to this part, or that it is waiting for a press. */
+        void refreshTrigger()
+        {
+            const auto m = owner.markers();
+            if (index >= (int) m.size()) return;
+            const auto& t = m[(size_t) index].trigger;
+            const bool waiting = owner.engine.isPartLearnArmed (owner.songIndex, index);
+            learn.setButtonText (waiting ? "Press it" : t.kind == MarkerDef::Trigger::Kind::none ? "Learn" : t.text());
+            learn.setColour (TextButton::buttonColourId, waiting ? amberDim : t.kind == MarkerDef::Trigger::Kind::none ? getLookAndFeel().findColour (TextButton::buttonColourId) : accentDim);
+            learn.setTooltip (waiting ? String ("Now press the key, pad, button or pedal that should go to this part. Click again to leave it as it was.")
+                              : t.kind == MarkerDef::Trigger::Kind::none
+                                  ? String ("Go straight to this part from a keyboard: click, then press a key you do not play in this song, or a pad, button or pedal. "
+                                            "It does only that while this song is up (a key makes no sound), and is itself again in every other song.")
+                                  : owner.engine.describeTrigger (t) + " goes to this part while this song is up. Click to change or forget it.");
         }
         static String formatTime (double s)       { return clockText (s, 1); }
         static double parseTime (const String& t) { return parseClock (t); }
@@ -2209,6 +2306,7 @@ private:
             num.setBounds (r.removeFromLeft (28));
             remove.setBounds (r.removeFromRight (28));   r.removeFromRight (6);
             go.setBounds (r.removeFromRight (44));       r.removeFromRight (6);
+            learn.setBounds (r.removeFromRight (70));    r.removeFromRight (6);
             actions.setBounds (r.removeFromRight (96));  r.removeFromRight (6);
             capture.setBounds (r.removeFromRight (76));  r.removeFromRight (6);
             fade.setBounds (r.removeFromRight (92));     r.removeFromRight (6);
@@ -2230,7 +2328,7 @@ private:
         ToggleButton vamp { "Vamp" };
         ComboBox fade;
         static constexpr int fadeTimes[5] = { 1, 2, 4, 8, 16 };
-        TextButton go { "Go" }, actions, remove { "X" }, capture { "Capture" }, up { "^" };
+        TextButton learn, go { "Go" }, actions, remove { "X" }, capture { "Capture" }, up { "^" };
     };
 
     void tell() { panel.refresh(); }
@@ -2263,6 +2361,26 @@ private:
         const auto& songs = engine.getSongs();
         return songIndex >= 0 && songIndex < (int) songs.size() ? songs[(size_t) songIndex].markers : std::vector<MarkerDef>();
     }
+
+    void learnTrigger (int index, Component& button)
+    {
+        if (engine.isPartLearnArmed (songIndex, index)) { engine.cancelPartLearn(); refreshTriggers(); return; }
+        const auto m = markers();
+        if (index >= (int) m.size()) return;
+        if (m[(size_t) index].trigger.kind == MarkerDef::Trigger::Kind::none) { engine.armPartLearn (songIndex, index); refreshTriggers(); return; }
+        PopupMenu menu;
+        menu.addSectionHeader (engine.describeTrigger (m[(size_t) index].trigger));
+        menu.addItem (1, "Learn another...");
+        menu.addItem (2, "Forget it");
+        menu.showMenuAsync (PopupMenu::Options().withTargetComponent (button), [self = SafePointer<TracksComponent> (this), index] (int r)
+        {
+            if (self == nullptr || r == 0) return;
+            if (r == 1) self->engine.armPartLearn (self->songIndex, index);
+            else self->engine.setPartTrigger (self->songIndex, index, {});
+            self->refreshTriggers();
+        });
+    }
+    void refreshTriggers() { for (auto& row : partRows) row->refreshTrigger(); }
 
     void updateMarker (int index, std::function<void (MarkerDef&)> change)
     {
@@ -2489,6 +2607,7 @@ private:
             rebuild();
         else
             for (auto& row : rows) if (row->def.isMidi()) row->refreshParts();     // a plugin finished loading, a part was changed elsewhere
+        refreshTriggers();
         playBtn.setButtonText (timeline != nullptr && timeline->isPlaying() ? "Stop" : "Play");
         pcPicks.setSelectedItemIndex ((int) engine.getSetup().programChangesPick, dontSendNotification);     // Options may have switched it
     }
@@ -2537,7 +2656,7 @@ namespace
             setContentOwned (content, true);
             setUsingNativeTitleBar (true);
             setResizable (true, true);
-            setResizeLimits (700, 420, 10000, 10000);
+            setResizeLimits (800, 420, 10000, 10000);
             centreWithSize (jmin (getWidth(), getParentMonitorArea().getWidth() - 80), jmin (getHeight(), getParentMonitorArea().getHeight() - 80));
             getProperties().set ("keepInFront", true);      // see bringSongWindowsForward
             setVisible (true);

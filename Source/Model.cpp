@@ -109,6 +109,9 @@ var EffectDef::toVar() const
             o->setProperty ("voice", voicePick);
             o->setProperty ("short", voiceShort);
             o->setProperty ("gather", voiceGatherMs);
+            if (voiceLow > 0)     o->setProperty ("lowest", voiceLow);
+            if (voiceHigh < 127)  o->setProperty ("highest", voiceHigh);
+            if (voiceTrill > 0) { o->setProperty ("trill", voiceTrill); o->setProperty ("trillRate", voiceTrillRate); }
         }
         else if (kind == Kind::phrase)
         {
@@ -179,6 +182,10 @@ EffectDef EffectDef::fromVar (const var& v)
             e.voicePick = jlimit (0, 8, prop<int> (v, "voice", 1));
             e.voiceShort = jlimit (0, 2, prop<int> (v, "short", 0));
             e.voiceGatherMs = jlimit (0, 50, prop<int> (v, "gather", 10));
+            e.voiceLow = jlimit (0, 127, prop<int> (v, "lowest", 0));
+            e.voiceHigh = jlimit (e.voiceLow, 127, prop<int> (v, "highest", 127));
+            e.voiceTrill = jlimit (0, 4, prop<int> (v, "trill", 0));
+            e.voiceTrillRate = jlimit (2.0f, 12.0f, (float) prop<double> (v, "trillRate", 6.0));
         }
         if (e.kind == Kind::humanize)
         {
@@ -265,6 +272,7 @@ var SlotDef::toVar() const
         for (int ch = 1; ch <= 16; ++ch) if (hears (ch)) chans.add (ch);
         o->setProperty ("listensTo", chans);
     }
+    if (! hearsPedal) o->setProperty ("pedal", false);
     if (isGm())
     {
         o->setProperty ("kind", "gm");
@@ -333,6 +341,7 @@ SlotDef SlotDef::fromVar (const var& v)
     s.gainDb     = prop<float> (v, "gainDb", 0.0f);
     s.matchDb    = jlimit (-30.0f, 30.0f, prop<float> (v, "matchDb", 0.0f));
     s.transpose  = prop<int>   (v, "transpose", 0);
+    s.hearsPedal = prop<bool>  (v, "pedal", true);
     s.lowKey     = prop<int>   (v, "lowKey", 0);
     s.highKey    = prop<int>   (v, "highKey", 127);
     s.lowVelocity   = juce::jlimit (1, 127, prop<int> (v, "lowVelocity", 1));
@@ -940,6 +949,14 @@ var MarkerDef::toVar() const
     o->setProperty ("seconds", seconds);
     if (vamp) o->setProperty ("vamp", true);
     if (fadeSeconds > 0.0) o->setProperty ("fade", fadeSeconds);
+    if (trigger.kind != Trigger::Kind::none)
+    {
+        auto* t = new DynamicObject();
+        t->setProperty ("kind", trigger.kind == Trigger::Kind::key ? "key" : trigger.kind == Trigger::Kind::controller ? "cc" : "pc");
+        t->setProperty ("input", trigger.input);
+        t->setProperty ("number", trigger.number);
+        o->setProperty ("trigger", var (t));
+    }
     if (! actions.empty())
     {
         Array<var> arr;
@@ -958,7 +975,26 @@ MarkerDef MarkerDef::fromVar (const var& v)
     m.fadeSeconds = jlimit (0.0, 60.0, prop<double> (v, "fade", 0.0));
     if (auto* arr = v.getProperty ("actions", var()).getArray())
         for (const auto& a : *arr) m.actions.push_back (ActionDef::fromVar (a));
+    if (const auto t = v.getProperty ("trigger", var()); t.isObject())
+    {
+        const auto kind = propStr (t, "kind");
+        m.trigger.kind = kind == "key" ? Trigger::Kind::key : kind == "cc" ? Trigger::Kind::controller : kind == "pc" ? Trigger::Kind::program : Trigger::Kind::none;
+        m.trigger.input = jmax (0, prop<int> (t, "input", 0));
+        m.trigger.number = jlimit (0, 127, prop<int> (t, "number", 0));
+    }
     return m;
+}
+
+String MarkerDef::Trigger::text() const
+{
+    switch (kind)
+    {
+        case Kind::none:       return {};
+        case Kind::key:        return MidiMessage::getMidiNoteName (number, true, true, 4);
+        case Kind::controller: return "CC " + String (number);
+        case Kind::program:    return "PC " + String (number + 1);
+    }
+    return {};
 }
 
 var StemDef::toVar() const

@@ -532,6 +532,14 @@ SurfaceView SurfaceHub::viewFor (int input)
                         v.keyColours[(size_t) key] = z.colour & 0xffffff;
                 }
     }
+    // The keys the song's parts have (MarkerDef::Trigger): amber, and bright for the part in play.
+    if (const int song = engine.currentSongIndex(); song >= 0)
+    {
+        const auto& markers = engine.getSongs()[(size_t) song].markers;
+        for (int p = 0; p < (int) markers.size(); ++p)
+            if (const auto& trig = markers[(size_t) p].trigger; trig.kind == MarkerDef::Trigger::Kind::key && trig.input == input)
+                v.keyColours[(size_t) trig.number] = engine.songHasScenes (song) && engine.getScene() == p ? 0xffa000 : dim (0xffa000, 0.4f);
+    }
     return v;
 }
 

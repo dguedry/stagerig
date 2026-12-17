@@ -66,10 +66,13 @@ struct SoundFiles
 
     /** read()'s work on the program itself, as a file holds it: stand-ins chosen
         for effects whose plugin is missing (and those with none left out, their
-        mappings with them), sampled instruments found from `here`, the file's folder. */
+        mappings with them), sampled instruments found from `here`, the file's folder.
+        `dropped`, if given, gets the (chain address, index) of each effect left out,
+        a chain's last first, for whatever else addressed them (a song's parts). */
     static void resolveProgram (const juce::var& asWritten, const juce::File& here, const juce::File& settingsFolder, PluginHost&,
                                 ProgramDef& program, juce::StringArray& left,
-                                juce::Array<juce::PluginDescription>* missing = nullptr, juce::StringArray* standIns = nullptr);
+                                juce::Array<juce::PluginDescription>* missing = nullptr, juce::StringArray* standIns = nullptr,
+                                std::vector<std::pair<int, int>>* dropped = nullptr);
 
     /** Whether the plugin a description names is on this computer (a sampled
         instrument: or one that stands in for it, SfzSynth::find). */

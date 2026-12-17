@@ -1,9 +1,11 @@
 #include "LibraryWindow.h"
+#include "MidiFx.h"
 #include "OpenOutside.h"
 #include "PluginHost.h"
 #include "PluginInstall.h"
 #include "SamplerPluginFormat.h"
 #include "SfzSynth.h"
+#include "SongFiles.h"
 #include "SoundFiles.h"
 #include "Theme.h"
 #include "VstenvFlow.h"
@@ -279,11 +281,15 @@ public:
 
     // Sounds, or sets of effects: the same window, worded for the one it was opened for
     bool fx() const               { return ctx.effects; }
-    String one() const            { return fx() ? "set of effects" : "sound"; }
-    String ext() const            { return fx() ? EffectChains::extension : SoundFiles::extension; }
-    StringArray kindList() const  { return fx() ? EffectChains::kinds() : SfzSynth::categories(); }
-    String menuPlace() const      { return fx() ? "Add effect > Ready effects" : "Ready sound"; }
-    File myFolder() const         { return fx() ? EffectChains::myEffectsFolder (ctx.settingsFolder) : SoundFiles::mySoundsFolder (ctx.settingsFolder); }
+    bool song() const             { return ctx.songs; }
+    Library::What what() const    { return song() ? Library::What::songs : fx() ? Library::What::effects : Library::What::sounds; }
+    /** Of three wordings, the one for what the window shows. */
+    String say (const char* forSounds, const char* forEffects, const char* forSongs) const { return song() ? forSongs : fx() ? forEffects : forSounds; }
+    String one() const            { return say ("sound", "set of effects", "song"); }
+    String ext() const            { return song() ? String (SongFiles::extension) : fx() ? String (EffectChains::extension) : String (SoundFiles::extension); }
+    StringArray kindList() const  { return song() ? Library::songKinds() : fx() ? EffectChains::kinds() : SfzSynth::categories(); }
+    String menuPlace() const      { return say ("Ready sound", "Add effect > Ready effects", "Share... > Open a song file..."); }
+    File myFolder() const         { return song() ? ctx.settingsFolder.getChildFile ("Songs") : fx() ? EffectChains::myEffectsFolder (ctx.settingsFolder) : SoundFiles::mySoundsFolder (ctx.settingsFolder); }
 
     void applyMode()
     {
@@ -292,17 +298,20 @@ public:
         int id = 2;
         for (const auto& k : kindList()) kinds.addItem (k, id++);
         kinds.setSelectedId (1, dontSendNotification);
-        keepBtn.setTooltip (fx() ? "Saves the effects into My effects, under Add effect > Ready effects, without adding them anywhere"
-                                 : "Saves the sound into My sounds, under Ready sound, without changing any sound");
+        keepBtn.setTooltip (say ("Saves the sound into My sounds, under Ready sound, without changing any sound",
+                                 "Saves the effects into My effects, under Add effect > Ready effects, without adding them anywhere",
+                                 "Saves the song's file on this computer, without adding it to your songs"));
         installBtn.setTooltip ("Installs the free plugins this " + one() + " needs through the system's package manager; it asks for your password");
         reportBtn.setTooltip ("Tell the library's keepers about a " + one() + " that should not be here");
-        updateBtn.setTooltip (fx() ? "Puts the effects you are on in place of this set of yours, for everyone; its stars and downloads stay"
-                                   : "Puts the sound you are on in place of this sound of yours, for everyone; its stars and downloads stay");
+        updateBtn.setTooltip (say ("Puts the sound you are on in place of this sound of yours, for everyone; its stars and downloads stay",
+                                   "Puts the effects you are on in place of this set of yours, for everyone; its stars and downloads stay",
+                                   "Puts the song selected in the songs panel in place of this song of yours, for everyone; its stars and downloads stay"));
         removeBtn.setTooltip ("Takes this " + one() + " of yours out of the library; players who fetched it keep their copy");
-        updateBtn.setButtonText (fx() ? "Update with these effects..." : "Update with this sound...");
-        shareBtn.setButtonText (fx() ? "Share these effects..." : "Share this sound...");
-        shareFileBtn.setButtonText (fx() ? "Share an effects file..." : "Share a sound file...");
-        search.setTextToShowWhenEmpty ("Search by name, kind, plugin or who shared it", textDim);
+        updateBtn.setButtonText (say ("Update with this sound...", "Update with these effects...", "Update with my song..."));
+        shareBtn.setButtonText (say ("Share this sound...", "Share these effects...", "Share my song..."));
+        shareFileBtn.setButtonText (say ("Share a sound file...", "Share an effects file...", "Share a song file..."));
+        search.setTextToShowWhenEmpty (say ("Search by name, kind, plugin or who shared it", "Search by name, kind, plugin or who shared it", "Search by song, artist, sound, plugin or who shared it"), textDim);
+        list.setRowHeight (song() ? 80 : 62);
         all.clear(); filter();
         refresh();
     }
@@ -314,14 +323,15 @@ public:
 
     void setContext (const LibraryWindow::Context& c)
     {
-        const bool modeChanged = ! modeSet || c.effects != ctx.effects;
+        const bool modeChanged = ! modeSet || c.effects != ctx.effects || c.songs != ctx.songs;
         ctx = c;
         shareAfterSignIn = shareOnceListed = false;      // a share asked for before was for what the window showed then
         modeSet = true;
         if (modeChanged) applyMode();
-        const String what = fx() ? "Community library: effects" : "Community library";
-        title.setText (ctx.programLabel.isNotEmpty() ? what + "  --  for " + ctx.programLabel : what, dontSendNotification);
-        useBtn.setButtonText (fx() ? String ("Add to these effects")
+        const String heading = say ("Community library", "Community library: effects", "Community library: songs");
+        title.setText (ctx.programLabel.isNotEmpty() && ! song() ? heading + "  --  for " + ctx.programLabel : heading, dontSendNotification);
+        shareBtn.setTooltip (song() ? "Shares the song selected in the songs panel" : "");
+        useBtn.setButtonText (song() ? String ("Add to my songs...") : fx() ? String ("Add to these effects")
                               : ctx.programLabel.isNotEmpty() ? "Use in " + ctx.programLabel.upToFirstOccurrenceOf ("\"", false, false).trim() : String ("Use"));
         updateButtons();
     }
@@ -385,9 +395,9 @@ public:
         busy = listing = true;
         status.setText ("Looking in the library...", dontSendNotification);
         updateButtons();
-        ctx.library->list ([self = SafePointer<LibraryComponent> (this), then, wasFx = fx()] (Result r, Array<Library::Entry> entries)
+        ctx.library->list ([self = SafePointer<LibraryComponent> (this), then, asked = what()] (Result r, Array<Library::Entry> entries)
         {
-            if (self == nullptr || wasFx != self->fx()) return;      // opened for the other kind meanwhile
+            if (self == nullptr || asked != self->what()) return;      // opened for the other kind meanwhile
             self->busy = self->listing = false;
             if (r.failed()) { self->shareOnceListed = false; self->status.setText ("Could not reach the library: " + r.getErrorMessage(), dontSendNotification); self->updateButtons(); return; }
             self->all = entries;
@@ -397,12 +407,12 @@ public:
             int mine = 0;
             for (const auto& e : entries) mine += e.mine ? 1 : 0;
             self->status.setText (then.isNotEmpty() ? then
-                                : entries.isEmpty() ? String (self->fx() ? "No effects have been shared yet. Be the first: Share these effects." : "Nothing has been shared yet. Be the first: Share this sound.")
-                                                    : String (entries.size()) + " " + (self->fx() ? String (entries.size() == 1 ? "set of effects" : "sets of effects") : String (entries.size() == 1 ? "sound" : "sounds")) + " shared by players"
+                                : entries.isEmpty() ? self->say ("Nothing has been shared yet. Be the first: Share this sound.", "No effects have been shared yet. Be the first: Share these effects.", "No songs have been shared yet. Be the first: Share my song.")
+                                                    : String (entries.size()) + " " + (entries.size() == 1 ? self->one() : self->say ("sounds", "sets of effects", "songs")) + " shared by players"
                                                       + (mine > 0 ? ", " + String (mine) + " of them by you" : String()) + ". Pick one.",
                                   dontSendNotification);
             if (std::exchange (self->shareOnceListed, false)) self->shareWhenReady();
-        }, fx());
+        }, what());
     }
 
 private:
@@ -485,7 +495,8 @@ private:
             if (kind.isNotEmpty() && e.kind != kind) continue;
             if (q.isNotEmpty())
             {
-                String hay = e.name + " " + e.kind + " " + e.about + " " + e.uploaderName;
+                String hay = e.name + " " + e.kind + " " + e.about + " " + e.uploaderName + " " + e.artist;
+                for (const auto& k : e.keyboards) hay << " " << k.sounds.joinIntoString (" ");
                 for (const auto& p : e.plugins) hay << " " << p.name << " " << p.maker << " " << p.library;
                 if (! hay.toLowerCase().contains (q)) continue;
             }
@@ -577,11 +588,18 @@ private:
         g.drawText (e.name, line.removeFromLeft (GlyphArrangement::getStringWidthInt (g.getCurrentFont(), e.name + "   ")), Justification::centredLeft, true);
         g.setColour (textDim);
         g.setFont (Font (FontOptions (13.0f)));
-        g.drawText (e.kind, line, Justification::centredLeft, true);
+        g.drawText (e.artist.isNotEmpty() ? "by " + e.artist + "   " + e.kind : e.kind, line, Justification::centredLeft, true);
 
         g.setColour (text.withAlpha (0.85f));
         g.setFont (Font (FontOptions (13.0f)));
         g.drawText (e.about, r.removeFromTop (18), Justification::centredLeft, true);
+
+        // A song: how it goes, who plays what, and whether a chart comes with it
+        if (e.song)
+        {
+            g.setColour (textDim);
+            g.drawText (songLine (e), r.removeFromTop (18), Justification::centredLeft, true);
+        }
 
         // What it plays through, the missing ones named, and only those in amber
         g.setFont (Font (FontOptions (12.0f)));
@@ -615,6 +633,20 @@ private:
         }
     }
 
+    /** "125 BPM   D major   4 parts   Upper: Marimba, Flute   Chart: ..." */
+    static String songLine (const Library::Entry& e)
+    {
+        StringArray facts;
+        if (e.tempo > 0.0) facts.add (String (roundToInt (e.tempo)) + " BPM");
+        if (e.keyRoot >= 0) facts.add (MidiFx::keyName (e.keyRoot, e.keyMode));
+        if (! e.parts.isEmpty()) facts.add (String (e.parts.size()) + (e.parts.size() == 1 ? " part" : " parts"));
+        StringArray charts;
+        for (const auto& c : e.charts) charts.add (c.displayName());
+        if (! charts.isEmpty()) facts.add ((charts.size() == 1 ? "Chart: " : "Charts: ") + charts.joinIntoString (", "));
+        for (const auto& k : e.keyboards) facts.add (k.name + ": " + k.sounds.joinIntoString (", "));
+        return facts.joinIntoString ("    ");
+    }
+
     void selectedRowsChanged (int) override { updateButtons(); loadNotes (false); }
     void listBoxItemDoubleClicked (int, const MouseEvent&) override { if (useBtn.isEnabled()) useSelected (true); }
     void textEditorTextChanged (TextEditor&) override { filter(); }
@@ -630,7 +662,7 @@ private:
     {
         const auto folder = communityFolder();
         for (const auto& f : folder.findChildFiles (File::findFiles, false, "*" + ext()))
-            if (JSON::parse (f.loadFileAsString()).getProperty ("libraryId", var()).toString() == entry.id) return f;
+            if (JSON::parse (Library::textOf (f)).getProperty ("libraryId", var()).toString() == entry.id) return f;
         const auto plain = folder.getChildFile (File::createLegalFileName (entry.name) + ext());
         return plain.exists() ? plain.getNonexistentSibling (true) : plain;
     }
@@ -640,6 +672,7 @@ private:
         apart in the menu. Returns the name it is listed by. */
     static String markFetched (const File& file, const Library::Entry& entry)
     {
+        if (entry.song) return entry.name;                        // its file says where it is from already, and no menu lists it
         auto v = JSON::parse (file.loadFileAsString());
         auto* o = v.getDynamicObject();
         if (o == nullptr) return entry.name;
@@ -678,10 +711,14 @@ private:
             {
                 if (const auto why = self->ctx.openIntoProgram (dest); why.isNotEmpty())
                     self->status.setText (why + " (" + listedAs + " is kept under " + self->menuPlace() + ".)", dontSendNotification);
+                else if (self->song())
+                    self->status.setText ("Fetched " + listedAs + ": say who plays what, and it is added to your songs. Its file is kept in " + dest.getParentDirectory().getFullPathName() + ".", dontSendNotification);
                 else
                     self->status.setText (self->fx() ? "Added " + listedAs + ". It is also under Add effect > Ready effects > " + entry.kind + " from now on."
                                                      : listedAs + " is in the sound. It is also under Ready sound > " + entry.kind + " from now on.", dontSendNotification);
             }
+            else if (self->song())
+                self->status.setText ("Kept " + listedAs + " in " + dest.getFullPathName() + ". Open it with Share... > Open a song file..., in the songs panel.", dontSendNotification);
             else
                 self->status.setText ("Kept " + listedAs + ": it is under " + self->menuPlace() + " > " + entry.kind + " from now on.", dontSendNotification);
             for (auto& x : self->all) if (x.id == entry.id) ++x.downloads;
@@ -954,6 +991,7 @@ private:
         const auto tmp = File::getSpecialLocation (File::tempDirectory).getChildFile ("stagerig-share-" + String (Time::currentTimeMillis()) + ext());
         String error;
         if (! ctx.writeProgramAsSound (tmp, error)) { status.setText (error, dontSendNotification); return; }
+        leftOut = song() ? error : String();
         shareDialog (tmp, true);
     }
 
@@ -965,6 +1003,7 @@ private:
         const auto tmp = File::getSpecialLocation (File::tempDirectory).getChildFile ("stagerig-share-" + String (Time::currentTimeMillis()) + ext());
         String error;
         if (! ctx.writeProgramAsSound (tmp, error)) { status.setText (error, dontSendNotification); return; }
+        leftOut = song() ? error : String();
         shareDialog (tmp, true, *e);
     }
 
@@ -974,7 +1013,7 @@ private:
         if (e == nullptr || ! e->mine || ctx.library == nullptr) return;
         const auto entry = *e;
         AlertWindow::showOkCancelBox (MessageBoxIconType::QuestionIcon, "Remove " + entry.name + " from the library?",
-                                      String ("It leaves the library for everyone. Players who fetched it keep their copy, and so do you, under ") + (fx() ? "My effects" : "My sounds") + ", if you kept one.",
+                                      String ("It leaves the library for everyone. Players who fetched it keep their copy, and ") + (song() ? String ("so do you, among your songs.") : "so do you, under " + String (fx() ? "My effects" : "My sounds") + ", if you kept one."),
                                       "Remove", "Cancel", this, ModalCallbackFunction::create ([self = SafePointer<LibraryComponent> (this), entry] (int result)
         {
             if (result != 1 || self == nullptr) return;
@@ -993,10 +1032,12 @@ private:
 
     void shareFile()
     {
-        chooser = std::make_unique<FileChooser> (fx() ? "A set of effects to share" : "A StageRig sound to share", myFolder(), "*" + ext());
+        chooser = std::make_unique<FileChooser> (say ("A StageRig sound to share", "A set of effects to share", "A StageRig song to share"), myFolder(), "*" + ext());
         chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [self = SafePointer<LibraryComponent> (this)] (const FileChooser& fc)
         {
-            if (self != nullptr && fc.getResult().existsAsFile()) self->shareDialog (fc.getResult(), false);
+            if (self == nullptr || ! fc.getResult().existsAsFile()) return;
+            self->leftOut.clear();
+            self->shareDialog (fc.getResult(), false);
         });
     }
 
@@ -1007,6 +1048,12 @@ private:
         Result r = Result::ok();
         auto entry = Library::describe (file, r);
         if (r.failed()) { status.setText (r.getErrorMessage(), dontSendNotification); if (deleteAfter) file.deleteFile(); return; }
+        if (entry.song != song())
+        {
+            status.setText (entry.song ? file.getFileName() + " is a song: share it from the songs panel, Share... > Community library." : file.getFileName() + " is not a song", dontSendNotification);
+            if (deleteAfter) file.deleteFile();
+            return;
+        }
         if (entry.effects != fx())
         {
             status.setText (fx() ? file.getFileName() + " is a sound: share it from Ready sound > Community library." : file.getFileName() + " is a set of effects: share it from Add effect > Ready effects > Community library.", dontSendNotification);
@@ -1019,9 +1066,16 @@ private:
             entry.name = existing->name;
             entry.kind = existing->kind;
             entry.about = existing->about;
+            entry.artist = existing->artist;
         }
         if (entry.name.isEmpty()) entry.name = file.getFileNameWithoutExtension();
-        if (! kindList().contains (entry.kind)) entry.kind = fx() ? String ("Other") : SfzSynth::categoryOf (entry.name);
+        if (! kindList().contains (entry.kind)) entry.kind = fx() || song() ? String ("Other") : SfzSynth::categoryOf (entry.name);
+        // A song's file names its plugins without their folders, so whether one is a Windows plugin is asked of the plugin here
+        if (song() && ctx.host != nullptr)
+            for (auto& p : entry.plugins)
+                for (const auto& d : ctx.host->getKnownPlugins().getTypes())
+                    if (d.name == p.name && d.pluginFormatName == p.format && File (d.fileOrIdentifier).getFileName() == File (p.id).getFileName())
+                        { p.bridged = PluginHost::isWineBridged (d.fileOrIdentifier); break; }
         /* Each sampled instrument: which library it is from, and its place in it,
            so another computer finds the same one. The recordings do not travel
            with a sound, and for a library that is not a StageRig Sounds pack
@@ -1043,7 +1097,7 @@ private:
                             break;
                         }
                 const SfzSynth::Instrument* found = nullptr;
-                for (const auto& i : instruments) if (i.file == named) { found = &i; break; }
+                for (const auto& i : instruments) if (i.file == named || (p.id.containsChar ('/') && SfzSynth::placeOf (i) == p.id)) { found = &i; break; }
                 if (found == nullptr) for (const auto& i : instruments) if (i.name.equalsIgnoreCase (p.name)) { found = &i; break; }
                 if (found == nullptr) continue;
                 p.library = found->library;
@@ -1058,35 +1112,55 @@ private:
         String plays;
         for (const auto& p : entry.plugins) { if (plays.isNotEmpty()) plays << ", "; plays << p.name; }
 
+        if (song() && plays.length() > 300) plays = String (entry.plugins.size()) + " plugins and instruments, which the library lists";
+        const String songWords = String (existing ? "Your song takes the place of " + entry.name + " in the library, for everyone; its stars and downloads stay." : String ("Every player with StageRig, and anyone on the library's web page, will see it and can fetch it."))
+                               + (plays.isNotEmpty() ? " To play it they need " + plays + "." : String())
+                               + "\n\nIts sounds, parts, tempo, key and notes go with it; nothing about you does but your first name."
+                               + (leftOut.isNotEmpty() ? "\n\n" + leftOut : String());
         auto* w = new AlertWindow (existing ? "Update " + entry.name : "Share " + entry.name,
-                                   (existing ? String (fx() ? "The effects you are on take the place of " : "The sound you are on takes the place of ") + entry.name + " in the library, for everyone; its stars and downloads stay. They can " + (fx() ? "use it" : "play it")
+                                   (song() ? songWords : (existing ? String (fx() ? "The effects you are on take the place of " : "The sound you are on takes the place of ") + entry.name + " in the library, for everyone; its stars and downloads stay. They can " + (fx() ? "use it" : "play it")
                                              : String (fx() ? "Every player with StageRig will see it and can add it to a sound, an input, a send or an output" : "Every player with StageRig will see it and can play it"))
                                    + (plays.isNotEmpty() ? " once they have " + plays + "." : ".")
-                                   + (fx() ? "\n\nThe effects go as they are set, with their knobs; nothing about you does but your first name." : "\n\nIts settings go with it; nothing about you does but your first name.")
+                                   + (fx() ? "\n\nThe effects go as they are set, with their knobs; nothing about you does but your first name." : "\n\nIts settings go with it; nothing about you does but your first name."))
                                    + (ownLibraries.isEmpty() ? String()
                                         : String ("\n\nIt plays recordings from ") + (ownLibraries.size() == 1 ? "the sample library " : "the sample libraries ") + ownLibraries.joinIntoString (", ")
                                           + ". The recordings are not shared, only the sound: other players need the library too. Say where they can get it, and they are sent there."),
                                    MessageBoxIconType::NoIcon);
-        w->addTextEditor ("name", entry.name, "Name");
-        w->addComboBox ("kind", kindList(), fx() ? "Kind of effects" : "Kind of sound");
+        w->addTextEditor ("name", entry.name, song() ? "Song" : "Name");
+        if (song()) w->addTextEditor ("artist", entry.artist, "Who it is by  (the artist players will look for)");
+        w->addComboBox ("kind", kindList(), say ("Kind of sound", "Kind of effects", "Kind of song"));
         w->getComboBoxComponent ("kind")->setSelectedId (kindList().indexOf (entry.kind) + 1, dontSendNotification);
-        w->addTextEditor ("about", entry.about, fx() ? "A sentence about it  (what it is for, what its knobs do)" : "A sentence about it  (what it is for, how to play it)");
+        w->addTextEditor ("about", entry.about, say ("A sentence about it  (what it is for, how to play it)", "A sentence about it  (what it is for, what its knobs do)", "A sentence about it  (who plays what, what to watch for)"));
+        ToggleButton* withCharts = nullptr;
+        if (song() && ! entry.charts.isEmpty())
+        {
+            StringArray names;
+            for (const auto& c : entry.charts) names.add (c.displayName());
+            withCharts = new ToggleButton ((names.size() == 1 ? "Share its chart too: " : "Share its " + String (names.size()) + " charts too: ") + names.joinIntoString (", "));
+            withCharts->setTooltip (names.joinIntoString ("\n"));
+            withCharts->setToggleState (true, dontSendNotification);
+            withCharts->setName ({});
+            withCharts->setSize (520, 24);
+            w->addCustomComponent (withCharts);
+        }
         for (int i = 0; i < ownLibraries.size(); ++i)
         {
             w->addTextEditor ("source" + String (i), ctx.library->sourceFor (ownLibraries[i]), "Where to get " + ownLibraries[i] + "  (its web page; leave empty if you do not know)");
             w->getTextEditor ("source" + String (i))->setTextToShowWhenEmpty ("https://...", textDim);
         }
-        auto* tick = new ToggleButton (fx() ? "I set these effects up, and I give the set to everyone: public domain (CC0), no conditions." : "I made this sound, and I give it to everyone: public domain (CC0), no conditions.");
+        auto* tick = new ToggleButton (say ("I made this sound, and I give it to everyone: public domain (CC0), no conditions.",
+                                            "I set these effects up, and I give the set to everyone: public domain (CC0), no conditions.",
+                                            "I set this song up, and I give its sounds and settings to everyone: public domain (CC0)."));
         tick->setName ({});              // or the window writes the same words above it, as the component's label
         tick->setSize (520, 24);
         w->addCustomComponent (tick);
         perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
         w->addButton (existing ? "Update" : "Share", 1, KeyPress (KeyPress::returnKey));
         w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
-        w->enterModalState (true, ModalCallbackFunction::create ([self = SafePointer<LibraryComponent> (this), w, tick, entry, file, deleteAfter, ownLibraries] (int result) mutable
+        w->enterModalState (true, ModalCallbackFunction::create ([self = SafePointer<LibraryComponent> (this), w, tick, withCharts, entry, file, deleteAfter, ownLibraries] (int result) mutable
         {
             std::unique_ptr<AlertWindow> owned (w);
-            std::unique_ptr<ToggleButton> ownedTick (tick);
+            std::unique_ptr<ToggleButton> ownedTick (tick), ownedCharts (withCharts);
             if (self == nullptr) { if (deleteAfter) file.deleteFile(); return; }
             if (result != 1) { if (deleteAfter) file.deleteFile(); return; }
             if (! tick->getToggleState())
@@ -1097,6 +1171,8 @@ private:
             }
             entry.name = w->getTextEditorContents ("name").trim().substring (0, 60);
             entry.kind = w->getComboBoxComponent ("kind")->getText();
+            if (entry.song) entry.artist = w->getTextEditorContents ("artist").trim().substring (0, 80);
+            if (withCharts != nullptr && ! withCharts->getToggleState()) entry.charts.clear();
             entry.about = w->getTextEditorContents ("about").trim().substring (0, 300);
             if (entry.name.isEmpty()) { self->status.setText ("Not shared: it needs a name.", dontSendNotification); if (deleteAfter) file.deleteFile(); return; }
             for (int i = 0; i < ownLibraries.size(); ++i)
@@ -1122,7 +1198,7 @@ private:
                 if (self == nullptr) return;
                 self->busy = false;
                 if (res.failed()) { self->status.setText ((replacing ? "Not updated: " : "Not shared: ") + res.getErrorMessage(), dontSendNotification); self->updateButtons(); return; }
-                self->refresh (replacing ? "Updated: " + entry.name + " in the library is now what you are on."
+                self->refresh (replacing ? "Updated: " + entry.name + " in the library is now " + (entry.song ? "your song as it is." : "what you are on.")
                                          : "Shared. Thank you: " + entry.name + " is in the library for everyone.");
             };
             if (replacing) self->ctx.library->replace (file, entry, finished);
@@ -1139,6 +1215,7 @@ private:
     void shareIfAsked() { if (std::exchange (shareAfterSignIn, false)) shareProgram(); }
 
     NotesPanel notesPanel;
+    String leftOut;              // a song about to be shared: what of it stays here
     String notesFor;             // the sound whose notes are shown
     bool notesSignedIn = false;  // ...and whether they were read signed in
 

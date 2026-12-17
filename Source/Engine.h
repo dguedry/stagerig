@@ -434,6 +434,7 @@ public:
     const std::vector<SetDef>&  getSets()  const { return setup.sets; }
 
     int addSong (const juce::String& name);            // returns its index
+    int addSong (const SongDef&);                      // one made elsewhere (SongFiles), whole
     void removeSong (int songIndex);
 
     /** Moves a song within the master list. Every set holds indices into that
@@ -623,6 +624,15 @@ public:
     /** The scene's program actions become the programs loaded now (other actions kept). */
     void captureScene (int songIndex, int sceneIndex);
     void moveScene (int songIndex, int from, int to);
+    /** A part's own trigger (MarkerDef::Trigger): waits for the next key, pad,
+        button, pedal or program button on any input and gives it to that part,
+        taking it from another part of the song that had it. Message thread. */
+    void armPartLearn (int songIndex, int part);
+    void cancelPartLearn()                                  { partLearning.store (false); }
+    bool isPartLearnArmed (int songIndex, int part) const   { return partLearning.load() && partLearnSong == songIndex && partLearnPart == part; }
+    void setPartTrigger (int songIndex, int part, MarkerDef::Trigger);
+    /** "C2 on Upper"; empty for none. */
+    juce::String describeTrigger (const MarkerDef::Trigger&) const;
 
     int  getSectionCC() const                       { return getPedalCC (Pedal::section); }
     void setSectionCC (int cc)                      { setPedalCC (Pedal::section, cc); }
@@ -761,6 +771,8 @@ public:
     void setSlotOutput    (int inputIndex, int program, int slot, int output);
     /** Which incoming channels the slot listens to: a mask, bit 0 = channel 1 (SlotDef::listensTo). */
     void setSlotListensTo (int inputIndex, int program, int slot, int channelMask);
+    /** Whether the sustain pedal holds the slot (SlotDef::hearsPedal). */
+    void setSlotHearsPedal (int inputIndex, int program, int slot, bool);
     void setSlotHears (int inputIndex, int program, int slot, int channel, bool hears);
 
     // Other kinds of instrument -------------------------------------------------
@@ -1044,7 +1056,7 @@ private:
         enum Type { programChange, learn, touched, pluginDied, pluginLoaded, tapTempo, pedalLearn,
                     songStep, editorClosed, outputVolume, outputLearn, rigPanelCC, panelMoved, panelPressed,
                     transport, trackFinished, sectionPedal, sectionEntered, mappedSwitch,
-                    linkTempo, linkStartStop, clockTempo, clockStartStop, surfaceKnob, surfaceButton, surfaceLearn, tunerPedal };
+                    linkTempo, linkStartStop, clockTempo, clockStartStop, surfaceKnob, surfaceButton, surfaceLearn, tunerPedal, partTrigger, partLearn };
         Type type; int input = 0, a = 0, b = 0, c = 0, d = 0;
     };
 
@@ -1241,6 +1253,11 @@ private:
     std::array<std::atomic<int>, numPedals> pedalCC {};
     std::atomic<int> rigTakeover { 0 };        // Setup::knobTakeover, for the MIDI and audio threads
     std::atomic<int> pedalLearning { -1 };
+    std::atomic<bool> partLearning { false };       // the next press goes to this part:
+    int partLearnSong = -1, partLearnPart = -1;     // message thread
+    /** Tells the MIDI thread which keys and controls are the parts' of the song in play (InputRuntime::partTaken). */
+    void refreshPartTriggers();
+    bool takePartTrigger (InputRuntime&, int inputIndex, const juce::MidiMessage&);     // MIDI thread: true when it was one
     /** When each pedal last acted (ms): one press reaches every keyboard on its device, and counts once. */
     std::array<std::atomic<double>, numPedals> pedalPressedAt {};
     int& pedalField (Pedal);                                    // the setup's field for a pedal

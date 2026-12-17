@@ -537,6 +537,15 @@ else as a new instrument playing it, which loads and then takes the sound. An
 empty sound takes its name too. The window stays open, so you can add a layer
 after it; take one out with its X.
 
+**Favorites.** Each ready sound, your own in *My sounds* included, has a star
+at the end of its line. Click it, or press **Ctrl+D** on the line chosen, to
+make that sound a favorite; again to take it out. **Favorites**, at the top
+right, shows only those, and typing searches just them. They are also first
+under **+ Add instrument... ▸ Ready sound**, in a **Favorites** menu of their
+own. A plugin's own presets have their stars in its **Presets...** instead
+(see *A plugin's own presets*). A star belongs to the sound's file: rename or
+move the file and it is lost.
+
 The list fills in as it looks: what is quick to read at once, the plugins'
 files a moment later. Some sounds are known only to the running plugin: its
 built-in programs, and the sounds a CLAP plugin lists of its own (the
@@ -970,7 +979,9 @@ chosen per sound).
   the folder and they are in the menu. **Voice** makes the instrument play
   one note of what you hold: the top note, the 2nd from the top, the 3rd,
   and so on down to the 8th, or the lowest. See *A section from one chord*
-  below. Each shows its settings in words on its row.
+  below. **Lip trill** makes it slur to a key tapped and back, as a trumpet
+  player's lips do; see *Lip trills* below. Each shows its settings in words
+  on its row.
 - **Send to a MIDI device too** -- the instrument's notes go out of a MIDI port
   as well, so a hardware synth doubles the plugin, or a lighting controller
   follows the keys.
@@ -1012,7 +1023,11 @@ What to expect as you play:
 
 - Press another key while holding a chord and the horns are shared out
   again: one whose note has not changed plays on, the others move to their
-  new note with a new attack.
+  new note. The new note starts a moment before the old one ends, so an
+  instrument that slurs overlapping notes slurs there.
+- Go from one chord to the next without lifting first and the horns wait for
+  the old chord's keys to come up, less than a tenth of a second at most,
+  and then all move to the new chord together.
 - Let go of a key and the horn that was on it stops; the others hold. Lift
   the whole hand and each horn simply stops with its key, however unevenly
   the fingers come up. Keep the rest down for longer than a fifth of a
@@ -1021,9 +1036,41 @@ What to expect as you play:
   rings on until the pedal comes up. While it is down, a horn that has let
   go does not join the keys still held.
 
-Each instrument's **KEY RANGE** still applies, and comes first: a horn
+**Its range.** A sampled horn is silent outside the notes it was recorded
+on, so a chord high on the keyboard can lose its trombone. **Settings... ▸
+Its range** has the usual horns by name, or set its lowest and highest note:
+a note outside it is played in the nearest octave that fits.
+
+The **KEY RANGE** of each instrument is another thing, and comes first: a horn
 hears only the keys in its range, and takes its note from those. For a
 section, give every horn the whole range the chords are played in.
+
+### Lip trills
+
+A trumpet player can shake between two notes with the lips alone. **+ Add... ▸
+MIDI effect on the notes ▸ Built in ▸ Lip trill** does it with the keys: hold
+a key and tap a higher one. The trumpet slurs up with every tap and back to
+the key you hold when you let the other go, as fast or as slow as you tap.
+
+It is a setting of Voice, so a section has it too: **Settings... ▸ Lip
+trill**.
+
+- **By hand: hold a key and tap a higher one** is the one above. In a
+  section, hold the chord and tap a key above it: the top horn trills and
+  the others hold. Choosing it on one horn sets it on the rest of the sound's
+  horns too.
+- **By itself, whenever two keys are held** shakes between them until you let
+  go of one, and is for a solo instrument.
+- **While the mod wheel is up** is for a section: the chord is held as a
+  chord, and the wheel makes the trumpet shake between its note and the next
+  one down in the chord. Further up is faster, and the wheel goes no further
+  than Voice, so it adds no vibrato.
+- **While a key is pressed harder** does the same with aftertouch.
+- **How fast** sets the speed of the last three.
+
+The two notes can be up to an octave apart. It sounds most like lips on an
+instrument that slurs when notes overlap; one that starts every note afresh
+tongues the trill.
 
 **Big band, a horn to each note.** Put **Big band** and then **Voice** on
 each horn (Big band first, Voice set to **No wait**): one key plays the
@@ -1949,6 +1996,48 @@ tab, Perform) stops any learn still waiting.
 On the tablet, the Set list tab is the same thing from the stand -- see *The
 tablet*.
 
+### Giving a song to another player
+
+**Share...**, beside the find box in the songs panel, has **Save "..." as a
+file to send...**, which keeps the selected song as one file: the sounds each keyboard plays, the song's parts, tempo, key and
+notes, and every chart on it. Say something about it if you like, and which
+keyboard carries the song. The dialog lists what goes in, and says what
+cannot: the backing track's recordings, the setup's send effects, an audio
+input's sounds, and messages to your own MIDI devices.
+
+**Share... ▸ Open a song file...** opens one, or drop the file on the songs
+panel. It names any plugin that is missing here, and asks which of your
+keyboards plays which part. Nothing you have is replaced: the sounds go into
+empty places, the charts beside your own, and the song to the end of the
+list. Put it in a set list as any other.
+
+**When you have fewer keyboards than the song.** Put two parts on one
+keyboard and choose how to play them:
+
+- **Split the keyboard** -- both at once, one part under each hand. Choose
+  which goes on the left and where the right side starts. A side that lands
+  out of reach can be moved by octaves, and the sustain pedal can hold both
+  sides or only one.
+- **Play one part** -- the other is left out.
+- **Take turns** -- every part of the song becomes two, one for each sound.
+  **Next part**, on a button or a footswitch, goes from one to the other.
+
+**Through the community library.** **Share... ▸ Find songs in the community
+library...** lists the songs other players shared, with the tempo, key, parts
+and charts of each; **Add to my songs...** opens one just as a
+song file opens.
+**Share... ▸ Share "..." in the community library...** puts the selected song
+there for everyone. Say who it is by and what kind of song it is, and choose
+whether its charts go too. Sharing needs the same sign-in as sharing a sound,
+and you can take the song down again. The songs are on the website too, at
+[stagerig.org](https://stagerig.org/library.html#songs), for anyone to look
+through and download.
+
+It is all ordinary StageRig afterwards: change the split, the levels or the
+parts as you would in a song of your own. Whether the pedal holds an
+instrument is in the menu of channels it listens to (**Held by the sustain
+pedal**).
+
 ### Parts: the stretches of a song
 
 A song is rarely one sound from start to finish: the verse wants the piano
@@ -1979,6 +2068,18 @@ or a hardware synth, or any instrument or effect by hand) and **^** to move
 it up (a part of a backing track has its time and a **Vamp** tick there
 instead); click a name to rename it. Entering the song enters its first part,
 and the part in play is lit.
+
+**A key, pad or pedal for each part.** When you decide on the spot what comes
+next, stepping through in order is no help. Click **Learn** beside a part,
+then press what should take you there: a pad, a button, a footswitch -- or,
+on a keyboard that has none to spare, a key you do not play in this song, the
+lowest ones for instance. From then on it goes straight to that part, from
+any other. It does only that while the song is up: a key given to a part
+makes no sound, and a keyboard with lights shows it in amber, brightest for
+the part in play. In every other song it is itself again. A keyboard's
+program buttons can be learned too, whatever **Program changes pick** says.
+The button shows what was learned; click it to learn another or forget it.
+With no key to spare either, the tablet has a button for each part, by name.
 
 **Fades.** A part normally puts each instrument where it belongs at once.
 Pick a time in the part's **No fade** box (1, 2, 4, 8 or 16 seconds) and

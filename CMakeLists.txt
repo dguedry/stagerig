@@ -129,6 +129,7 @@ target_sources(StageRig PRIVATE
     Source/DeviceReservation.cpp
     Source/HelpWindow.cpp
     Source/SongsPanel.cpp
+    Source/SongFileWindows.cpp
     Source/SoundsPacks.cpp
     Source/SoundsDownload.cpp
     Source/OptionsWindow.cpp
@@ -150,6 +151,7 @@ target_sources(StageRig PRIVATE
     Source/SfzSynth.cpp
     Source/Loudness.cpp
     Source/SoundFiles.cpp
+    Source/SongFiles.cpp
     Source/SoundIndex.cpp
     Source/Library.cpp
     Source/LibraryWindow.cpp
@@ -393,7 +395,7 @@ target_link_libraries(RemoteTest PRIVATE
 add_test(NAME RemoteTest COMMAND RemoteTest)
 
 juce_add_console_app(EngineTest PRODUCT_NAME "EngineTest")
-target_sources(EngineTest PRIVATE Tests/EngineTest.cpp Source/PluginWatch.cpp Source/PluginId.cpp Source/Charts.cpp Source/TempoDetect.cpp Source/Recorder.cpp Source/Stretch.cpp Source/MidiFx.cpp Source/QrCode.cpp Source/LowLatency.cpp Source/DeviceReservation.cpp Source/Model.cpp Source/ClapPluginFormat.cpp Source/PluginHost.cpp Source/SoundsPacks.cpp Source/PluginScanner.cpp Source/PluginIcons.cpp Source/MappingSuggestions.cpp Source/Ipc/Protocol.cpp Source/RemotePlugin.cpp Source/Engine.cpp Source/Loudness.cpp Source/SongPlayer.cpp Source/GmSynth.cpp Source/SfzSynth.cpp Source/SoundFiles.cpp Source/SoundIndex.cpp Source/DecentSampler.cpp Source/SamplerPluginFormat.cpp Source/MidiEditor.cpp Source/GmMixer.cpp Source/MidiOuts.cpp Source/Midi2Inputs.cpp Source/PropertyExchange.cpp Source/ControlMaps.cpp Source/Surfaces.cpp)
+target_sources(EngineTest PRIVATE Tests/EngineTest.cpp Source/SongFiles.cpp Source/SongFileWindows.cpp Source/PluginWatch.cpp Source/PluginId.cpp Source/Charts.cpp Source/TempoDetect.cpp Source/Recorder.cpp Source/Stretch.cpp Source/MidiFx.cpp Source/QrCode.cpp Source/LowLatency.cpp Source/DeviceReservation.cpp Source/Model.cpp Source/ClapPluginFormat.cpp Source/PluginHost.cpp Source/SoundsPacks.cpp Source/PluginScanner.cpp Source/PluginIcons.cpp Source/MappingSuggestions.cpp Source/Ipc/Protocol.cpp Source/RemotePlugin.cpp Source/Engine.cpp Source/Loudness.cpp Source/SongPlayer.cpp Source/GmSynth.cpp Source/SfzSynth.cpp Source/SoundFiles.cpp Source/SoundIndex.cpp Source/DecentSampler.cpp Source/SamplerPluginFormat.cpp Source/MidiEditor.cpp Source/GmMixer.cpp Source/MidiOuts.cpp Source/Midi2Inputs.cpp Source/PropertyExchange.cpp Source/ControlMaps.cpp Source/Surfaces.cpp)
 target_include_directories(EngineTest PRIVATE Source)
 target_compile_definitions(EngineTest PRIVATE
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_ALSA=1 JUCE_JACK=0 JUCE_MODAL_LOOPS_PERMITTED=1

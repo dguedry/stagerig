@@ -30,6 +30,7 @@ struct FoundSound
     SoundChoice choice;                    // preset: the sound to give it, as the Sounds window does
     juce::String also;                     // searched but not shown: the library's folders, the maker, the product
     juce::String engine;                   // ready: what makes it, shown after the name ("Surge XT", "sampled")
+    bool favorite = false;                 // ready: starred, here or before
     juce::String words;                    // everything searched, in lower case
 };
 

@@ -217,6 +217,7 @@ struct Engine::SlotRuntime : public PluginNode
         outChannel.store (d.outChannel);
         output.store (d.output);
         listensTo.store (d.listensTo);
+        hearsPedal.store (d.hearsPedal);
         returnLeft.store (d.returnLeft);
         returnRight.store (d.returnRight);
         targetInput.store (d.targetInput);
@@ -243,7 +244,7 @@ struct Engine::SlotRuntime : public PluginNode
         return channel < 1 || channel > 16 || (listensTo.load (std::memory_order_relaxed) & (1 << (channel - 1))) != 0;
     }
 
-    std::atomic<bool> enabled { true };
+    std::atomic<bool> enabled { true }, hearsPedal { true };
     std::atomic<float> gain { 1.0f }, velocityCurve { 0.0f }, pan { 0.0f };
     std::atomic<bool> velocityMapOn { false };
     std::array<std::atomic<uint8>, 128> velocityMap {};
@@ -445,6 +446,11 @@ struct Engine::InputRuntime
     std::atomic<bool> autoKnobs { false };      // untaught knobs answer to the spares, on a keyboard told what to send
     std::array<std::atomic<int>, SurfaceControls::numActions> buttonCC {};
     ExactValues exact;             // a MIDI 2.0 keyboard's full values
+    /* What the parts of the song in play have of this keyboard's (MarkerDef::Trigger), by kind less one and number:
+       written by the message thread, read on the MIDI thread. Then the MIDI thread's own, under the lock: the
+       controllers that are down, and the keys whose press was taken, so their release is too. */
+    std::array<std::array<std::atomic<bool>, 128>, 3> partTaken {};
+    std::array<bool, 128> partDown {}, partKeyHeld {};
     MidiMessageCollector collector;
     MidiBuffer block;
     MidiBuffer trackMidi;          // the backing track's MIDI for this block, merged into `block`
@@ -2009,12 +2015,14 @@ void Engine::setBookmarks (std::vector<Setup::Bookmark> list)
 void Engine::armPedalLearn (Pedal p)
 {
     if (p >= Pedal::count) return;
+    partLearning.store (false);
     outputLearn.store (-1);
     pedalLearning.store ((int) p);
 }
 
 void Engine::cancelPedalLearns()
 {
+    partLearning.store (false);
     pedalLearning.store (-1);
     outputLearn.store (-1);
     surfaceLearnInput.store (-1);
@@ -2721,6 +2729,8 @@ void Engine::removeInput (int inputIndex)
            would put the wrong keyboard on a program. */
         for (auto& m : song.markers)
         {
+            if (m.trigger.input == inputIndex) m.trigger = {};
+            else if (m.trigger.input > inputIndex) --m.trigger.input;
             auto& acts = m.actions;
             acts.erase (std::remove_if (acts.begin(), acts.end(), [inputIndex] (const ActionDef& a)
                 { return (a.kind == ActionDef::Kind::program || a.kind == ActionDef::Kind::effect || a.kind == ActionDef::Kind::instrument || a.kind == ActionDef::Kind::preset) && a.input == inputIndex; }), acts.end());
@@ -3438,6 +3448,15 @@ int Engine::addSong (const String& name)
     return (int) setup.songs.size() - 1;
 }
 
+int Engine::addSong (const SongDef& song)
+{
+    setup.songs.push_back (song);
+    if (setup.songs.back().name.isEmpty()) setup.songs.back().name = "Song " + String ((int) setup.songs.size());
+    setup.songs.back().programs.resize (setup.inputs.size(), -1);
+    listeners.call ([] (Listener& l) { l.setupChanged(); });
+    return (int) setup.songs.size() - 1;
+}
+
 void Engine::removeSong (int songIndex)
 {
     if (songIndex < 0 || songIndex >= (int) setup.songs.size()) return;
@@ -3808,6 +3827,7 @@ void Engine::selectSong (int songIndex, int scene)
     beatsPerBarAtomic.store (jmax (1, s.beatsPerBar));
     // Its backing track is made ready, not started: starting is always on purpose.
     armTrack (songIndex);
+    refreshPartTriggers();
     // A song played by hand opens on a scene: the first, unless asked for another.
     if (scenes) selectScene (scene);
     listeners.call ([] (Listener& l) { l.setupChanged(); });
@@ -3827,6 +3847,90 @@ int Engine::getSceneCount() const
 {
     const int song = currentSongIndex();
     return songHasScenes (song) ? (int) setup.songs[(size_t) song].markers.size() : 0;
+}
+
+void Engine::armPartLearn (int songIndex, int part)
+{
+    cancelPedalLearns();
+    if (songIndex < 0 || songIndex >= (int) setup.songs.size() || part < 0 || part >= (int) setup.songs[(size_t) songIndex].markers.size()) return;
+    partLearnSong = songIndex;
+    partLearnPart = part;
+    partLearning.store (true);
+}
+
+void Engine::setPartTrigger (int songIndex, int part, MarkerDef::Trigger t)
+{
+    if (songIndex < 0 || songIndex >= (int) setup.songs.size()) return;
+    auto& markers = setup.songs[(size_t) songIndex].markers;
+    if (part < 0 || part >= (int) markers.size()) return;
+    for (auto& m : markers) if (t.kind != MarkerDef::Trigger::Kind::none && m.trigger == t) m.trigger = {};      // one control, one part
+    markers[(size_t) part].trigger = t;
+    refreshPartTriggers();
+    listeners.call ([] (Listener& l) { l.setupChanged(); });
+}
+
+String Engine::describeTrigger (const MarkerDef::Trigger& t) const
+{
+    if (t.kind == MarkerDef::Trigger::Kind::none) return {};
+    return t.text() + (validInput (t.input) ? " on " + setup.inputs[(size_t) t.input].name : String());
+}
+
+void Engine::refreshPartTriggers()
+{
+    const int song = currentSongIndex();
+    for (int i = 0; i < (int) runtimes.size(); ++i)
+    {
+        std::array<std::array<bool, 128>, 3> now {};
+        if (song >= 0)
+            for (const auto& m : setup.songs[(size_t) song].markers)
+                if (m.trigger.kind != MarkerDef::Trigger::Kind::none && m.trigger.input == i)
+                    now[(size_t) m.trigger.kind - 1][(size_t) m.trigger.number] = true;
+        for (size_t k = 0; k < 3; ++k)
+            for (size_t n = 0; n < 128; ++n) runtimes[(size_t) i]->partTaken[k][n].store (now[k][n], std::memory_order_relaxed);
+    }
+}
+
+bool Engine::takePartTrigger (InputRuntime& in, int i, const MidiMessage& m)
+{
+    using Kind = MarkerDef::Trigger::Kind;
+    const bool learning = partLearning.load (std::memory_order_relaxed);
+    auto taken = [&in] (Kind k, int n) { return in.partTaken[(size_t) k - 1][(size_t) n].load (std::memory_order_relaxed); };
+    auto pressed = [&] (Kind k, int n) { postEvent ({ learning ? Event::partLearn : Event::partTrigger, i, (int) k, n, 0, 0 }); if (learning) partLearning.store (false); };
+    if (m.isProgramChange())
+    {
+        const int n = m.getProgramChangeNumber();
+        if (! acceptsProgramChangeOn (in, m.getChannel()) || ! (learning || taken (Kind::program, n))) return false;
+        pressed (Kind::program, n);
+        return true;
+    }
+    if (m.isController())
+    {
+        const int n = m.getControllerNumber();
+        if (n == 0 || n == 32) return false;                      // bank select: part of a program change
+        const bool down = m.getControllerValue() >= 64, was = in.partDown[(size_t) n];
+        in.partDown[(size_t) n] = down;
+        if (learning && down) { pressed (Kind::controller, n); return true; }
+        if (! taken (Kind::controller, n)) return false;
+        if (down && ! was) pressed (Kind::controller, n);         // a pedal that sweeps is one press as it passes half way
+        return true;
+    }
+    if (m.isNoteOnOrOff())
+    {
+        // Keys are the keyboard's own: on the channel it plays on.
+        const int n = m.getNoteNumber(), want = in.channel.load();
+        if (want != 0 && m.getChannel() != want) return false;
+        if (m.isNoteOff())
+        {
+            if (! in.partKeyHeld[(size_t) n]) return false;       // pressed before it was the part's: let go as it was played
+            in.partKeyHeld[(size_t) n] = false;
+            return true;
+        }
+        if (! learning && ! taken (Kind::key, n)) return false;
+        in.partKeyHeld[(size_t) n] = true;
+        pressed (Kind::key, n);
+        return true;
+    }
+    return false;
 }
 
 void Engine::selectScene (int index)
@@ -4363,6 +4467,7 @@ void Engine::setSongMarkers (int songIndex, const std::vector<MarkerDef>& marker
         currentScene = found;
     }
     setup.songs[(size_t) songIndex].markers = markers;
+    refreshPartTriggers();
     if (songIndex == trackSong && player != nullptr)
     {
         const ScopedLock sl (lock);
@@ -5942,6 +6047,7 @@ void Engine::setSlotOutChannel (int inputIndex, int program, int slotIndex, int 
             rt->slots[(size_t) slotIndex]->outChannel.store (sd.outChannel);
 }
 PERF_SLOT_SETTER (setSlotListensTo, listensTo, listensTo.store (v & SlotDef::kAllChannels))
+PERF_SLOT_SETTER (setSlotHearsPedal, hearsPedal, hearsPedal.store (v))
 
 void Engine::setSlotOutput (int inputIndex, int program, int slotIndex, int output)
 {
@@ -6852,6 +6958,7 @@ void Engine::setBuiltInMidiEffect (int inputIndex, int program, int slotIndex, i
     ed.phraseNotes = settings.phraseNotes; ed.phraseName = settings.phraseName; ed.phraseBeats = settings.phraseBeats;
     ed.phraseRoot = settings.phraseRoot; ed.phraseStop = settings.phraseStop; ed.phraseLoop = settings.phraseLoop;
     ed.voicePick = settings.voicePick; ed.voiceShort = settings.voiceShort; ed.voiceGatherMs = settings.voiceGatherMs;
+    ed.voiceLow = settings.voiceLow; ed.voiceHigh = settings.voiceHigh; ed.voiceTrill = settings.voiceTrill; ed.voiceTrillRate = settings.voiceTrillRate;
     if (auto* fx = static_cast<EffectRuntime*> (getNode (inputIndex, program, ProgramDef::midiChainOf (slotIndex), effect)))
         if (fx->builtIn != nullptr) fx->builtIn->configure (effectiveEffectDef (ed));
     notifyContent (inputIndex, program);
@@ -7655,6 +7762,51 @@ void Engine::handleAsyncUpdate()
                 }
                 break;
 
+            case Event::partLearn:
+            {
+                MarkerDef::Trigger t;
+                t.kind = (MarkerDef::Trigger::Kind) e.a; t.input = e.input; t.number = e.b;
+                if (partLearnSong < 0 || partLearnSong >= (int) setup.songs.size()) break;
+                const auto& markers = setup.songs[(size_t) partLearnSong].markers;
+                if (partLearnPart < 0 || partLearnPart >= (int) markers.size()) break;
+                String took;
+                for (int p = 0; p < (int) markers.size(); ++p)
+                    if (p != partLearnPart && markers[(size_t) p].trigger == t) took = " (it was " + markers[(size_t) p].name + ")";
+                if (took.isEmpty() && t.kind == MarkerDef::Trigger::Kind::controller)
+                {
+                    if (t.number == 64) took = ". That is the sustain pedal: it holds no notes on that keyboard while this song is up";
+                    for (int p = 0; p < numPedals; ++p)
+                        if (pedalCC[(size_t) p].load() == t.number) took = String (". Its other job, ") + pedalName ((Pedal) p) + ", waits while this song is up";
+                }
+                const String msg = markers[(size_t) partLearnPart].name + ": " + describeTrigger (t) + took;
+                setPartTrigger (partLearnSong, partLearnPart, t);
+                listeners.call ([&] (Listener& l) { l.statusMessage (msg); });
+                break;
+            }
+
+            case Event::partTrigger:
+            {
+                MarkerDef::Trigger t;
+                t.kind = (MarkerDef::Trigger::Kind) e.a; t.input = e.input; t.number = e.b;
+                const int song = currentSongIndex();
+                if (song < 0) break;
+                const auto& markers = setup.songs[(size_t) song].markers;
+                for (int p = 0; p < (int) markers.size(); ++p)
+                {
+                    if (! (markers[(size_t) p].trigger == t)) continue;
+                    const String name = markers[(size_t) p].name;
+                    if (songHasScenes (song)) selectScene (p);
+                    else if (hasTrack() && getTrackSong() == song)
+                    {
+                        for (int sec = 0; sec < getTrackSectionCount(); ++sec)
+                            if (getTrackSectionMarker (sec) == p) { queueTrackSection (sec); break; }
+                    }
+                    listeners.call ([&] (Listener& l) { l.statusMessage ("Part " + String (p + 1) + ", " + name); });
+                    break;
+                }
+                break;
+            }
+
             case Event::sectionPedal:
                 if (hasTrack())
                 {
@@ -7857,6 +8009,7 @@ void Engine::housekeeping()
 {
     if (auto* l = liveness) l->heartbeatMs.store (livenessNowMs(), std::memory_order_relaxed);
     watchForStalls();
+    refreshPartTriggers();                  // whatever changed the song in play, or its parts
     watchAudioDevice();
     watchUsbReconnects();
     /* The Windows plugins' audio threads, raised above their own background
@@ -8110,6 +8263,9 @@ void Engine::routeMidi (InputRuntime& in, int i, const MidiMessage& m, int64 exa
     const int want = in.channel.load();
     if (exact >= 0) in.exact.store (m, (uint32_t) exact);
     const float exactValue = exact >= 0 ? (float) ((double) exact / 4294967295.0) : -1.0f;
+
+    // A control given to one of the song's parts is that part's alone while the song is up.
+    if (takePartTrigger (in, i, m)) return;
 
     // Program Change is filtered on its own channel, which is not always the one the
     // keyboard plays on, so this is tested before the note filter would drop it.
@@ -9236,8 +9392,13 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
             if (mm.isController() && mm.getControllerNumber() == 64 && mm.getChannel() > 0)
             {
                 const auto bit = (uint16_t) (1 << (mm.getChannel() - 1));
-                if (mm.getControllerValue() >= 64) slot->sustainSent |= bit;
-                else if (! on && (slot->sustainSent & bit) == 0) continue;     // off, and this pedal was never down here
+                const bool deaf = ! slot->hearsPedal.load (std::memory_order_relaxed);      // not held by the pedal: only let go, if it was down when that was chosen
+                if (mm.getControllerValue() >= 64)
+                {
+                    if (deaf) continue;
+                    slot->sustainSent |= bit;
+                }
+                else if ((! on || deaf) && (slot->sustainSent & bit) == 0) continue;     // off, and this pedal was never down here
                 else slot->sustainSent &= (uint16_t) ~bit;
             }
             slot->midi.addEvent (mm, pos);

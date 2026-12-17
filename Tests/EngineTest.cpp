@@ -15,6 +15,9 @@
 #include "GmSynth.h"
 #include "SamplerPluginFormat.h"
 #include "SoundFiles.h"
+#include "SongFiles.h"
+#include "SongFileWindows.h"
+#include "Theme.h"
 #include "SfzSynth.h"
 #include "DecentSampler.h"
 #include "MidiEditor.h"
@@ -899,6 +902,27 @@ static int probeLevels (const String& path)
         if (const char* w = std::getenv ("STAGERIG_TEST_LEVELS_WAIT"); w != nullptr)
             for (const auto t0 = Time::getMillisecondCounterHiRes(); Time::getMillisecondCounterHiRes() - t0 < String (w).getDoubleValue();) { pump (10); play (1); }
         play (20);
+        /* STAGERIG_TEST_LEVELS_EACH="36 96": instead, every key of that span by itself, held: how loud
+           it is at its best, how long until it is heard (12 dB below that), and what is left of it at the end. */
+        if (const char* w = std::getenv ("STAGERIG_TEST_LEVELS_EACH"); w != nullptr)
+        {
+            const char* v = std::getenv ("STAGERIG_TEST_LEVELS_VEL");
+            for (int n = jlimit (0, 127, String (w).getIntValue()); n <= jlimit (0, 127, String (w).fromFirstOccurrenceOf (" ", false, false).getIntValue()); ++n)
+            {
+                engine.injectMidi (0, MidiMessage::noteOn (1, n, (uint8) (v != nullptr ? jlimit (1, 127, String (v).getIntValue()) : 90)));
+                std::vector<double> db;
+                for (int b = 0; b < (int) (1500.0 / blockMs); ++b) db.push_back (10.0 * std::log10 (play (1) + 1e-12));
+                const double best = *std::max_element (db.begin(), db.end());
+                size_t heard = 0;
+                while (heard < db.size() && db[heard] < best - 12.0) ++heard;
+                std::printf ("KEY %d %.1f dB, heard after %.0f ms, %.1f dB at the end  %s\n", n, best, (double) heard * blockMs, db.back(), f.getFileNameWithoutExtension().toRawUTF8());
+                std::fflush (stdout);
+                engine.injectMidi (0, MidiMessage::noteOff (1, n));
+                play ((int) (400.0 / blockMs));
+            }
+            engine.clearProgram (0, p);
+            continue;
+        }
         /* STAGERIG_TEST_LEVELS_MATCH=1: instead, as the ear has it -- one note after another
            over the sound's keys (Loudness.h), and "MATCH <dB> <file>", how far to turn it. */
         if (std::getenv ("STAGERIG_TEST_LEVELS_MATCH") != nullptr)
@@ -946,6 +970,37 @@ static int probeLevels (const String& path)
             kept.clear();
         }
         const char* vel = std::getenv ("STAGERIG_TEST_LEVELS_VEL");      // how hard, in place of 90
+        /* STAGERIG_TEST_LEVELS_PHRASE="0 72 450, 400 75 450": a phrase instead, each note as when it
+           starts, its key and how long it is held, in milliseconds (kept with LEVELS_AUDIO). */
+        if (const char* phrase = std::getenv ("STAGERIG_TEST_LEVELS_PHRASE"); phrase != nullptr && *phrase != 0)
+        {
+            struct Move { double ms; bool on; int key; };
+            std::vector<Move> moves;
+            for (const auto& n : StringArray::fromTokens (String (phrase), ",", {}))
+                if (const auto w = StringArray::fromTokens (n.trim(), " ", {}); w.size() == 3)
+                {
+                    moves.push_back ({ w[0].getDoubleValue(), true, jlimit (0, 127, w[1].getIntValue()) });
+                    moves.push_back ({ w[0].getDoubleValue() + w[2].getDoubleValue(), false, jlimit (0, 127, w[1].getIntValue()) });
+                }
+            std::stable_sort (moves.begin(), moves.end(), [] (const Move& x, const Move& y) { return x.ms < y.ms; });
+            double now = 0.0;
+            for (const auto& m : moves)
+            {
+                if (const int wait = (int) std::lround ((m.ms - now) / blockMs); wait > 0) { play (wait); now += wait * blockMs; }
+                engine.injectMidi (0, m.on ? MidiMessage::noteOn (1, m.key, (uint8) (vel != nullptr && *vel != 0 ? jlimit (1, 127, String (vel).getIntValue()) : 90)) : MidiMessage::noteOff (1, m.key));
+            }
+            play ((int) (1500.0 / blockMs));
+            if (keep)
+            {
+                const File out = File (String (audioDir)).getChildFile (f.getFileNameWithoutExtension() + ".f32");
+                out.getParentDirectory().createDirectory();
+                out.replaceWithData (kept.data(), kept.size() * sizeof (float));
+            }
+            engine.clearProgram (0, p);
+            std::printf ("PHRASE %d notes %s\n", (int) moves.size() / 2, f.getFullPathName().toRawUTF8());
+            std::fflush (stdout);
+            continue;
+        }
         for (int n : notes) engine.injectMidi (0, MidiMessage::noteOn (1, n, (uint8) (vel != nullptr && *vel != 0 ? jlimit (1, 127, String (vel).getIntValue()) : 90)));
         const double power = play (longer > 0 ? longer : 128);         // about a second and a half
         for (int n : notes) engine.injectMidi (0, MidiMessage::noteOff (1, n));
@@ -2120,6 +2175,47 @@ static void testSoundIndex()
     finder.setSearch ("analog");
     finder.navigate (KeyPress (KeyPress::returnKey));                           // Return after typing: the best one
     CHECK (added == "Analog Bass");
+
+    // Favorites: a ready sound's star, by Ctrl+D or a click on it, which adds nothing; only ready sounds have one.
+    {
+        std::vector<std::pair<String, bool>> stars;
+        finder.favorite = [&stars] (const FoundSound& f, bool on) { stars.push_back ({ f.name, on }); };
+        FoundSound mine; mine.type = FoundSound::Type::ready; mine.name = "My Lead"; mine.plugin = "Ready sound"; mine.favorite = true;
+        SoundIndex::finish (mine);
+        finder.addSounds ({ mine }, true);
+        added.clear();
+        finder.setSearch ("warm");                                               // Warm Pad, then the preset
+        finder.navigate (KeyPress (KeyPress::downKey));
+        CHECK (finder.navigate (KeyPress ('D', ModifierKeys::commandModifier, 0)));
+        CHECK (stars.size() == 1 && stars[0] == std::make_pair (String ("Warm Pad"), true) && finder.starred (0));
+        finder.toggleFavorite (1);                                               // a plugin's preset: no star here
+        CHECK (stars.size() == 1 && ! finder.starred (1));
+        finder.setSearch ({});
+        finder.showFavoritesOnly (true);
+        CHECK (finder.lines().joinIntoString ("|") == "My Lead|Warm Pad");
+        finder.setSearch ("lead");
+        CHECK (finder.lines().joinIntoString ("|") == "My Lead");                // a search keeps to them
+        finder.setSearch ({});
+        ListBox* list = nullptr;
+        for (auto* c : finder.getChildren()) if (auto* l = dynamic_cast<ListBox*> (c)) list = l;
+        auto* row = list != nullptr ? list->getViewport()->getViewedComponent()->getComponentAt (5, 5) : nullptr;
+        CHECK (row != nullptr);
+        if (row != nullptr)
+        {
+            const Point<float> at ((float) list->getVisibleRowWidth() - 10.0f, 10.0f);
+            const auto now = Time::getCurrentTime();
+            const MouseEvent e (Desktop::getInstance().getMainMouseSource(), at, ModifierKeys (ModifierKeys::leftButtonModifier),
+                                0.0f, 0.0f, 0.0f, 0.0f, 0.0f, row, row, now, at, now, 1, false);
+            row->mouseDown (e);
+            row->mouseUp (e);
+            CHECK (stars.size() == 2 && stars[1] == std::make_pair (String ("My Lead"), false));
+            CHECK (finder.lines().joinIntoString ("|") == "Warm Pad");
+            row->mouseDoubleClick (e);                                           // quick clicks on a star are not "add it"
+        }
+        CHECK (added.isEmpty());
+        finder.showFavoritesOnly (false);
+        CHECK (finder.lines().size() == (int) all.size() + 1);
+    }
 }
 
 /* A CLAP plugin's own sounds (preset discovery): kept with its programs, not
@@ -2351,6 +2447,588 @@ static void testSoundBrowser()
     CHECK (favoriteKey (v1) != favoriteKey (v2) && favoriteKey (v1) != favoriteKey (v3));
 }
 
+/* A song in a file of its own: what goes in, what comes out on a setup like
+   the one it was made on, and the three ways one keyboard plays a song made
+   for two. */
+static void testSongFiles (PluginHost& host, PropertiesFile& settings, const File& scratch, const PluginDescription& fallback)
+{
+    auto synth = fallback;
+    for (auto& d : host.getKnownPlugins().getTypes()) if (d.isInstrument && d.name.containsIgnoreCase ("Calf Organ")) synth = d;
+    const auto here = scratch.getChildFile ("songs");
+    here.createDirectory();
+    auto settle = [] (Engine& e)
+    {
+        const auto t0 = Time::getMillisecondCounterHiRes();
+        pump (30);
+        while (e.hasPendingLoads() && Time::getMillisecondCounterHiRes() - t0 < 60000.0) pump (30);
+    };
+    auto slot = [&synth] { SlotDef s; s.plugin = synth; return s; };
+    auto builtIn = [] { EffectDef e; e.kind = EffectDef::Kind::scale; return e; };
+
+    // --- the song, on two keyboards -----------------------------------------------
+    Engine from (host, settings, false);
+    from.setPreloadAllPrograms (false);
+    from.setSetupFile (here.getChildFile ("From.stagerig.json"));
+    const auto charts = from.getChartsFolder();
+    charts.createDirectory();
+    charts.getChildFile ("Song, the chart.cho").replaceWithText ("{key: G}\n[G]La");
+    charts.getChildFile ("Words.txt").replaceWithText ("la la");
+
+    ProgramDef strings; strings.name = "Strings";
+    strings.slots = { slot(), slot() };
+    strings.slots[1].lowKey = 60;
+    strings.slots[1].soundFile = File::getSpecialLocation (File::userHomeDirectory).getChildFile ("secret/place.fxp").getFullPathName();
+    strings.slots[0].effects = { builtIn() };
+    strings.effects = { builtIn() };
+    strings.sends = { { -6.0f, true } };
+    { MappingDef m; m.slot = -1; m.effect = 0; m.number = 11; m.paramId = "#on"; strings.mappings.push_back (m);
+      m.slot = 1; m.effect = -1; m.number = 12; strings.mappings.push_back (m);
+      m.slot = MappingDef::sendTarget (0); strings.mappings.push_back (m); }
+    { PanelKnob k; k.name = "Both"; k.slot = -1; k.cc = 20;
+      PanelKnob::Target t; t.effect = 0; t.paramId = "#on"; k.targets.push_back (t);
+      t.effect = PanelKnob::Target::instrumentTarget (1); k.targets.push_back (t); strings.panel.push_back (k); }
+    ProgramDef lead; lead.name = "Lead"; lead.slots = { slot() };
+    ProgramDef bass; bass.name = "Bass"; bass.slots = { slot() };
+    from.replaceProgram (0, 5, strings);
+    from.replaceProgram (0, 9, lead);
+    from.replaceProgram (1, 7, bass);
+
+    SongDef sd; sd.name = "Two Hands"; sd.tempoBpm = 96.0; sd.notes = "from the top"; sd.keyRoot = 7;
+    sd.programs = { 5, 7 };
+    { ChartRef c; c.file = "Song, the chart.cho"; c.title = "Lead sheet"; c.stand = "Guitar"; sd.charts.push_back (c);
+      c = {}; c.file = "Words.txt"; sd.charts.push_back (c); c.file = "Gone.pdf"; sd.charts.push_back (c); }
+    auto act = [] (ActionDef::Kind k, int input, int program) { ActionDef a; a.kind = k; a.input = input; a.program = program; return a; };
+    MarkerDef verse; verse.name = "Verse";
+    verse.actions = { act (ActionDef::Kind::program, 0, 5), act (ActionDef::Kind::program, 1, 7) };
+    { auto a = act (ActionDef::Kind::effect, 0, 5); a.chain = -1; a.effect = 0; a.on = false; verse.actions.push_back (a);
+      a = act (ActionDef::Kind::instrument, 1, 7); a.slot = 0; a.gainDb = -4.0f; verse.actions.push_back (a); }
+    MarkerDef solo; solo.name = "Solo";
+    solo.actions = { act (ActionDef::Kind::program, 0, 9) };
+    { ActionDef t; t.kind = ActionDef::Kind::tempo; t.bpm = 120.0; solo.actions.push_back (t);
+      ActionDef cue; cue.kind = ActionDef::Kind::midi; cue.portName = "Lights"; solo.actions.push_back (cue); }
+    verse.trigger.kind = MarkerDef::Trigger::Kind::key; verse.trigger.number = 36;      // this rig's: stays behind
+    sd.markers = { verse, solo };
+    const int song = from.addSong (sd);
+    settle (from);
+
+    SongFiles::Song taken;
+    StringArray notes;
+    String error;
+    CHECK (SongFiles::take (from, song, here, taken, notes, error));
+    CHECK (taken.keyboards.size() == 2 && taken.keyboards[0].sounds.size() == 2 && taken.keyboards[1].sounds.size() == 1);
+    CHECK (taken.keyboards[0].soundName() == "Strings" && taken.charts.size() == 2 && taken.song.charts.size() == 2);
+    CHECK (notes.joinIntoString ("|").contains ("Gone.pdf") && notes.joinIntoString ("|").contains ("send effects") && notes.joinIntoString ("|").contains ("MIDI devices"));
+    CHECK (taken.song.markers[0].trigger.kind == MarkerDef::Trigger::Kind::none && notes.joinIntoString ("|").contains ("teaches their own"));
+    CHECK (taken.keyboards[0].sounds[0].mappings.size() == 2);        // the one on a send stays behind
+    taken.about = "For the duo";
+    taken.main = 1;
+
+    const auto file = here.getChildFile ("Two Hands" + String (SongFiles::extension));
+    CHECK (SongFiles::write (file, taken, error));
+    {
+        ZipFile zip (file);
+        CHECK (zip.getIndexOfFileName ("song.json") >= 0 && zip.getIndexOfFileName ("charts/Song, the chart.cho") >= 0);
+        std::unique_ptr<InputStream> in (zip.createStreamForEntry (zip.getIndexOfFileName ("song.json")));
+        CHECK (in != nullptr && ! in->readEntireStreamAsString().contains (File::getSpecialLocation (File::userHomeDirectory).getFullPathName()));
+    }
+
+    // --- read again --------------------------------------------------------------
+    SongFiles::Song got;
+    StringArray left;
+    CHECK (SongFiles::read (file, here, host, got, left, error));
+    if (! left.isEmpty()) std::printf ("     left: %s\n", left.joinIntoString ("; ").toRawUTF8());
+    CHECK (left.isEmpty() && got.song.name == "Two Hands" && got.about == "For the duo" && got.main == 1);
+    CHECK (got.keyboards.size() == 2 && got.keyboards[0].start == 0 && got.song.tempoBpm == 96.0 && got.song.keyRoot == 7);
+    CHECK (got.song.markers.size() == 2 && got.song.markers[0].actions.size() == 4 && got.song.markers[1].actions.size() == 2);
+    CHECK (got.charts.size() == 2 && got.song.charts[0].title == "Lead sheet" && got.song.charts[0].stand == "Guitar");
+    {
+        const auto junk = here.getChildFile ("junk.stagerig-song");
+        junk.replaceWithText ("not a song");
+        SongFiles::Song none; String why;
+        CHECK (! SongFiles::read (junk, here, host, none, left, why) && why.contains ("is not a StageRig song"));
+        // A name that would climb out of the charts folder is not a chart.
+        auto bad = taken;
+        bad.charts[0].name = "../climb.cho"; bad.song.charts[0].file = "../climb.cho";
+        CHECK (SongFiles::write (junk, bad, why) && SongFiles::read (junk, here, host, none, left, why) && none.charts.size() == 1 && none.charts[0].name == "Words.txt");
+        // An effect that is not here: what the parts did to it goes, and those after it move up.
+        auto lacking = taken;
+        EffectDef gone; gone.plugin.name = "No Such Effect"; gone.plugin.pluginFormatName = "LV2"; gone.plugin.fileOrIdentifier = "urn:none:such";
+        auto& chain = lacking.keyboards[0].sounds[0].effects;
+        chain.insert (chain.begin(), gone);
+        for (auto& a : lacking.song.markers[0].actions) if (a.kind == ActionDef::Kind::effect) a.effect = 1;
+        { ActionDef a; a.kind = ActionDef::Kind::effect; a.input = 0; a.program = 0; a.chain = -1; a.effect = 0; lacking.song.markers[0].actions.push_back (a); }
+        left.clear();
+        CHECK (SongFiles::write (junk, lacking, why) && SongFiles::read (junk, here, host, none, left, why) && left.size() == 1);
+        int effects = 0, at = -1;
+        for (const auto& a : none.song.markers[0].actions) if (a.kind == ActionDef::Kind::effect) { ++effects; at = a.effect; }
+        CHECK (effects == 1 && at == 0);
+    }
+
+    // --- on a setup like its own: nothing there already is touched ------------------
+    Engine to (host, settings, false);
+    to.setPreloadAllPrograms (false);
+    to.setSetupFile (here.getChildFile ("To.stagerig.json"));
+    to.replaceProgram (0, 1, lead);
+    to.getChartsFolder().createDirectory();
+    to.getChartsFolder().getChildFile ("Words.txt").replaceWithText ("somebody else's words");
+    auto fit = SongFiles::suggest (got, to.getSetup().inputs);
+    CHECK (fit.to == std::vector<int> ({ 0, 1 }) && SongFiles::sharing (fit).first < 0);
+    SongFiles::Fitted fitted;
+    CHECK (SongFiles::fit (got, fit, fitted, error));
+    const int placed = SongFiles::place (to, got, fitted, error);
+    CHECK (placed == (int) to.getSongs().size() - 1);
+    {
+        const auto& s = to.getSongs()[(size_t) placed];
+        const auto& in = to.getSetup().inputs;
+        CHECK (in[0].programs[1].name == "Lead" && s.programs[0] != 1);
+        CHECK (in[0].programs[(size_t) s.programs[0]].name == "Strings" && in[1].programs[(size_t) s.programs[1]].name == "Bass");
+        CHECK (s.markers[1].actions[0].kind == ActionDef::Kind::program && in[0].programs[(size_t) s.markers[1].actions[0].program].name == "Lead");
+        CHECK (s.charts.size() == 2 && s.charts[0].file == "Song, the chart.cho" && s.charts[1].file != "Words.txt" && s.charts[1].title == "Words.txt");
+        CHECK (to.getChartsFolder().getChildFile (s.charts[1].file).loadFileAsString() == "la la");
+        CHECK (to.getChartsFolder().getChildFile ("Words.txt").loadFileAsString() == "somebody else's words");
+    }
+
+    // --- one keyboard for the two ------------------------------------------------------
+    std::vector<InputDef> one (1);
+    one[0].name = "Piano";
+    fit = SongFiles::suggest (got, one);
+    CHECK (fit.to == std::vector<int> ({ 0, 0 }) && SongFiles::sharing (fit) == std::make_pair (0, 1));
+    CHECK (SongFiles::lowerOf (got, 0, 1) == 1 && SongFiles::lowerOf (got, 1, 0) == 1);      // the one called Lower
+
+    // Split: both at once, every part's pair of sounds a program of its own.
+    fit.upperOctave = -1;
+    fit.pedal = SongFiles::Fit::Pedal::upper;
+    CHECK (SongFiles::fit (got, fit, fitted, error));
+    CHECK (fitted.keyboards.size() == 1 && fitted.keyboards[0].sounds.size() == 2);
+    {
+        const auto& p = fitted.keyboards[0].sounds[0];
+        CHECK (p.name == "Bass / Strings" && p.slots.size() == 3 && p.effects.empty());
+        CHECK (p.slots[0].lowKey == 0 && p.slots[0].highKey == 59 && ! p.slots[0].hearsPedal);
+        CHECK (p.slots[1].lowKey == 60 && p.slots[1].highKey == 127 && p.slots[1].transpose == -12 && p.slots[1].hearsPedal);
+        CHECK (p.slots[2].lowKey == 72);                               // played an octave up, it starts an octave up
+        CHECK (p.slots[1].effects.size() == 2 && p.slots[2].effects.size() == 1);
+        // The whole sound's effect is on each instrument now, and what turned it turns both.
+        CHECK (p.mappings.size() == 3 && p.mappings[0].slot == 1 && p.mappings[0].effect == 1 && p.mappings[1].slot == 2 && p.mappings[1].effect == 0 && p.mappings[2].slot == 2 && p.mappings[2].effect == -1);
+        CHECK (p.panel.size() == 2 && p.panel[0].slot == 1 && p.panel[0].targets.size() == 2 && p.panel[0].targets[1].instrument() == 2 && p.panel[1].slot == 2 && p.panel[1].targets.size() == 1);
+        const auto& v = fitted.song.markers[0].actions;
+        CHECK (v.size() == 4 && v[0].kind == ActionDef::Kind::program && v[0].program == 0);
+        CHECK (v[1].kind == ActionDef::Kind::instrument && v[1].slot == 0 && v[1].gainDb == -4.0f);
+        CHECK (v[2].kind == ActionDef::Kind::effect && v[2].chain == 1 && v[2].effect == 1 && ! v[2].on && v[3].chain == 2 && v[3].effect == 0);
+        const auto& s = fitted.song.markers[1].actions;                // the solo changes one side: the bass stays as the verse had it
+        CHECK (s.size() == 3 && s[0].program == 1 && s[1].slot == 0 && s[1].gainDb == -4.0f && s[2].kind == ActionDef::Kind::tempo);
+        CHECK (SlotDef::fromVar (p.slots[0].toVar()).hearsPedal == false && SlotDef::fromVar (p.slots[1].toVar()).hearsPedal);
+    }
+    // One part alone.
+    {
+        auto f = fit; f.share = SongFiles::Share::onePart; f.keep = 0;
+        SongFiles::Fitted a;
+        CHECK (SongFiles::fit (got, f, a, error) && a.keyboards.size() == 1 && a.keyboards[0].sounds.size() == 2 && a.song.markers[0].actions.size() == 2);
+    }
+    // Each in turn.
+    {
+        auto f = fit; f.share = SongFiles::Share::turns;
+        SongFiles::Fitted a;
+        CHECK (SongFiles::fit (got, f, a, error) && a.keyboards.size() == 1 && a.keyboards[0].sounds.size() == 3 && a.song.markers.size() == 4);
+        CHECK (a.song.markers[0].name == "Verse - " + got.keyboards[1].name && a.song.markers[1].name == "Verse - " + got.keyboards[0].name);
+        auto sound = [&a] (size_t m) { return a.keyboards[0].sounds[(size_t) a.song.markers[m].actions[0].program].name; };
+        CHECK (sound (0) == "Bass" && sound (1) == "Strings" && sound (2) == "Bass" && sound (3) == "Lead");
+        CHECK (a.song.markers[2].actions[1].kind == ActionDef::Kind::instrument && a.song.markers[2].actions.back().kind == ActionDef::Kind::tempo);
+        CHECK (a.song.programs[0] == a.song.markers[0].actions[0].program);
+        auto plain = got; plain.song.markers.clear();
+        CHECK (SongFiles::fit (plain, f, a, error) && a.song.markers.size() == 2 && a.song.markers[0].name == got.keyboards[1].name);
+    }
+
+    // The dialog: what a player with one keyboard is asked. STAGERIG_TEST_SHOTS=<folder> keeps pictures of it.
+    {
+        Engine small (host, settings, false);
+        while (small.getSetup().inputs.size() > 1) small.removeInput ((int) small.getSetup().inputs.size() - 1);
+        small.setSetupFile (here.getChildFile ("Small.stagerig.json"));
+        int added = -1;
+        auto box = SongFileWindows::openContent (small, got, { "Some Synth (not installed)" }, {}, [&added] (int i) { added = i; });
+        auto find = [&box] (const String& text) -> ComboBox*
+        {
+            for (auto* c : box->getChildren())
+                if (auto* b = dynamic_cast<ComboBox*> (c)) for (int i = 0; i < b->getNumItems(); ++i) if (b->getItemText (i).startsWith (text)) return b;
+            return nullptr;
+        };
+        auto button = [&box] (const String& text) -> TextButton*
+        {
+            for (auto* c : box->getChildren()) if (auto* b = dynamic_cast<TextButton*> (c); b != nullptr && b->getButtonText() == text) return b;
+            return nullptr;
+        };
+        auto shot = [&box] (const String& name)
+        {
+            if (const char* dir = std::getenv ("STAGERIG_TEST_SHOTS"); dir != nullptr && *dir != 0)
+            {
+                const auto f = File (dir).getChildFile (name + ".png");
+                f.deleteFile();
+                FileOutputStream out (f);
+                Image whole (Image::RGB, box->getWidth(), box->getHeight(), true);
+                { Graphics g (whole); g.fillAll (perf::theme::bgPanel); box->paintEntireComponent (g, true); }
+                PNGImageFormat().writeImageToStream (whole, out);
+            }
+        };
+        auto* how = find ("Split the keyboard");
+        auto* splitAt = find ("C4 (middle C)");
+        CHECK (how != nullptr && how->isVisible() && splitAt != nullptr && splitAt->isVisible());
+        shot ("split");
+        const int tall = box->getHeight();
+        how->setSelectedId (2, sendNotificationSync);
+        CHECK (! splitAt->isVisible() && box->getHeight() < tall);
+        shot ("one part");
+        how->setSelectedId (3, sendNotificationSync);
+        shot ("turns");
+        auto* ok = button ("Add the song");
+        CHECK (ok != nullptr && ok->isEnabled());
+        // Both left out: nothing to add.
+        std::vector<ComboBox*> where;
+        for (auto* c : box->getChildren()) if (auto* b = dynamic_cast<ComboBox*> (c); b != nullptr && b->indexOfItemId (1) == b->getNumItems() - 1 && b->getItemText (b->getNumItems() - 1) == "Leave it out") where.push_back (b);
+        CHECK (where.size() == 2);
+        for (auto* b : where) b->setSelectedId (1, sendNotificationSync);
+        CHECK (! ok->isEnabled() && ! how->isVisible());
+        for (auto* b : where) b->setSelectedId (2, sendNotificationSync);
+        CHECK (ok->isEnabled() && how->isVisible());
+        ok->onClick();
+        CHECK (added >= 0 && small.getSongs()[(size_t) added].markers.size() == 4);
+    }
+
+    // A key, a pad, a program button for a part: straight to it, in this song only.
+    {
+        Engine e (host, settings, false);
+        e.setPreloadAllPrograms (false);
+        e.setSetupFile (here.getChildFile ("Parts.stagerig.json"));
+        ProgramDef keys; keys.name = "Keys"; keys.slots = { slot() };
+        e.replaceProgram (0, 0, keys);
+        SongDef sg; sg.name = "Parts"; sg.programs = { 0, -1 };
+        for (const char* n : { "Marimba", "Flute", "Harmonica" }) { MarkerDef m; m.name = n; m.actions = { act (ActionDef::Kind::program, 0, 0) }; sg.markers.push_back (m); }
+        const int parts = e.addSong (sg);
+        SongDef other; other.name = "Other"; other.programs = { 0, -1 };
+        const int plain = e.addSong (other);
+        e.selectSong (parts);
+        settle (e);
+        auto send = [&] (const MidiMessage& m) { e.injectMidi (0, m); const float r = render (e, 12); pump (120); return r; };
+        auto trigger = [&] (int p) { return e.getSongs()[(size_t) parts].markers[(size_t) p].trigger; };
+        using Kind = MarkerDef::Trigger::Kind;
+
+        e.armPartLearn (parts, 2);
+        CHECK (e.isPartLearnArmed (parts, 2) && ! e.isPartLearnArmed (parts, 1));
+        const float learning = send (MidiMessage::noteOn (1, 36, (uint8) 100));
+        CHECK (learning < 1e-4f && ! e.isPartLearnArmed (parts, 2) && trigger (2).kind == Kind::key && trigger (2).number == 36 && trigger (2).text() == "C2");
+        CHECK (e.getScene() == 0);                                      // learning it does not go there
+        send (MidiMessage::noteOff (1, 36));
+        CHECK (send (MidiMessage::noteOn (1, 36, (uint8) 100)) < 1e-4f && e.getScene() == 2);      // straight there, and silent
+        send (MidiMessage::noteOff (1, 36));
+        CHECK (send (MidiMessage::noteOn (1, 37, (uint8) 100)) > 1e-3f && e.getScene() == 2);      // its neighbour plays
+        send (MidiMessage::noteOff (1, 37));
+        render (e, 300);
+
+        e.armPartLearn (parts, 1);
+        send (MidiMessage::controllerEvent (1, 20, 127));
+        send (MidiMessage::controllerEvent (1, 20, 0));
+        e.armPartLearn (parts, 0);
+        send (MidiMessage::programChange (1, 5));
+        CHECK (trigger (1).text() == "CC 20" && trigger (0).text() == "PC 6" && e.getSetup().inputs[0].currentProgram == 0);
+        send (MidiMessage::controllerEvent (1, 20, 127));
+        CHECK (e.getScene() == 1);
+        send (MidiMessage::programChange (1, 5));
+        CHECK (e.getScene() == 0 && e.getSetup().inputs[0].currentProgram == 0);
+        // Still held past half way: not another press.
+        send (MidiMessage::controllerEvent (1, 20, 120));
+        CHECK (e.getScene() == 0);
+        send (MidiMessage::controllerEvent (1, 20, 0));
+        // One control, one part; and it is kept in the file.
+        e.armPartLearn (parts, 0);
+        send (MidiMessage::noteOn (1, 36, (uint8) 100)); send (MidiMessage::noteOff (1, 36));
+        CHECK (trigger (0).kind == Kind::key && trigger (2).kind == Kind::none);
+        CHECK (MarkerDef::fromVar (e.getSongs()[(size_t) parts].markers[0].toVar()).trigger == trigger (0));
+        // Held as the song changes: its release is the part's too. In another song the key plays.
+        send (MidiMessage::noteOn (1, 36, (uint8) 100));
+        e.selectSong (plain);
+        send (MidiMessage::noteOff (1, 36));
+        CHECK (send (MidiMessage::noteOn (1, 36, (uint8) 100)) > 1e-3f);
+        send (MidiMessage::noteOff (1, 36));
+        e.removeInput (0);
+        CHECK (trigger (0).kind == Kind::none);
+    }
+
+    // --- and it plays: the split in the engine, the pedal on one side only ----------------
+    Engine solo1 (host, settings, false);
+    solo1.setPreloadAllPrograms (false);
+    solo1.setReleaseTailSeconds (0.1);
+    solo1.setSetupFile (here.getChildFile ("One.stagerig.json"));
+    fit.pedal = SongFiles::Fit::Pedal::upper; fit.upperOctave = 0;
+    CHECK (SongFiles::fit (got, fit, fitted, error));
+    const int alone = SongFiles::place (solo1, got, fitted, error);
+    CHECK (alone >= 0);
+    solo1.selectSong (alone);
+    settle (solo1);
+    CHECK (solo1.getSetup().inputs[0].programs[(size_t) solo1.getSetup().inputs[0].currentProgram].name == "Bass / Strings");
+    auto ringsOn = [&] (int note)
+    {
+        solo1.injectMidi (0, MidiMessage::controllerEvent (1, 64, 127));
+        solo1.injectMidi (0, MidiMessage::noteOn (1, note, (uint8) 100));
+        const float played = render (solo1, 20);
+        solo1.injectMidi (0, MidiMessage::noteOff (1, note));
+        render (solo1, 200);
+        const float after = render (solo1, 20);
+        solo1.injectMidi (0, MidiMessage::controllerEvent (1, 64, 0));
+        render (solo1, 200);
+        std::printf ("     note %d: %.4f played, %.4f with the pedal down after it is let go\n", note, played, after);
+        return std::make_pair (played > 1e-3f, after > 1e-3f);
+    };
+    CHECK (ringsOn (40) == std::make_pair (true, false));
+    CHECK (ringsOn (67) == std::make_pair (true, true));
+    CHECK (render (solo1, 20) < 1e-3f);
+}
+
+/** Voice: a chord shared out among instruments, a note apiece; ranges and lip trills.
+    STAGERIG_TEST_VOICE=1 runs this alone. */
+static void testVoice()
+{
+    struct Ev { double ms; bool on; int note; };
+    struct Out { int at; bool on; int note; int vel; };
+    // Plays `evs` through one Voice (which note, what when fewer are held, gather ms) in 256-sample blocks at 48 kHz.
+    auto play = [] (int pick, int whenShort, int gatherMs, const std::vector<Ev>& evs, double lengthMs)
+    {
+        EffectDef d; d.kind = EffectDef::Kind::voice; d.voicePick = pick; d.voiceShort = whenShort; d.voiceGatherMs = gatherMs;
+        auto fx = MidiFx::create (d);
+        std::vector<Out> got;
+        const int total = (int) (lengthMs * 48.0);
+        for (int start = 0; start < total; start += 256)
+        {
+            MidiBuffer in, out;
+            for (const auto& e : evs)
+                if (const int at = (int) (e.ms * 48.0); at >= start && at < start + 256)
+                    in.addEvent (e.on ? MidiMessage::noteOn (1, e.note, (uint8) (e.note + 20)) : MidiMessage::noteOff (1, e.note), at - start);
+            fx->process (in, out, 256, 48000.0, 120.0);
+            for (const auto meta : out)
+                if (const auto m = meta.getMessage(); m.isNoteOn() || m.isNoteOff())
+                    got.push_back ({ start + meta.samplePosition, m.isNoteOn(), m.getNoteNumber(), m.isNoteOn() ? (int) m.getVelocity() : 0 });
+        }
+        return got;
+    };
+    auto notesOn = [] (const std::vector<Out>& got) { std::vector<int> n; for (auto& o : got) if (o.on) n.push_back (o.note); return n; };
+    auto letGo = [] (const std::vector<Out>& got) { int depth = 0; for (auto& o : got) depth += o.on ? 1 : -1; return depth == 0; };
+
+    // Four keys not quite together, let go a finger at a time: each horn one note, one attack, and its key's velocity.
+    const std::vector<Ev> chord { { 0, true, 60 }, { 2, true, 64 }, { 4, true, 67 }, { 6, true, 71 }, { 500, false, 71 }, { 503, false, 67 }, { 506, false, 64 }, { 509, false, 60 } };
+    const int expect[] = { 71, 67, 64, 60 };
+    for (int v = 1; v <= 4; ++v)
+    {
+        const auto got = play (v, 0, 10, chord, 800);
+        CHECK (notesOn (got) == std::vector<int> { expect[v - 1] } && got.size() == 2 && letGo (got));
+        CHECK (got.size() == 2 && got[0].at == 480 && got[0].vel == expect[v - 1] + 20);        // when the 10 ms are up, counted from the first key
+    }
+    CHECK (notesOn (play (0, 0, 10, chord, 800)) == std::vector<int> { 60 });                      // the lowest held
+
+    // Three keys: the 4th horn doubles the lowest, or the top an octave down, or sits out.
+    const std::vector<Ev> three { { 0, true, 60 }, { 1, true, 64 }, { 2, true, 67 }, { 400, false, 60 }, { 401, false, 64 }, { 402, false, 67 } };
+    CHECK (notesOn (play (4, 0, 10, three, 700)) == std::vector<int> { 60 } && letGo (play (4, 0, 10, three, 700)));
+    CHECK (notesOn (play (4, 1, 10, three, 700)) == std::vector<int> { 55 } && letGo (play (4, 1, 10, three, 700)));
+    CHECK (play (4, 2, 10, three, 700).empty());
+    CHECK (notesOn (play (3, 2, 10, three, 700)) == std::vector<int> { 60 });
+
+    // A line played with the fingers overlapping: the lead moves with it, and a horn that was doubling follows a moment after.
+    const std::vector<Ev> line { { 0, true, 60 }, { 300, true, 62 }, { 330, false, 60 }, { 600, false, 62 } };
+    CHECK (notesOn (play (1, 0, 10, line, 900)) == (std::vector<int> { 60, 62 }) && letGo (play (1, 0, 10, line, 900)));
+    const auto third = play (3, 0, 10, line, 900);
+    CHECK (notesOn (third) == (std::vector<int> { 60, 62 }) && letGo (third) && third.size() == 4 && third[1].at == (int) (330 * 48.0));      // with the key that lets go, and the old note ends after the new one starts: no gap
+
+    // One chord to the next with the fingers overlapping: the new chord at once, no horn on a note of neither, none left behind.
+    const std::vector<Ev> change { { 0, true, 60 }, { 2, true, 64 }, { 4, true, 67 }, { 500, true, 62 }, { 502, true, 65 }, { 505, true, 69 }, { 530, false, 60 }, { 535, false, 64 }, { 545, false, 67 },
+                                   { 1000, false, 62 }, { 1000, false, 65 }, { 1000, false, 69 } };
+    const int before[] = { 67, 64, 60, 60 }, after[] = { 69, 65, 62, 62 };
+    for (int v = 1; v <= 4; ++v)
+    {
+        const auto got = play (v, 0, 10, change, 1300);
+        CHECK (notesOn (got) == (std::vector<int> { before[v - 1], after[v - 1] }) && letGo (got));
+        int sounding = 0; bool gap = false;
+        for (const auto& o : got) { sounding += o.on ? 1 : -1; if (sounding == 0 && o.at < 990 * 48) gap = true; }
+        CHECK (! gap);
+    }
+    // Keys added to a chord that is held on: the horns go to their note of all of them.
+    const std::vector<Ev> added { { 0, true, 60 }, { 0, true, 64 }, { 500, true, 67 }, { 502, true, 71 }, { 1000, false, 60 }, { 1000, false, 64 }, { 1000, false, 67 }, { 1000, false, 71 } };
+    CHECK (notesOn (play (1, 0, 10, added, 1300)) == (std::vector<int> { 64, 71 }) && notesOn (play (4, 0, 10, added, 1300)) == std::vector<int> { 60 });
+
+    // A range: what is outside it is played in it, by octaves; and lip trills, between the two notes held.
+    auto playWith = [] (EffectDef d, const std::vector<Ev>& evs, double lengthMs, std::vector<std::pair<double, int>> wheel = {})
+    {
+        d.kind = EffectDef::Kind::voice;
+        auto fx = MidiFx::create (d);
+        std::vector<Out> got;
+        for (int start = 0; start < (int) (lengthMs * 48.0); start += 256)
+        {
+            MidiBuffer in, out;
+            for (const auto& w : wheel) if (const int at = (int) (w.first * 48.0); at >= start && at < start + 256) in.addEvent (MidiMessage::controllerEvent (1, 1, w.second), at - start);
+            for (const auto& e : evs) if (const int at = (int) (e.ms * 48.0); at >= start && at < start + 256) in.addEvent (e.on ? MidiMessage::noteOn (1, e.note, (uint8) 90) : MidiMessage::noteOff (1, e.note), at - start);
+            fx->process (in, out, 256, 48000.0, 120.0);
+            for (const auto meta : out) { const auto m = meta.getMessage(); if (m.isNoteOnOrOff()) got.push_back ({ start + meta.samplePosition, m.isNoteOn(), m.getNoteNumber(), 0 }); else got.push_back ({ start + meta.samplePosition, true, -1, 0 }); }
+        }
+        return got;
+    };
+    EffectDef bone; bone.voiceLow = 40; bone.voiceHigh = 65;
+    for (int n = 0; n < 128; ++n)
+    {
+        const auto got = playWith (bone, { { 0, true, n }, { 100, false, n } }, 200);
+        CHECK (got.size() == 2 && got[0].note >= 40 && got[0].note <= 65 && (got[0].note - n) % 12 == 0 && (n < 40 || n > 65 || got[0].note == n) && ! got[1].on);
+    }
+    EffectDef lip; lip.voiceTrill = 1;
+    const auto shake = playWith (lip, { { 0, true, 72 }, { 1, true, 75 }, { 2000, false, 72 }, { 2500, false, 75 } }, 2800);
+    auto ons = notesOn (shake);
+    bool turns = ons.size() > 18 && ons.size() < 30 && ons.front() == 75 && ons.back() == 75, overlaps = true;
+    for (size_t i = 1; i < ons.size(); ++i) turns = turns && ons[i] != ons[i - 1] && (ons[i] == 72 || ons[i] == 75);
+    { int n = 0; for (const auto& o : shake) { n += o.on ? 1 : -1; if (n == 0 && o.at < 2490 * 48) overlaps = false; if (n > 2) overlaps = false; } }
+    CHECK (turns && overlaps && letGo (shake));
+    std::printf ("     lip trill: %d notes in two seconds, slurred, ending on the key still held\n", (int) ons.size());
+    CHECK (notesOn (playWith (lip, { { 0, true, 60 }, { 300, true, 62 }, { 350, false, 60 }, { 600, false, 62 } }, 900)) == (std::vector<int> { 60, 62 }));      // a line is not a trill
+    // On the wheel: a chord held is a chord until the wheel comes up; only the top moves, and the wheel goes no further.
+    lip.voiceTrill = 2;
+    const std::vector<Ev> four { { 0, true, 60 }, { 0, true, 64 }, { 0, true, 67 }, { 0, true, 70 }, { 3000, false, 60 }, { 3000, false, 64 }, { 3000, false, 67 }, { 3000, false, 70 } };
+    CHECK (notesOn (playWith (lip, four, 3300)) == std::vector<int> { 70 });
+    const auto wheeled = playWith (lip, four, 3300, { { 1000, 127 }, { 2000, 0 } });
+    ons = notesOn (wheeled);
+    turns = ons.size() > 12 && ons.back() == 70;
+    for (int n : ons) turns = turns && (n == 70 || n == 67);
+    CHECK (turns && letGo (wheeled));
+    for (const auto& o : wheeled) CHECK (o.at < 48 * 1000 || o.at > 48 * 2005 || o.note == 70 || o.note == 67);
+    lip.voicePick = 2;                                    // the second horn would go to the note under its own
+    ons = notesOn (playWith (lip, four, 3300, { { 1000, 127 }, { 2000, 0 } }));
+    CHECK (ons.size() > 12 && ons[0] == 67 && ons[1] == 64);
+
+    // By hand: one key held, a higher one tapped over it. Up and back with every tap, no gap, and only as fast as the finger.
+    lip = {}; lip.voiceTrill = 4;
+    for (const double held : { 8.0, 40.0, 70.0, 95.0, 300.0 })        // how long each tap is down
+    {
+        std::vector<Ev> taps { { 0, true, 72 } };
+        std::vector<int> want { 72 };
+        const double every = held + 60.0;
+        for (int i = 0; i < 6; ++i) { taps.push_back ({ 500 + i * every, true, 74 }); taps.push_back ({ 500 + i * every + held, false, 74 }); want.push_back (74); want.push_back (72); }
+        const double end = 500 + 6 * every + 400;
+        taps.push_back ({ end, false, 72 });
+        const auto got = playWith (lip, taps, end + 400);
+        CHECK (notesOn (got) == want && letGo (got));
+        int n = 0; bool whole = true;
+        for (const auto& o : got) { n += o.on ? 1 : -1; if (n > 2 || (n == 0 && o.at < (int) (end * 48.0))) whole = false; }
+        CHECK (whole);
+        int i = 0;
+        for (const auto& o : got) if (o.on && i++ > 0)
+        {
+            const int tapNo = (i - 2) / 2; const bool up = i % 2 == 0;
+            CHECK (std::abs (o.at - (int) ((500 + tapNo * every + (up ? jmin (10.0, held) : held + 10.0)) * 48.0)) <= 2);      // 10 ms after the finger, both ways
+        }
+    }
+    // Over a chord: the top horn trills and the others hold, each with one attack.
+    const std::vector<Ev> tapped { { 0, true, 60 }, { 0, true, 64 }, { 0, true, 67 }, { 0, true, 70 }, { 500, true, 72 }, { 580, false, 72 }, { 660, true, 72 }, { 800, false, 72 }, { 900, true, 72 }, { 960, false, 72 },
+                                   { 2000, false, 60 }, { 2000, false, 64 }, { 2000, false, 67 }, { 2000, false, 70 } };
+    for (int v = 1; v <= 4; ++v)
+    {
+        lip.voicePick = v;
+        const auto got = playWith (lip, tapped, 2400);
+        const int holds[] = { 70, 67, 64, 60 };
+        CHECK (notesOn (got) == (v == 1 ? std::vector<int> { 70, 72, 70, 72, 70, 72, 70 } : std::vector<int> { holds[v - 1] }) && letGo (got));
+        CHECK (notesOn (playWith (lip, line, 900)) == (std::vector<int> { 60, 62 }));         // a line is still a line, for all of them
+        CHECK (notesOn (playWith (lip, change, 1300)) == (std::vector<int> { before[v - 1], after[v - 1] }));
+        CHECK (notesOn (playWith (lip, chord, 800)) == std::vector<int> { expect[v - 1] });
+    }
+    lip.voicePick = 1;
+    // Two keys tapped in turn over one held, and the whole hand off at once: no blip of the lower note.
+    CHECK (notesOn (playWith (lip, { { 0, true, 60 }, { 300, true, 62 }, { 400, true, 64 }, { 450, false, 64 }, { 600, false, 62 }, { 900, false, 60 } }, 1200)) == (std::vector<int> { 60, 62, 64, 62, 60 }));
+    CHECK (notesOn (playWith (lip, { { 0, true, 60 }, { 300, true, 62 }, { 600, false, 62 }, { 606, false, 60 } }, 900)) == (std::vector<int> { 60, 62 }));
+
+    // The top of a held chord let go: only its horn stops; the rest play on without a new attack.
+    const std::vector<Ev> topOff { { 0, true, 60 }, { 0, true, 64 }, { 0, true, 67 }, { 200, false, 67 }, { 220, true, 67 }, { 600, false, 60 }, { 600, false, 64 }, { 600, false, 67 } };
+    CHECK (notesOn (play (2, 0, 10, topOff, 900)) == std::vector<int> { 64 });
+    CHECK (notesOn (play (1, 0, 10, topOff, 900)) == (std::vector<int> { 67, 67 }) && letGo (play (1, 0, 10, topOff, 900)));
+
+    // A key tapped shorter than the gather time still plays; a note given twice (a chord effect ahead) holds until both let go.
+    const auto tap = play (1, 0, 25, { { 0, true, 60 }, { 3, false, 60 } }, 300);
+    CHECK (tap.size() == 2 && tap[0].on && tap[0].note == 60 && ! tap[1].on && tap[1].at - tap[0].at == 480);     // and lasts 10 ms, never no time at all
+    const auto twice = play (1, 0, 10, { { 0, true, 60 }, { 50, true, 60 }, { 100, false, 60 }, { 300, false, 60 } }, 600);
+    CHECK (twice.size() == 2 && ! twice[1].on && twice[1].at == (int) (300 * 48.0));
+
+    // No wait: notes that arrive together (from Big band) are shared out on the spot.
+    const auto together = play (2, 0, 0, { { 5, true, 60 }, { 5, true, 64 }, { 5, true, 67 }, { 5, true, 71 }, { 200, false, 60 }, { 200, false, 64 }, { 200, false, 67 }, { 200, false, 71 } }, 400);
+    CHECK (together.size() == 2 && together[0].at == 240 && together[0].note == 67 && letGo (together));
+
+    // A hand coming off a chord slowly, a finger every 50 ms: no horn chases the keys still down. One attack each.
+    const std::vector<Ev> slowLift { { 0, true, 60 }, { 2, true, 64 }, { 4, true, 67 }, { 6, true, 71 }, { 500, false, 71 }, { 550, false, 67 }, { 600, false, 64 }, { 650, false, 60 } };
+    for (int v = 0; v <= 5; ++v)
+        for (int s = 0; s <= 1; ++s)
+            CHECK (notesOn (play (v, s, 10, slowLift, 1100)).size() == 1 && letGo (play (v, s, 10, slowLift, 1100)));
+
+    // Played at random, every setting: never two notes at once from one horn, every note let go by its own
+    // note-off, and silence once the hands are off.
+    {
+        Random rnd (20261205);
+        bool sound = true;
+        for (int round = 0; round < 4000 && sound; ++round)
+        {
+            std::vector<Ev> evs;
+            bool down[8] = {};
+            const int keys[8] = { 48, 52, 55, 60, 62, 64, 67, 72 };
+            double ms = 0;
+            for (int i = 0; i < 60; ++i)
+            {
+                const int k = rnd.nextInt (8);
+                down[k] = ! down[k];
+                evs.push_back ({ ms, down[k], keys[k] });
+                const int gaps[] = { 0, 0, 1, 3, 9, 11, 24, 26, 59, 61, 150, 199, 201, 400 };
+                ms += gaps[rnd.nextInt (14)];
+            }
+            for (int k = 0; k < 8; ++k) if (down[k]) { evs.push_back ({ ms, false, keys[k] }); ms += rnd.nextInt (3); }
+            const int gathers[] = { 0, 10, 25 };
+            const int fp = rnd.nextInt (9), fs = rnd.nextInt (3), fg = gathers[rnd.nextInt (3)];
+            EffectDef fd; fd.voicePick = fp; fd.voiceShort = fs; fd.voiceGatherMs = fg;
+            if (round % 2 == 1) { fd.voiceTrill = 1; fd.voiceTrillRate = 12.0f; fd.voiceLow = 50; fd.voiceHigh = 66; }
+            if (round % 4 == 2) fd.voiceTrill = 4;
+            const auto got = playWith (fd, evs, ms + 600);
+            // (A tapped note finishing its 10 ms may overlap the next: two at most, never the same note twice.)
+            int startedAt[128]; for (auto& s : startedAt) s = -1;
+            int playing = 0;
+            for (const auto& o : got)
+            {
+                if (o.on) { if (startedAt[o.note] >= 0 || ++playing > 2) sound = false; startedAt[o.note] = o.at; }
+                else      { if (startedAt[o.note] < 0 || o.at <= startedAt[o.note]) sound = false; startedAt[o.note] = -1; --playing; }
+            }
+            if (playing != 0) sound = false;
+            if (! sound)
+            {
+                std::printf ("     round %d: voice %d, short %d, gather %d, trill %d\n", round, fp, fs, fg, fd.voiceTrill);
+                for (const auto& e : evs) std::printf ("       key %d %s %d\n", (int) (e.ms * 48.0), e.on ? "down" : "up", e.note);
+                    int on = 0;
+                for (const auto& o : got) { on += o.on ? 1 : -1; std::printf ("       %d %s %d (%d)\n", o.at, o.on ? "on " : "off", o.note, on); }
+            }
+        }
+        CHECK (sound);
+    }
+
+    // The pedal down: what a horn let go rings on in the instrument, so it is not sent to a key still held as well.
+    {
+        EffectDef d; d.kind = EffectDef::Kind::voice; d.voicePick = 1;
+        auto fx = MidiFx::create (d);
+        int ons = 0, pedals = 0;
+        for (int block = 0; block < 200; ++block)
+        {
+            MidiBuffer in, out;
+            if (block == 0)  { in.addEvent (MidiMessage::noteOn (1, 60, (uint8) 90), 0); in.addEvent (MidiMessage::noteOn (1, 67, (uint8) 90), 0); }
+            if (block == 20) in.addEvent (MidiMessage::controllerEvent (1, 64, 127), 0);
+            if (block == 30) in.addEvent (MidiMessage::noteOff (1, 67), 0);
+            if (block == 150) { in.addEvent (MidiMessage::noteOff (1, 60), 0); in.addEvent (MidiMessage::controllerEvent (1, 64, 0), 5); }
+            fx->process (in, out, 256, 48000.0, 120.0);
+            for (const auto meta : out)
+            {
+                if (meta.getMessage().isNoteOn()) ++ons;
+                if (meta.getMessage().isController()) ++pedals;
+            }
+        }
+        CHECK (ons == 1 && pedals == 2);      // the pedal itself goes through to the instrument
+    }
+
+    EffectDef dv; dv.kind = EffectDef::Kind::voice; dv.voicePick = 4; dv.voiceShort = 1;
+    CHECK (MidiFx::describe (dv) == "the 4th from the top, or the top note an octave down when fewer are held" && dv.displayName() == "Voice");
+    std::printf ("     voice: a chord shared out a note apiece, one attack each; fewer keys, overlaps, taps, slow lifts, the pedal and random playing handled\n");
+}
+
 int main()
 {
     ScopedJuceInitialiser_GUI init;
@@ -2374,6 +3052,13 @@ int main()
         return exportSounds (String (n));
     if (const char* n = std::getenv ("STAGERIG_TEST_OPEN_SETUP"); n != nullptr && *n != 0)
         return openSetup (String (n));
+    if (const char* n = std::getenv ("STAGERIG_TEST_VOICE"); n != nullptr && *n != 0)
+    {
+        testVoice();
+        std::printf (failures == 0 ? "EngineTest: voice checks passed\n" : "EngineTest: %d failure(s)\n", failures);
+        std::fflush (stdout);
+        std::_Exit (failures == 0 ? 0 : 1);
+    }
     if (const char* n = std::getenv ("STAGERIG_TEST_ORGAN"); n != nullptr && *n != 0)
     {
         checkOrganControls();
@@ -2437,6 +3122,13 @@ int main()
     CHECK (haveSynth);
     if (! haveSynth) { std::printf ("SKIP: no LV2 instrument available (install calf-plugins on Debian/Ubuntu, lv2-calf-plugins on Fedora)\n"); return 77; }
     std::printf ("     using instrument: %s (%s)\n", synth.name.toRawUTF8(), synth.fileOrIdentifier.toRawUTF8());
+
+    testSongFiles (host, settings, scratchDir, synth);
+    if (const char* only = std::getenv ("STAGERIG_TEST_SONGFILES"); only != nullptr && *only != 0)
+    {
+        std::printf (failures == 0 ? "all checks passed\n" : "%d checks failed\n", failures);
+        return failures == 0 ? 0 : 1;
+    }
 
     // --- engine ------------------------------------------------------------------
     Engine engine (host, settings, /*startAudioDevice*/ false);
@@ -6154,140 +6846,7 @@ int main()
             CHECK (MidiFx::describe (dd) == "A natural minor: C6 Dm7 Em7 F6 G7 Am7 Bm7b5");
             std::printf ("     chords read and named: %s\n", MidiFx::describe (dd).toRawUTF8());
         }
-        // Voice: a chord shared out among instruments, a note apiece.
-        {
-            struct Ev { double ms; bool on; int note; };
-            struct Out { int at; bool on; int note; int vel; };
-            // Plays `evs` through one Voice (which note, what when fewer are held, gather ms) in 256-sample blocks at 48 kHz.
-            auto play = [] (int pick, int whenShort, int gatherMs, const std::vector<Ev>& evs, double lengthMs)
-            {
-                EffectDef d; d.kind = EffectDef::Kind::voice; d.voicePick = pick; d.voiceShort = whenShort; d.voiceGatherMs = gatherMs;
-                auto fx = MidiFx::create (d);
-                std::vector<Out> got;
-                const int total = (int) (lengthMs * 48.0);
-                for (int start = 0; start < total; start += 256)
-                {
-                    MidiBuffer in, out;
-                    for (const auto& e : evs)
-                        if (const int at = (int) (e.ms * 48.0); at >= start && at < start + 256)
-                            in.addEvent (e.on ? MidiMessage::noteOn (1, e.note, (uint8) (e.note + 20)) : MidiMessage::noteOff (1, e.note), at - start);
-                    fx->process (in, out, 256, 48000.0, 120.0);
-                    for (const auto meta : out)
-                        if (const auto m = meta.getMessage(); m.isNoteOn() || m.isNoteOff())
-                            got.push_back ({ start + meta.samplePosition, m.isNoteOn(), m.getNoteNumber(), m.isNoteOn() ? (int) m.getVelocity() : 0 });
-                }
-                return got;
-            };
-            auto notesOn = [] (const std::vector<Out>& got) { std::vector<int> n; for (auto& o : got) if (o.on) n.push_back (o.note); return n; };
-            auto letGo = [] (const std::vector<Out>& got) { int depth = 0; for (auto& o : got) depth += o.on ? 1 : -1; return depth == 0; };
-
-            // Four keys not quite together, let go a finger at a time: each horn one note, one attack, and its key's velocity.
-            const std::vector<Ev> chord { { 0, true, 60 }, { 2, true, 64 }, { 4, true, 67 }, { 6, true, 71 }, { 500, false, 71 }, { 503, false, 67 }, { 506, false, 64 }, { 509, false, 60 } };
-            const int expect[] = { 71, 67, 64, 60 };
-            for (int v = 1; v <= 4; ++v)
-            {
-                const auto got = play (v, 0, 10, chord, 800);
-                CHECK (notesOn (got) == std::vector<int> { expect[v - 1] } && got.size() == 2 && letGo (got));
-                CHECK (got.size() == 2 && got[0].at == 480 && got[0].vel == expect[v - 1] + 20);        // when the 10 ms are up, counted from the first key
-            }
-            CHECK (notesOn (play (0, 0, 10, chord, 800)) == std::vector<int> { 60 });                      // the lowest held
-
-            // Three keys: the 4th horn doubles the lowest, or the top an octave down, or sits out.
-            const std::vector<Ev> three { { 0, true, 60 }, { 1, true, 64 }, { 2, true, 67 }, { 400, false, 60 }, { 401, false, 64 }, { 402, false, 67 } };
-            CHECK (notesOn (play (4, 0, 10, three, 700)) == std::vector<int> { 60 } && letGo (play (4, 0, 10, three, 700)));
-            CHECK (notesOn (play (4, 1, 10, three, 700)) == std::vector<int> { 55 } && letGo (play (4, 1, 10, three, 700)));
-            CHECK (play (4, 2, 10, three, 700).empty());
-            CHECK (notesOn (play (3, 2, 10, three, 700)) == std::vector<int> { 60 });
-
-            // A line played with the fingers overlapping: the lead moves with it, and a horn that was doubling follows a moment after.
-            const std::vector<Ev> line { { 0, true, 60 }, { 300, true, 62 }, { 330, false, 60 }, { 600, false, 62 } };
-            CHECK (notesOn (play (1, 0, 10, line, 900)) == (std::vector<int> { 60, 62 }) && letGo (play (1, 0, 10, line, 900)));
-            const auto third = play (3, 0, 10, line, 900);
-            CHECK (notesOn (third) == (std::vector<int> { 60, 62 }) && letGo (third) && third.size() == 4 && third[2].at == (int) (530 * 48.0));
-
-            // The top of a held chord let go: only its horn stops; the rest play on without a new attack.
-            const std::vector<Ev> topOff { { 0, true, 60 }, { 0, true, 64 }, { 0, true, 67 }, { 200, false, 67 }, { 220, true, 67 }, { 600, false, 60 }, { 600, false, 64 }, { 600, false, 67 } };
-            CHECK (notesOn (play (2, 0, 10, topOff, 900)) == std::vector<int> { 64 });
-            CHECK (notesOn (play (1, 0, 10, topOff, 900)) == (std::vector<int> { 67, 67 }) && letGo (play (1, 0, 10, topOff, 900)));
-
-            // A key tapped shorter than the gather time still plays; a note given twice (a chord effect ahead) holds until both let go.
-            const auto tap = play (1, 0, 25, { { 0, true, 60 }, { 3, false, 60 } }, 300);
-            CHECK (tap.size() == 2 && tap[0].on && tap[0].note == 60 && ! tap[1].on && tap[1].at - tap[0].at == 480);     // and lasts 10 ms, never no time at all
-            const auto twice = play (1, 0, 10, { { 0, true, 60 }, { 50, true, 60 }, { 100, false, 60 }, { 300, false, 60 } }, 600);
-            CHECK (twice.size() == 2 && ! twice[1].on && twice[1].at == (int) (300 * 48.0));
-
-            // No wait: notes that arrive together (from Big band) are shared out on the spot.
-            const auto together = play (2, 0, 0, { { 5, true, 60 }, { 5, true, 64 }, { 5, true, 67 }, { 5, true, 71 }, { 200, false, 60 }, { 200, false, 64 }, { 200, false, 67 }, { 200, false, 71 } }, 400);
-            CHECK (together.size() == 2 && together[0].at == 240 && together[0].note == 67 && letGo (together));
-
-            // A hand coming off a chord slowly, a finger every 50 ms: no horn chases the keys still down. One attack each.
-            const std::vector<Ev> slowLift { { 0, true, 60 }, { 2, true, 64 }, { 4, true, 67 }, { 6, true, 71 }, { 500, false, 71 }, { 550, false, 67 }, { 600, false, 64 }, { 650, false, 60 } };
-            for (int v = 0; v <= 5; ++v)
-                for (int s = 0; s <= 1; ++s)
-                    CHECK (notesOn (play (v, s, 10, slowLift, 1100)).size() == 1 && letGo (play (v, s, 10, slowLift, 1100)));
-
-            // Played at random, every setting: never two notes at once from one horn, every note let go by its own
-            // note-off, and silence once the hands are off.
-            {
-                Random rnd (20261205);
-                bool sound = true;
-                for (int round = 0; round < 400 && sound; ++round)
-                {
-                    std::vector<Ev> evs;
-                    bool down[8] = {};
-                    const int keys[8] = { 48, 52, 55, 60, 62, 64, 67, 72 };
-                    double ms = 0;
-                    for (int i = 0; i < 60; ++i)
-                    {
-                        const int k = rnd.nextInt (8);
-                        down[k] = ! down[k];
-                        evs.push_back ({ ms, down[k], keys[k] });
-                        const int gaps[] = { 0, 0, 1, 3, 9, 11, 24, 26, 59, 61, 150, 199, 201, 400 };
-                        ms += gaps[rnd.nextInt (14)];
-                    }
-                    for (int k = 0; k < 8; ++k) if (down[k]) { evs.push_back ({ ms, false, keys[k] }); ms += rnd.nextInt (3); }
-                    const int gathers[] = { 0, 10, 25 };
-                    const int fp = rnd.nextInt (9), fs = rnd.nextInt (3), fg = gathers[rnd.nextInt (3)];
-                    const auto got = play (fp, fs, fg, evs, ms + 600);
-                    // (A tapped note finishing its 10 ms may overlap the next: two at most, never the same note twice.)
-                    int startedAt[128]; for (auto& s : startedAt) s = -1;
-                    int playing = 0;
-                    for (const auto& o : got)
-                    {
-                        if (o.on) { if (startedAt[o.note] >= 0 || ++playing > 2) sound = false; startedAt[o.note] = o.at; }
-                        else      { if (startedAt[o.note] < 0 || o.at <= startedAt[o.note]) sound = false; startedAt[o.note] = -1; --playing; }
-                    }
-                    if (playing != 0) sound = false;
-                }
-                CHECK (sound);
-            }
-
-            // The pedal down: what a horn let go rings on in the instrument, so it is not sent to a key still held as well.
-            {
-                EffectDef d; d.kind = EffectDef::Kind::voice; d.voicePick = 1;
-                auto fx = MidiFx::create (d);
-                int ons = 0, pedals = 0;
-                for (int block = 0; block < 200; ++block)
-                {
-                    MidiBuffer in, out;
-                    if (block == 0)  { in.addEvent (MidiMessage::noteOn (1, 60, (uint8) 90), 0); in.addEvent (MidiMessage::noteOn (1, 67, (uint8) 90), 0); }
-                    if (block == 20) in.addEvent (MidiMessage::controllerEvent (1, 64, 127), 0);
-                    if (block == 30) in.addEvent (MidiMessage::noteOff (1, 67), 0);
-                    if (block == 150) { in.addEvent (MidiMessage::noteOff (1, 60), 0); in.addEvent (MidiMessage::controllerEvent (1, 64, 0), 5); }
-                    fx->process (in, out, 256, 48000.0, 120.0);
-                    for (const auto meta : out)
-                    {
-                        if (meta.getMessage().isNoteOn()) ++ons;
-                        if (meta.getMessage().isController()) ++pedals;
-                    }
-                }
-                CHECK (ons == 1 && pedals == 2);      // the pedal itself goes through to the instrument
-            }
-
-            EffectDef dv; dv.kind = EffectDef::Kind::voice; dv.voicePick = 4; dv.voiceShort = 1;
-            CHECK (MidiFx::describe (dv) == "the 4th from the top, or the top note an octave down when fewer are held" && dv.displayName() == "Voice");
-            std::printf ("     voice: a chord shared out a note apiece, one attack each; fewer keys, overlaps, taps, slow lifts, the pedal and random playing handled\n");
-        }
+        testVoice();
         // Humanize: every note lands within the window, never early; its off follows by the note's own length; velocity stays within the band.
         {
             EffectDef d; d.kind = EffectDef::Kind::humanize; d.humanTimingMs = 25; d.humanVelocity = 10;

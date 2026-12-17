@@ -94,6 +94,25 @@ Library::Entry Library::entryFromJson (const var& v)
     e.mine = (bool) v.getProperty ("mine", false);
     e.createdAt = Time::fromISO8601 (str (v, "createdAt"));
     e.effects = str (v, "what") == "effects";
+    e.song = str (v, "what") == "song";
+    if (e.song)
+    {
+        e.artist = str (v, "artist");
+        const auto facts = v.getProperty ("song", var());
+        e.tempo = (double) facts.getProperty ("tempo", 0.0);
+        e.keyRoot = jlimit (-1, 11, (int) facts.getProperty ("key", -1));
+        e.keyMode = jmax (0, (int) facts.getProperty ("keyMode", 0));
+        if (auto* ps = facts.getProperty ("parts", var()).getArray()) for (const auto& p : *ps) e.parts.add (p.toString());
+        if (auto* ks = facts.getProperty ("keyboards", var()).getArray())
+            for (const auto& k : *ks)
+            {
+                Entry::Keyboard kb { str (k, "name"), {} };
+                if (auto* ss = k.getProperty ("sounds", var()).getArray()) for (const auto& s : *ss) kb.sounds.add (s.toString());
+                e.keyboards.add (kb);
+            }
+        if (auto* cs = v.getProperty ("charts", var()).getArray())
+            for (const auto& c : *cs) e.charts.add ({ str (c, "id"), str (c, "name"), str (c, "title"), (int) c.getProperty ("size", 0) });
+    }
     if (auto* ps = v.getProperty ("plugins", var()).getArray())
         for (const auto& p : *ps)
             e.plugins.add ({ str (p, "name"), str (p, "format"), str (p, "maker"), str (p, "id"), (bool) p.getProperty ("bridged", false), str (p, "stableId"),
@@ -114,12 +133,50 @@ var Library::shareBody (const Entry& e, const String& fileText, const String& ve
         if (p.source.isNotEmpty()) m.getDynamicObject()->setProperty ("source", p.source.substring (0, 300));
         plugins.add (m);
     }
-    return obj ({ { "name", e.name.substring (0, 60) },
-                  { "kind", e.kind },
-                  { "about", e.about.substring (0, 300) },
-                  { "plugins", var (plugins) },
-                  { "stagerigVersion", version },
-                  { "file", fileText } });
+    auto body = obj ({ { "name", e.name.substring (0, 60) },
+                       { "kind", e.kind },
+                       { "about", e.about.substring (0, 300) },
+                       { "plugins", var (plugins) },
+                       { "stagerigVersion", version },
+                       { "file", fileText } });
+    if (e.song) body.getDynamicObject()->setProperty ("artist", e.artist.substring (0, 80));
+    return body;
+}
+
+StringArray Library::songKinds()
+{
+    return { "Pop", "Rock", "Soul and funk", "Blues", "Jazz", "Country and folk", "Gospel and worship", "Latin", "Electronic", "Classical", "Stage and screen", "Other" };
+}
+
+//==============================================================================
+// A song's file: a zip, with song.json and the charts (SongFiles.h)
+//==============================================================================
+static bool isSongFile (const File& f) { return f.hasFileExtension (".stagerig-song"); }
+
+String Library::textOf (const File& f)
+{
+    if (! isSongFile (f)) return f.loadFileAsString();
+    ZipFile zip (f);
+    const auto* entry = zip.getEntry ("song.json");
+    if (entry == nullptr || entry->uncompressedSize > 64 * 1024 * 1024) return {};
+    std::unique_ptr<InputStream> in (zip.createStreamForEntry (*entry));
+    return in != nullptr ? in->readEntireStreamAsString() : String();
+}
+
+bool Library::writeSongFile (const File& dest, const String& songJson, const File& folder, const StringArray& charts)
+{
+    ZipFile::Builder zip;
+    zip.addEntry (std::make_unique<MemoryInputStream> (songJson.toRawUTF8(), songJson.getNumBytesAsUTF8(), true), 6, "song.json", Time::getCurrentTime());
+    for (const auto& name : charts) zip.addFile (folder.getChildFile (name), 6, "charts/" + name);
+    if (! dest.getParentDirectory().createDirectory()) return false;
+    TemporaryFile tmp (dest);
+    {
+        FileOutputStream out (tmp.getFile());
+        if (! out.openedOk() || ! zip.writeToStream (out, nullptr)) return false;
+        out.flush();
+        if (out.getStatus().failed()) return false;
+    }
+    return tmp.overwriteTargetFileWithTemporary();
 }
 
 String Library::fileTextFor (const String& fileText, const Entry& e)
@@ -129,6 +186,7 @@ String Library::fileTextFor (const String& fileText, const Entry& e)
     if (o == nullptr) return fileText;
     o->setProperty ("name", e.name.substring (0, 60));
     o->setProperty ("kind", e.kind);
+    if (e.song) o->setProperty ("artist", e.artist.substring (0, 80));
     o->removeProperty ("libraryId");          // which entry a fetched copy came from: this computer's note, not the sharer's
     if (e.about.isNotEmpty()) o->setProperty ("about", e.about.substring (0, 300)); else o->removeProperty ("about");
     const auto program = v.getProperty ("program", var());
@@ -219,11 +277,12 @@ void Library::rememberSource (const String& library, const String& address)
 Library::Entry Library::describe (const File& soundFile, Result& error)
 {
     Entry e;
-    const auto v = JSON::parse (soundFile.loadFileAsString());
+    const auto v = JSON::parse (textOf (soundFile));
     e.effects = v.isObject() && (int) v.getProperty ("stagerigEffects", 0) >= 1;
-    if (! v.isObject() || (! e.effects && (int) v.getProperty ("stagerigSound", 0) < 1))
+    e.song = v.isObject() && (int) v.getProperty ("stagerigSong", 0) >= 1;
+    if (! v.isObject() || (! e.effects && ! e.song && (int) v.getProperty ("stagerigSound", 0) < 1))
     {
-        error = Result::fail (soundFile.getFileName() + " is not a StageRig sound or set of effects");
+        error = Result::fail (soundFile.getFileName() + " is not a StageRig sound, set of effects or song");
         return e;
     }
     error = Result::ok();
@@ -248,17 +307,38 @@ Library::Entry Library::describe (const File& soundFile, Result& error)
                 if (ev.hasProperty ("plugin") && str (ev, "kind").isEmpty())
                     add (EffectDef::fromVar (ev).plugin);        // its orElse stand-ins are not what it plays
     };
-    const auto program = v.getProperty ("program", var());
-    if (auto* slots = program.getProperty ("slots", var()).getArray())
-        for (const auto& sv : *slots)
-        {
-            const auto s = SlotDef::fromVar (sv);
-            if (s.kind == SlotDef::Kind::plugin) add (s.plugin);
-            effects (sv.getProperty ("effects", var()));
-            effects (sv.getProperty ("midiEffects", var()));     // an arpeggiator that is a plugin is needed too
-        }
-    effects (program.getProperty ("effects", var()));
+    auto wholeSound = [&] (const var& program)
+    {
+        if (auto* slots = program.getProperty ("slots", var()).getArray())
+            for (const auto& sv : *slots)
+            {
+                const auto s = SlotDef::fromVar (sv);
+                if (s.kind == SlotDef::Kind::plugin) add (s.plugin);
+                effects (sv.getProperty ("effects", var()));
+                effects (sv.getProperty ("midiEffects", var()));     // an arpeggiator that is a plugin is needed too
+            }
+        effects (program.getProperty ("effects", var()));
+    };
+    wholeSound (v.getProperty ("program", var()));
     if (e.effects) effects (v.getProperty ("effects", var()));      // a set of effects: the file is the chain
+    if (e.song)
+    {
+        e.artist = str (v, "artist");
+        if (auto* keyboards = v.getProperty ("keyboards", var()).getArray())
+            for (const auto& k : *keyboards)
+                if (auto* sounds = k.getProperty ("sounds", var()).getArray())
+                    for (const auto& p : *sounds) wholeSound (p);
+        ZipFile zip (soundFile);
+        if (auto* charts = v.getProperty ("song", var()).getProperty ("charts", var()).getArray())
+            for (const auto& c : *charts)
+            {
+                const auto name = str (c, "file");
+                bool listed = false;                       // one file on two stands goes once
+                for (const auto& have : e.charts) listed = listed || have.name == name;
+                if (const auto* in = zip.getEntry ("charts/" + name); in != nullptr && name.isNotEmpty() && ! listed)
+                    e.charts.add ({ {}, name, str (c, "title"), (int) jmin ((int64) 0x7fffffff, (int64) in->uncompressedSize) });
+            }
+    }
     return e;
 }
 
@@ -351,11 +431,11 @@ void Library::onMessageThread (std::function<void()> f)
 //==============================================================================
 // Reading
 //==============================================================================
-void Library::list (std::function<void (Result, Array<Entry>)> done, bool effects)
+void Library::list (std::function<void (Result, Array<Entry>)> done, What what)
 {
-    post ([this, done, effects]
+    post ([this, done, what]
     {
-        const String path = effects ? "/sounds?what=effects" : "/sounds";
+        const String path = what == What::effects ? "/sounds?what=effects" : what == What::songs ? "/sounds?what=song" : "/sounds";
         String response;
         const int status = call (path, "GET", {}, response);
         if (status == 401)
@@ -373,7 +453,8 @@ void Library::list (std::function<void (Result, Array<Entry>)> done, bool effect
             onMessageThread ([done, status, response] { done (Result::fail (errorText (status, response)), {}); });
             return;
         }
-        for (const auto& row : *rows) entries.add (entryFromJson (row));
+        for (const auto& row : *rows)
+            if (auto e = entryFromJson (row); e.song == (what == What::songs)) entries.add (e);      // a library from before songs answers with its sounds
         onMessageThread ([done, entries] { done (Result::ok(), entries); });
     });
 }
@@ -382,7 +463,36 @@ void Library::download (const Entry& e, const File& dest, Done done)
 {
     post ([this, e, dest, done]
     {
-        const int status = requestToFile (config().base + "/sounds/" + e.id + "/file", dest);
+        const auto at = config().base + "/sounds/" + e.id;
+        int status = -1;
+        if (! e.song) status = requestToFile (at + "/file", dest);
+        else
+        {
+            String text;
+            StringArray none, charts;
+            status = request (at + "/file", "GET", {}, {}, none, text);
+            auto v = JSON::parse (text);
+            if (status == 200 && ! v.isObject()) status = -1;
+            const auto folder = File::createTempFile ("songcharts");
+            if (status == 200 && ! folder.createDirectory()) status = -2;
+            if (status == 200)
+                for (const auto& c : e.charts)
+                {
+                    // Written into a folder here by its own name: a name alone, or not at all
+                    if (c.name.isEmpty() || c.name.startsWithChar ('.') || c.name.containsAnyOf ("/\\") || ! c.id.containsOnly ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")) continue;
+                    const int got = requestToFile (at + "/charts/" + c.id, folder.getChildFile (c.name));
+                    if (got == 200) charts.add (c.name);
+                    else if (got != 404) { status = got; break; }                // one taken down since the list was read: the song goes on without it
+                }
+            if (status == 200)
+            {
+                v.getDynamicObject()->setProperty ("libraryId", e.id);
+                if (auto* listed = v.getProperty ("song", var()).getProperty ("charts", var()).getArray())
+                    listed->removeIf ([&charts] (const var& c) { return ! charts.contains (c.getProperty ("file", var()).toString()); });
+                if (! writeSongFile (dest, JSON::toString (v), folder, charts)) status = -2;
+            }
+            folder.deleteRecursively();
+        }
         if (status != 200)
         {
             const auto why = status == -2 ? "could not write " + dest.getFullPathName()
@@ -576,11 +686,34 @@ void Library::emailFinish (const String& requestId, const String& code, Done don
 int Library::send (const File& file, const Entry& entry, const String& path, const String& method, String& response, String& why) const
 {
     if (! isSignedIn()) { why = "Sign in first"; return -1; }
-    const auto content = file.loadFileAsString();
+    const auto content = textOf (file);
     if (content.isEmpty()) { why = "Could not read " + file.getFullPathName(); return -1; }
-    if (content.getNumBytesAsUTF8() > 1000000) { why = "This sound is too big to share (over 1 MB): a plugin's settings must be enormous"; return -1; }
+    if (content.getNumBytesAsUTF8() > (entry.song ? 4000000u : 1000000u)) { why = entry.song ? "This song's sounds are too big to share (over 4 MB): a plugin's settings must be enormous" : "This sound is too big to share (over 1 MB): a plugin's settings must be enormous"; return -1; }
     const auto version = JUCEApplicationBase::getInstance() != nullptr ? JUCEApplicationBase::getInstance()->getApplicationVersion() : String ("test");
     return call (path, method, JSON::toString (shareBody (entry, fileTextFor (content, entry), version), true), response);
+}
+
+String Library::sendCharts (const File& songFile, const Entry& entry, const String& id) const
+{
+    ZipFile zip (songFile);
+    for (const auto& c : entry.charts)
+    {
+        const auto* in = zip.getEntry ("charts/" + c.name);
+        std::unique_ptr<InputStream> stream (in != nullptr ? zip.createStreamForEntry (*in) : nullptr);
+        MemoryBlock bytes;
+        if (stream != nullptr) stream->readIntoMemoryBlock (bytes);
+        if (bytes.isEmpty()) return "the chart \"" + c.displayName() + "\" could not be read";
+        // Its bytes are the request: a PDF does not go through a String
+        const auto url = URL (config().base + "/sounds/" + id + "/charts").withParameter ("name", c.name).withParameter ("title", c.title).withPOSTData (bytes);
+        int status = -1;
+        String response;
+        const auto opts = URL::InputStreamOptions (URL::ParameterHandling::inAddress)
+                              .withExtraHeaders ("Content-Type: application/octet-stream\r\nAuthorization: Bearer " + settings.getValue ("librarySession") + "\r\n")
+                              .withConnectionTimeoutMs (60000).withStatusCode (&status).withNumRedirectsToFollow (0);
+        if (auto answer = url.createInputStream (opts)) response = answer->readEntireStreamAsString();
+        if (status != 201) return "the chart \"" + c.displayName() + "\" did not go: " + errorText (status, response);
+    }
+    return {};
 }
 
 void Library::share (const File& file, Entry entry, std::function<void (Result, String)> done)
@@ -594,6 +727,12 @@ void Library::share (const File& file, Entry entry, std::function<void (Result, 
         if (status == 401) onMessageThread ([this] { remember ({}, {}, {}); });
         if (status != 201) return fail (errorText (status, response));
         const auto id = str (JSON::parse (response), "id");
+        if (entry.song)
+            if (why = sendCharts (file, entry, id); why.isNotEmpty())
+            {
+                call ("/sounds/" + id, "DELETE", {}, response);          // all of it, or none
+                return fail (why);
+            }
         onMessageThread ([done, id] { done (Result::ok(), id); });
     });
 }
@@ -605,7 +744,9 @@ void Library::replace (const File& file, Entry entry, Done done)
         String response, why;
         const int status = send (file, entry, "/sounds/" + entry.id, "PUT", response, why);
         if (status == 401) onMessageThread ([this] { remember ({}, {}, {}); });
-        const auto r = why.isNotEmpty() ? Result::fail (why) : status == 200 ? Result::ok() : Result::fail (errorText (status, response));
+        auto r = why.isNotEmpty() ? Result::fail (why) : status == 200 ? Result::ok() : Result::fail (errorText (status, response));
+        if (r.wasOk() && entry.song)
+            if (why = sendCharts (file, entry, entry.id); why.isNotEmpty()) r = Result::fail ("the song is updated, but " + why + ". Update it again to send its charts.");
         onMessageThread ([done, r] { done (r); });
     });
 }

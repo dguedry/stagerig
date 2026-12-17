@@ -53,16 +53,35 @@ public:
         juce::Time createdAt;
         bool hidden = false, starred = false, mine = false;
         bool effects = false;      // a set of effects (a .stagerig-effects), not a sound
+
+        /** A song (a .stagerig-song): who it is by, and what the list shows of it. */
+        bool song = false;
+        juce::String artist;
+        double tempo = 0.0;                                             // 0: it names none
+        int keyRoot = -1, keyMode = 0;                                  // as SongDef has them
+        juce::StringArray parts;
+        struct Keyboard { juce::String name; juce::StringArray sounds; };
+        juce::Array<Keyboard> keyboards;
+        /** Its charts. The library keeps each as a file of its own, so one can be
+            left out of a share, or taken down, without the song. */
+        struct Chart { juce::String id, name, title; int size = 0; juce::String displayName() const { return title.isNotEmpty() ? title : name; } };
+        juce::Array<Chart> charts;
     };
+
+    /** What the library holds: the three are shared, listed and fetched alike. */
+    enum class What { sounds, effects, songs };
+
+    /** The kinds of song, as the library has them. */
+    static juce::StringArray songKinds();
 
     using Done = std::function<void (juce::Result)>;
 
     /** Every sound anyone may see, newest first (and, signed in, which are
-        yours and which you starred). With `effects`, the sets of effects
-        players shared instead. */
-    void list (std::function<void (juce::Result, juce::Array<Entry>)> done, bool effects = false);
+        yours and which you starred); or the sets of effects, or the songs. */
+    void list (std::function<void (juce::Result, juce::Array<Entry>)> done, What = What::sounds);
 
-    /** Saves the sound's file to `dest` (made or replaced); the library counts the download. */
+    /** Saves the sound's file to `dest` (made or replaced); the library counts the download.
+        A song is made into its file here, with the charts the library has of it. */
     void download (const Entry&, const juce::File& dest, Done done);
 
     // --- sharing: needs sign-in ------------------------------------------------------
@@ -89,7 +108,9 @@ public:
 
     /** Shares the sound in `file` (a .stagerig-sound), as the entry describes
         it (name, kind, about, plugins). The file goes with the entry's name,
-        kind and sentence written into it, so what is listed and what opens agree. */
+        kind and sentence written into it, so what is listed and what opens agree.
+        A song's charts go too, those that are in entry.charts; if one does not
+        arrive, the song is taken out again and nothing is shared. */
     void share (const juce::File& file, Entry entry, std::function<void (juce::Result, juce::String id)> done);
 
     /** Puts the sound in `file` in place of one you shared (entry.id): the
@@ -129,6 +150,11 @@ public:
         library a sampled instrument is from is for the caller to add. */
     static Entry describe (const juce::File& soundFile, juce::Result& error);
 
+    /** What a shared file says: a sound's or a set of effects' JSON, or a song's song.json. */
+    static juce::String textOf (const juce::File&);
+    /** A song's file: its song.json, and the charts in `folder` by the names given. */
+    static bool writeSongFile (const juce::File& dest, const juce::String& songJson, const juce::File& folder, const juce::StringArray& charts);
+
     /** The web address this player last gave for getting a sample library, and keeping one. */
     juce::String sourceFor (const juce::String& library) const;
     void rememberSource (const juce::String& library, const juce::String& address);
@@ -166,6 +192,8 @@ private:
         JSON for the writing ones. Returns the status, -1 for no answer, and
         the answer's text. The session goes along when there is one. */
     int call (const juce::String& path, const juce::String& method, const juce::String& body, juce::String& response) const;
+    /** A song's charts, each sent as it is; what went wrong, or nothing. */
+    juce::String sendCharts (const juce::File& songFile, const Entry&, const juce::String& id) const;
     int send (const juce::File& file, const Entry&, const juce::String& path, const juce::String& method, juce::String& response, juce::String& why) const;
     static int request (const juce::String& url, const juce::String& method, const juce::String& body,
                         const juce::String& contentType, const juce::StringArray& headers, juce::String& response);

@@ -34,6 +34,9 @@ public:
     static juce::String describe (const EffectDef& def);
     /** Voice: "the top note", "the 2nd note from the top" ... "the lowest note held" for 0. */
     static juce::String voiceName (int pick);
+    /** The horns' ranges, as they sound and as a section uses them, for Voice's range menu. */
+    struct Range { const char* name; int low, high; };
+    static const std::vector<Range>& hornRanges();
     static const char* const arpRates[];      // "1/4", "1/8", ...
     static const char* const arpModes[];      // "Up", "Down", ...
     static const char* const chordTypes[];    // "Major", "Minor", ...

@@ -108,6 +108,7 @@ public:
     void addReadyEffects (int address, int program, int slot, const juce::File&);
     /** The community library's sets of effects, for that chain (LibraryWindow, Context::effects). */
     void showEffectsLibrary (int address, int program, int slot, bool shareNow = false);
+    void showSongLibrary (bool shareNow);
     void openEffectsFile (int address, int program, int slot);
     /** Whether a controller already turns another output's or send's panel knob, or an output's volume. */
     bool rigControllerInUse (int cc, int exceptAddress) const;

@@ -67,6 +67,12 @@ struct EffectDef
     int voicePick = 1;                // 1..8: that note counted from the top; 0: the lowest
     int voiceShort = 0;               // fewer notes held than that: 0 = the lowest held, 1 = the top note an octave down, 2 = nothing
     int voiceGatherMs = 10;           // notes pressed within this long are one chord (0: only those that arrive together)
+    int voiceLow = 0, voiceHigh = 127;   // the instrument's range: a note outside it is played the octave that is inside
+    /** Lip trill: between its note and the next held below it, slurred: 0 never, 1 whenever there
+        are two, 2 while the mod wheel is up, 3 while a key is pressed harder (aftertouch); 4 played
+        by hand: a higher key tapped over what is held, the top horn going up to it and back. */
+    int voiceTrill = 0;
+    float voiceTrillRate = 6.0f;      // there and back, a second; the wheel and aftertouch go faster the further they are
 
     bool isSend() const               { return kind == Kind::midiSend; }
     bool isBuiltIn() const            { return kind == Kind::arpeggio || kind == Kind::chord || kind == Kind::scale || kind == Kind::run || kind == Kind::bigBand || kind == Kind::humanize || kind == Kind::phrase || kind == Kind::voice; }
@@ -166,6 +172,9 @@ struct SlotDef
         if (channel < 1 || channel > 16) return;
         listensTo = on ? (listensTo | (1 << (channel - 1))) : (listensTo & ~(1 << (channel - 1)));
     }
+    /** Whether the sustain pedal holds it. Off for one side of a split: the
+        bass the left hand plays stays dry while the pedal holds the piano. */
+    bool hearsPedal = true;
     /** "All channels", "Channel 5", "Channels 1, 2, 5". */
     juce::String listensToText() const;
 
@@ -698,6 +707,18 @@ struct MarkerDef
         put them: one switched on fades in, one switched off fades out. 0: at once. */
     double fadeSeconds = 0.0;
     std::vector<ActionDef> actions;
+    /** What goes straight to this part while its song is up: a key, a pad, a
+        button or a pedal of one of the inputs. It does only that then -- a key
+        given to a part makes no sound -- and is itself again in any other song. */
+    struct Trigger
+    {
+        enum class Kind { none, key, controller, program };
+        Kind kind = Kind::none;
+        int input = 0, number = 0;
+        bool operator== (const Trigger& o) const { return kind == o.kind && (kind == Kind::none || (input == o.input && number == o.number)); }
+        /** "C2", "CC 64", "PC 3"; empty for none. */
+        juce::String text() const;
+    } trigger;
 
     juce::var toVar() const;
     static MarkerDef fromVar (const juce::var&);

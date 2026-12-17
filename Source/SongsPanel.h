@@ -37,6 +37,11 @@ public:
     explicit SongsPanel (Engine&);
     /** Opens the window of every pedal and button job (MainComponent's). */
     std::function<void()> onShowPedals;
+    /** The community library, for songs; with `shareNow`, straight to sharing the selected one. */
+    std::function<void (bool shareNow)> onSongLibrary;
+    int getSelectedSong() const { return selectedSong; }
+    /** Asks who plays what of a song file, and adds it to the setup. */
+    void openSongFile (const juce::File&);
     /** Where the songs' files (backing tracks, charts) were last picked from is
         kept here, so the next song's files are a click away. */
     juce::PropertiesFile* settings = nullptr;
@@ -99,6 +104,12 @@ private:
     int rowOfSong (int songIndex) const;
     bool songMatches (const SongDef&, const juce::String& query) const;
     juce::TextEditor findBox;
+    /** Songs as files of their own: Share this song..., Open a song file... */
+    juce::TextButton filesBtn { "Share..." };
+    void showFilesMenu();
+    juce::File settingsFolder() const;
+    /** A chart just put in the charts folder: its pages drawn now, ready for the stand. */
+    void prepareChart (const juce::File&, int songIndex);
 
     Engine& engine;
 

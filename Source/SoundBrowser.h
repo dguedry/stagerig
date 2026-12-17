@@ -40,6 +40,16 @@ inline juce::String favoriteKey (const SoundChoice& c)
     return juce::String ((int) c.from) + "|" + c.file.getFullPathName() + "|" + juce::String (c.program)
          + "|" + c.key + "|" + c.name;
 }
+/** The star at the end of a sound's line, where a click makes it a favorite: lit, or an outline. */
+constexpr int favoriteStarWidth = 32;
+inline void paintFavoriteStar (juce::Graphics& g, juce::Rectangle<float> area, bool lit)
+{
+    juce::Path star;
+    star.addStar (area.getCentre(), 5, 4.0f, 9.0f, 0.0f);
+    if (lit) { g.setColour (theme::amber); g.fillPath (star); }
+    else     { g.setColour (theme::textDim.withAlpha (0.6f)); g.strokePath (star, juce::PathStrokeType (1.2f)); }
+}
+
 /** A blank preset: the empty sound a synth starts from, "INIT" (a DX7's "INIT VOICE").
     A name that only starts with it ("Init Saw", a template) is a sound and is not one. */
 inline bool isBlankPresetName (const juce::String& name)
@@ -288,15 +298,7 @@ private:
 
     int getNumRows() override { return (int) rows.size(); }
 
-    static constexpr int starWidth = 32;
-
-    static void paintStar (juce::Graphics& g, juce::Rectangle<float> area, bool lit)
-    {
-        juce::Path star;
-        star.addStar (area.getCentre(), 5, 4.0f, 9.0f, 0.0f);
-        if (lit) { g.setColour (theme::amber); g.fillPath (star); }
-        else     { g.setColour (theme::textDim.withAlpha (0.6f)); g.strokePath (star, juce::PathStrokeType (1.2f)); }
-    }
+    static constexpr int starWidth = favoriteStarWidth;
 
     void paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool selected) override
     {
@@ -321,7 +323,7 @@ private:
         const bool before = s.from == SoundChoice::From::before;
         // Every sound but the one before has its star at the end of the line.
         const int textW = before ? w - 20 : w - 20 - starWidth;
-        if (! before) paintStar (g, { (float) (w - starWidth), 0.0f, (float) starWidth, (float) h }, s.favorite);
+        if (! before) paintFavoriteStar (g, { (float) (w - starWidth), 0.0f, (float) starWidth, (float) h }, s.favorite);
         g.setColour (! before && s.name == playing ? theme::amber : juce::Colours::white);
         g.setFont (juce::FontOptions (14.0f, before ? juce::Font::italic : juce::Font::bold));
         if (r.detail.isEmpty()) { g.drawText (s.name, 10, 0, textW, h, juce::Justification::centredLeft); return; }

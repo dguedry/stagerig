@@ -17,7 +17,9 @@ namespace perf
     name, plugin, kind and the maker's groups and tags ("warm pad", "dx7 bass",
     "surge keys"). Return, a double click or Add puts the one chosen into the
     sound being edited: a ready sound as Ready sound does, anything else as a
-    new instrument playing it. The list comes in two goes: what is quick to
+    new instrument playing it. A ready sound (yours in My sounds too) has a star
+    at the end of its line: a click on it, or Ctrl+D on the line chosen, makes it
+    a favorite, and Favorites shows only those. The list comes in two goes: what is quick to
     read at once, the plugins' files when they have been read. */
 class SoundFinder : public juce::Component,
                     private juce::ListBoxModel,
@@ -25,6 +27,8 @@ class SoundFinder : public juce::Component,
 {
 public:
     std::function<void (const FoundSound&)> add;
+    /** A ready sound was starred (true) or no longer is. */
+    std::function<void (const FoundSound&, bool)> favorite;
     /** The window is going: whatever is still looking can stop. */
     std::function<void()> closing;
 
@@ -48,6 +52,12 @@ public:
         pluginBox.onChange = [this] { filter(); };
         fillPlugins();
 
+        addAndMakeVisible (favBtn);
+        favBtn.setClickingTogglesState (true);
+        favBtn.setColour (juce::TextButton::buttonOnColourId, theme::amber.withAlpha (0.35f));
+        favBtn.setTooltip ("Only your favorite ready sounds. Click the star at the end of a ready sound's line (or press Ctrl+D) to make it one");
+        favBtn.onClick = [this] { filter(); };
+
         addAndMakeVisible (list);
         list.setModel (this);
         list.setRowHeight (36);
@@ -66,7 +76,7 @@ public:
         hint.setJustificationType (juce::Justification::topLeft);
 
         filter();
-        setSize (760, 640);
+        setSize (860, 640);
     }
 
     ~SoundFinder() override
@@ -104,6 +114,8 @@ public:
     {
         auto r = getLocalBounds().reduced (10);
         auto top = r.removeFromTop (28);
+        favBtn.setBounds (top.removeFromRight (94));
+        top.removeFromRight (6);
         kindBox.setBounds (top.removeFromRight (170));
         top.removeFromRight (6);
         pluginBox.setBounds (top.removeFromRight (210));
@@ -133,7 +145,27 @@ public:
         filter();
     }
 
-    /** Up, Down, Page Up and Down move through the list; Return adds the one chosen (the first, after typing). */
+    /** Only the starred ready sounds, or every sound again. */
+    void showFavoritesOnly (bool only) { favBtn.setToggleState (only, juce::sendNotificationSync); }
+    bool starred (int line) const { return line >= 0 && line < (int) shown.size() && sounds[(size_t) shown[(size_t) line]].favorite; }
+
+    /** Stars a ready sound's line, or puts its star out; nothing on any other sound. */
+    void toggleFavorite (int line)
+    {
+        if (! canStar (line)) return;
+        auto& s = sounds[(size_t) shown[(size_t) line]];
+        s.favorite = ! s.favorite;
+        if (favorite) favorite (s, s.favorite);
+        // Out of Favorites, it leaves the list, and the line after it is the one chosen; elsewhere only the star changes.
+        if (favBtn.getToggleState())
+        {
+            const int next = line + 1 < (int) shown.size() ? line + 1 : line - 1;
+            filter (next >= 0 ? shown[(size_t) next] : -1);
+        }
+        else list.repaintRow (line);
+    }
+
+    /** Up, Down, Page Up and Down move through the list; Return adds the one chosen (the first, after typing); Ctrl+D stars it. */
     bool navigate (const juce::KeyPress& k)
     {
         using KP = juce::KeyPress;
@@ -145,6 +177,11 @@ public:
         if (k.isKeyCode (KP::pageDownKey)) return moveTo (now + page);
         if (k.isKeyCode (KP::pageUpKey))   return moveTo (now - page);
         if (k.isKeyCode (KP::returnKey))   { addChosen(); return true; }
+        if (k.getModifiers().isCommandDown() && juce::CharacterFunctions::toUpperCase ((juce::juce_wchar) k.getKeyCode()) == 'D')
+        {
+            toggleFavorite (now);
+            return true;
+        }
         return false;
     }
 
@@ -154,11 +191,20 @@ private:
 
     int getNumRows() override { return (int) shown.size(); }
 
-    void paintListBoxItem (int row, juce::Graphics& g, int w, int, bool selected) override
+    /** Ready sounds have a star. A plugin's own presets have theirs in its Presets... */
+    bool canStar (int row) const { return row >= 0 && row < (int) shown.size() && sounds[(size_t) shown[(size_t) row]].type == FoundSound::Type::ready; }
+    bool onStar (int row, const juce::MouseEvent& e) const { return canStar (row) && e.x >= list.getVisibleRowWidth() - favoriteStarWidth; }
+
+    void paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool selected) override
     {
         if (row < 0 || row >= (int) shown.size()) return;
         const auto& s = sounds[(size_t) shown[(size_t) row]];
         g.fillAll (selected ? theme::selected : (row % 2 == 0 ? theme::bgDark : theme::bgDark.brighter (0.03f)));
+        if (canStar (row))
+        {
+            paintFavoriteStar (g, { (float) (w - favoriteStarWidth), 0.0f, (float) favoriteStarWidth, (float) h }, s.favorite);
+            w -= favoriteStarWidth;
+        }
         g.setColour (juce::Colours::white);
         g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
         g.drawText (SoundFiles::withEngine (s.name, s.engine), 10, 2, w - 20, 17, juce::Justification::centredLeft);
@@ -172,8 +218,12 @@ private:
         g.drawText (s.where, 10 + whoW, 19, w - 20 - whoW, 14, juce::Justification::centredLeft);
     }
 
-    void listBoxItemDoubleClicked (int, const juce::MouseEvent&) override { addChosen(); }
-    void listBoxItemClicked (int, const juce::MouseEvent&) override { if (! search.hasKeyboardFocus (false)) search.grabKeyboardFocus(); }
+    void listBoxItemDoubleClicked (int row, const juce::MouseEvent& e) override { if (! onStar (row, e)) addChosen(); }
+    void listBoxItemClicked (int row, const juce::MouseEvent& e) override
+    {
+        if (onStar (row, e) && ! e.mods.isPopupMenu()) toggleFavorite (row);
+        if (! search.hasKeyboardFocus (false)) search.grabKeyboardFocus();
+    }
     void returnKeyPressed (int) override { addChosen(); }
 
     void addChosen()
@@ -228,6 +278,8 @@ private:
         const int id = kindBox.getSelectedId();
         const auto kind = id > 1 ? kindBox.getItemText (id - 1) : juce::String();
         shown = SoundIndex::search (sounds, search.getText(), kind, pluginOf (pluginBox.getSelectedId()));
+        const bool favorites = favBtn.getToggleState();
+        if (favorites) shown.erase (std::remove_if (shown.begin(), shown.end(), [this] (int i) { return ! sounds[(size_t) i].favorite; }), shown.end());
         list.updateContent();
         list.deselectAllRows();
         if (const auto it = std::find (shown.begin(), shown.end(), keep); keep >= 0 && it != shown.end())
@@ -238,6 +290,12 @@ private:
         list.repaint();
         int presets = 0;
         for (const auto& s : sounds) presets += s.type == FoundSound::Type::preset ? 1 : 0;
+        if (favorites && std::none_of (sounds.begin(), sounds.end(), [] (const FoundSound& s) { return s.favorite; }))
+        {
+            hint.setText ("No favorites yet. Click the star at the end of a ready sound's line (or press Ctrl+D) to make it one; "
+                          "click Favorites again to see every sound.", juce::dontSendNotification);
+            return;
+        }
         juce::String text = juce::String ((int) shown.size()) + " of " + juce::String ((int) sounds.size()) + " sounds";
         if (pending > 0) text << ", still looking" << (lookingAt.isNotEmpty() ? ": " + lookingAt : juce::String ("...")) << ".";
         else text << " (" << presets << " of them plugins' sounds).";
@@ -256,6 +314,7 @@ private:
     std::map<juce::String, int> pluginCounts;
     juce::ListBox list;
     juce::Label hint;
+    juce::TextButton favBtn { "Favorites" };
     juce::TextButton addBtn { "Add to this sound" };
 };
 

@@ -228,7 +228,8 @@ bool SoundFiles::read (const File& file, const File& settingsFolder, PluginHost&
 }
 
 void SoundFiles::resolveProgram (const var& asWritten, const File& here, const File& settingsFolder, PluginHost& host,
-                                 ProgramDef& program, StringArray& left, Array<PluginDescription>* missing, StringArray* standIns)
+                                 ProgramDef& program, StringArray& left, Array<PluginDescription>* missing, StringArray* standIns,
+                                 std::vector<std::pair<int, int>>* dropped)
 {
     /* Each effect whose plugin is missing: its first stand-in that is here,
        else it is left out (and the mappings that pointed at it with it). */
@@ -284,6 +285,7 @@ void SoundFiles::resolveProgram (const var& asWritten, const File& here, const F
         auto* chain = d->chain < 0 ? &program.effects : &program.slots[(size_t) d->chain].effects;
         if (d->index >= (int) chain->size()) continue;
         chain->erase (chain->begin() + d->index);
+        if (dropped != nullptr) dropped->push_back ({ d->chain, d->index });
         auto& maps = program.mappings;
         maps.erase (std::remove_if (maps.begin(), maps.end(), [&] (const MappingDef& m) { return m.slot == d->chain && m.effect == d->index; }), maps.end());
         for (auto& m : maps)
