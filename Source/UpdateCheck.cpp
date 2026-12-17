@@ -1,4 +1,5 @@
 #include "UpdateCheck.h"
+#include "SoundsPacks.h"
 
 namespace perf::UpdateCheck
 {
@@ -41,7 +42,7 @@ var getJson (const URL& u, const String& version)
 }
 } // namespace
 
-void fetchLatest (const String& currentVersion, const String& installId, String& latest, String& url, const String& server)
+void fetchLatest (const String& currentVersion, const String& installId, String& latest, String& url, const String& server, const String& packs)
 {
     latest = url = {};
     String base = server;
@@ -50,7 +51,8 @@ void fetchLatest (const String& currentVersion, const String& installId, String&
     const auto answer = getJson (URL (base).withParameter ("v", currentVersion)
                                            .withParameter ("id", installId)
                                            .withParameter ("os", "linux")
-                                           .withParameter ("distro", distribution()), currentVersion);
+                                           .withParameter ("distro", distribution())
+                                           .withParameter ("packs", packs), currentVersion);
     if (const auto v = answer["version"].toString(); v.isNotEmpty())
     {
         latest = v;
@@ -64,6 +66,14 @@ void fetchLatest (const String& currentVersion, const String& installId, String&
         latest = tag.trimCharactersAtStart ("vV");
         url = gh["html_url"].toString();
     }
+}
+
+String installedPacks()
+{
+    StringArray ids;
+    for (const auto& p : SoundsPacks::packs())
+        if (SoundsPacks::installedStamp (p).isNotEmpty()) ids.add (p.id);
+    return ids.joinIntoString (",");
 }
 
 } // namespace perf::UpdateCheck

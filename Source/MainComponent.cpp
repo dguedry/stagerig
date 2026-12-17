@@ -5021,13 +5021,13 @@ void MainComponent::checkForUpdates()
     {
         settings.setValue ("updateCheckSaid", "1");
         settings.saveIfNeeded();
-        showStatus ("StageRig looks for a newer version once a day (it sends its version, your distribution's name and a random number). Options > StageRig turns it off.");
+        showStatus ("StageRig looks for a newer version once a day (it sends its version, your distribution's name, which StageRig sound packs are installed and a random number). Options > StageRig turns it off.");
     }
     updateChecking = true;
     Thread::launch ([self = SafePointer<MainComponent> (this), id, today, version = runningVersion()]
     {
         String latest, url;
-        UpdateCheck::fetchLatest (version, id, latest, url);
+        UpdateCheck::fetchLatest (version, id, latest, url, {}, UpdateCheck::installedPacks());
         MessageManager::callAsync ([self, latest, url, today]
         {
             if (self == nullptr) return;

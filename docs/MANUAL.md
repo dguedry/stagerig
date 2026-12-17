@@ -230,10 +230,12 @@ whether to restart now or later (your setup comes back as it is). Nothing is
 installed until you press that button, so updating stays something you do
 after the show. Where StageRig did not come from its package repository (see
 *Install*), and on Arch, the button opens the download page instead.
-It sends the version, "linux", the distribution's name (*ubuntu*, *fedora*)
-and a random number made once for this computer, nothing else: no name, no
-setups, no plugins. The library's server keeps a scrambled copy of that
-number for each day, which is how StageRig knows how many people play it.
+It sends the version, "linux", the distribution's name (*ubuntu*, *fedora*),
+which of the StageRig Sounds packs are installed (*pianos*, *orchestra*) and a
+random number made once for this computer, nothing else: no name, no setups,
+no other plugins or sounds. The library's server keeps a scrambled copy of
+that number for each day, which is how StageRig knows how many people play it
+and which packs they use.
 When the server cannot be reached, GitHub answers instead and nothing is
 counted.
 

@@ -238,6 +238,9 @@ int main()
         CHECK (cmd.size() == 4 && cmd[0] == "/bin/sh" && cmd[1] == "/tmp/x/install.sh" && cmd[3] == "plugins");
     }
 
+    // --- the update check: the packs it names are ids, as the server takes them
+    CHECK (UpdateCheck::installedPacks().containsOnly ("abcdefghijklmnopqrstuvwxyz0123456789-,"));
+
     // --- the update check: which version is newer ------------------------------------------
     CHECK (UpdateCheck::isNewer ("0.1.101", "0.1.100") && UpdateCheck::isNewer ("0.1.100", "0.1.99") && UpdateCheck::isNewer ("v0.2", "0.1.115"));
     CHECK (! UpdateCheck::isNewer ("0.1.100", "0.1.100") && ! UpdateCheck::isNewer ("0.1.99", "0.1.100") && ! UpdateCheck::isNewer ("nightly", "0.1.100"));
@@ -258,7 +261,7 @@ int main()
         {
             // The update check, as StageRig asks it: answered with a version and a page, and counted.
             String latest, page;
-            UpdateCheck::fetchLatest ("0.1.115", Uuid().toString(), latest, page, host + "/v1/latest");
+            UpdateCheck::fetchLatest ("0.1.115", Uuid().toString(), latest, page, host + "/v1/latest", "pianos,orchestra");
             CHECK (latest.isNotEmpty() && latest.containsOnly ("0123456789.") && page.startsWith ("https://github.com/"));
             std::printf ("LibraryTest: the update check says the newest is %s (%s)\n", latest.toRawUTF8(), page.toRawUTF8());
         }

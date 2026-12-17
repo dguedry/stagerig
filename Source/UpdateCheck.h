@@ -12,8 +12,10 @@ namespace perf
     The question goes to the community library's server (library.stagerig.org,
     GET /v1/latest; the stagerig.org repository's library/worker), which
     answers with the newest version and counts the players: it is told this
-    version, "linux", the distribution's name and a random number made once
-    for this computer -- nothing else, no names, no setups, no plugins. It
+    version, "linux", the distribution's name, which of StageRig's own sound
+    packs are installed ("pianos,orchestra": the ids install.sh knows) and a
+    random number made once for this computer -- nothing else, no names, no
+    setups, no other plugins or sounds. It
     keeps a keyed hash of that number, not the number. When it cannot be
     reached, GitHub's latest release answers instead, and nothing is counted.
 
@@ -30,9 +32,15 @@ namespace UpdateCheck
 
     /** The answer, on a background thread: the newest version and where to
         download it, or empty strings when neither place answered. `server`
-        empty: library.stagerig.org, or STAGERIG_UPDATE_URL when that is set (tests). */
+        empty: library.stagerig.org, or STAGERIG_UPDATE_URL when that is set (tests).
+        `packs`: the sound packs installed, as installedPacks() gives them. */
     void fetchLatest (const juce::String& currentVersion, const juce::String& installId,
-                      juce::String& latest, juce::String& url, const juce::String& server = {});
+                      juce::String& latest, juce::String& url, const juce::String& server = {},
+                      const juce::String& packs = {});
+
+    /** StageRig's own sound packs installed here, for this user or for everyone:
+        their ids, comma-separated, in the packs' order ("" for none). */
+    juce::String installedPacks();
 
     /** The distribution, from /etc/os-release ("ubuntu", "fedora"), or "linux". */
     juce::String distribution();
