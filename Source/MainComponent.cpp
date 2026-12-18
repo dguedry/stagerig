@@ -227,6 +227,14 @@ public:
             pcChannelBox.setEnabled (pcToggle.getToggleState());
         };
 
+        addAndMakeVisible (muteToggle);
+        muteToggle.setTooltip ("This keyboard's notes are not played, for when you are using the keyboard's own sounds. "
+                               "Its pedals, knobs and program changes go on working.");
+        muteToggle.onClick = [this]
+        {
+            int sel = selectedInput();
+            if (sel >= 0) { engine.setInputNotesMuted (sel, muteToggle.getToggleState()); owner.markDirty(); list.repaint(); }
+        };
         addAndMakeVisible (hideToggle);
         hideToggle.setTooltip ("Leave this input out of the Stage and Perform views and the tablet: for one that only passes "
                                "something on, such as program changes to a pedal board. It keeps working.");
@@ -406,6 +414,8 @@ public:
         pcToggle.setToggleState (def.respondToProgramChange, dontSendNotification);
         hideToggle.setToggleState (def.hiddenOnStage, dontSendNotification);
         hideToggle.setVisible (! def.isTrack());
+        muteToggle.setToggleState (def.notesMuted, dontSendNotification);
+        muteToggle.setVisible (! def.isTrack() && ! def.isAudio());
         pcChannelBox.setSelectedId (def.programChangeChannel == InputDef::pcChannelSameAsNotes ? 1
                                     : (def.programChangeChannel == InputDef::pcChannelAny ? 2 : def.programChangeChannel + 2),
                                     dontSendNotification);
@@ -424,7 +434,7 @@ public:
            channel selector looked squeezed. */
         const bool audio = audioBox.isVisible();
         auto editor = r.removeFromBottom ((audio ? 308 : 216) + (findBtn.isVisible() ? 25 : 0) + (extrasBtn.isVisible() ? 25 : 0)
-                                          + (effectsBtn.isVisible() ? 30 : 0));
+                                          + (effectsBtn.isVisible() ? 30 : 0) + (muteToggle.isVisible() ? 36 : 0));
         auto buttons = r.removeFromBottom (26);
         r.removeFromBottom (4);
         list.setBounds (r);
@@ -467,6 +477,7 @@ public:
         outputBox.setBounds (outRow);
         if (effectsBtn.isVisible()) { editor.removeFromTop (6); effectsBtn.setBounds (editor.removeFromTop (24)); }
         if (hideToggle.isVisible()) { editor.removeFromTop (6); hideToggle.setBounds (editor.removeFromTop (22)); }
+        if (muteToggle.isVisible()) { editor.removeFromTop (6); muteToggle.setBounds (editor.removeFromTop (22)); }
     }
 
     // ListBoxModel
@@ -510,6 +521,7 @@ public:
             info = def.midiDeviceName.isNotEmpty() ? def.midiDeviceName : "no MIDI device";
         if (def.channel > 0 && ! def.isTrack()) info << "  ch " << def.channel;
         if (def.hiddenOnStage) info << "  \xc2\xb7  not on stage";
+        if (def.notesMuted) info << "  \xc2\xb7  muted";
         g.drawText (info, 8, 22, def.isTrack() ? w - 16 : w - 80, 16, Justification::centredLeft, true);
 
         if (! def.isTrack())      // its program follows the song, not a number anyone sends
@@ -614,6 +626,7 @@ private:
     ComboBox deviceBox, channelBox;
     ToggleButton pcToggle { "Respond to Program Change" };
     ToggleButton hideToggle { "Hide on Stage, Perform and tablet" };
+    ToggleButton muteToggle { "Mute its notes" };
     Label pcChannelLabel { {}, "Arrive on" };
     ComboBox pcChannelBox;
     Label audioLabel { {}, "Audio channels" };
@@ -3872,6 +3885,7 @@ public:
         addAndMakeVisible (minSlider);
         addAndMakeVisible (maxSlider);
         addAndMakeVisible (passToggle);
+        addAndMakeVisible (flipToggle);
         learnBtn.setClickingTogglesState (true);
         learnBtn.setTooltip ("Press, then move the knob, pedal or wheel on your keyboard");
         learnBtn.setColour (TextButton::buttonOnColourId, Colours::orangered);
@@ -3893,6 +3907,8 @@ public:
         minSlider.setTooltip ("Parameter value at controller minimum");
         maxSlider.setTooltip ("Parameter value at controller maximum");
         passToggle.setTooltip ("Also let the controller message itself reach the plugin. Normally a mapped controller is used up by the mapping.");
+        flipToggle.setTooltip ("For a pad or footswitch: each press switches the setting between Min and Max, and letting go does nothing. "
+                               "Without it the setting follows the controller, so it goes back when the pad is let go.");
 
         // Editor row 3: actions
         addAndMakeVisible (addBtn);
@@ -3926,12 +3942,14 @@ public:
             m.minValue    = (float) minSlider.getValue();
             m.maxValue    = (float) maxSlider.getValue();
             m.passThrough = passToggle.getToggleState();
+            m.toggle      = flipToggle.getToggleState();
             engine.updateMapping (addrInput(), addrProgram(), r, m);
             owner.markDirty();
         };
         minSlider.onValueChange = applyEdit;
         maxSlider.onValueChange = applyEdit;
         passToggle.onClick      = applyEdit;
+        flipToggle.onClick      = applyEdit;
     }
 
     void hideHeader()                       { header.setVisible (false); }
@@ -4069,7 +4087,8 @@ public:
         auto row2 = editor.removeFromTop (24);
         learnBtn.setBounds (row2.removeFromLeft (100)); row2.removeFromLeft (4);
         sourceLabel.setBounds (row2.removeFromLeft (100)); row2.removeFromLeft (4);
-        passToggle.setBounds (row2.removeFromRight (140));
+        passToggle.setBounds (row2.removeFromRight (120));
+        flipToggle.setBounds (row2.removeFromRight (150));
         auto half = row2.getWidth() / 2;
         minSlider.setBounds (row2.removeFromLeft (half).reduced (2, 0));
         maxSlider.setBounds (row2.reduced (2, 0));
@@ -4107,7 +4126,7 @@ public:
                         text << "  (taken by keyboard knob " << (k + 1) << ")";
                 break;
             case colTarget: text = targetLabel (m.slot, m.effect); break;
-            case colParam:  text = m.paramName.isNotEmpty() ? m.paramName : m.paramId; break;
+            case colParam:  text = (m.paramName.isNotEmpty() ? m.paramName : m.paramId) + (m.toggle ? "   (each press flips it)" : ""); break;
             case colMin:    text = String (m.minValue, 2); break;
             case colMax:    text = String (m.maxValue, 2); break;
             case colPass:   text = m.passThrough ? "yes" : "-"; break;
@@ -4134,6 +4153,7 @@ public:
         minSlider.setValue (m.minValue, dontSendNotification);
         maxSlider.setValue (m.maxValue, dontSendNotification);
         passToggle.setToggleState (m.passThrough, dontSendNotification);
+        flipToggle.setToggleState (m.toggle, dontSendNotification);
         updateButtons();
     }
 
@@ -4250,6 +4270,7 @@ private:
         m.minValue = (float) minSlider.getValue();
         m.maxValue = (float) maxSlider.getValue();
         m.passThrough = passToggle.getToggleState();
+        m.toggle = flipToggle.getToggleState();
         return m;
     }
 
@@ -4324,6 +4345,7 @@ private:
     Label sourceLabel { {}, "(nothing learned)" };
     Slider minSlider, maxSlider;
     ToggleButton passToggle { "Pass through" };
+    ToggleButton flipToggle { "Each press flips it" };
     MappingDef::Source learnedSource = MappingDef::Source::CC;
     int learnedNumber = 1;
     bool haveSource = false;
@@ -4720,6 +4742,17 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     };
 
     addAndMakeVisible (tailLabel);
+    addAndMakeVisible (outLabel);
+    outLabel.setColour (Label::textColourId, textDim);
+    outLabel.setJustificationType (Justification::centredRight);
+    {
+        auto meter = std::make_unique<LevelMeter> (engine);
+        meter->setOutput (0);
+        meter->setTooltip ("What is going out of the first output, after its effects and level: green to -12 dB, amber to -3, red above. "
+                           "The mark at its end stays lit for a moment after it clips. Its level is in Options, Audio and sync, Outputs and master effects.");
+        outMeter = std::move (meter);
+        addAndMakeVisible (*outMeter);
+    }
     tailLabel.setColour (Label::textColourId, textDim);
     tailLabel.setTooltip ("How long the previous sound keeps sounding after a program change");
     addAndMakeVisible (tailSlider);
@@ -5773,6 +5806,18 @@ void MainComponent::resized()
     tapButton.setBounds (toolbar.removeFromRight (42));     toolbar.removeFromRight (2);
     // Room for what it says: the tempo, a song's transpose, and Link with its peers.
     tempoLabel.setBounds (toolbar.removeFromRight (70 + (engine.getTranspose() != 0 ? 52 : 0) + (engine.isLinkEnabled() ? (engine.getLinkPeers() > 0 ? 66 : 46) : 0) + (shownClockTag == 1 ? 52 : shownClockTag == 2 ? 74 : 0)));    toolbar.removeFromRight (8);
+    // The output's meter takes what room is left between the two rows of buttons; on a narrow window, none
+    {
+        const bool room = toolbar.getWidth() >= 90;
+        outMeter->setVisible (room);
+        outLabel.setVisible (room);
+        if (room)
+        {
+            auto m = toolbar.removeFromRight (jmin (170, toolbar.getWidth()));
+            outLabel.setBounds (m.removeFromLeft (30));
+            outMeter->setBounds (m.withSizeKeepingCentre (m.getWidth() - 6, 14));
+        }
+    }
 
     whereLabel.setBounds (r.removeFromTop (22).reduced (12, 0));
 

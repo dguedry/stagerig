@@ -4801,6 +4801,34 @@ int main()
     engine.setSlotEnabled (0, 0, 0, true);
     render (engine, 100);
 
+    // --- a keyboard's notes muted -> silent; the output's meter ------------------------
+    {
+        engine.setInputNotesMuted (0, true);
+        CHECK (InputDef::fromVar (engine.getSetup().inputs[0].toVar()).notesMuted);
+        engine.injectMidi (0, MidiMessage::noteOn (1, 60, (uint8) 100));
+        const float muted = render (engine, 20);
+        engine.injectMidi (0, MidiMessage::noteOff (1, 60));
+        render (engine, 100);
+        CHECK (engine.getOutputLevel (0).left < 1e-3f);
+        engine.setInputNotesMuted (0, false);
+        CHECK (! InputDef::fromVar (engine.getSetup().inputs[0].toVar()).notesMuted);
+        engine.injectMidi (0, MidiMessage::noteOn (1, 60, (uint8) 100));
+        const float heard = render (engine, 20);
+        const auto out = engine.getOutputLevel (0);
+        std::printf ("     notes muted: %.5f; not muted: %.5f, the output's meter at %.3f / %.3f\n", muted, heard, out.left, out.right);
+        CHECK (muted < 1e-4f && heard > 1e-3f);
+        CHECK (out.left > 1e-3f && out.right > 1e-3f && ! out.clipped);
+        // Muted with the key down: the note is let go
+        engine.setInputNotesMuted (0, true);
+        render (engine, 400);
+        const float after = render (engine, 20);
+        std::printf ("     muted with the key held: %.5f\n", after);
+        CHECK (after < heard * 0.05f);
+        engine.injectMidi (0, MidiMessage::noteOff (1, 60));
+        engine.setInputNotesMuted (0, false);
+        render (engine, 100);
+    }
+
     // --- CC mapping -----------------------------------------------------------------
     const ParamInfo* target = nullptr;
     for (auto& p : inst->getParameters())
@@ -4838,6 +4866,22 @@ int main()
         render (engine, 2);
         CHECK (inst->fetchParameterValue (target->index, v));
         CHECK (std::abs (v - 0.25f) < 0.02f);
+
+        /* "Each press flips it": a pad on CC 76. Down flips the setting to the
+           other end of the mapping's range; letting go does nothing. */
+        {
+            MappingDef flip = m; flip.number = 76; flip.toggle = true;
+            CHECK (MappingDef::fromVar (flip.toVar()).toggle && ! MappingDef::fromVar (m.toVar()).toggle);
+            engine.addMapping (0, 0, flip);
+            auto pad = [&] (int value) { engine.injectMidi (0, MidiMessage::controllerEvent (1, 76, value)); render (engine, 2); pump (20); render (engine, 2);
+                                         float got = -1.0f; CHECK (inst->fetchParameterValue (target->index, got)); return got; };
+            const float down1 = pad (127), up1 = pad (0), down2 = pad (127), up2 = pad (0);
+            std::printf ("     a pad that flips: press %.2f, let go %.2f, press %.2f, let go %.2f\n", down1, up1, down2, up2);
+            CHECK (std::abs (down1 - 0.75f) < 0.02f && std::abs (up1 - 0.75f) < 0.02f);
+            CHECK (std::abs (down2 - 0.25f) < 0.02f && std::abs (up2 - 0.25f) < 0.02f);
+            engine.removeMapping (0, 0, 1);
+            CHECK (engine.getSetup().inputs[0].programs[0].mappings.size() == 1);
+        }
 
         /* Takeover. The value moved elsewhere (here, as the screen would): in
            Pickup the knob does nothing until it reaches the value, then has it. */

@@ -272,6 +272,11 @@ struct MappingDef
     juce::String paramName;           // for display only
     float minValue = 0.0f, maxValue = 1.0f;
     bool passThrough = false;         // also forward the raw message to the plugins
+    /* A pad or footswitch on a setting of the plugin: each press (the
+       controller going past half way) flips it between minValue and maxValue,
+       and the release does nothing. Not for the built-in on / off and level
+       entries, which have a toggled one of their own. */
+    bool toggle = false;
 
     juce::String sourceDescription() const;
 
@@ -561,6 +566,10 @@ struct InputDef
         only passes something on (program changes to a pedal board) and has
         nothing to read or turn there. It works as before. */
     bool hiddenOnStage = false;
+    /** A keyboard's: its notes are not played -- for when the keyboard's own
+        sounds are in use and StageRig's are not wanted. Its pedals, knobs and
+        program changes go on working. */
+    bool notesMuted = false;
     /** A keyboard that speaks MIDI 2.0 is heard as MIDI 2.0, its controllers
         at full resolution (Midi2Inputs.h); this hears it as MIDI 1.0 instead,
         for one that misbehaves. */

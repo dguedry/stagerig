@@ -367,6 +367,8 @@ public:
         Zero for a keyboard input. Read from any thread. */
     struct InputLevel { float left = 0.0f, right = 0.0f; bool clipped = false; };
     InputLevel getInputLevel (int inputIndex) const;
+    /** The same for an output, as it leaves StageRig: after its effects and its level. Looking does not reset it. */
+    InputLevel getOutputLevel (int output) const;
     /** How many MIDI messages this input has taken in since the start, from its
         keyboard and its added controllers: it only ever counts up, so a light
         that blinks watches it change. Read from any thread. */
@@ -403,6 +405,8 @@ public:
     void setInputRespondToProgramChange (int inputIndex, bool);
     /** Left out of the Stage and Perform views and the tablet (InputDef::hiddenOnStage). */
     void setInputHiddenOnStage (int inputIndex, bool);
+    /** A keyboard's notes not played (InputDef::notesMuted); what it is holding is let go. */
+    void setInputNotesMuted (int inputIndex, bool);
     /** The input's keyboard has been told to send SurfaceControls::autoKnobCC.. for
         its untaught knobs (MIDI-CI): those controllers turn the knobs. Not saved. */
     void setInputAutoKnobs (int inputIndex, bool);

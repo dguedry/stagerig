@@ -428,6 +428,8 @@ struct Engine::InputRuntime
     /* Its device went away or was reconnected: whatever it was holding will
        never be let go by it, so the audio thread lets go of it all. */
     std::atomic<bool> deviceLost { false };
+    std::atomic<bool> notesMuted { false };      // a keyboard's notes are dropped on the way in (InputDef::notesMuted)
+    bool wasMuted = false;                       // audio thread: to let go of what was held as the mute comes on
     std::atomic<int> channel { 0 };
     std::atomic<bool> respondToProgramChange { true };
     std::atomic<int> programChangeChannel { InputDef::pcChannelSameAsNotes };
@@ -514,6 +516,8 @@ struct Engine::OutputRuntime
     ProgramRuntime chain;                        // only its effects are used
     std::atomic<float> gain { 1.0f };
     std::atomic<float> peak { 0.0f };            // for the mixer's meter
+    std::atomic<float> levelL { 0.0f }, levelR { 0.0f };     // the main window's meter (getOutputLevel)
+    std::atomic<uint32> clipMs { 0 };
     std::atomic<int> left { 0 }, right { 1 }, volumeCC { 0 };
     std::atomic<float> pedalTop { 1.0f };        // the gain with the volume pedal all the way up
     AudioBuffer<float> mix;
@@ -2259,6 +2263,7 @@ void Engine::applyInputDef (InputRuntime& rt, const InputDef& def)
     rt.channel.store (def.channel);
     rt.respondToProgramChange.store (def.respondToProgramChange);
     rt.programChangeChannel.store (def.programChangeChannel);
+    rt.notesMuted.store (def.notesMuted);
     rt.audio.store (def.isAudio());
     rt.track.store (def.isTrack());
     rt.audioLeft.store (def.audioLeft);
@@ -2888,6 +2893,18 @@ void Engine::setProgramInputGainDb (int inputIndex, int program, float dB)
         rt->inputGain.store (Decibels::decibelsToGain (dB, -60.0f));
 }
 
+Engine::InputLevel Engine::getOutputLevel (int output) const
+{
+    InputLevel l;
+    if (output < 0 || output >= (int) outputs.size()) return l;
+    const auto& o = *outputs[(size_t) output];
+    l.left = o.levelL.load (std::memory_order_relaxed);
+    l.right = o.levelR.load (std::memory_order_relaxed);
+    const auto clipAt = o.clipMs.load (std::memory_order_relaxed);
+    l.clipped = clipAt != 0 && Time::getMillisecondCounter() - clipAt < 2000;
+    return l;
+}
+
 Engine::InputLevel Engine::getInputLevel (int inputIndex) const
 {
     InputLevel l;
@@ -2958,6 +2975,14 @@ void Engine::setInputProgramChangeChannel (int inputIndex, int channel)
     channel = jlimit (-1, 16, channel);
     setup.inputs[(size_t) inputIndex].programChangeChannel = channel;
     runtimes[(size_t) inputIndex]->programChangeChannel.store (channel);
+}
+
+void Engine::setInputNotesMuted (int inputIndex, bool muted)
+{
+    if (! validInput (inputIndex)) return;
+    setup.inputs[(size_t) inputIndex].notesMuted = muted;
+    if (inputIndex < (int) runtimes.size()) runtimes[(size_t) inputIndex]->notesMuted.store (muted);
+    listeners.call ([] (Listener& l) { l.setupChanged(); });
 }
 
 void Engine::setInputHiddenOnStage (int inputIndex, bool hidden)
@@ -8791,6 +8816,15 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
             runChain (o->chain.effects, noMidi, view, n);
             const float g = o->gain.load (std::memory_order_relaxed);
             notePeak (o->peak, view.getMagnitude (0, n) * g);
+            {
+                // The main window's meter: each side as it leaves, falling 20 dB a second
+                auto side = [&] (int ch) { const float p = view.getMagnitude (ch, 0, n) * g; return std::isfinite (p) ? p : 1.0f; };
+                const float pl = side (0), pr = side (1);
+                const float fall = std::exp (-2.3026f * (float) n / (float) jmax (1.0, sampleRate));
+                o->levelL.store (jmax (pl, o->levelL.load (std::memory_order_relaxed) * fall), std::memory_order_relaxed);
+                o->levelR.store (jmax (pr, o->levelR.load (std::memory_order_relaxed) * fall), std::memory_order_relaxed);
+                if (pl >= 0.999f || pr >= 0.999f) o->clipMs.store (Time::getMillisecondCounter(), std::memory_order_relaxed);
+            }
             const int l = o->left.load (std::memory_order_relaxed);
             const int r = o->right.load (std::memory_order_relaxed);
             if (l >= 0 && l < numOut && chunk[l] != nullptr) FloatVectorOperations::addWithMultiply (chunk[l], view.getReadPointer (0), g, n);
@@ -8838,6 +8872,26 @@ void Engine::processInput (InputRuntime& in, const float* const* audioIn, int nu
         in.shiftedHeld = 0;
         if (in.active != nullptr) in.active->needsNotesOff = true;
         for (auto* p : in.releasing) p->needsNotesOff = true;
+    }
+    if (const bool muted = in.notesMuted.load (std::memory_order_relaxed) && ! in.audio.load (std::memory_order_relaxed)
+                           && ! in.track.load (std::memory_order_relaxed); muted || in.wasMuted)
+    {
+        /* Muted: the keys' new notes go no further. What they were holding is
+           let go as the mute comes on; pedals, knobs and program changes pass. */
+        if (muted && ! in.wasMuted)
+        {
+            if (in.active != nullptr) in.active->needsNotesOff = true;
+            for (auto* p : in.releasing) p->needsNotesOff = true;
+        }
+        in.wasMuted = muted;
+        if (muted)
+        {
+            in.holdBlock.clear();
+            for (const auto meta : in.block)
+                if (const auto m = meta.getMessage(); ! m.isNoteOn())
+                    in.holdBlock.addEvent (meta.data, meta.numBytes, meta.samplePosition);
+            in.block.swapWith (in.holdBlock);
+        }
     }
     if (! in.trackMidi.isEmpty())
     {
@@ -9402,6 +9456,21 @@ bool Engine::applyMappings (ProgramRuntime& prog, const MidiMessage& m)
         }
         if (map.plugin == nullptr || map.paramIndex < 0 || ! map.plugin->isAlive()) { moved (normalisedValueOf (m, map.def.source, prog.exact)); continue; }
         float norm = normalisedValueOf (m, map.def.source, prog.exact);
+        if (map.def.toggle)
+        {
+            // Each press flips it: to whichever end of the mapping's range it is not at
+            const bool high = norm >= 0.5f;
+            if (high && ! map.wasHigh)
+            {
+                const float now = map.plugin->getCachedParameterValue (map.paramIndex);
+                const bool atMax = std::abs (now - map.def.maxValue) < std::abs (now - map.def.minValue);
+                moved (atMax ? 0.0f : 1.0f);
+                map.plugin->queueParameterChange (map.paramIndex, jlimit (0.0f, 1.0f, atMax ? map.def.minValue : map.def.maxValue));
+            }
+            map.wasHigh = high;
+            if (! map.def.passThrough) consumed = true;
+            continue;
+        }
         if (map.paramSteps != 2)       // a two-state parameter is a switch: it never waits
             norm = taken (norm, map.plugin->getCachedParameterValue (map.paramIndex), map.paramSteps);
         if (norm < 0.0f) { if (! map.def.passThrough) consumed = true; continue; }

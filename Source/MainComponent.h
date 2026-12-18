@@ -318,6 +318,8 @@ private:
     bool raiseWindow (const juce::String& title);                                   // brings an open one of these to the front
     void showControllers();
     juce::Label tailLabel { {}, "Tail" };
+    juce::Label outLabel { {}, "Out" };
+    std::unique_ptr<juce::Component> outMeter;       // the first output's level, in every view (LevelMeter)
     juce::Slider tailSlider;
 
     // Tempo: a readout you can tap, because a tap tempo you cannot see is one

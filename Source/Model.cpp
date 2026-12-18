@@ -458,6 +458,7 @@ var MappingDef::toVar() const
     o->setProperty ("min", minValue);
     o->setProperty ("max", maxValue);
     o->setProperty ("passThrough", passThrough);
+    if (toggle) o->setProperty ("toggle", true);
     return var (o);
 }
 
@@ -473,6 +474,7 @@ MappingDef MappingDef::fromVar (const var& v)
     m.minValue    = prop<float> (v, "min", 0.0f);
     m.maxValue    = prop<float> (v, "max", 1.0f);
     m.passThrough = prop<bool>  (v, "passThrough", false);
+    m.toggle      = prop<bool>  (v, "toggle", false);
     return m;
 }
 
@@ -723,6 +725,7 @@ var InputDef::toVar() const
     o->setProperty ("channel", channel);
     o->setProperty ("respondToProgramChange", respondToProgramChange);
     if (hiddenOnStage) o->setProperty ("hiddenOnStage", true);
+    if (notesMuted) o->setProperty ("notesMuted", true);
     if (midi1Only) o->setProperty ("midi1Only", true);
     o->setProperty ("programChangeChannel", programChangeChannel);
     o->setProperty ("currentProgram", currentProgram);
@@ -801,6 +804,7 @@ InputDef InputDef::fromVar (const var& v)
     in.channel                = prop<int>  (v, "channel", 0);
     in.respondToProgramChange = prop<bool> (v, "respondToProgramChange", true);
     in.hiddenOnStage = prop<bool> (v, "hiddenOnStage", false);
+    in.notesMuted = prop<bool> (v, "notesMuted", false);
     in.midi1Only              = prop<bool> (v, "midi1Only", false);
     in.programChangeChannel   = juce::jlimit (-1, 16, prop<int> (v, "programChangeChannel", InputDef::pcChannelSameAsNotes));
     in.currentProgram         = jlimit (0, numPrograms - 1, prop<int> (v, "currentProgram", 0));

@@ -65,23 +65,28 @@ class LevelMeter : public juce::Component,
 public:
     explicit LevelMeter (Engine& e) : engine (e) { startTimerHz (30); }
     void setInput (int inputIndex) { input = inputIndex; repaint(); }
+    /** An output's level instead: what leaves StageRig, after the output's effects and level. */
+    void setOutput (int outputIndex) { input = outputIndex; ofOutput = true; repaint(); }
 
     void paint (juce::Graphics& g) override
     {
-        LevelMeterPainter::paint (g, getLocalBounds(), engine.getInputLevel (input));
+        LevelMeterPainter::paint (g, getLocalBounds(), level());
     }
 
 private:
     void timerCallback() override
     {
-        const auto l = engine.getInputLevel (input);
+        const auto l = level();
         const int key = (int) (LevelMeterPainter::position (l.left) * 200) * 1000
                       + (int) (LevelMeterPainter::position (l.right) * 200) * 2 + (l.clipped ? 1 : 0);
         if (key != lastKey) { lastKey = key; repaint(); }
     }
 
+    Engine::InputLevel level() const { return ofOutput ? engine.getOutputLevel (input) : engine.getInputLevel (input); }
+
     Engine& engine;
     int input = -1;
+    bool ofOutput = false;
     int lastKey = -1;
 };
 

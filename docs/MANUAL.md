@@ -159,7 +159,7 @@ everything** (Ctrl+A).
 
 | Area | What it does |
 |---|---|
-| **Toolbar** (top) | **New**, **Open...**, **Save**, **Save As...**, **Tablet**, **Help**, **Audio...**, **Plugins...**, **Options**, the tempo and **Tap**, **Tail** with its seconds bar, the **Songs**, **Perform**, **Stage** and **Keys** toggles, **PANIC**. |
+| **Toolbar** (top) | **New**, **Open...**, **Save**, **Save As...**, **Tablet**, **Help**, **Audio...**, **Plugins...**, **Options**, the **Out** level, the tempo and **Tap**, **Tail** with its seconds bar, the **Songs**, **Perform**, **Stage** and **Keys** toggles, **PANIC**. |
 | **Songs** (far left, on by default) | Every song on top, the running order of the chosen set list below, and the backing track's **Play**. |
 | **Inputs** (left) | Your keyboards and audio inputs. Select one to edit its sounds; its name, device, channel and Program Change settings are below the list. |
 | **Sounds** (middle) | The 128 sounds of the selected input. Clicking one activates it. The name box, the group box, **Copy**, **Paste**, **Move...** and **Clear** are below. |
@@ -287,6 +287,12 @@ and, on a plain MIDI keyboard, its knobs. What the keyboard's eight knobs
 turn on an instrument is its **Knobs** button. Which keyboards are
 connected and how StageRig talks to each is **Your keyboards**.
 
+**Out**, beside the tempo, is the level going out of the first output, after
+its effects and its level, in every view: green up to -12 dB, amber to -3 dB,
+red above, and the mark at its end stays lit for a moment after a clip. The
+level itself is set in **Options ▸ Audio and sync ▸ Outputs and master
+effects...**. On a narrow window, where the toolbar has no room, it is left out.
+
 **Tail** is how many seconds the previous sound keeps sounding after a
 program change, so releases and reverbs fade instead of being cut. Drag the
 bar beside the word, from 0 to 20 seconds in half-second steps; four seconds
@@ -381,6 +387,11 @@ Each keyboard input has, below the list:
   or a switcher, say. It still works exactly as before; it is only left out
   of the Stage and Perform views, the line at the top of the window and the
   tablet. The list of inputs marks it *not on stage*.
+- **Mute its notes** (a keyboard input) -- the keyboard's notes are not
+  played, for when you are using the keyboard's own sounds and do not want
+  StageRig's under them. What it was holding is let go. Its pedals, knobs
+  and program changes go on working, so a sound can still be chosen while it
+  is muted. The list of inputs marks it *muted*, and the setup keeps it.
 - **A light on each input** in the list blinks whenever MIDI arrives on it,
   from the keyboard or from a controller added to it. No blink when you play:
   the keyboard is not reaching this input -- look at its **MIDI device**. A
@@ -1634,6 +1645,11 @@ effect**, **Parameter**, **Min**, **Max** and **Pass through**.
 4. Set **Min** and **Max** if you want to limit the range. Reversing them
    (min above max) inverts the control.
 5. Tick **Pass through** to *also* send the original message to the plugin.
+   Tick **Each press flips it** for a pad or footswitch on a switch-like
+   setting -- an organ's overdrive, a chorus: each press (the controller
+   going past half way) switches the setting between **Min** and **Max**,
+   and letting go does nothing. Without it the setting follows the pad, so
+   it goes back as soon as the pad is let go.
 6. Press **Add**.
 
 **Use last moved** is often faster: open the plugin's own window, move the knob
