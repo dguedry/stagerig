@@ -1947,7 +1947,7 @@ String Engine::openPluginWindow (int inputIndex, int program, int slot, int effe
               + (def.name.isNotEmpty() ? "  " + def.name : String()) + " / " + plugin->getName();
     }
     if (titleOut != nullptr) *titleOut = title;
-    if (plugin->isEditorOpen()) return {};
+    // Already open: asked again all the same, so a window lost behind the main one comes to the front.
     return plugin->showEditor (title) ? String() : plugin->getName() + ": could not open its window (" + plugin->getLastError() + ")";
 }
 
