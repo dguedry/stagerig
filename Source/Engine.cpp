@@ -6198,6 +6198,7 @@ bool Engine::addInputSlot (int inputIndex, int program, int targetInput, int tar
     sd.targetInputName = setup.inputs[(size_t) targetInput].name;
     sd.targetProgram = targetProgram;
     if (targetProgram >= 0) sd.targetProgramName = setup.inputs[(size_t) targetInput].programs[(size_t) targetProgram].name;
+    else if (setup.inputs[(size_t) targetInput].isAudio()) sd.targetProgramName = "Harmony and Vocoder";    // what hears notes there
     def.slots.push_back (sd);
     const int slotIndex = (int) def.slots.size() - 1;
     if (auto* rt = getLoaded (inputIndex, program))
@@ -8924,6 +8925,21 @@ void Engine::processInput (InputRuntime& in, const float* const* audioIn, int nu
     receive (in.sentMidi, in.received);
     for (auto& [p, rt] : in.loaded)
         if (rt.get() != in.active) receive (rt->sentMidi, rt->received);
+    /* Sent to a microphone -- a part of the backing track's MIDI file, or a
+       keyboard's sound -- they are notes it hears, as a keyboard's it
+       follows are: its Harmony or Vocoder plays from them. */
+    if (in.audio.load (std::memory_order_relaxed) && ! in.received.isEmpty())
+    {
+        for (const auto meta : in.received)
+        {
+            const auto m = meta.getMessage();
+            if (! (m.isNoteOnOrOff() || m.isSustainPedalOn() || m.isSustainPedalOff() || m.isAllNotesOff() || m.isAllSoundOff())) continue;
+            const int pos = jlimit (0, jmax (0, numSamples - 1), meta.samplePosition);
+            in.heardNotes.addEvent (meta.data, meta.numBytes, pos);
+            in.block.addEvent (meta.data, meta.numBytes, pos);
+        }
+        in.received.clear();
+    }
 
     /* The input's own effects. Their mappings come first, on the keys' own
        MIDI, and what they take for themselves goes no further. */

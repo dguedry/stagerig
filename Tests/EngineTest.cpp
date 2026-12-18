@@ -3472,6 +3472,7 @@ static int harmonyRender (const File& wav)
         if (k == "mode") s.mode = (int) v; else if (k == "follow") s.follow = v; else if (k == "humanize") s.humanize = v;
         else if (k == "dry") s.dryGain = v; else if (k == "gain") s.harmonyGain = v; else if (k == "spread") s.spread = v;
         else if (k == "hold") s.holdLastChord = v > 0.5f;
+        else if (k == "gather") s.gatherArpeggios = v > 0.5f;
     }
     struct Ev { int at; int key; bool on; };
     std::vector<Ev> evs;
@@ -3989,6 +3990,71 @@ static void testVoiceEffects()
         CHECK (std::abs (centsOff (pitchOf (held, upAt + (int) (0.3 * sr), 8192, sr), hzOf (64))) < 15.0);
     }
 
+    // Gather arpeggios: a chord played a note at a time is the chord
+    {
+        CHECK (Harmony::oneChord (1u << 0 | 1u << 4 | 1u << 7));                 // C
+        CHECK (Harmony::oneChord (1u << 0 | 1u << 4 | 1u << 7 | 1u << 9));       // C6, Am7
+        CHECK (Harmony::oneChord (1u << 5 | 1u << 9 | 1u << 0 | 1u << 3));       // F7
+        CHECK (Harmony::oneChord (1u << 0 | 1u << 5 | 1u << 7));                 // Csus4
+        CHECK (! Harmony::oneChord (1u << 0 | 1u << 4 | 1u << 7 | 1u << 5));     // C with an F: the next chord
+        CHECK (! Harmony::oneChord (1u << 0 | 1u << 1 | 1u << 2));
+
+        const int len = (int) (sr * 4.5);
+        const auto voice = sing (hzOf (64), len, sr);      // singing E4
+        // Each note 0.2 s, let go as the next is played: C E G, C E G, then F A C, F A C
+        auto arpeggio = [&] (const Harmony::Settings& s, bool stopHalfWay, std::vector<int>* soundingAt = nullptr)
+        {
+            Harmony h; h.prepare (sr);
+            std::vector<float> outL (voice.size()), outR (voice.size());
+            const int step = (int) (0.2 * sr);
+            const int notes[] = { 48, 52, 55, 48, 52, 55, 53, 57, 60, 53, 57, 60 };
+            for (int at = 0; at < len; at += 256)
+            {
+                MidiBuffer midi;
+                for (int i = 0; i < 12; ++i)
+                {
+                    if (stopHalfWay && i >= 6) break;
+                    const int on = (int) (0.3 * sr) + i * step, off = on + step - 64;
+                    if (on >= at && on < at + 256)   midi.addEvent (MidiMessage::noteOn (1, notes[i], (uint8) 100), on - at);
+                    if (off >= at && off < at + 256) midi.addEvent (MidiMessage::noteOff (1, notes[i]), off - at);
+                }
+                h.process (voice.data() + at, nullptr, midi, outL.data() + at, outR.data() + at, jmin (256, len - at), s);
+                if (soundingAt != nullptr) soundingAt->push_back (h.voicesSounding());
+            }
+            for (size_t i = 0; i < outL.size(); ++i) outL[i] = 0.5f * (outL[i] + outR[i]);
+            return outL;
+        };
+        Harmony::Settings s = only; s.mode = Harmony::oneAbove; s.gatherArpeggios = true;
+        // 1.2 s in, C E G has gone round: the copy is on G4 though only one key is down
+        const auto out = arpeggio (s, false);
+        const double overC = pitchOf (out, (int) (1.25 * sr), 8192, sr);
+        std::printf ("     arpeggio gathered: sung E4 over C E G a note at a time, one above: %.1f Hz (G4 is %.1f)\n", overC, hzOf (67));
+        CHECK (std::abs (centsOff (overC, hzOf (67))) < 15.0);
+        // F ends the C chord: once F A C has been played the copy is on A4, not G4
+        const double overF = pitchOf (out, (int) (2.3 * sr), 8192, sr);
+        std::printf ("     then F A C: %.1f Hz (A4 is %.1f)\n", overF, hzOf (69));
+        CHECK (std::abs (centsOff (overF, hzOf (69))) < 15.0);
+        // Not gathered, the copy follows the one key down: it is not steady on G4
+        Harmony::Settings plain = s; plain.gatherArpeggios = false;
+        const auto loose = arpeggio (plain, false);
+        int onG = 0, looked = 0;
+        for (double at = 0.5; at < 1.4; at += 0.05, ++looked)
+            if (std::abs (centsOff (pitchOf (loose, (int) (at * sr), 4096, sr), hzOf (67))) < 30.0) ++onG;
+        int gatheredOnG = 0;
+        for (double at = 1.0; at < 1.4; at += 0.05)
+            if (std::abs (centsOff (pitchOf (out, (int) (at * sr), 4096, sr), hzOf (67))) < 30.0) ++gatheredOnG;
+        std::printf ("     on G4: %d of %d looks without it; %d of 8 with it, once the chord is known\n", onG, looked, gatheredOnG);
+        CHECK (onG < looked);
+        CHECK (gatheredOnG == 8);
+        // The playing stops after 1.5 s: the chord is let go two seconds later
+        std::vector<int> sounding;
+        arpeggio (s, true, &sounding);
+        auto at = [&] (double sec) { return sounding[(size_t) jmin ((int) sounding.size() - 1, (int) (sec * sr / 256))]; };
+        std::printf ("     after the last note: %d copy at 2.5 s, %d at 4.2 s\n", at (2.5), at (4.2));
+        CHECK (at (2.5) == 1);
+        CHECK (at (4.2) == 0);
+    }
+
     // Harmony notes from the chord held: the voice on A3 with C major held
     {
         const auto voice = sing (hzOf (64), n, sr);        // singing E4
@@ -4084,7 +4150,7 @@ static void testVoiceEffects()
         const auto keyboard = engine.getSetup().inputs[0].name;
         CHECK (! engine.getSetup().inputs[0].isAudio());
         const double esr = engine.getSampleRate() > 0 ? engine.getSampleRate() : 48000.0;
-        const auto voice = sing (150.0, (int) esr * 3, esr);
+        const auto voice = sing (150.0, (int) esr * 6, esr);
         int at = 0;
         std::vector<float> got;
         auto play = [&] (int blocks)
@@ -4124,6 +4190,32 @@ static void testVoiceEffects()
         const double after = rmsDb (got, (int) got.size() - 8 * kBlock, 8 * kBlock);
         std::printf ("     key let go: %.1f dB\n", after);
         CHECK (after < hearing - 20.0);
+
+        /* Notes sent to the microphone -- as a part of a backing track's MIDI
+           file pointed at it is -- are heard too, with nothing followed. */
+        {
+            engine.setInputNotesFrom (mic, {});
+            const int kp = engine.getSetup().inputs[0].currentProgram;
+            CHECK (engine.addInputSlot (0, kp, mic));
+            const auto& sent = engine.getSetup().inputs[0].programs[(size_t) kp].slots.back();
+            std::printf ("     a sound that plays the microphone is called: %s\n", sent.displayName().toRawUTF8());
+            CHECK (sent.isInput() && sent.displayName() == "Vocal mic: Harmony and Vocoder");
+            settle();
+            play (4);
+            engine.injectMidi (0, MidiMessage::noteOn (1, 60, (uint8) 100));
+            play (30);
+            const double sentDb = rmsDb (got, (int) got.size() - 16 * kBlock, 16 * kBlock);
+            const double sentHz = pitchOf (got, (int) got.size() - 16 * kBlock - 1000, 8192, esr);
+            engine.injectMidi (0, MidiMessage::noteOff (1, 60));
+            play (20);
+            const double sentAfter = rmsDb (got, (int) got.size() - 8 * kBlock, 8 * kBlock);
+            std::printf ("     notes sent to the microphone: %.1f dB at %.1f Hz (C4 %.1f), %.1f dB once let go\n", sentDb, sentHz, hzOf (60), sentAfter);
+            CHECK (sentDb > after + 20.0);
+            CHECK (std::abs (centsOff (sentHz, hzOf (60))) < 15.0);
+            CHECK (sentAfter < sentDb - 20.0);
+            engine.removeSlot (0, kp, (int) engine.getSetup().inputs[0].programs[(size_t) kp].slots.size() - 1);
+            settle();
+        }
 
         /* Following a guitar: a second audio input, on the interface's other
            channel, strums A minor; the microphone follows it and the vocoder
@@ -4187,7 +4279,7 @@ static void testVoiceEffects()
         if (p != nullptr)
         {
             auto params = p->getParameters();
-            CHECK (params.size() == 7);
+            CHECK (params.size() == 8);
             params[0]->setValueNotifyingHost (1.0f);       // the last harmony mode
             params[1]->setValueNotifyingHost (0.25f);
             MemoryBlock state; p->getStateInformation (state);

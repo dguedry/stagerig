@@ -2128,6 +2128,12 @@ private:
                 programs.addItem (2000 + i, "Whatever " + in.name + " is playing", true, keysNow && cur->targetInput == i && cur->targetProgram < 0);
                 m.addSubMenu (in.name + "'s sounds", programs, true, nullptr, keysNow && cur->targetInput == i);
             }
+            /* A microphone: the part makes no sound of its own, the Harmony or
+               Vocoder on that input sings its notes. */
+            for (int i = 0; i < (int) inputs.size(); ++i)
+                if (inputs[(size_t) i].isAudio())
+                    m.addItem (2000 + i, "The Harmony or Vocoder on " + inputs[(size_t) i].name + "   (the voice sings these notes)", true,
+                               keysNow && cur->targetInput == i);
             // A MIDI device straight from the port: a hardware synth or module, a lighting controller.
             Array<MidiDeviceInfo> ports;
             ports = Engine::midiOutputDevices();

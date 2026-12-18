@@ -57,6 +57,8 @@ struct HeldKeys
     /** Those sounding, the most recently pressed first. */
     KeyList newestFirst() const;
     bool any() const;
+    /** Larger for the key pressed later. */
+    uint32_t pressOrder (int key) const { return pressedAt[(size_t) key]; }
 
 private:
     std::array<uint8_t, 128> down {};
@@ -81,6 +83,11 @@ public:
         float dryGain = 1.0f;        // the singer's own voice
         float spread = 0.5f;         // 0: every copy in the middle .. 1: wide
         bool holdLastChord = false;  // the copies keep to the last chord after the keys are let go
+        /* A chord played a note at a time counts as the chord: each note
+           played stays, let go or not, until one comes that belongs to no
+           chord with the others (the next chord has begun) or it has been
+           silent for gatherSeconds. */
+        bool gatherArpeggios = false;
         /* 1: each copy moves with the singer -- vibrato, a scoop into the
            note, and where they sit on it, a touch sharp or flat -- so it stays
            a true interval from them, as a second singer listening would.
@@ -90,6 +97,9 @@ public:
            drift and tuning, its own vocal tract (formants), its own attack. */
         float humanize = 0.5f;
     };
+
+    /** Whether these notes (bit n: the note n semitones above any C) all belong to one chord of up to four notes. */
+    static bool oneChord (unsigned pitchClasses);
 
     void prepare (double sampleRate);
     void reset();
@@ -170,6 +180,10 @@ private:
     std::array<Voice, maxVoices> voices;
     HeldKeys keys;
     KeyList lastChord;                 // the held chord, kept for holdLastChord
+    static constexpr float gatherSeconds = 2.0f;
+    std::array<float, 128> gathered;   // gatherArpeggios: seconds a note played has been silent; under 0, not one of them
+    bool anyGathered = false;
+    void gather (int key);
     int latency = 1536;
     float minPeriod = 40, maxPeriod = 560;
 };

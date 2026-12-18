@@ -102,6 +102,7 @@ void Harmony::reset()
     lp1.z1 = lp1.z2 = lp2.z1 = lp2.z2 = 0.0;
     written = decWritten = 0;
     sinceDetect = 0;
+    gathered.fill (-1.0f); anyGathered = false;
     voiced = false;
     unvoicedRun = 0;
     heardNote = -1;
@@ -289,9 +290,47 @@ void Harmony::placeMarks()
     if (marks.size() > 4000) marks.erase (marks.begin(), marks.begin() + 1000);
 }
 
+bool Harmony::oneChord (unsigned pcs)
+{
+    // Triads are inside these: major 7, 7, minor 7 (and 6), minor-major 7, half diminished (and minor 6),
+    // diminished 7, 7 sus4, add 9, minor add 9, augmented, augmented 7
+    static const unsigned shapes[] = { 0x891, 0x491, 0x489, 0x889, 0x449, 0x249, 0x4a1, 0x095, 0x08d, 0x111, 0x511 };
+    pcs &= 0xfff;
+    for (unsigned shape : shapes)
+        for (int root = 0; root < 12; ++root)
+            if ((pcs & ~(((shape << root) | (shape >> (12 - root))) & 0xfff)) == 0) return true;
+    return false;
+}
+
+void Harmony::gather (int key)
+{
+    unsigned pcs = 1u << (key % 12);
+    if (anyGathered)
+        for (int k = 0; k < 128; ++k) if (gathered[(size_t) k] >= 0.0f) pcs |= 1u << (k % 12);
+    if (! anyGathered || ! oneChord (pcs)) gathered.fill (-1.0f);     // the next chord: it starts from this note (and any still held)
+    gathered[(size_t) key] = 0.0f;
+    anyGathered = true;
+}
+
 void Harmony::chooseTargets (const Settings& s)
 {
     auto held = keys.newestFirst();
+    if (s.gatherArpeggios && anyGathered)
+    {
+        const float dt = (float) ((double) hopDec * decimate / sampleRate);
+        anyGathered = false;
+        for (int k = 0; k < 128; ++k)
+        {
+            auto& g = gathered[(size_t) k];
+            if (g < 0.0f) continue;
+            if (keys.sounding (k)) { g = 0.0f; anyGathered = true; continue; }
+            g += dt;
+            if (g > gatherSeconds) { g = -1.0f; continue; }
+            anyGathered = true;
+            held.add (k);
+        }
+        std::sort (held.begin(), held.end(), [this] (int a, int b) { return keys.pressOrder (a) > keys.pressOrder (b); });
+    }
     if (s.holdLastChord)
     {
         if (! held.empty()) lastChord = held;
@@ -503,7 +542,14 @@ void Harmony::placeGrains (const Settings& s)
 
 void Harmony::process (const float* inL, const float* inR, const MidiBuffer& midi, float* outL, float* outR, int numSamples, const Settings& s)
 {
-    for (const auto meta : midi) keys.handle (meta.getMessage());
+    if (! s.gatherArpeggios && anyGathered) { gathered.fill (-1.0f); anyGathered = false; }
+    for (const auto meta : midi)
+    {
+        const auto m = meta.getMessage();
+        keys.handle (m);
+        if (s.gatherArpeggios && m.isNoteOn()) gather (m.getNoteNumber());
+        else if (m.isAllNotesOff() || m.isAllSoundOff()) { gathered.fill (-1.0f); anyGathered = false; }
+    }
     const float dry = s.dryGain, wet = s.harmonyGain;
     for (int done = 0; done < numSamples;)
     {
@@ -700,6 +746,7 @@ namespace
                 auto percent = AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (juce::roundToInt (v * 100.0f)) + " %"; });
                 addHostedParameter (std::unique_ptr<AudioParameterFloat> (follow = new AudioParameterFloat (ParameterID { "follow", 1 }, "Follow my voice", NormalisableRange<float> (0.0f, 1.0f, 0.01f), 1.0f, percent)));
                 addHostedParameter (std::unique_ptr<AudioParameterFloat> (humanize = new AudioParameterFloat (ParameterID { "humanize", 1 }, "Humanize", NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.5f, percent)));
+                addHostedParameter (std::unique_ptr<AudioParameterBool> (gatherBox = new AudioParameterBool (ParameterID { "gather", 1 }, "Gather arpeggios", false)));
             }
         }
 
@@ -750,6 +797,7 @@ namespace
                 s.mode = mode->getIndex(); s.harmonyGain = gain (level); s.dryGain = gain (dry);
                 s.spread = spread->get(); s.holdLastChord = hold->get();
                 s.follow = follow->get(); s.humanize = humanize->get();
+                s.gatherArpeggios = gatherBox->get();
                 harmony.process (inL, inR, midi, outL, outR, n, s);
             }
             midi.clear();
@@ -784,6 +832,7 @@ namespace
         AudioParameterChoice* octave = nullptr;
         AudioParameterChoice* mode = nullptr;
         AudioParameterBool* hold = nullptr;
+        AudioParameterBool* gatherBox = nullptr;
         AudioParameterFloat* follow = nullptr;
         AudioParameterFloat* humanize = nullptr;
     };

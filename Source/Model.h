@@ -238,7 +238,7 @@ struct SlotDef
         {
             case Kind::external: return midiOutName + " (MIDI)";
             case Kind::gm:       return "General MIDI player";
-            case Kind::input:    return targetProgram >= 0 ? targetInputName + ": " + targetProgramName : targetInputName + "'s sounds";
+            case Kind::input:    return targetProgram >= 0 || targetProgramName.isNotEmpty() ? targetInputName + ": " + targetProgramName : targetInputName + "'s sounds";
             case Kind::shared:   return sharedName + " (shared), channel " + juce::String (juce::jmax (1, outChannel));
             case Kind::plugin:   break;
         }

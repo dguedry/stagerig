@@ -1376,6 +1376,14 @@ no delay; the copies come about 30 ms after it. Its settings:
 - **Hold the last chord** -- the copies stay on the last chord when the keys
   are let go, so you can play a chord, take your hands off and keep singing.
   Off, they fade 60 ms after the keys go up.
+- **Gather arpeggios** -- for a chord played a note at a time. Each note
+  played stays part of the chord after its key is let go, so C, E, G one
+  after another is a C chord, as if all three were held. The chord is let
+  go when a note comes that does not belong with it -- an F after C, E, G
+  starts the next chord from that F -- or two seconds after the last note.
+  The first note or two of a new chord are all it has to go on, so the
+  copies find their places as the chord fills in. Off to start: with it
+  off, only the keys down (or held by the pedal) count.
 - **Follow my voice** -- at 100 % each copy moves with you: your vibrato,
   scoops and small inflections, and where you sit on a note -- a touch sharp
   or flat -- so it stays a true interval from you and blends, as a second
@@ -1403,6 +1411,19 @@ after the guitar; when the guitar is quiet for most of a second the chord is
 let go (or kept, with **Hold the last chord**). It hears strummed chords
 best, clean or lightly driven; single-note lines and heavy distortion
 confuse it, and so would a bass on the same input.
+
+**Harmony from a song's MIDI file.** A song with a backing track can carry
+the harmonies itself, so nobody has to play them. In the song's **Parts and
+backing track...** window, click the sound of one of the MIDI file's parts
+and choose **The Harmony or Vocoder on *Vocal mic***. That part is then
+silent, and its notes are what the Harmony or Vocoder on the microphone
+hears, exactly as if a keyboard held them: written harmony lines with
+**The keys held** (up to four notes at once), or plain chords with
+**Above and below my note** and the like. The part can be one the file
+came with or one you write with **Edit notes...**, and it follows the song
+wherever the track goes -- a jump to another part, a vamp.
+It is on the track's clock, so it suits songs played to the track. **Follows**
+can stay on a keyboard as well: the voice then hears both.
 
 Both answer the sustain pedal of the keyboard they hear. Their settings can
 go on knobs and pedals like any effect's. Either works on a keyboard input
@@ -2526,7 +2547,9 @@ demo.mid                                              [Edit notes...] [X]
    keyboard's list, **Whatever *Upper* is playing**; **A MIDI device** straight
    from its port (a hardware synth, a lighting controller); anything
    **Already in this song**; or **Nothing**, which silences the part while the
-   file keeps it. One instrument per part. Your sounds are where your sounds
+   file keeps it. With a microphone input there is also **The Harmony or
+   Vocoder on *Vocal mic*** -- the part makes no sound of its own, and the
+   voice sings its notes (see *Harmony from a song's MIDI file*). One instrument per part. Your sounds are where your sounds
    already are -- the plugin with its patch, the split and the layer -- so a
    part goes straight to one of them.
 3. **Level** is the part's level: 0 dB is as the file has it, double-click
