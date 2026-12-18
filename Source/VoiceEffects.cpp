@@ -102,7 +102,7 @@ void Harmony::reset()
     lp1.z1 = lp1.z2 = lp2.z1 = lp2.z2 = 0.0;
     written = decWritten = 0;
     sinceDetect = 0;
-    gathered.fill (-1.0f); anyGathered = false;
+    gathered.fill (-1.0f); carried.fill (false); anyGathered = false;
     voiced = false;
     unvoicedRun = 0;
     heardNote = -1;
@@ -305,10 +305,31 @@ bool Harmony::oneChord (unsigned pcs)
 void Harmony::gather (int key)
 {
     unsigned pcs = 1u << (key % 12);
-    if (anyGathered)
-        for (int k = 0; k < 128; ++k) if (gathered[(size_t) k] >= 0.0f) pcs |= 1u << (k % 12);
-    if (! anyGathered || ! oneChord (pcs)) gathered.fill (-1.0f);     // the next chord: it starts from this note (and any still held)
+    if (! anyGathered) { gathered.fill (-1.0f); carried.fill (false); }
+    else
+    {
+        for (int k = 0; k < 128; ++k) if (gathered[(size_t) k] >= 0.0f && ! carried[(size_t) k]) pcs |= 1u << (k % 12);
+        if (! oneChord (pcs))
+        {
+            // The next chord has begun, from this note (and any still held)
+            for (int k = 0; k < 128; ++k)
+            {
+                if (gathered[(size_t) k] < 0.0f) continue;
+                const int from = ((k - key) % 12 + 12) % 12;
+                const bool sweet = from == 3 || from == 4 || from == 5 || from == 7 || from == 8 || from == 9;
+                if (sweet && ! carried[(size_t) k]) carried[(size_t) k] = true;
+                else { gathered[(size_t) k] = -1.0f; carried[(size_t) k] = false; }
+            }
+        }
+        else if ((pcs & (pcs - 1)) != 0)
+        {
+            // Two notes of this chord are known: what was carried from the last one goes
+            for (int k = 0; k < 128; ++k)
+                if (carried[(size_t) k]) { carried[(size_t) k] = false; gathered[(size_t) k] = -1.0f; }
+        }
+    }
     gathered[(size_t) key] = 0.0f;
+    carried[(size_t) key] = false;
     anyGathered = true;
 }
 
@@ -325,7 +346,7 @@ void Harmony::chooseTargets (const Settings& s)
             if (g < 0.0f) continue;
             if (keys.sounding (k)) { g = 0.0f; anyGathered = true; continue; }
             g += dt;
-            if (g > gatherSeconds) { g = -1.0f; continue; }
+            if (g > gatherSeconds) { g = -1.0f; carried[(size_t) k] = false; continue; }
             anyGathered = true;
             held.add (k);
         }
@@ -542,13 +563,13 @@ void Harmony::placeGrains (const Settings& s)
 
 void Harmony::process (const float* inL, const float* inR, const MidiBuffer& midi, float* outL, float* outR, int numSamples, const Settings& s)
 {
-    if (! s.gatherArpeggios && anyGathered) { gathered.fill (-1.0f); anyGathered = false; }
+    if (! s.gatherArpeggios && anyGathered) { gathered.fill (-1.0f); carried.fill (false); anyGathered = false; }
     for (const auto meta : midi)
     {
         const auto m = meta.getMessage();
         keys.handle (m);
         if (s.gatherArpeggios && m.isNoteOn()) gather (m.getNoteNumber());
-        else if (m.isAllNotesOff() || m.isAllSoundOff()) { gathered.fill (-1.0f); anyGathered = false; }
+        else if (m.isAllNotesOff() || m.isAllSoundOff()) { gathered.fill (-1.0f); carried.fill (false); anyGathered = false; }
     }
     const float dry = s.dryGain, wet = s.harmonyGain;
     for (int done = 0; done < numSamples;)

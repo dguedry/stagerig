@@ -85,8 +85,8 @@ public:
         bool holdLastChord = false;  // the copies keep to the last chord after the keys are let go
         /* A chord played a note at a time counts as the chord: each note
            played stays, let go or not, until one comes that belongs to no
-           chord with the others (the next chord has begun) or it has been
-           silent for gatherSeconds. */
+           chord with the others (the next chord has begun: see carried) or it
+           has been silent for gatherSeconds. */
         bool gatherArpeggios = false;
         /* 1: each copy moves with the singer -- vibrato, a scoop into the
            note, and where they sit on it, a touch sharp or flat -- so it stays
@@ -182,6 +182,10 @@ private:
     KeyList lastChord;                 // the held chord, kept for holdLastChord
     static constexpr float gatherSeconds = 2.0f;
     std::array<float, 128> gathered;   // gatherArpeggios: seconds a note played has been silent; under 0, not one of them
+    /* The last chord's notes that sound well with the first note of the next
+       (a third, fourth, fifth or sixth from it): kept until a second note of
+       the new chord comes, so the copies are never left with one note to sing. */
+    std::array<bool, 128> carried {};
     bool anyGathered = false;
     void gather (int key);
     int latency = 1536;

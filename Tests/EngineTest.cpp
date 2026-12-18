@@ -4034,6 +4034,11 @@ static void testVoiceEffects()
         const double overF = pitchOf (out, (int) (2.3 * sr), 8192, sr);
         std::printf ("     then F A C: %.1f Hz (A4 is %.1f)\n", overF, hzOf (69));
         CHECK (std::abs (centsOff (overF, hzOf (69))) < 15.0);
+        /* The F alone (1.5 s to 1.7 s): of C E G, the C is kept with it -- a fifth above -- and E and G go.
+           Sung E4, one above is then that C5; without it, the F an octave and more up. */
+        const double atF = pitchOf (out, (int) (1.6 * sr), 4096, sr);
+        std::printf ("     on the F alone: %.1f Hz (C5 is %.1f, F5 %.1f)\n", atF, hzOf (72), hzOf (77));
+        CHECK (std::abs (centsOff (atF, hzOf (72))) < 30.0);
         // Not gathered, the copy follows the one key down: it is not steady on G4
         Harmony::Settings plain = s; plain.gatherArpeggios = false;
         const auto loose = arpeggio (plain, false);

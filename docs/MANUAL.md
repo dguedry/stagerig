@@ -1381,8 +1381,8 @@ no delay; the copies come about 30 ms after it. Its settings:
   after another is a C chord, as if all three were held. The chord is let
   go when a note comes that does not belong with it -- an F after C, E, G
   starts the next chord from that F -- or two seconds after the last note.
-  The first note or two of a new chord are all it has to go on, so the
-  copies find their places as the chord fills in. Off to start: with it
+  On the first note of a new chord the copies keep those notes of the last
+  chord that sound well with it, until the second note comes. Off to start: with it
   off, only the keys down (or held by the pedal) count.
 - **Follow my voice** -- at 100 % each copy moves with you: your vibrato,
   scoops and small inflections, and where you sit on a note -- a touch sharp
