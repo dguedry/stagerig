@@ -283,6 +283,8 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
      screen; lit while the panel shows. Big enough to hit while playing. */
   .now .fold + .gui { margin-left:8px; }
   .now .gui.fold.on { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
+  .now .gui.mute { margin-left:8px; }
+  .now .gui.mute.on { background:#b3261e; color:#fff; border-color:#b3261e; }
   /* The sound's instruments, each a switch: lit is playing, dim is off. Big
      enough to hit while playing; a tap changes what plays now, not the sound. */
   .layers { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
@@ -298,6 +300,14 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
                   background:linear-gradient(to right, #4fb86a 0 80%, var(--note) 80% 95%, #e04a4a 95%); background-size:100% 100%; }
   .meter b { flex:none; width:10px; height:15px; border-radius:3px; background:var(--border); }
   .meter.clip b { background:#ff3b3b; }
+  /* The output's level: two thin lines along the bottom of the top bar, in
+     every view and taking no room. All red for a moment when it clips. */
+  .outlvl { position:absolute; left:0; right:0; bottom:0; height:7px; display:none; flex-direction:column; gap:1px; pointer-events:none; }
+  .outlvl.on { display:flex; }
+  .outlvl i { display:block; flex:1; background:var(--bg); overflow:hidden; }
+  .outlvl i span { display:block; height:100%; width:0;
+                   background:linear-gradient(to right, #4fb86a 0 80%, var(--note) 80% 95%, #e04a4a 95%); background-size:100% 100%; }
+  .outlvl.clip i span { background:#ff3b3b; }
 
   /* Choosing between the instruments of a split. A sheet, not a dropdown: this
      is hit with a thumb on a stand. */
@@ -587,12 +597,14 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
     <button id="tap">TAP<i style="font-style:normal"> TEMPO</i></button>
     <button id="panic">PANIC</button>
   </div>
+  <div class="outlvl" id="outLvl"><i><span></span></i><i><span></span></i></div>
 </header>
 <div id="err"></div>
 <div id="sheet" class="dlg"><div class="box">
   <h2>SETUP</h2>
   <p class="cur" id="sheetName"></p>
   <div class="acts"><button class="go" id="sheetSave">Save</button><button id="sheetSaveAs">Save as...</button><button id="sheetClose">Close</button></div>
+  <label class="bmTab"><input type="checkbox" id="outLvlShow"> Show the output's level along the top bar (on this tablet)</label>
   <h2 id="sheetOpenHead">OPEN ANOTHER</h2>
   <div id="sheetFiles" class="list"></div>
   <p class="note" id="sheetNote"></p>
@@ -1753,7 +1765,7 @@ function renderSets(s) {
 const meters = {};
 let levelTimer = null;
 function syncLevelPolling() {
-  const want = token && lastState && lastState.inputs && lastState.inputs.some(x => x.audio)
+  const want = token && lastState && lastState.inputs && (outLvlShown() || lastState.inputs.some(x => x.audio))
             && document.visibilityState === "visible";
   if (want && !levelTimer) levelTimer = setInterval(pollLevels, 100);
   if (!want && levelTimer) { clearInterval(levelTimer); levelTimer = null; }
@@ -1763,9 +1775,22 @@ function meterPct(v) {
   const db = 20 * Math.log10(v);
   return Math.max(0, Math.min(100, (db + 60) / 60 * 100));
 }
+/* The output's level along the top bar: shown unless this tablet hid it (the
+   tick is in the sheet under the setup's name). */
+function outLvlShown() { try { return localStorage.getItem("outLevel") !== "0"; } catch (e) { return true; } }
+const outLvl = document.getElementById("outLvl"), outLvlBars = outLvl.querySelectorAll("span");
+{ const box = document.getElementById("outLvlShow");
+  box.checked = outLvlShown(); outLvl.classList.toggle("on", box.checked);
+  box.onchange = () => { try { localStorage.setItem("outLevel", box.checked ? "1" : "0"); } catch (e) {}
+                         outLvl.classList.toggle("on", box.checked); syncLevelPolling(); }; }
 async function pollLevels() {
   try {
     const r = await api("/api/levels");
+    if (r.out && outLvlShown()) {
+      [r.out.left, r.out.right].forEach((v, k) => { const p = meterPct(v);
+        outLvlBars[k].style.width = p + "%"; outLvlBars[k].style.backgroundSize = (p > 0 ? 10000 / p : 100) + "% 100%"; });
+      outLvl.classList.toggle("clip", !!r.out.clip);
+    }
     (r.levels || []).forEach(l => {
       const m = meters[l.input]; if (!m) return;
       const lp = meterPct(l.left), rp = meterPct(l.right);
@@ -1824,6 +1849,7 @@ function render(s) {
       e.num.textContent = String(inp.current).padStart(3, "0");
       e.title.textContent = inp.currentName || inp.currentWhat || (inp.audio ? "Audio passes straight through (no effects)" : "Empty sound \u2014 nothing loaded");
       e.loading.style.display = inp.loading ? "" : "none";
+      if (e.mute) e.mute.show(!!inp.muted);
       e.buttons.forEach((b, index) => b.classList.toggle("on", index === inp.current));
       drawLayers(e.layers, i, inp);
       loadSlots(i);
@@ -1898,6 +1924,25 @@ function render(s) {
     };
     now.querySelector(".prog").appendChild(fold);
     now.querySelector(".prog").appendChild(gui);
+    /* Mute: a keyboard's notes not played, for when its own sounds are in use.
+       Red and "Muted" while it is on, so a silent keyboard explains itself. */
+    let mute = null;
+    if (!inp.audio && !inp.track) {
+      mute = document.createElement("button");
+      mute.className = "gui mute";
+      mute.show = on => { mute.classList.toggle("on", on); mute.textContent = on ? "Muted" : "Mute";
+                          mute.title = on ? "This keyboard's notes are not played: tap to play them again" : "Stop playing this keyboard's notes (its pedals, knobs and program changes go on working)"; };
+      mute.show(!!inp.muted);
+      mute.onclick = async () => {
+        mute.disabled = true;
+        try {
+          const r = await api("/api/mute?input=" + i, { method: "POST" });
+          if (r.error) show(r.error); else { mute.show(!!r.muted); await refresh(true); }
+        } catch (e) { if (!e.gate) show(e.message); }
+        finally { mute.disabled = false; }
+      };
+      now.querySelector(".prog").appendChild(mute);
+    }
     guiButtons[i] = gui;
     syncGuiButton(i);
 
@@ -1905,7 +1950,7 @@ function render(s) {
     loadingEl.style.display = inp.loading ? "" : "none"; now.appendChild(loadingEl);
     const layersEl = document.createElement("div"); layersEl.className = "layers"; now.appendChild(layersEl);
     drawLayers(layersEl, i, inp);
-    progEls[i] = { num: now.querySelector(".num"), title: now.querySelector(".title"), loading: loadingEl, buttons: new Map(), layers: layersEl };
+    progEls[i] = { num: now.querySelector(".num"), title: now.querySelector(".title"), loading: loadingEl, buttons: new Map(), layers: layersEl, mute: mute };
     if (inp.audio) {
       const m = document.createElement("div"); m.className = "meter";
       m.innerHTML = '<div class="bars"><i><span></span></i><i><span></span></i></div><b></b>';
@@ -3274,6 +3319,7 @@ String RemoteServer::stateJson() const
         if (in.isAudio()) o->setProperty ("audio", true);
         if (in.isTrack()) o->setProperty ("track", true);     // its program follows the song: nothing to pick
         if (in.hiddenOnStage) o->setProperty ("hidden", true);   // only passes something on: not shown
+        if (in.notesMuted) o->setProperty ("muted", true);       // a keyboard's notes are not played
         /* The sound's instruments, when it has more than one: each a switch on
            the tablet, lit while it plays (as the song part or a tap left it). */
         if (cur.slots.size() > 1)
@@ -3823,6 +3869,15 @@ String RemoteServer::levelsJson() const
         out.add (var (o.get()));
     }
     root->setProperty ("levels", out);
+    {
+        // What goes out of the first output: the bar along the top of every tablet
+        const auto l = engine.getOutputLevel (0);
+        DynamicObject::Ptr o (new DynamicObject());
+        o->setProperty ("left", l.left);
+        o->setProperty ("right", l.right);
+        o->setProperty ("clip", l.clipped);
+        root->setProperty ("out", var (o.get()));
+    }
     return JSON::toString (var (root.get()), true);
 }
 
@@ -4343,6 +4398,28 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
                 engine.setSlotLive (input, prog, slot, on, engine.slotGainDbNow (input, prog, slot));
                 ++revision;
                 return on ? "{\"on\":true}" : "{\"on\":false}";
+            }, body, 2000))
+            sendJson (sock, "200 OK", body);
+        else
+            sendBusy (sock);
+        return;
+    }
+    if (path.startsWith ("/api/mute"))
+    {
+        /* POST /api/mute?input=   a keyboard's notes muted or played again (InputDef::notesMuted): the same
+           switch as "Mute its notes" under the input on the computer, kept with the setup. Answers with its new state. */
+        const int input = arg ("input");
+        String body;
+        if (produceOnMessageThread ([this, input]() -> String
+            {
+                const auto& inputs = engine.getSetup().inputs;
+                if (input < 0 || input >= (int) inputs.size() || inputs[(size_t) input].isAudio() || inputs[(size_t) input].isTrack())
+                    return "{\"error\":\"No such keyboard.\"}";
+                const bool muted = ! inputs[(size_t) input].notesMuted;
+                engine.setInputNotesMuted (input, muted);
+                if (onEdited) onEdited();
+                ++revision;
+                return muted ? "{\"muted\":true}" : "{\"muted\":false}";
             }, body, 2000))
             sendJson (sock, "200 OK", body);
         else

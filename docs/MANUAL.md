@@ -292,6 +292,10 @@ its effects and its level, in every view: green up to -12 dB, amber to -3 dB,
 red above, and the mark at its end stays lit for a moment after a clip. The
 level itself is set in **Options ▸ Audio and sync ▸ Outputs and master
 effects...**. On a narrow window, where the toolbar has no room, it is left out.
+**Options ▸ Audio and sync ▸ Show the output's level in the toolbar** hides it.
+The tablet shows the same level as two thin lines along the bottom of its top
+bar, red for a moment after a clip; tap the setup's name there and untick
+**Show the output's level along the top bar** to hide it on that tablet.
 
 **Tail** is how many seconds the previous sound keeps sounding after a
 program change, so releases and reverbs fade instead of being cut. Drag the
@@ -392,6 +396,8 @@ Each keyboard input has, below the list:
   StageRig's under them. What it was holding is let go. Its pedals, knobs
   and program changes go on working, so a sound can still be chosen while it
   is muted. The list of inputs marks it *muted*, and the setup keeps it.
+  The tablet has the same switch: **Mute** beside each keyboard's name, red
+  and reading **Muted** while it is on.
 - **A light on each input** in the list blinks whenever MIDI arrives on it,
   from the keyboard or from a controller added to it. No blink when you play:
   the keyboard is not reaching this input -- look at its **MIDI device**. A

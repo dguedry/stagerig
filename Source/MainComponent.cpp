@@ -5808,7 +5808,7 @@ void MainComponent::resized()
     tempoLabel.setBounds (toolbar.removeFromRight (70 + (engine.getTranspose() != 0 ? 52 : 0) + (engine.isLinkEnabled() ? (engine.getLinkPeers() > 0 ? 66 : 46) : 0) + (shownClockTag == 1 ? 52 : shownClockTag == 2 ? 74 : 0)));    toolbar.removeFromRight (8);
     // The output's meter takes what room is left between the two rows of buttons; on a narrow window, none
     {
-        const bool room = toolbar.getWidth() >= 90;
+        const bool room = toolbar.getWidth() >= 90 && settings.getBoolValue ("showOutputMeter", true);
         outMeter->setVisible (room);
         outLabel.setVisible (room);
         if (room)
@@ -9034,6 +9034,14 @@ void MainComponent::runOption (int r)
     }
     if (r == 6001) { showAudioSettings(); return; }
     if (r == 6002) { showPluginManager(); return; }
+    if (r == 6003)
+    {
+        const bool show = ! settings.getBoolValue ("showOutputMeter", true);
+        settings.setValue ("showOutputMeter", show);
+        resized();
+        showStatus (show ? "The output's level is in the toolbar" : "The output's level is hidden: Options, Audio and sync brings it back");
+        return;
+    }
     if (r == 8) { toggleRecording(); return; }
     if (r >= 3000 && r < 4000)
     {

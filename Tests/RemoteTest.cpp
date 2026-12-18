@@ -349,6 +349,21 @@ int main()
             check (ask ("/api/layer?input=0&slot=1").isEmpty() || ! JSON::parse (ask ("/api/layer?input=0&slot=1")).hasProperty ("on"), "without the code, nothing");
             check (engine.slotEnabledNow (0, 4, 1), "...and nothing changed");
             check (! perf::RemoteServer::isEditingRoute ("/api/layer?input=0&slot=1"), "switching an instrument is playing, never locked");
+            // The output's level is there for the bar along the top
+            {
+                const auto l = JSON::parse (ask ("/api/levels?t=LAYERS"));
+                check (l["out"].hasProperty ("left") && l["out"].hasProperty ("right") && l["out"].hasProperty ("clip"), "the levels carry the output's");
+            }
+            // A keyboard muted from the stand, and played again
+            {
+                auto mutedNow = [&] { const auto s = JSON::parse (ask ("/api/state?t=LAYERS")); return (bool) s["inputs"][0]["muted"]; };
+                check (! mutedNow(), "a keyboard starts unmuted");
+                check ((bool) JSON::parse (ask ("/api/mute?input=0&t=LAYERS"))["muted"] && engine.getSetup().inputs[0].notesMuted, "a tap mutes its notes");
+                check (mutedNow(), "the state says so");
+                check (! (bool) JSON::parse (ask ("/api/mute?input=0&t=LAYERS"))["muted"] && ! engine.getSetup().inputs[0].notesMuted, "a second tap plays them again");
+                check (JSON::parse (ask ("/api/mute?input=9&t=LAYERS")).hasProperty ("error"), "an input that is not there is refused");
+                check (! perf::RemoteServer::isEditingRoute ("/api/mute?input=0"), "muting is playing, never locked");
+            }
             /* The stand's knobs beyond the sound's own: how much goes to each send, the
                input's own effects (r:), and a send's own panel (x:), which is there only
                once ticked "Show these knobs on the tablet". */
