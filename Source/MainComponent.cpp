@@ -38,6 +38,7 @@
 #include "Autostart.h"
 #include "SendWet.h"
 #include "SoundsDownload.h"
+#include "VoiceEffects.h"
 #include <thread>
 #include "SoundsPacks.h"
 #include <optional>
@@ -257,13 +258,27 @@ public:
             list.repaint();
         };
 
+        addAndMakeVisible (notesBox);
+        notesBox.setTooltip ("The keyboard whose keys this audio input hears, or another audio input -- a guitar -- whose chords it hears. "
+                             "Its Harmony and Vocoder play those notes, so a singer's voice follows the chords. "
+                             "The keyboard or guitar still plays its own sound as well. A guitar's chord is heard 0.1 to 0.3 s after the strum.");
+        notesBox.onChange = [this]
+        {
+            const int sel = selectedInput();
+            if (sel < 0) return;
+            const int id = notesBox.getSelectedId();
+            const auto& inputs = engine.getSetup().inputs;
+            engine.setInputNotesFrom (sel, id >= 2 && id - 2 < (int) inputs.size() ? inputs[(size_t) (id - 2)].name : String());
+            owner.markDirty();
+        };
+
         addAndMakeVisible (effectsBtn);
         effectsBtn.setTooltip ("Effects that belong to this input, not to a sound: they stay the same whatever sound it is on, "
                                "and a pedal can switch them. On an audio input they come first (a gate before the amp); "
                                "on a keyboard, after its sounds.");
         effectsBtn.onClick = [this] { owner.showInputEffects (selectedInput()); };
 
-        for (auto* l : { &deviceLabel, &channelLabel, &pcChannelLabel, &audioLabel, &outputLabel })
+        for (auto* l : { &deviceLabel, &channelLabel, &pcChannelLabel, &audioLabel, &outputLabel, &notesLabel })
         {
             addAndMakeVisible (l);
             l->setColour (Label::textColourId, textDim);
@@ -313,6 +328,21 @@ public:
         // backing track has no device, channel or program changes at all.
         audioLabel.setVisible (def.isAudio());
         audioBox.setVisible (def.isAudio());
+        notesLabel.setVisible (def.isAudio());
+        notesBox.setVisible (def.isAudio());
+        if (def.isAudio())
+        {
+            notesBox.clear (dontSendNotification);
+            notesBox.addItem ("(none)", 1);
+            for (int k = 0; k < (int) inputs.size(); ++k)
+                if (k != sel && ! inputs[(size_t) k].isTrack())
+                    notesBox.addItem (inputs[(size_t) k].isAudio() ? inputs[(size_t) k].name + "  (the chords it plays)" : inputs[(size_t) k].name, k + 2);
+            int want = 1;
+            for (int k = 0; k < (int) inputs.size() && def.notesFromName.isNotEmpty(); ++k)
+                if (k != sel && ! inputs[(size_t) k].isTrack() && inputs[(size_t) k].name == def.notesFromName) { want = k + 2; break; }
+            if (want == 1 && def.notesFromName.isNotEmpty()) notesBox.setText (def.notesFromName + " (not here)", dontSendNotification);
+            else notesBox.setSelectedId (want, dontSendNotification);
+        }
         for (auto* c : std::initializer_list<Component*> { &deviceLabel, &deviceBox, &channelLabel, &channelBox, &pcToggle, &pcChannelLabel, &pcChannelBox })
             c->setVisible (! def.isTrack());
         findBtn.setVisible (! def.isTrack());
@@ -393,7 +423,7 @@ public:
            It was 150, so the last row was being clipped, which is why the PC
            channel selector looked squeezed. */
         const bool audio = audioBox.isVisible();
-        auto editor = r.removeFromBottom ((audio ? 262 : 216) + (findBtn.isVisible() ? 25 : 0) + (extrasBtn.isVisible() ? 25 : 0)
+        auto editor = r.removeFromBottom ((audio ? 308 : 216) + (findBtn.isVisible() ? 25 : 0) + (extrasBtn.isVisible() ? 25 : 0)
                                           + (effectsBtn.isVisible() ? 30 : 0));
         auto buttons = r.removeFromBottom (26);
         r.removeFromBottom (4);
@@ -409,6 +439,9 @@ public:
         {
             audioLabel.setBounds (editor.removeFromTop (16));
             audioBox.setBounds (editor.removeFromTop (24));
+            editor.removeFromTop (6);
+            notesLabel.setBounds (editor.removeFromTop (16));
+            notesBox.setBounds (editor.removeFromTop (24));
             editor.removeFromTop (6);
         }
         deviceLabel.setBounds (editor.removeFromTop (16));
@@ -585,6 +618,8 @@ private:
     ComboBox pcChannelBox;
     Label audioLabel { {}, "Audio channels" };
     ComboBox audioBox;
+    Label notesLabel { {}, "Follows (for Harmony, Vocoder)" };
+    ComboBox notesBox;
     Label outputLabel { {}, "Output" };
     ComboBox outputBox;
     Array<MidiDeviceInfo> devices;
@@ -1481,6 +1516,15 @@ private:
             const char* rateNames[] = { "Slow", "Medium", "Fast", "As fast as lips go" };
             for (int i = 0; i < 4; ++i) speed.addItem (3010 + i, rateNames[i], true, std::abs (def.voiceTrillRate - rates[i]) < 0.1f);
             trill.addSubMenu ("How fast", speed, def.voiceTrill > 0 && def.voiceTrill < 4);      // by hand it is as fast as the finger
+            PopupMenu how;
+            how.addItem (3020, "Two notes, slurred  (an instrument that slurs by itself)", true, def.voiceBend == 0);
+            how.addSeparator();
+            how.addSectionHeader ("One note, its pitch flipped as lips do");
+            how.addItem (3025, "StageRig Sounds' Trumpet - Slurred  (Sounds 1.16 or later)", true, def.voiceBend == 100);
+            const int bends[] = { 2, 12, 24, 48 };
+            const char* bendNames[] = { "With the pitch wheel, which bends 2 semitones  (most instruments; trills of a whole step)", "With the pitch wheel, which bends 12 semitones", "With the pitch wheel, which bends 24 semitones", "With the pitch wheel, which bends 48 semitones" };
+            for (int i = 0; i < 4; ++i) how.addItem (3021 + i, bendNames[i], true, def.voiceBend == bends[i]);
+            trill.addSubMenu ("How it is played", how, def.voiceTrill > 0);
             m.addSubMenu ("Lip trill", trill);
         }
         else if (def.kind == EffectDef::Kind::phrase)
@@ -1593,6 +1637,7 @@ private:
             else if (r >= 2600 && r < 2728) { d.voiceLow = r - 2600; if (d.voiceHigh < d.voiceLow + 11) d.voiceHigh = jmin (127, d.voiceLow + 11); }       // an octave at least, or some notes have no place in it
             else if (r >= 2800 && r < 2928) { d.voiceHigh = r - 2800; if (d.voiceLow > d.voiceHigh - 11) d.voiceLow = jmax (0, d.voiceHigh - 11); }
             else if (r >= 3000 && r <= 3004) d.voiceTrill = r - 3000;
+            else if (r >= 3020 && r <= 3025) { const int bends[] = { 0, 2, 12, 24, 48, 100 }; d.voiceBend = bends[r - 3020]; }
             else if (r >= 3010 && r <= 3013) { const float rates[] = { 4.5f, 6.0f, 7.5f, 9.0f }; d.voiceTrillRate = rates[r - 3010]; }
             else if (r == 2000) d.phraseStop = ! d.phraseStop;
             else if (r == 2001) d.phraseLoop = ! d.phraseLoop;
@@ -1701,7 +1746,7 @@ private:
             owner.showStatus ("No effect plugins known yet. Use Plugins... to scan for VST3, LV2 or CLAP plugins.");
             return;
         }
-        constexpr int midiBase = 100000, sendBase = 200000, readyBase = 400000, keepId = 399999, knobsId = 399998, libraryId = 399997, openFileId = 399996;
+        constexpr int midiBase = 100000, sendBase = 200000, readyBase = 400000, keepId = 399999, knobsId = 399998, libraryId = 399997, openFileId = 399996, harmonyId = 399995, vocoderId = 399994;
         PopupMenu menu;
         const auto ports = midiOutputPorts();
         /* Ready effects: sets of effects kept from any chain, each plugin as it
@@ -1734,8 +1779,13 @@ private:
                 for (const auto& sd : def->slots) anyHere = anyHere || sd.isPlugin();
         }
         const String knobsItem ("Knobs of your own...  (one knob or switch turning several settings)");
+        // Built in, for a singer: they play the keys of the keyboard the microphone hears
+        PopupMenu voiceMenu;
+        voiceMenu.addItem (harmonyId, "Harmony  (" + BuiltInEffectsFormat::whatItDoes ("stagerig:harmony") + ")");
+        voiceMenu.addItem (vocoderId, "Vocoder  (" + BuiltInEffectsFormat::whatItDoes ("stagerig:vocoder") + ")");
         if (! slotChain)
         {
+            menu.addSubMenu ("For a voice: Harmony, Vocoder", voiceMenu);
             menu.addSubMenu ("Ready effects", readyMenu);
             menu.addItem (knobsId, knobsItem, anyHere);
             menu.addSeparator();
@@ -1745,6 +1795,8 @@ private:
         {
             /* Three things, said plainly: what they do, not what they are. */
             PopupMenu fxMenu, procMenu, sendMenu;
+            fxMenu.addSubMenu ("For a voice: Harmony, Vocoder", voiceMenu);
+            fxMenu.addSeparator();
             addPluginsToMenu (fxMenu, effects, engine.getPluginHost().getIcons());
             if (effects.isEmpty()) fxMenu.addItem (99999, "No effect plugins known yet: scan under Plugins...", false);
             /* Any plugin can be a MIDI effect: arpeggiators and chord
@@ -1786,6 +1838,20 @@ private:
             if (result == libraryId) { owner.showEffectsLibrary (a.first, a.second, slot); return; }
             if (result == openFileId) { owner.openEffectsFile (a.first, a.second, slot); return; }
             if (result == knobsId) { owner.editPanel (a.first, a.second, slot); return; }
+            if (result == harmonyId || result == vocoderId)
+            {
+                const auto d = BuiltInEffectsFormat::describe (result == harmonyId ? "stagerig:harmony" : "stagerig:vocoder");
+                String error;
+                if (! engine.addEffect (a.first, a.second, slot, d, error)) { owner.showStatus ("Could not add " + d.name + ": " + error); return; }
+                const auto& inputs = engine.getSetup().inputs;
+                const bool onAudio = a.first >= 0 && a.first < (int) inputs.size() && inputs[(size_t) a.first].isAudio();
+                const bool hears = onAudio && inputs[(size_t) a.first].notesFromName.isNotEmpty();
+                owner.showStatus (! onAudio ? "Added: it plays the notes this input's own keys play. On a microphone's input it follows a keyboard or a guitar: set Follows under Inputs."
+                                : hears ? "Added: it plays the keys held on " + inputs[(size_t) a.first].notesFromName + "."
+                                        : String ("Added. Now pick the keyboard or guitar it follows: Follows, under Inputs, for this input."));
+                owner.markDirty();
+                return;
+            }
             if (result >= readyBase && result < readyBase + ready.size()) { owner.addReadyEffects (a.first, a.second, slot, ready[result - readyBase].file); return; }
             if (result >= 300001 && result <= 300009)
             {

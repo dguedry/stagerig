@@ -437,6 +437,12 @@ An audio input has, in place of the instruments:
   tap pedal, the song footswitches and an output's volume. Notes are passed to
   the effects too -- a vocoder or harmoniser wants them -- though there is no
   instrument here to play them.
+- **Follows (for Harmony, Vocoder)** -- a keyboard input whose keys this
+  input also hears, or another audio input -- a guitar -- whose chords it
+  hears, so a singer's Harmony or Vocoder follows the chords played there
+  (see *Harmony and Vocoder: a voice that follows the keys*, under
+  Effects). The keyboard or guitar still plays its own sound; renaming it
+  keeps the link. (none) hears only the control MIDI device above.
 - Each sound has an **INPUT TRIM** (in the header of the effects panel) and
   its effects, added with **+ Add effect**. A sound with no effects passes
   the signal straight through at its trim.
@@ -1015,21 +1021,26 @@ note for it -- three keys down, and the fourth horn:
 - **Stays silent**, so the section thins out as you play fewer keys.
 
 Fingers never land quite together, so Voice waits a moment before it shares
-a chord out: keys pressed within 10 ms are one chord (**Tight**), or within
-25 ms (**Loose**, for a chord that is rolled a little). The notes sound that
-much later. **No wait** is for notes that arrive exactly together: after
-**Big band** or **Chord** on the same instrument, or on a backing track's
-MIDI part.
+a chord out: 10 ms from the first key (**Tight**), or 25 ms (**Loose**, for
+a chord that is rolled a little), and a few milliseconds more while fingers
+are still landing. The notes sound that much later. **No wait** is for notes
+that arrive exactly together: after **Big band** or **Chord** on the same
+instrument, or on a backing track's MIDI part.
 
 What to expect as you play:
 
-- Press another key while holding a chord and the horns are shared out
-  again: one whose note has not changed plays on, the others move to their
-  new note. The new note starts a moment before the old one ends, so an
-  instrument that slurs overlapping notes slurs there.
-- Go from one chord to the next without lifting first and the horns wait for
-  the old chord's keys to come up, less than a tenth of a second at most,
-  and then all move to the new chord together.
+- Move one finger a step while the rest of the chord is held, with the new
+  key down before the old one is up: one horn moves, the others play on.
+  Voice takes the new key to replace the old key nearest it, and puts that
+  right if a different key comes up.
+- Go from one chord to the next without lifting first and each horn goes to
+  its note of the new chord at once, with no gap. The new note starts a
+  moment before the old one ends, so an instrument that slurs overlapping
+  notes slurs there.
+- Add a note that is not a step from any key held and the horns are shared
+  out again over all of them: one whose note has not changed plays on, the
+  others move to their new note. The same happens when an old key is still
+  down an eighth of a second after a new one: it is part of the chord.
 - Let go of a key and the horn that was on it stops; the others hold. Lift
   the whole hand and each horn simply stops with its key, however unevenly
   the fingers come up. Keep the rest down for longer than a fifth of a
@@ -1069,6 +1080,17 @@ trill**.
   than Voice, so it adds no vibrato.
 - **While a key is pressed harder** does the same with aftertouch.
 - **How fast** sets the speed of the last three.
+- **How it is played** is what makes it sound like lips. **Two notes,
+  slurred** starts the other note each time, and suits an instrument that
+  slurs by itself, such as a modelled trumpet. **One note, its pitch
+  flipped** keeps one note sounding and moves it to the other pitch and
+  back, the way lips flip a note without starting it again. For StageRig
+  Sounds' **Trumpet - Slurred** (Sounds 1.16 or later) choose it by name:
+  trills up to a fifth, and your pitch wheel is left alone. For any other
+  instrument it is done with the pitch wheel: choose how far the
+  instrument's wheel bends. Most bend 2 semitones, enough for a trill of a
+  whole step, and your own wheel still bends a whole step. A trill wider
+  than that is played as two notes.
 
 The two notes can be up to an octave apart. It sounds most like lips on an
 instrument that slurs when notes overlap; one that starts every note afresh
@@ -1328,6 +1350,62 @@ There are four places for effects:
 Each effect has a checkbox to bypass it, **^** and **v** to reorder, **Window**
 and **X**. Effects receive the same MIDI as their instrument, so tempo-synced
 and MIDI-controlled effects work.
+
+### Harmony and Vocoder: a voice that follows the keys
+
+Two effects for a singer are built into StageRig. Put one on a microphone's
+audio input -- **+ Add effect > For a voice: Harmony, Vocoder** -- then, in
+**Inputs**, set that input's **Follows** to the keyboard -- or the guitar's
+audio input -- whose chords it should follow. Nothing else is needed: no plugin to install, and a
+sound with them shared in the library opens on any computer.
+
+**Harmony** sings with you: copies of your own voice, moved to other notes,
+so they keep your vowels and words. Your voice goes through as it came, with
+no delay; the copies come about 30 ms after it. Its settings:
+
+- **Harmony notes** -- **The keys held** (one copy on each key, up to four),
+  **Above and below my note** (the notes of the held chord just above and
+  just below the one you sing), **Two above my note**, **Two below my note**,
+  **One above my note**, **One below my note**. These work out the harmony
+  from what you sing: hold a C chord and sing E, and **One above my note**
+  sings G.
+- **Harmony level** -- the copies, against your voice (-3 dB to start).
+- **Dry voice** -- your own voice; all the way down, only the copies.
+- **Spread** -- the copies in the middle, or spread left and right.
+- **Hold the last chord** -- the copies stay on the last chord when the keys
+  are let go, so you can play a chord, take your hands off and keep singing.
+  Off, they fade 60 ms after the keys go up.
+- **Follow my voice** -- at 100 % each copy carries your vibrato, scoops and
+  small inflections on top of its own note, as a second singer following you
+  would; your slow drift off pitch is not copied, so the harmony stays in
+  tune with the chord. At 0 % every copy sits exactly on its note -- the
+  sound of pitch correction.
+- **Humanize** -- each copy its own singer: a few milliseconds late, its own
+  slow wander in tuning, a slightly different voice (its formants moved a
+  little) and its own attack. 0 % makes them all exactly alike.
+
+It hears one voice at a time, from about F2 to B5. Breath and consonants,
+which have no note, are not copied.
+
+**Vocoder** is the robot choir: a synth plays the keys held and your voice
+shapes it, band by band, so the synth says your words. With no keys held it
+is silent (only the hiss of "s" and "t" passes, by **Consonants**). Its
+settings: **Vocoder level**, **Dry voice** (off to start), **Consonants**,
+**Release** (how quickly it lets go when you stop singing) and **Octave**
+(the synth an octave or two down or up).
+
+**Following a guitar.** Set **Follows** to the guitar's audio input and
+the chords it strums are heard and played as if held on keys: major, minor,
+7ths, maj7, m7, sus and diminished chords. A change of chord is heard 0.1
+to 0.3 s after the strum, so the harmony comes in on the chord a moment
+after the guitar; when the guitar is quiet for most of a second the chord is
+let go (or kept, with **Hold the last chord**). It hears strummed chords
+best, clean or lightly driven; single-note lines and heavy distortion
+confuse it, and so would a bass on the same input.
+
+Both answer the sustain pedal of the keyboard they hear. Their settings can
+go on knobs and pedals like any effect's. Either works on a keyboard input
+too, played by that input's own keys -- an instrument harmonised by itself.
 
 ### Ready effects: a set of effects, kept as it was set
 

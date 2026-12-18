@@ -82,6 +82,7 @@ namespace
 #include <sys/types.h>
 #include "ClapPluginFormat.h"
 #include "SamplerPluginFormat.h"
+#include "VoiceEffects.h"
 
 using namespace juce;
 using namespace perf;
@@ -107,6 +108,8 @@ public:
     formatManager.addFormat (new ClapPluginFormat());
     // Sampled instruments (SFZ), played by sfizz compiled in: each is hosted as a plugin.
     formatManager.addFormat (new SamplerPluginFormat());
+    // StageRig's own effects for a singer: Harmony and Vocoder (VoiceEffects.h).
+    formatManager.addFormat (new BuiltInEffectsFormat());
         control = std::thread ([this] { controlLoop(); });
         startTimerHz (30);      // sends what the plugin changed on its audio thread
     }

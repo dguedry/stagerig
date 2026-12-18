@@ -111,7 +111,7 @@ var EffectDef::toVar() const
             o->setProperty ("gather", voiceGatherMs);
             if (voiceLow > 0)     o->setProperty ("lowest", voiceLow);
             if (voiceHigh < 127)  o->setProperty ("highest", voiceHigh);
-            if (voiceTrill > 0) { o->setProperty ("trill", voiceTrill); o->setProperty ("trillRate", voiceTrillRate); }
+            if (voiceTrill > 0) { o->setProperty ("trill", voiceTrill); o->setProperty ("trillRate", voiceTrillRate); if (voiceBend > 0) o->setProperty ("bend", voiceBend); }
         }
         else if (kind == Kind::phrase)
         {
@@ -186,6 +186,7 @@ EffectDef EffectDef::fromVar (const var& v)
             e.voiceHigh = jlimit (e.voiceLow, 127, prop<int> (v, "highest", 127));
             e.voiceTrill = jlimit (0, 4, prop<int> (v, "trill", 0));
             e.voiceTrillRate = jlimit (2.0f, 12.0f, (float) prop<double> (v, "trillRate", 6.0));
+            e.voiceBend = prop<int> (v, "bend", 0) == 100 ? 100 : jlimit (0, 48, prop<int> (v, "bend", 0));
         }
         if (e.kind == Kind::humanize)
         {
@@ -698,6 +699,7 @@ var InputDef::toVar() const
         o->setProperty ("kind", "audio");
         o->setProperty ("audioLeft", audioLeft);
         o->setProperty ("audioRight", audioRight);
+        if (notesFromName.isNotEmpty()) o->setProperty ("notesFrom", notesFromName);
     }
     if (output != 0) o->setProperty ("output", output);
     o->setProperty ("midiDeviceIdentifier", midiDeviceIdentifier);
@@ -779,6 +781,7 @@ InputDef InputDef::fromVar (const var& v)
                               : propStr (v, "kind", "midi") == "track" ? Kind::track : Kind::midi;
     in.audioLeft              = jlimit (0, 63, prop<int> (v, "audioLeft", 0));
     in.audioRight             = jlimit (-1, 63, prop<int> (v, "audioRight", 1));
+    if (in.kind == Kind::audio) in.notesFromName = propStr (v, "notesFrom");
     in.output                 = jmax (0, prop<int> (v, "output", 0));
     in.midiDeviceIdentifier   = propStr (v, "midiDeviceIdentifier");
     in.midiDeviceName         = propStr (v, "midiDeviceName");

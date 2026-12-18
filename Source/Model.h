@@ -72,6 +72,8 @@ struct EffectDef
         are two, 2 while the mod wheel is up, 3 while a key is pressed harder (aftertouch); 4 played
         by hand: a higher key tapped over what is held, the top horn going up to it and back. */
     int voiceTrill = 0;
+    int voiceBend = 0;                // the trill is one note, bent: how many semitones the instrument's pitch wheel bends. 0: two slurred notes.
+                                      // 100: bent by the instrument's own controls, CC 117 up and 118 down, ten steps a semitone (StageRig Sounds' Trumpet - Slurred)
     float voiceTrillRate = 6.0f;      // there and back, a second; the wheel and aftertouch go faster the further they are
 
     bool isSend() const               { return kind == Kind::midiSend; }
@@ -536,6 +538,10 @@ struct InputDef
     int audioLeft = 0, audioRight = 1;
     /** Which of the setup's outputs this input lands on. */
     int output = 0;
+    /** An audio input's: the input whose keys it hears, by name -- so a
+        microphone's Harmony or Vocoder plays the chords of a keyboard. Empty:
+        it hears only its own MIDI device. */
+    juce::String notesFromName;
 
     juce::String midiDeviceIdentifier;
     juce::String midiDeviceName;      // used to re-find a device if identifiers change

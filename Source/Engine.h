@@ -272,6 +272,11 @@ public:
     // Inputs
     int  addInput (const juce::String& name, InputDef::Kind kind = InputDef::Kind::midi);
     void removeInput (int inputIndex);
+    /** An audio input hears another input's keys (InputDef::notesFromName) -- or, another
+        audio input's, the chords it plays; empty for none. */
+    void setInputNotesFrom (int inputIndex, const juce::String& inputName);
+    /** The chord an audio input is heard playing, for those that follow it: "Am"; empty when none. */
+    juce::String chordHeard (int inputIndex) const;
     /** Which of the open device input channels an audio input listens to; right = -1 for mono. */
     void setInputAudioChannels (int inputIndex, int left, int right);
     /** An audio input program's trim, applied to the signal before its chain. */
@@ -1137,6 +1142,7 @@ private:
     void renumberChain (std::vector<std::unique_ptr<EffectRuntime>>&);
 
     // audio thread
+    void refreshNotesFrom();       // InputDef::notesFromName to the runtimes' indices, after inputs come, go or are renamed
     void processInput (InputRuntime&, const float* const* in, int numIn, float* const* out, int numOut, int numSamples, bool panic);
     /** `inL`/`inR` carry an audio input's signal into the program; null for a keyboard. */
     /** `fromTrack`: the input is the backing track, whose files' program

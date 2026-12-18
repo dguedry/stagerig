@@ -1,5 +1,6 @@
 #include "Loudness.h"
 #include "Engine.h"
+#include "ChordFollow.h"
 #if JUCE_LINUX
  #include <alsa/asoundlib.h>
 #endif
@@ -458,6 +459,17 @@ struct Engine::InputRuntime
     MidiBuffer received;           // the same, as this block plays it (never forwarded again)
     MidiBuffer holdBlock;          // this block's MIDI less the note-ons, for programs left sounding
     MidiBuffer shifted;            // this block's MIDI with the transpose applied
+    /* The keys as they reach the sound -- transposed, a loop playing -- kept
+       for an audio input that hears them (InputDef::notesFrom): its Harmony or
+       Vocoder plays from these. Notes and the sustain pedal only. */
+    MidiBuffer notesOut;
+    MidiBuffer heardNotes;         // an audio input's: the notes it heard this block, for its own effects
+    std::atomic<int> notesFrom { -1 };   // an audio input's: the input whose keys it hears, or -1
+    /* An audio input's: the chords it plays, heard (ChordFollow), as its
+       notesOut -- only while another input hears them. */
+    std::unique_ptr<ChordFollow> chords;
+    std::atomic<bool> chordsWanted { false };
+    double chordsRate = 0.0;
     int8_t noteShift[16][128] = {};   // what each sounding key was shifted by at its note-on
     int shiftedHeld = 0;              // how many of those are shifted at all
 
@@ -2089,6 +2101,44 @@ void Engine::rebuildRuntimes()
         runtimes[(size_t) i]->active = prog;
     }
     ensureLentLoaded();
+    refreshNotesFrom();
+}
+
+void Engine::refreshNotesFrom()
+{
+    const ScopedLock sl (lock);
+    for (int i = 0; i < (int) setup.inputs.size() && i < (int) runtimes.size(); ++i)
+    {
+        const auto& def = setup.inputs[(size_t) i];
+        int from = -1;
+        if (def.isAudio() && def.notesFromName.isNotEmpty())
+            for (int k = 0; k < (int) setup.inputs.size(); ++k)
+                if (k != i && setup.inputs[(size_t) k].name == def.notesFromName && ! setup.inputs[(size_t) k].isTrack()) { from = k; break; }
+        runtimes[(size_t) i]->notesFrom.store (from);
+    }
+    // An audio input listened to plays its chords as notes: a guitar's, for a singer's harmony
+    for (int k = 0; k < (int) runtimes.size(); ++k)
+    {
+        bool wanted = false;
+        for (int i = 0; i < (int) runtimes.size(); ++i)
+            wanted = wanted || (i != k && runtimes[(size_t) i]->notesFrom.load() == k);
+        runtimes[(size_t) k]->chordsWanted.store (wanted && runtimes[(size_t) k]->chords != nullptr);
+    }
+}
+
+String Engine::chordHeard (int inputIndex) const
+{
+    if (inputIndex < 0 || inputIndex >= (int) runtimes.size()) return {};
+    const auto& rt = runtimes[(size_t) inputIndex];
+    // Read across threads: the two ints are each whole, a name made of a stale pair is at worst a block old
+    return rt->chords != nullptr && rt->chordsWanted.load() ? rt->chords->chordName() : String();
+}
+
+void Engine::setInputNotesFrom (int inputIndex, const String& inputName)
+{
+    if (! validInput (inputIndex)) return;
+    setup.inputs[(size_t) inputIndex].notesFromName = inputName;
+    refreshNotesFrom();
 }
 
 void Engine::teardownRuntimes (bool captureFirst, int budgetMs)
@@ -2194,6 +2244,9 @@ std::unique_ptr<Engine::InputRuntime> Engine::makeInputRuntime (const InputDef& 
     rt->trackMidi.ensureSize (32768);
     rt->holdBlock.ensureSize (8192);
     rt->shifted.ensureSize (4096);
+    rt->notesOut.ensureSize (4096);
+    if (def.isAudio()) rt->chords = std::make_unique<ChordFollow>();
+    rt->heardNotes.ensureSize (4096);
     rt->block.ensureSize (8192);              // the keys and a loop playing round them
     rt->sentMidi.ensureSize (2048);
     rt->received.ensureSize (2048);
@@ -2678,6 +2731,7 @@ int Engine::addInput (const String& name, InputDef::Kind kind)
         const ScopedLock sl (lock);
         runtimes[(size_t) idx]->active = prog;
     }
+    refreshNotesFrom();
     listeners.call ([] (Listener& l) { l.setupChanged(); });
     return idx;
 }
@@ -2759,6 +2813,7 @@ void Engine::removeInput (int inputIndex)
                         else if (t > inputIndex) sd->targetInput.store (t - 1);
                     }
     }
+    refreshNotesFrom();
     openMidiDevices();
     listeners.call ([] (Listener& l) { l.setupChanged(); });
 }
@@ -2766,11 +2821,16 @@ void Engine::removeInput (int inputIndex)
 void Engine::setInputName (int inputIndex, const String& name)
 {
     if (! validInput (inputIndex)) return;
+    const auto was = setup.inputs[(size_t) inputIndex].name;
     setup.inputs[(size_t) inputIndex].name = name;
     for (auto& in : setup.inputs)
+    {
         for (auto& prog : in.programs)
             for (auto& sd : prog.slots)
                 if (sd.isInput() && sd.targetInput == inputIndex) sd.targetInputName = name;
+        if (in.notesFromName.isNotEmpty() && in.notesFromName == was) in.notesFromName = name;   // a microphone keeps hearing it
+    }
+    refreshNotesFrom();
 }
 
 void Engine::setInputMidiDevice (int inputIndex, const MidiDeviceInfo& info)
@@ -6958,7 +7018,7 @@ void Engine::setBuiltInMidiEffect (int inputIndex, int program, int slotIndex, i
     ed.phraseNotes = settings.phraseNotes; ed.phraseName = settings.phraseName; ed.phraseBeats = settings.phraseBeats;
     ed.phraseRoot = settings.phraseRoot; ed.phraseStop = settings.phraseStop; ed.phraseLoop = settings.phraseLoop;
     ed.voicePick = settings.voicePick; ed.voiceShort = settings.voiceShort; ed.voiceGatherMs = settings.voiceGatherMs;
-    ed.voiceLow = settings.voiceLow; ed.voiceHigh = settings.voiceHigh; ed.voiceTrill = settings.voiceTrill; ed.voiceTrillRate = settings.voiceTrillRate;
+    ed.voiceLow = settings.voiceLow; ed.voiceHigh = settings.voiceHigh; ed.voiceTrill = settings.voiceTrill; ed.voiceTrillRate = settings.voiceTrillRate; ed.voiceBend = settings.voiceBend;
     if (auto* fx = static_cast<EffectRuntime*> (getNode (inputIndex, program, ProgramDef::midiChainOf (slotIndex), effect)))
         if (fx->builtIn != nullptr) fx->builtIn->configure (effectiveEffectDef (ed));
     notifyContent (inputIndex, program);
@@ -8810,6 +8870,34 @@ void Engine::processInput (InputRuntime& in, const float* const* audioIn, int nu
     if (! in.track.load (std::memory_order_relaxed) && ! in.audio.load (std::memory_order_relaxed))
         loopProcess (in, numSamples, panicNow);
 
+    /* A keyboard's notes, kept for a microphone that hears them; and a
+       microphone hearing a keyboard's. Inputs play in turn, so one listed
+       before its keyboard hears the keys a block late -- a few milliseconds --
+       and every block's notes are heard exactly once either way. */
+    if (in.audio.load (std::memory_order_relaxed))
+    {
+        in.heardNotes.clear();
+        const int from = in.notesFrom.load (std::memory_order_relaxed);
+        if (from >= 0 && from < (int) runtimes.size() && runtimes[(size_t) from].get() != &in)
+        {
+            for (const auto meta : runtimes[(size_t) from]->notesOut)
+                in.heardNotes.addEvent (meta.data, meta.numBytes, jlimit (0, jmax (0, numSamples - 1), meta.samplePosition));
+            if (panicNow) for (int c = 1; c <= 16; ++c) in.heardNotes.addEvent (MidiMessage::allNotesOff (c), 0);
+            in.block.addEvents (in.heardNotes, 0, -1, 0);
+        }
+    }
+    else if (! in.track.load (std::memory_order_relaxed))
+    {
+        in.notesOut.clear();
+        for (const auto meta : in.block)
+        {
+            const auto m = meta.getMessage();
+            if (m.isNoteOnOrOff() || m.isSustainPedalOn() || m.isSustainPedalOff() || m.isAllNotesOff() || m.isAllSoundOff())
+                in.notesOut.addEvent (meta.data, meta.numBytes, meta.samplePosition);
+        }
+        if (panicNow) in.notesOut.addEvent (MidiMessage::allNotesOff (1), 0);
+    }
+
     /* Another input's "its sounds" slot sent these, already on the channel
        they play on (see the sending side). Kept apart from the keys' own
        MIDI: played, never passed on to a third input. What was sent to the
@@ -8852,6 +8940,19 @@ void Engine::processInput (InputRuntime& in, const float* const* audioIn, int nu
         if (l >= 0 && l < numIn) inL = audioIn[l];
         if (r >= 0 && r < numIn) inR = audioIn[r];
         if (inL == nullptr) inL = inR;          // a stale left channel: at least pass something
+
+        // Its chords, heard, for an input that follows them
+        if (in.chords != nullptr)
+        {
+            in.notesOut.clear();
+            if (in.chordsWanted.load (std::memory_order_relaxed))
+            {
+                if (in.chordsRate != sampleRate) { in.chords->prepare (sampleRate); in.chordsRate = sampleRate; }
+                if (inL != nullptr) in.chords->process (inL, inR != inL ? inR : nullptr, numSamples, in.notesOut);
+                if (panicNow) in.chords->letGo (in.notesOut);
+            }
+            else if (in.chords->root() >= 0) in.chords->letGo (in.notesOut);
+        }
 
         // The meter: what arrives, before the program's trim.
         if (inL != nullptr)
@@ -8898,7 +8999,7 @@ void Engine::processInput (InputRuntime& in, const float* const* audioIn, int nu
         {
             if (inL != nullptr)
             {
-                processProgram (*rack, emptyMidi, nullptr, inL, inR, rackOut, 2, numSamples, panicNow, false);
+                processProgram (*rack, in.heardNotes, nullptr, inL, inR, rackOut, 2, numSamples, panicNow, false);
                 inL = rackOut[0];
                 inR = rackOut[1];
             }

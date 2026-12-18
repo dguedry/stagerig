@@ -28,6 +28,8 @@
 #include "PanelParams.h"
 #include "PropertyExchange.h"
 #include "PluginWatch.h"
+#include "VoiceEffects.h"
+#include "ChordFollow.h"
 #include <juce_events/juce_events.h>
 #include <cstdio>
 #include <map>
@@ -2817,7 +2819,7 @@ static void testVoice()
     {
         const auto got = play (v, 0, 10, chord, 800);
         CHECK (notesOn (got) == std::vector<int> { expect[v - 1] } && got.size() == 2 && letGo (got));
-        CHECK (got.size() == 2 && got[0].at == 480 && got[0].vel == expect[v - 1] + 20);        // when the 10 ms are up, counted from the first key
+        CHECK (got.size() == 2 && got[0].at == 576 && got[0].vel == expect[v - 1] + 20);        // 6 ms after the last finger landed: the 10 ms are stretched while keys are still coming
     }
     CHECK (notesOn (play (0, 0, 10, chord, 800)) == std::vector<int> { 60 });                      // the lowest held
 
@@ -3024,9 +3026,1134 @@ static void testVoice()
         CHECK (ons == 1 && pedals == 2);      // the pedal itself goes through to the instrument
     }
 
+    // The trill as one note, bent: no second note starts; the wheel goes to the other note and back, quickly but not at a jump.
+    {
+        struct Bend { int at; double semitones; };
+        auto run = [] (EffectDef d, const std::vector<Ev>& evs, double lengthMs, std::vector<Bend>& bends, std::vector<std::pair<double, int>> wheel = {})
+        {
+            d.kind = EffectDef::Kind::voice;
+            auto fx = MidiFx::create (d);
+            std::vector<int> ons;
+            for (int start = 0; start < (int) (lengthMs * 48.0); start += 256)
+            {
+                MidiBuffer in, out;
+                for (const auto& w : wheel) if (const int at = (int) (w.first * 48.0); at >= start && at < start + 256) in.addEvent (MidiMessage::pitchWheel (1, w.second), at - start);
+                for (const auto& e : evs) if (const int at = (int) (e.ms * 48.0); at >= start && at < start + 256) in.addEvent (e.on ? MidiMessage::noteOn (1, e.note, (uint8) 90) : MidiMessage::noteOff (1, e.note), at - start);
+                fx->process (in, out, 256, 48000.0, 120.0);
+                for (const auto meta : out)
+                {
+                    const auto m = meta.getMessage();
+                    if (m.isNoteOn()) ons.push_back (m.getNoteNumber());
+                    if (m.isPitchWheel()) bends.push_back ({ start + meta.samplePosition, (m.getPitchWheelValue() - 8192) / 8192.0 * d.voiceBend });
+                }
+            }
+            return ons;
+        };
+        auto bendAt = [] (const std::vector<Bend>& b, double ms) { double v = 0; for (const auto& x : b) if (x.at <= (int) (ms * 48.0)) v = x.semitones; return v; };
+        EffectDef tapped; tapped.voiceTrill = 4; tapped.voiceBend = 12;
+        std::vector<Bend> bends;
+        // C held, D tapped twice, then E flat once
+        auto ons = run (tapped, { { 0, true, 72 }, { 300, true, 74 }, { 380, false, 74 }, { 460, true, 74 }, { 540, false, 74 }, { 700, true, 75 }, { 780, false, 75 }, { 1000, false, 72 } }, 1300, bends);
+        CHECK (ons == std::vector<int> { 72 });
+        CHECK (std::abs (bendAt (bends, 290)) < 0.01 && std::abs (bendAt (bends, 370) - 2.0) < 0.01 && std::abs (bendAt (bends, 450)) < 0.01 && std::abs (bendAt (bends, 530) - 2.0) < 0.01
+               && std::abs (bendAt (bends, 770) - 3.0) < 0.01 && std::abs (bendAt (bends, 900)) < 0.01);
+        const double mid = bendAt (bends, 300 + 10 + 9);      // half way through the flip (the tap is heard 10 ms after the finger)
+        CHECK (mid > 0.5 && mid < 1.5);
+        std::printf ("     lip trill on one note: 1 note started, %d wheel messages, half way up %.2f of 2 semitones 9 ms into the flip\n", (int) bends.size(), mid);
+        // More than the wheel reaches, or than lips flip: two notes as before
+        bends.clear();
+        ons = run (tapped, { { 0, true, 60 }, { 300, true, 72 }, { 380, false, 72 }, { 700, false, 60 } }, 1000, bends);
+        CHECK (ons == (std::vector<int> { 60, 72, 60 }));
+        tapped.voiceBend = 2; bends.clear();
+        ons = run (tapped, { { 0, true, 72 }, { 300, true, 75 }, { 380, false, 75 }, { 700, false, 72 } }, 1000, bends);
+        CHECK (ons == (std::vector<int> { 72, 75, 72 }));
+        // The player's wheel still bends a whole step, and the next note starts unbent
+        tapped.voiceBend = 12; bends.clear();
+        ons = run (tapped, { { 0, true, 72 }, { 300, true, 74 }, { 600, false, 72 }, { 700, false, 74 }, { 900, true, 65 }, { 1100, false, 65 } }, 1400, bends, { { 100, 16383 }, { 200, 8192 } });
+        CHECK (std::abs (bendAt (bends, 150) - 2.0) < 0.01 && std::abs (bendAt (bends, 250)) < 0.01 && std::abs (bendAt (bends, 650) - 2.0) < 0.01 && std::abs (bendAt (bends, 950)) < 0.01);
+        CHECK (ons == (std::vector<int> { 72, 65 }));
+        // By the instrument's own controls (StageRig Sounds' Trumpet - Slurred): CC 117 up, ten steps a semitone; the wheel is not touched
+        {
+            EffectDef own; own.kind = EffectDef::Kind::voice; own.voiceTrill = 4; own.voiceBend = 100;
+            auto fx = MidiFx::create (own);
+            int notes = 0, wheels = 0, top = 0, last = -1, lastDown = 0;
+            const std::vector<Ev> evs { { 0, true, 72 }, { 300, true, 75 }, { 380, false, 75 }, { 700, false, 72 } };
+            for (int start = 0; start < 48 * 1000; start += 256)
+            {
+                MidiBuffer in, out;
+                if (start == 256 * 40) in.addEvent (MidiMessage::pitchWheel (1, 12000), 0);
+                for (const auto& e : evs) if (const int at = (int) (e.ms * 48.0); at >= start && at < start + 256) in.addEvent (e.on ? MidiMessage::noteOn (1, e.note, (uint8) 90) : MidiMessage::noteOff (1, e.note), at - start);
+                fx->process (in, out, 256, 48000.0, 120.0);
+                for (const auto meta : out)
+                {
+                    const auto m = meta.getMessage();
+                    if (m.isNoteOn()) ++notes;
+                    if (m.isPitchWheel()) { ++wheels; CHECK (m.getPitchWheelValue() == 12000); }
+                    if (m.isController() && m.getControllerNumber() == 117) { last = m.getControllerValue(); top = jmax (top, last); }
+                    if (m.isController() && m.getControllerNumber() == 118) lastDown = jmax (lastDown, m.getControllerValue());
+                }
+            }
+            CHECK (notes == 1 && wheels == 1 && top == 30 && last == 0 && lastDown == 0);
+        }
+        // By itself, between two keys held: one note, the wheel down to the lower and back
+        EffectDef self; self.voiceTrill = 1; self.voiceBend = 12; bends.clear();
+        ons = run (self, { { 0, true, 72 }, { 1, true, 75 }, { 2000, false, 72 }, { 2001, false, 75 } }, 2300, bends);
+        int flips = 0; double was = 0, lowest = 0;
+        for (const auto& b : bends) { if ((b.semitones < -1.5) != (was < -1.5)) ++flips; was = b.semitones; lowest = jmin (lowest, b.semitones); }
+        CHECK (ons == std::vector<int> { 75 } && flips > 18 && flips < 30 && std::abs (lowest + 3.0) < 0.01);
+    }
+
     EffectDef dv; dv.kind = EffectDef::Kind::voice; dv.voicePick = 4; dv.voiceShort = 1;
     CHECK (MidiFx::describe (dv) == "the 4th from the top, or the top note an octave down when fewer are held" && dv.displayName() == "Voice");
     std::printf ("     voice: a chord shared out a note apiece, one attack each; fewer keys, overlaps, taps, slow lifts, the pedal and random playing handled\n");
+}
+
+/** Four horns on one hand's chords, the way a hand plays them: what each horn is on once
+    the hand has settled, how long any of them was silent with its key down, and how many
+    times each one struck. */
+namespace section
+{
+    struct Ev { double ms; bool on; int note; };
+    struct Report { std::vector<int> sounding[5]; double silentMs[5] {}; int attacks[5] {}; bool stuck = false; };
+
+    /** `at`: the times (ms) to note what each horn is on. */
+    static Report play (const std::vector<Ev>& evs, const std::vector<double>& at, double lengthMs, int gatherMs = 10, bool print = false)
+    {
+        Report r;
+        for (int v = 1; v <= 4; ++v)
+        {
+            EffectDef d; d.kind = EffectDef::Kind::voice; d.voicePick = v; d.voiceGatherMs = gatherMs;
+            auto fx = MidiFx::create (d);
+            int held = 0, on[128] {}, count = 0; size_t next = 0;
+            int quietFrom = -1;
+            const int total = (int) (lengthMs * 48.0);
+            for (int start = 0; start < total; start += 256)
+            {
+                MidiBuffer in, out;
+                for (const auto& e : evs)
+                    if (const int t = (int) (e.ms * 48.0); t >= start && t < start + 256)
+                    {
+                        in.addEvent (e.on ? MidiMessage::noteOn (1, e.note, (uint8) 90) : MidiMessage::noteOff (1, e.note), t - start);
+                        held += e.on ? 1 : -1;
+                    }
+                fx->process (in, out, 256, 48000.0, 120.0);
+                for (const auto meta : out)
+                {
+                    const auto m = meta.getMessage();
+                    if (! m.isNoteOnOrOff()) continue;
+                    if (m.isNoteOn()) { ++on[m.getNoteNumber()]; ++count; ++r.attacks[v]; } else { --on[m.getNoteNumber()]; --count; }
+                    if (print) std::printf ("       horn %d  %7.1f ms  %s %d\n", v, (start + meta.samplePosition) / 48.0, m.isNoteOn() ? "on " : "off", m.getNoteNumber());
+                }
+                // silent at the end of a block with keys down
+                if (count == 0 && held > 0) r.silentMs[v] += 256 / 48.0;
+                while (next < at.size() && at[next] * 48.0 < start + 256)
+                {
+                    int n = -1; for (int k = 0; k < 128; ++k) if (on[k] > 0) n = k;
+                    r.sounding[v].push_back (count == 1 ? n : (count == 0 ? -1 : -2));
+                    ++next;
+                }
+                juce::ignoreUnused (quietFrom);
+            }
+            if (count != 0) r.stuck = true;
+        }
+        return r;
+    }
+}
+
+static void testVoiceSection()
+{
+    using section::Ev;
+    struct Scene { const char* name; std::vector<Ev> evs; std::vector<double> at; std::vector<std::vector<int>> want; double length; double silence = 25.0; int attacks = 0; };
+    auto chordOn = [] (std::vector<Ev>& e, double ms, std::initializer_list<int> notes, double spread) { double t = ms; for (int n : notes) { e.push_back ({ t, true, n }); t += spread; } };
+    auto chordOff = [] (std::vector<Ev>& e, double ms, std::initializer_list<int> notes, double spread) { double t = ms; for (int n : notes) { e.push_back ({ t, false, n }); t += spread; } };
+    std::vector<Scene> scenes;
+    {   // Cmaj7 -> Am7 with the top finger moving and the fingers overlapping: B down to A, the rest held
+        Scene s { "one finger moves down, legato, the rest held", {}, { 400, 700, 1200 }, { { 71, 67, 64, 60 }, { 69, 67, 64, 60 }, { 69, 67, 64, 60 } }, 1700 };
+        chordOn (s.evs, 0, { 60, 64, 67, 71 }, 3); s.evs.push_back ({ 500, true, 69 }); s.evs.push_back ({ 540, false, 71 }); chordOff (s.evs, 1400, { 60, 64, 67, 69 }, 4);
+        scenes.push_back (s);
+    }
+    {
+        Scene s { "one finger moves up, legato, the rest held", {}, { 400, 700, 1200 }, { { 71, 67, 64, 60 }, { 72, 67, 64, 60 }, { 72, 67, 64, 60 } }, 1700 };
+        chordOn (s.evs, 0, { 60, 64, 67, 71 }, 3); s.evs.push_back ({ 500, true, 72 }); s.evs.push_back ({ 540, false, 71 }); chordOff (s.evs, 1400, { 60, 64, 67, 72 }, 4);
+        scenes.push_back (s);
+    }
+    {
+        Scene s { "an inner finger moves, legato", {}, { 400, 700, 1200 }, { { 71, 67, 64, 60 }, { 71, 67, 65, 60 }, { 71, 67, 65, 60 } }, 1700 };
+        chordOn (s.evs, 0, { 60, 64, 67, 71 }, 3); s.evs.push_back ({ 500, true, 65 }); s.evs.push_back ({ 545, false, 64 }); chordOff (s.evs, 1400, { 60, 65, 67, 71 }, 4);
+        scenes.push_back (s);
+    }
+    {
+        Scene s { "the bottom finger moves, legato", {}, { 400, 700, 1200 }, { { 71, 67, 64, 60 }, { 71, 67, 64, 59 }, { 71, 67, 64, 59 } }, 1700 };
+        chordOn (s.evs, 0, { 60, 64, 67, 71 }, 3); s.evs.push_back ({ 500, true, 59 }); s.evs.push_back ({ 560, false, 60 }); chordOff (s.evs, 1400, { 59, 64, 67, 71 }, 4);
+        scenes.push_back (s);
+    }
+    {
+        Scene s { "two fingers move, two held, legato", {}, { 400, 750, 1200 }, { { 71, 67, 64, 60 }, { 72, 69, 64, 60 }, { 72, 69, 64, 60 } }, 1700 };
+        chordOn (s.evs, 0, { 60, 64, 67, 71 }, 3); chordOn (s.evs, 500, { 69, 72 }, 6); s.evs.push_back ({ 530, false, 67 }); s.evs.push_back ({ 610, false, 71 }); chordOff (s.evs, 1400, { 60, 64, 69, 72 }, 4);
+        scenes.push_back (s);
+    }
+    {
+        Scene s { "one finger moves, not legato", {}, { 400, 700, 1200 }, { { 71, 67, 64, 60 }, { 69, 67, 64, 60 }, { 69, 67, 64, 60 } }, 1700 };
+        chordOn (s.evs, 0, { 60, 64, 67, 71 }, 3); s.evs.push_back ({ 480, false, 71 }); s.evs.push_back ({ 520, true, 69 }); chordOff (s.evs, 1400, { 60, 64, 67, 69 }, 4);
+        scenes.push_back (s);
+    }
+    {
+        Scene s { "whole chord to the next, legato", {}, { 400, 800, 1200 }, { { 71, 67, 64, 60 }, { 72, 69, 65, 62 }, { 72, 69, 65, 62 } }, 1700 };
+        chordOn (s.evs, 0, { 60, 64, 67, 71 }, 3); chordOn (s.evs, 500, { 62, 65, 69, 72 }, 5); chordOff (s.evs, 525, { 60, 64, 67, 71 }, 9); chordOff (s.evs, 1400, { 62, 65, 69, 72 }, 4);
+        scenes.push_back (s);
+    }
+    {
+        Scene s { "whole chord to the next, lifted first", {}, { 400, 800, 1200 }, { { 71, 67, 64, 60 }, { 72, 69, 65, 62 }, { 72, 69, 65, 62 } }, 1700 };
+        chordOn (s.evs, 0, { 60, 64, 67, 71 }, 3); chordOff (s.evs, 450, { 60, 64, 67, 71 }, 9); chordOn (s.evs, 500, { 62, 65, 69, 72 }, 5); chordOff (s.evs, 1400, { 62, 65, 69, 72 }, 4);
+        scenes.push_back (s);
+    }
+    {
+        Scene s { "a chord rolled over 60 ms", {}, { 400, 1200 }, { { 71, 67, 64, 60 }, { 71, 67, 64, 60 } }, 1700 };
+        chordOn (s.evs, 0, { 60, 64, 67, 71 }, 20); chordOff (s.evs, 1400, { 60, 64, 67, 71 }, 4);
+        scenes.push_back (s);
+    }
+    {
+        Scene s { "a chord not quite together (25 ms)", {}, { 400, 1200 }, { { 71, 67, 64, 60 }, { 71, 67, 64, 60 } }, 1700 };
+        chordOn (s.evs, 0, { 67, 60, 71, 64 }, 8); chordOff (s.evs, 1400, { 60, 64, 67, 71 }, 4);
+        scenes.push_back (s);
+    }
+    {
+        Scene s { "three common tones, new chord shape, legato", {}, { 400, 800, 1200 }, { { 67, 64, 60, 55 }, { 69, 64, 60, 53 }, { 69, 64, 60, 53 } }, 1700 };
+        chordOn (s.evs, 0, { 55, 60, 64, 67 }, 3); s.evs.push_back ({ 500, true, 53 }); s.evs.push_back ({ 506, true, 69 }); s.evs.push_back ({ 535, false, 67 }); s.evs.push_back ({ 560, false, 55 }); chordOff (s.evs, 1400, { 53, 60, 64, 69 }, 4);
+        scenes.push_back (s);
+    }
+    {
+        Scene s { "a note added well above the chord, and held", {}, { 400, 800 }, { { 71, 67, 64, 60 }, { 76, 71, 67, 64 } }, 1300 };
+        chordOn (s.evs, 0, { 60, 64, 67, 71 }, 3); s.evs.push_back ({ 500, true, 76 }); chordOff (s.evs, 1000, { 60, 64, 67, 71, 76 }, 4);
+        scenes.push_back (s);
+    }
+    {
+        Scene s { "one finger moves, 200 ms slow to lift", {}, { 400, 900, 1200 }, { { 71, 67, 64, 60 }, { 69, 67, 64, 60 }, { 69, 67, 64, 60 } }, 1700, 45.0 };
+        chordOn (s.evs, 0, { 60, 64, 67, 71 }, 3); s.evs.push_back ({ 500, true, 69 }); s.evs.push_back ({ 700, false, 71 }); chordOff (s.evs, 1400, { 60, 64, 67, 69 }, 4);
+        scenes.push_back (s);
+    }
+    {
+        Scene s { "a line, legato, by step and by leap", {}, { 200, 450, 750, 1050 }, { { 60, 60, 60, 60 }, { 62, 62, 62, 62 }, { 69, 69, 69, 69 }, { 64, 64, 64, 64 } }, 1500 };
+        s.evs = { { 0, true, 60 }, { 300, true, 62 }, { 340, false, 60 }, { 600, true, 69 }, { 640, false, 62 }, { 900, true, 64 }, { 940, false, 69 }, { 1200, false, 64 } };
+        scenes.push_back (s);
+    }
+    {
+        Scene s { "whole chord to the next, legato, a finger every 10 ms", {}, { 400, 800, 1200 }, { { 71, 67, 64, 60 }, { 72, 69, 65, 62 }, { 72, 69, 65, 62 } }, 1700 };
+        chordOn (s.evs, 0, { 60, 64, 67, 71 }, 3); chordOn (s.evs, 500, { 72, 69, 65, 62 }, 10); chordOff (s.evs, 545, { 71, 67, 64, 60 }, 8); chordOff (s.evs, 1400, { 62, 65, 69, 72 }, 4);
+        scenes.push_back (s);
+    }
+    {
+        Scene s { "three notes to three, legato: the 4th doubles the lowest", {}, { 400, 800 }, { { 67, 64, 60, 60 }, { 69, 65, 60, 60 } }, 1300 };
+        chordOn (s.evs, 0, { 60, 64, 67 }, 3); chordOn (s.evs, 500, { 65, 69 }, 4); chordOff (s.evs, 540, { 64, 67 }, 10); chordOff (s.evs, 1000, { 60, 65, 69 }, 4);
+        scenes.push_back (s);
+    }
+    {
+        Scene s { "four notes to three and back, legato", {}, { 400, 800, 1300 }, { { 71, 67, 64, 60 }, { 72, 67, 64, 64 }, { 71, 67, 64, 60 } }, 1800 };
+        chordOn (s.evs, 0, { 60, 64, 67, 71 }, 3); s.evs.push_back ({ 500, true, 72 }); chordOff (s.evs, 530, { 71, 60 }, 12);
+        chordOn (s.evs, 1000, { 60, 71 }, 4); s.evs.push_back ({ 1040, false, 72 }); chordOff (s.evs, 1500, { 60, 64, 67, 71 }, 4);
+        scenes.push_back (s);
+    }
+    for (auto& s : scenes)
+    {
+        const String name (s.name);
+        if (name.contains ("not legato") || name.contains ("lifted first")) s.silence = 80.0;      // the hand's own gap
+        if (name.contains ("to three and back")) s.silence = 230.0;                                 // a key let go and not replaced: its horn waits to see the hand is staying
+        if (name.startsWith ("one finger") && ! name.contains ("slow to lift") || name.contains ("inner finger") || name.contains ("bottom finger")) s.attacks = 5;
+        if (name.startsWith ("two fingers") || name.startsWith ("three common")) s.attacks = 6;
+        if (name.startsWith ("whole chord")) s.attacks = 8;
+    }
+    for (const auto& s : scenes)
+    {
+        const bool print = std::getenv ("STAGERIG_TEST_VOICE_PRINT") != nullptr;
+        const auto r = section::play (s.evs, s.at, s.length, 10, print);
+        bool right = ! r.stuck;
+        juce::String what;
+        for (size_t i = 0; i < s.at.size(); ++i)
+        {
+            what << "  [";
+            for (int v = 1; v <= 4; ++v) { const int n = r.sounding[v][i]; what << (v > 1 ? " " : "") << n; right = right && n == s.want[i][(size_t) v - 1]; }
+            what << "]";
+        }
+        double silent = 0; int attacks = 0;
+        for (int v = 1; v <= 4; ++v) { silent = jmax (silent, r.silentMs[v]); attacks += r.attacks[v]; }
+        std::printf ("     %-46s %s%s   longest silence %3.0f ms, %d attacks  %s\n", s.name, what.toRawUTF8(), r.stuck ? " STUCK" : "", silent, attacks, right ? "" : "<-- WRONG");
+        CHECK (right);
+        CHECK (silent < s.silence);
+        CHECK (s.attacks == 0 || attacks <= s.attacks);
+    }
+
+    /* Chord after chord at random, one to four fingers moving a step or two each time, legato or
+       lifted, the fingers never quite together: once the hand has settled every horn is on its
+       own note of the chord, and with the fingers overlapping none of them was ever silent. */
+    Random rnd (20261217);
+    int wrong = 0, changes = 0, attacks = 0, moved = 0; double worstSilence = 0;
+    for (int round = 0; round < 300; ++round)
+    {
+        std::vector<Ev> evs; std::vector<double> at; std::vector<std::vector<int>> want;
+        std::vector<int> hand { 60, 64, 67, 71 };
+        double ms = 0; bool allLegato = true;
+        for (int n : hand) evs.push_back ({ ms + rnd.nextInt (6), true, n });
+        at.push_back (350); want.push_back ({ 71, 67, 64, 60 });
+        for (int step = 0; step < 6; ++step)
+        {
+            ms += 450;
+            auto next = hand;
+            const int movers = 1 + rnd.nextInt (4);
+            for (int tries = 0, done = 0; done < movers && tries < 40; ++tries)
+            {
+                const int i = rnd.nextInt (4), to = next[(size_t) i] + (rnd.nextBool() ? 1 : -1) * (1 + rnd.nextInt (2));
+                if (next[(size_t) i] != hand[(size_t) i]) continue;
+                bool clear = to >= 40 && to <= 90;
+                for (int j = 0; j < 4; ++j) clear = clear && std::abs (to - next[(size_t) j]) >= (j == i ? 1 : 2) && std::abs (to - hand[(size_t) j]) >= 1
+                                                  && (j == i || (to > next[(size_t) j]) == (hand[(size_t) i] > hand[(size_t) j]));
+                if (clear) { next[(size_t) i] = to; ++done; }
+            }
+            const bool legato = rnd.nextInt (3) != 0;
+            allLegato = allLegato && legato;
+            const double overlap = legato ? 15 + rnd.nextInt (90) : -(20 + rnd.nextInt (60));
+            for (size_t i = 0; i < 4; ++i)
+                if (next[i] != hand[i])
+                {
+                    const double down = ms + (legato ? 0 : -overlap) + rnd.nextInt (6);
+                    evs.push_back ({ down, true, next[i] });
+                    evs.push_back ({ legato ? down + overlap + rnd.nextInt (10) : ms + rnd.nextInt (8), false, hand[i] });
+                    ++moved;
+                }
+            hand = next; ++changes;
+            auto sorted = hand; std::sort (sorted.rbegin(), sorted.rend());
+            at.push_back (ms + 380); want.push_back (sorted);
+        }
+        ms += 450;
+        for (int n : hand) evs.push_back ({ ms + rnd.nextInt (8), false, n });
+        std::sort (evs.begin(), evs.end(), [] (const Ev& a, const Ev& b) { return a.ms < b.ms; });
+        const auto r = section::play (evs, at, ms + 400);
+        bool right = ! r.stuck;
+        for (size_t i = 0; i < at.size(); ++i) for (int v = 1; v <= 4; ++v) right = right && r.sounding[v][i] == want[i][(size_t) v - 1];
+        for (int v = 1; v <= 4; ++v) { attacks += r.attacks[v]; if (allLegato) worstSilence = jmax (worstSilence, r.silentMs[v]); }
+        if (! right && wrong++ < 3)
+        {
+            std::printf ("     round %d wrong:\n", round);
+            for (const auto& e : evs) std::printf ("       %6.0f %s %d\n", e.ms, e.on ? "down" : "up  ", e.note);
+            for (size_t i = 0; i < at.size(); ++i) std::printf ("       at %5.0f  %d %d %d %d   want %d %d %d %d\n", at[i], r.sounding[1][i], r.sounding[2][i], r.sounding[3][i], r.sounding[4][i], want[i][0], want[i][1], want[i][2], want[i][3]);
+        }
+    }
+    std::printf ("     four horns, %d chord changes at random: %d rounds of 300 ended wrong; %d fingers moved, %d notes struck after the first chords; longest silence with the fingers overlapping %.0f ms\n",
+                 changes, wrong, moved, attacks - 300 * 4, worstSilence);
+    CHECK (wrong == 0);
+    CHECK (worstSilence < 25.0);
+}
+
+/* The built-in Harmony and Vocoder, on a sung "ah" made here: a pulse train at
+   the note sung, through three formants. Measured: the pitch each copy comes
+   out at, its level against the voice's, how long it takes to come, and that
+   it all fades when the keys are let go. STAGERIG_TEST_VOICEFX=1 runs this alone. */
+namespace voicefx
+{
+    struct Formant { double b0, a1, a2, z1 = 0, z2 = 0; };
+    static std::vector<float> sing (double hz, int n, double sr, double vibratoCents = 0.0)
+    {
+        std::vector<float> out ((size_t) n);
+        const double fs[3] = { 700, 1220, 2600 }, bw[3] = { 110, 120, 160 }, amps[3] = { 1.0, 0.5, 0.25 };
+        Formant f[3];
+        for (int k = 0; k < 3; ++k)
+        {
+            const double r = std::exp (-MathConstants<double>::pi * bw[k] / sr), w = MathConstants<double>::twoPi * fs[k] / sr;
+            f[k] = { (1 - r) * amps[k], -2 * r * std::cos (w), r * r };
+        }
+        double phase = 0.0;
+        for (int i = 0; i < n; ++i)
+        {
+            const double cents = vibratoCents * std::sin (MathConstants<double>::twoPi * 5.5 * i / sr);
+            const double inc = hz * std::pow (2.0, cents / 1200.0) / sr;
+            phase += inc;
+            double src = 0.0;
+            if (phase >= 1.0) { phase -= 1.0; src = 1.0; }        // a click each period: the glottis
+            src -= inc;                                           // keeps it free of a DC offset
+            double y = 0.0;
+            for (auto& fk : f)
+            {
+                const double v = fk.b0 * src - fk.a1 * fk.z1 - fk.a2 * fk.z2;
+                fk.z2 = fk.z1; fk.z1 = v; y += v;
+            }
+            out[(size_t) i] = (float) y;
+        }
+        float peak = 0; for (auto v : out) peak = jmax (peak, std::abs (v));
+        for (auto& v : out) v *= 0.3f / peak;                     // about -10 dBFS
+        return out;
+    }
+
+    /** How periodic x[from, from+len) is at about `hz` (within 3 %): 1 a pure repeat, near 0 noise. */
+    static double clarityAt (const std::vector<float>& x, int from, int len, double sr, double hz)
+    {
+        const double lag0 = sr / hz;
+        double best = 0;
+        for (int lag = (int) (lag0 * 0.97); lag <= (int) (lag0 * 1.03) + 1; ++lag)
+        {
+            double sxy = 0, e1 = 0, e2 = 0;
+            for (int i = from; i < from + len; ++i) { sxy += x[(size_t) i] * x[(size_t) (i + lag)]; e1 += x[(size_t) i] * x[(size_t) i]; e2 += x[(size_t) (i + lag)] * x[(size_t) (i + lag)]; }
+            best = jmax (best, sxy / std::sqrt (e1 * e2 + 1e-20));
+        }
+        return best;
+    }
+
+    /** The fundamental of x[from, from+len): normalised autocorrelation, the first lag near its best. */
+    static double pitchOf (const std::vector<float>& x, int from, int len, double sr)
+    {
+        const int minLag = (int) (sr / 1000.0), maxLag = (int) (sr / 60.0);
+        std::vector<double> r ((size_t) maxLag + 2);
+        double best = 0;
+        for (int lag = minLag; lag <= maxLag + 1; ++lag)
+        {
+            double s = 0, e1 = 0, e2 = 0;
+            for (int i = from; i < from + len; ++i) { s += x[(size_t) i] * x[(size_t) (i + lag)]; e1 += x[(size_t) i] * x[(size_t) i]; e2 += x[(size_t) (i + lag)] * x[(size_t) (i + lag)]; }
+            r[(size_t) lag] = s / std::sqrt (e1 * e2 + 1e-20);
+            best = jmax (best, r[(size_t) lag]);
+        }
+        for (int lag = minLag + 1; lag <= maxLag; ++lag)
+            if (r[(size_t) lag] >= 0.9 * best && r[(size_t) lag] >= r[(size_t) lag - 1] && r[(size_t) lag] >= r[(size_t) lag + 1])
+            {
+                const double a = r[(size_t) lag - 1], b = r[(size_t) lag], c = r[(size_t) lag + 1];
+                const double d = (a - 2 * b + c) != 0 ? 0.5 * (a - c) / (a - 2 * b + c) : 0.0;
+                return sr / (lag + d);
+            }
+        return 0.0;
+    }
+
+    static double rmsDb (const std::vector<float>& x, int from, int len)
+    {
+        double s = 0; for (int i = from; i < from + len; ++i) s += (double) x[(size_t) i] * x[(size_t) i];
+        return 10.0 * std::log10 (s / len + 1e-20);
+    }
+
+    static double centsOff (double hz, double wantHz) { return hz > 0 ? 1200.0 * std::log2 (hz / wantHz) : 9999.0; }
+    static double hzOf (int key) { return 440.0 * std::pow (2.0, (key - 69) / 12.0); }
+
+    /** Runs the harmony over the voice in blocks of 256; the keys go down at keysAt and up at upAt. */
+    static std::vector<float> harmonise (const std::vector<float>& voice, std::vector<int> keyList, int keysAt, int upAt, Harmony::Settings s, double sr, Harmony* keep = nullptr)
+    {
+        Harmony local; Harmony& h = keep != nullptr ? *keep : local;
+        h.prepare (sr);
+        std::vector<float> outL (voice.size()), outR (voice.size());
+        const int n = (int) voice.size();
+        for (int at = 0; at < n; at += 256)
+        {
+            const int len = jmin (256, n - at);
+            MidiBuffer midi;
+            for (int k : keyList)
+            {
+                if (keysAt >= at && keysAt < at + len) midi.addEvent (MidiMessage::noteOn (1, k, (uint8) 100), keysAt - at);
+                if (upAt >= at && upAt < at + len)     midi.addEvent (MidiMessage::noteOff (1, k), upAt - at);
+            }
+            h.process (voice.data() + at, nullptr, midi, outL.data() + at, outR.data() + at, len, s);
+        }
+        for (size_t i = 0; i < outL.size(); ++i) outL[i] = 0.5f * (outL[i] + outR[i]);
+        return outL;
+    }
+}
+
+/** STAGERIG_TEST_VOICEFX_FILE=<voice.wav>: Harmony on a real recording, one key
+    held: how often, where there is a voice, the copy is on the key. With
+    STAGERIG_TEST_VOICEFX_OUT=<folder>, what came out is kept as wav files to
+    listen to: the copy alone, and the voice with a C major chord under it. */
+static int voiceEffectsOnFile (const File& wav, const File& outDir)
+{
+    using namespace voicefx;
+    AudioFormatManager fm; fm.registerBasicFormats();
+    std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (wav));
+    if (r == nullptr) { std::printf ("cannot read %s\n", wav.getFullPathName().toRawUTF8()); return 1; }
+    const double sr = r->sampleRate;
+    const int n = (int) jmin<int64> (r->lengthInSamples, (int64) (sr * 60));
+    AudioBuffer<float> buf ((int) r->numChannels, n);
+    r->read (&buf, 0, n, 0, true, true);
+    std::vector<float> voice ((size_t) n);
+    for (int i = 0; i < n; ++i) voice[(size_t) i] = buf.getSample (0, i);
+    auto write = [&] (const std::vector<float>& l, const std::vector<float>& rr, const String& name)
+    {
+        if (outDir == File()) return;
+        outDir.createDirectory();
+        WavAudioFormat wf;
+        auto f = outDir.getChildFile (name);
+        f.deleteFile();
+        std::unique_ptr<OutputStream> os (f.createOutputStream().release());
+        std::unique_ptr<AudioFormatWriter> w (wf.createWriterFor (os.get(), sr, 2, 24, {}, 0));
+        if (w == nullptr) return;
+        os.release();
+        const float* ch[2] = { l.data(), rr.data() };
+        w->writeFromFloatArrays (ch, 2, (int) l.size());
+    };
+
+    // Where there is a voice: frames whose pitch the plain voice shows clearly
+    Harmony::Settings only; only.dryGain = 0.0f; only.spread = 0.0f;
+    only.follow = 0.0f; only.humanize = 0.0f;          // on the key exactly, to measure how exactly
+    const int frame = (int) (sr * 0.04);
+    for (int key : { 55, 60, 64, 67 })
+    {
+        const auto out = harmonise (voice, { key }, 0, n, only, sr);
+        int voiced = 0, onKey = 0, nearKey = 0, present = 0;
+        double clarIn = 0, clarOut = 0;
+        std::vector<double> errs;
+        for (int at = frame; at + frame * 2 < n; at += frame)
+        {
+            if (rmsDb (voice, at, frame) < -40.0) continue;
+            const double hz = pitchOf (voice, at, frame, sr);
+            if (hz <= 0) continue;
+            ++voiced;
+            const int late = at + (int) (0.035 * sr);
+            if (rmsDb (out, late, frame) > rmsDb (voice, at, frame) - 12.0) ++present;
+            clarIn += clarityAt (voice, at, frame, sr, hz);
+            clarOut += clarityAt (out, late, frame, sr, hzOf (key));
+            const double got = pitchOf (out, late, frame, sr);
+            double e = centsOff (got, hzOf (key));
+            while (e > 600) e -= 1200;                 // an octave mistaken by the measuring, not the copy
+            while (e < -600) e += 1200;
+            errs.push_back (std::abs (e));
+            if (std::abs (e) < 30.0) ++onKey;
+            if (std::abs (e) < 100.0) ++nearKey;
+        }
+        std::sort (errs.begin(), errs.end());
+        std::printf ("     key %d: sounding %.0f%%, within 30 cents %.0f%%, median %.0f cents, clarity %.2f (the voice %.2f) (%d voiced frames)\n", key,
+                     voiced > 0 ? 100.0 * present / voiced : 0.0, voiced > 0 ? 100.0 * onKey / voiced : 0.0, errs.empty() ? 0.0 : errs[errs.size() / 2],
+                     voiced > 0 ? clarOut / voiced : 0.0, voiced > 0 ? clarIn / voiced : 0.0, voiced);
+        if (key == 60) write (out, out, "copy-on-C4.wav");
+    }
+    // As it plays by itself -- following, humanized -- how clean, at whatever pitch it took
+    {
+        Harmony::Settings def; def.dryGain = 0.0f; def.spread = 0.0f;
+        const auto out = harmonise (voice, { 60 }, 0, n, def, sr);
+        int voiced = 0; double clarIn = 0, clarOut = 0;
+        for (int at = frame; at + frame * 2 < n; at += frame)
+        {
+            if (rmsDb (voice, at, frame) < -40.0) continue;
+            const double hz = pitchOf (voice, at, frame, sr);
+            const int late = at + (int) (0.045 * sr);
+            const double got = pitchOf (out, late, frame, sr);
+            if (hz <= 0 || got <= 0) continue;
+            ++voiced;
+            clarIn += clarityAt (voice, at, frame, sr, hz);
+            clarOut += clarityAt (out, late, frame, sr, got);
+        }
+        std::printf ("     following and humanized, key 60: clarity %.2f (the voice %.2f)\n", clarOut / jmax (1, voiced), clarIn / jmax (1, voiced));
+        write (out, out, "copy-on-C4-following.wav");
+    }
+    /* Chords changing as a player would: C, Am, F, G, two and a half seconds
+       each, hands off for a second after every fourth, round again. */
+    const int chords[4][3] = { { 48, 52, 55 }, { 45, 48, 52 }, { 41, 45, 48 }, { 43, 47, 50 } };
+    const int step = (int) (sr * 2.5), gap = (int) sr;
+    auto progression = [&] (int at, int len, MidiBuffer& midi)
+    {
+        const int cycle = 4 * step + gap;
+        for (int i = at; i < at + len; ++i)
+        {
+            const int c = i % cycle;
+            if (c % step == 0 && c < 4 * step)
+            {
+                const int which = c / step;
+                if (which > 0) for (int k : chords[which - 1]) midi.addEvent (MidiMessage::noteOff (1, k + 12), i - at);
+                for (int k : chords[which]) midi.addEvent (MidiMessage::noteOn (1, k + 12, (uint8) 100), i - at);   // an octave up: about where she speaks
+            }
+            if (c == 4 * step) for (int k : chords[3]) midi.addEvent (MidiMessage::noteOff (1, k + 12), i - at);
+        }
+    };
+    std::vector<float> l ((size_t) n), rr ((size_t) n);
+    for (int mode : { (int) Harmony::keysHeld, (int) Harmony::aboveAndBelow, -1 })
+    {
+        Harmony h; h.prepare (sr);
+        Harmony::Settings s; s.mode = jmax (0, mode);
+        if (mode < 0) { s.follow = 0.0f; s.humanize = 0.0f; }      // as it was: exactly on the keys
+        for (int at = 0; at < n; at += 256)
+        {
+            MidiBuffer midi; progression (at, jmin (256, n - at), midi);
+            h.process (voice.data() + at, nullptr, midi, l.data() + at, rr.data() + at, jmin (256, n - at), s);
+        }
+        write (l, rr, mode < 0 ? "harmony-keys-held-exact.wav" : mode == Harmony::keysHeld ? "harmony-keys-held.wav" : "harmony-above-and-below.wav");
+    }
+    /* STAGERIG_TEST_VOICEFX_GUITAR=<a.wav at the voice's rate>: the chords are
+       the guitar's, heard; the voice harmonised to them, the guitar beside it. */
+    if (const char* gp = std::getenv ("STAGERIG_TEST_VOICEFX_GUITAR"); gp != nullptr && *gp != 0)
+    {
+        std::unique_ptr<AudioFormatReader> gr (fm.createReaderFor (File (String (gp))));
+        if (gr != nullptr)
+        {
+            const int gl = (int) gr->lengthInSamples;
+            AudioBuffer<float> gb ((int) gr->numChannels, gl);
+            gr->read (&gb, 0, gl, 0, true, true);
+            const int skip = (int) (sr * 2.0);                   // past the narration's silent start
+            const int len = jmin (gl, n - skip) / 256 * 256;
+            for (int mode : { (int) Harmony::keysHeld, (int) Harmony::aboveAndBelow })
+            {
+                ChordFollow cf; cf.prepare (sr);
+                Harmony h; h.prepare (sr);
+                Harmony::Settings s; s.mode = mode;
+                std::vector<float> gl2 ((size_t) len), gr2 ((size_t) len);
+                String said;
+                for (int at = 0; at < len; at += 256)
+                {
+                    MidiBuffer midi;
+                    cf.process (gb.getReadPointer (0) + at, nullptr, 256, midi);
+                    if (! midi.isEmpty()) said << String (at / sr, 1) << " " << (cf.chordName().isEmpty() ? String ("-") : cf.chordName()) << "  ";
+                    h.process (voice.data() + skip + at, nullptr, midi, gl2.data() + at, gr2.data() + at, 256, s);
+                    for (int i = 0; i < 256; ++i)
+                    {
+                        const float g = 0.7f * gb.getSample (0, at + i);
+                        gl2[(size_t) (at + i)] += g; gr2[(size_t) (at + i)] += g;
+                    }
+                }
+                if (mode == Harmony::keysHeld) std::printf ("     the guitar's chords: %s\n", said.toRawUTF8());
+                write (gl2, gr2, mode == Harmony::keysHeld ? "guitar-led-harmony-keys.wav" : "guitar-led-harmony-above-and-below.wav");
+            }
+        }
+    }
+    // STAGERIG_TEST_VOICEFX_PLUGIN=<a .vst3>: another harmonizer on the same voice and chords, to compare by ear
+    if (const char* pp = std::getenv ("STAGERIG_TEST_VOICEFX_PLUGIN"); pp != nullptr && *pp != 0)
+    {
+        VST3PluginFormat vst3;
+        OwnedArray<PluginDescription> types;
+        vst3.findAllTypesForFile (types, String (pp));
+        String err;
+        std::unique_ptr<AudioPluginInstance> inst;
+        if (! types.isEmpty()) inst = vst3.createInstanceFromDescription (*types[0], sr, 256, err);
+        if (inst == nullptr) std::printf ("     could not load %s: %s\n", pp, err.toRawUTF8());
+        else
+        {
+            inst->setPlayConfigDetails (2, 2, sr, 256);
+            inst->prepareToPlay (sr, 256);
+            for (auto* prm : inst->getParameters())
+                std::printf ("     %s: %s\n", prm->getName (60).toRawUTF8(), prm->getCurrentValueAsText().toRawUTF8());
+            AudioBuffer<float> b (jmax (2, inst->getTotalNumOutputChannels()), 256);
+            for (int at = 0; at + 256 <= n; at += 256)
+            {
+                b.clear();
+                b.copyFrom (0, 0, voice.data() + at, 256);
+                b.copyFrom (1, 0, voice.data() + at, 256);
+                MidiBuffer midi; progression (at, 256, midi);
+                inst->processBlock (b, midi);
+                for (int i = 0; i < 256; ++i) { l[(size_t) (at + i)] = b.getSample (0, i); rr[(size_t) (at + i)] = b.getSample (1, i); }
+            }
+            write (l, rr, "plugin-" + File (String (pp)).getFileNameWithoutExtension() + ".wav");
+            inst->releaseResources();
+        }
+    }
+    Vocoder v; v.prepare (sr);
+    for (int at = 0; at < n; at += 256)
+    {
+        MidiBuffer midi; progression (at, jmin (256, n - at), midi);
+        v.process (voice.data() + at, nullptr, midi, l.data() + at, rr.data() + at, jmin (256, n - at), {});
+    }
+    write (l, rr, "vocoder-chords.wav");
+    return 0;
+}
+
+/* A guitar, strummed: plucked strings (Karplus-Strong), the six of a chord
+   15 ms apart, a chord every `every` seconds; muted at `muteAt`. */
+namespace guitarfx
+{
+    struct Strum { double at; std::vector<int> notes; };
+    static std::vector<float> play (const std::vector<Strum>& strums, double muteAt, int n, double sr, bool driven = false)
+    {
+        std::vector<float> out ((size_t) n, 0.0f);
+        Random rnd (7);
+        for (const auto& st : strums)
+        {
+            const double end = [&] { double e = muteAt; for (const auto& o : strums) if (o.at > st.at && o.at < e) e = o.at; return e; }();
+            for (size_t s = 0; s < st.notes.size(); ++s)
+            {
+                const double hz = 440.0 * std::pow (2.0, (st.notes[s] - 69) / 12.0);
+                const int len = jmax (2, (int) std::lround (sr / hz));
+                std::vector<float> line ((size_t) len);
+                for (auto& v : line) v = rnd.nextFloat() * 2.0f - 1.0f;
+                const int start = (int) ((st.at + 0.015 * (double) s) * sr), stop = jmin (n, (int) (end * sr));
+                int idx = 0;
+                for (int i = start; i < stop; ++i)
+                {
+                    const int nx = (idx + 1) % len;
+                    const float v = line[(size_t) idx];
+                    line[(size_t) idx] = 0.996f * 0.5f * (v + line[(size_t) nx]);
+                    idx = nx;
+                    const float fade = i > stop - 240 ? (float) (stop - i) / 240.0f : 1.0f;   // the next strum, or the mute, damps it
+                    out[(size_t) i] += 0.12f * v * fade;
+                }
+            }
+        }
+        if (driven) for (auto& v : out) v = 0.5f * std::tanh (4.0f * v);
+        return out;
+    }
+}
+
+static void testChordFollow()
+{
+    using namespace guitarfx;
+    const double sr = 48000.0;
+    const std::vector<int> C { 48, 52, 55, 60, 64 }, Am { 45, 52, 57, 60, 64 }, F { 41, 48, 53, 57, 60, 65 },
+                           G { 43, 47, 50, 55, 59, 67 }, G7 { 43, 47, 50, 55, 59, 65 }, Fopen { 53, 57, 60, 65 };
+    const std::vector<Strum> strums { { 0.5, C }, { 2.5, Am }, { 4.5, F }, { 6.5, G }, { 8.5, G7 }, { 10.5, C }, { 12.5, Fopen } };
+    const char* want[] = { "C", "Am", "F", "G", "G7", "C", "F" };
+    const double muteAt = 14.5;
+    const int n = (int) (sr * 17.0);
+    for (bool driven : { false, true })
+    {
+        const auto gtr = play (strums, muteAt, n, sr, driven);
+        ChordFollow cf; cf.prepare (sr);
+        std::vector<std::pair<double, String>> heard;     // when, what
+        double letGoAt = -1.0;
+        for (int at = 0; at < n; at += 256)
+        {
+            MidiBuffer notes;
+            cf.process (gtr.data() + at, nullptr, jmin (256, n - at), notes);
+            if (std::getenv ("STAGERIG_TEST_CHORD_TRACE") != nullptr && at % 2048 == 0 && ! driven)
+                std::printf ("       %.2f s: %s %.2f b7 %.2f\n", at / sr, ChordFollow::nameOf (cf.lastBest % 12, cf.lastBest / 12).toRawUTF8(), cf.lastConfidence, cf.lastSeventh);
+            if (! notes.isEmpty())
+            {
+                const auto name = cf.chordName();
+                if (name.isNotEmpty()) heard.push_back ({ at / sr, name });
+                else letGoAt = at / sr;
+            }
+        }
+        String said;
+        int right = 0;
+        double worstLate = 0.0;
+        for (size_t s = 0; s < strums.size(); ++s)
+        {
+            // What it held from the strum to the next
+            const double from = strums[s].at, to = s + 1 < strums.size() ? strums[s + 1].at : muteAt;
+            String got; double when = -1;
+            for (const auto& [t, name] : heard) if (t >= from && t < to) { got = name; when = t; }
+            if (got.isEmpty()) for (const auto& [t, name] : heard) if (t < from) got = name;     // the same chord again: kept
+            said << got << (when >= 0 ? " (" + String ((when - from) * 1000.0, 0) + " ms) " : String (" (held) "));
+            if (got == want[s]) { ++right; if (when >= 0) worstLate = jmax (worstLate, when - from); }
+        }
+        std::printf ("     %s guitar heard as: %s; let go %.2f s after the mute\n", driven ? "a driven" : "a clean", said.toRawUTF8(), letGoAt - muteAt);
+        CHECK (right >= (driven ? 6 : 7));
+        CHECK (worstLate < 0.4);
+        CHECK (letGoAt > muteAt && letGoAt - muteAt < 1.3);
+    }
+
+    // The notes it holds: the chord from the root at or above C4
+    {
+        const auto gtr = play ({ { 0.2, Am } }, 3.0, (int) (sr * 2.0), sr);
+        ChordFollow cf; cf.prepare (sr);
+        for (int at = 0; at + 256 <= (int) gtr.size(); at += 256) { MidiBuffer m; cf.process (gtr.data() + at, nullptr, 256, m); }
+        int keys[4]; const int k = cf.notesHeld (keys);
+        CHECK (k == 3 && keys[0] == 69 && keys[1] == 72 && keys[2] == 76);
+    }
+
+    // Noise is not a chord
+    {
+        std::vector<float> hiss ((size_t) sr * 3);
+        Random r (9); for (auto& v : hiss) v = 0.05f * (r.nextFloat() * 2 - 1);
+        ChordFollow cf; cf.prepare (sr);
+        int changes = 0;
+        for (int at = 0; at + 256 <= (int) hiss.size(); at += 256) { MidiBuffer m; cf.process (hiss.data() + at, nullptr, 256, m); if (! m.isEmpty()) ++changes; }
+        std::printf ("     white noise: %d chord changes heard (%s)\n", changes, cf.chordName().toRawUTF8());
+        CHECK (changes <= 1);
+    }
+}
+
+/** STAGERIG_TEST_CHORD_FILE=<a.wav>: the chords heard in a recording, each with when. */
+static int chordsInFile (const File& wav)
+{
+    AudioFormatManager fm; fm.registerBasicFormats();
+    std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (wav));
+    if (r == nullptr) { std::printf ("cannot read %s\n", wav.getFullPathName().toRawUTF8()); return 1; }
+    const int n = (int) jmin<int64> (r->lengthInSamples, (int64) (r->sampleRate * 120));
+    AudioBuffer<float> buf ((int) r->numChannels, n);
+    r->read (&buf, 0, n, 0, true, true);
+    ChordFollow cf; cf.prepare (r->sampleRate);
+    String line;
+    for (int at = 0; at + 256 <= n; at += 256)
+    {
+        MidiBuffer m;
+        cf.process (buf.getReadPointer (0) + at, buf.getNumChannels() > 1 ? buf.getReadPointer (1) + at : nullptr, 256, m);
+        if (! m.isEmpty()) line << String (at / r->sampleRate, 2) << " " << (cf.chordName().isEmpty() ? String ("-") : cf.chordName()) << "   ";
+    }
+    std::printf ("CHORDS %s: %s\n", wav.getFileNameWithoutExtension().toRawUTF8(), line.toRawUTF8());
+    return 0;
+}
+
+static void testVoiceEffects()
+{
+    using namespace voicefx;
+    const double sr = 48000.0;
+    const int n = (int) (sr * 2.0);
+    Harmony::Settings only; only.dryGain = 0.0f;       // the copies alone, to measure them
+    only.spread = 0.0f;
+    only.follow = 0.0f; only.humanize = 0.0f;          // exactly on their notes: what is measured first
+
+    // One key at a time: the copy comes out on it, from a fifth below to an octave above the note sung
+    for (double sungHz : { 110.0, 220.0, 330.0 })
+    {
+        const auto voice = sing (sungHz, n, sr);
+        const double voiceDb = rmsDb (voice, n / 2, 8192);
+        const int sungKey = (int) std::lround (69 + 12 * std::log2 (sungHz / 440.0));
+        for (int shift : { -7, -3, 4, 7, 12 })
+        {
+            const int key = sungKey + shift;
+            Harmony h;
+            const auto out = harmonise (voice, { key }, 0, n, only, sr, &h);
+            const double got = pitchOf (out, n / 2, 8192, sr), off = centsOff (got, hzOf (key));
+            const double gainDb = rmsDb (out, n / 2, 8192) - voiceDb;
+            std::printf ("     sung %.0f Hz (taken as %+.1f cents), key %d (%+d): heard %.1f Hz, %+.1f cents, %+.1f dB against the voice\n", sungHz, centsOff (h.detectedHz(), sungHz), key, shift, got, off, gainDb);
+            CHECK (std::abs (off) < 3.0);
+            // The copy at -3 dB, give or take where its harmonics now fall on the formants:
+            // moved an octave, none may land on one, as with a real voice
+            CHECK (gainDb > -9.0 && gainDb < 1.0);
+        }
+    }
+
+    // What it costs: four copies and the vocoder on ten seconds of voice
+    {
+        const auto voice = sing (220.0, (int) sr * 10, sr, 20.0);
+        Harmony::Settings s; s.mode = Harmony::keysHeld;
+        const double t0 = Time::getMillisecondCounterHiRes();
+        harmonise (voice, { 57, 60, 64, 67 }, 0, (int) voice.size(), s, sr);
+        const double t1 = Time::getMillisecondCounterHiRes();
+        Vocoder v; v.prepare (sr);
+        std::vector<float> l (256), r (256);
+        for (int at = 0; at + 256 <= (int) voice.size(); at += 256)
+        {
+            MidiBuffer midi; if (at == 0) for (int k : { 57, 60, 64, 67 }) midi.addEvent (MidiMessage::noteOn (1, k, (uint8) 100), 0);
+            v.process (voice.data() + at, nullptr, midi, l.data(), r.data(), 256, {});
+        }
+        const double t2 = Time::getMillisecondCounterHiRes();
+        std::printf ("     cost: harmony with four copies %.1f%% of a core, vocoder with four notes %.1f%%\n", (t1 - t0) / 100.0, (t2 - t1) / 100.0);
+        CHECK (t1 - t0 < 5000.0 && t2 - t1 < 5000.0);         // a slow, shared test machine allowed for: here it is a few per cent
+    }
+
+    // A voice moving fast -- a semitone either way, five times a second -- and the copy still on its key
+    {
+        const auto voice = sing (220.0, n, sr, 100.0);
+        const auto out = harmonise (voice, { 64 }, 0, n, only, sr);
+        double worst = 0.0;
+        for (int at = n / 4; at + 4096 < n; at += 2048)
+            worst = jmax (worst, std::abs (centsOff (pitchOf (out, at, 2048, sr), hzOf (64))));
+        std::printf ("     sung with a semitone of vibrato: the copy at most %.1f cents from its key\n", worst);
+        CHECK (worst < 20.0);
+    }
+
+    /* Following the singer: the copy carries the voice's vibrato -- as deep
+       as the voice's -- around its own note; a singer flat all along is not
+       followed down. */
+    {
+        Harmony::Settings fol = only; fol.follow = 1.0f;
+        auto spanOf = [&] (const std::vector<float>& x, double wantHz, double& lo, double& hi, double& mean)
+        {
+            lo = 1e9; hi = -1e9; mean = 0; int k = 0;
+            for (int at = n / 4; at + 2048 < n; at += 480, ++k)
+            {
+                const double c = centsOff (pitchOf (x, at, 1024, sr), wantHz);
+                lo = jmin (lo, c); hi = jmax (hi, c); mean += c;
+            }
+            mean /= jmax (1, k);
+        };
+        const auto voice = sing (220.0, n, sr, 50.0);
+        double vlo, vhi, vmean, clo, chi, cmean;
+        spanOf (voice, 220.0, vlo, vhi, vmean);
+        spanOf (harmonise (voice, { 64 }, 0, n, fol, sr), hzOf (64), clo, chi, cmean);
+        std::printf ("     following: the voice's vibrato %.0f..%+.0f cents, the copy's %.0f..%+.0f around E4 (mean %+.1f)\n", vlo, vhi, clo, chi, cmean);
+        CHECK (chi - clo > 0.7 * (vhi - vlo) && chi - clo < 1.3 * (vhi - vlo));
+        CHECK (std::abs (cmean) < 6.0);
+        const auto flat = sing (220.0 * std::pow (2.0, -30.0 / 1200.0), n, sr);      // 30 cents flat, all the way
+        const double got = centsOff (pitchOf (harmonise (flat, { 64 }, 0, n, fol, sr), n / 2, 8192, sr), hzOf (64));
+        std::printf ("     a singer 30 cents flat: the copy %+.1f cents from E4\n", got);
+        CHECK (std::abs (got) < 6.0);
+    }
+
+    /* Humanize: each copy its own singer -- later than the voice by its own
+       few milliseconds, its own tuning, and still on its note. */
+    {
+        Harmony::Settings hu = only; hu.humanize = 1.0f;
+        const auto voice = sing (220.0, n, sr);
+        const auto exact = harmonise (voice, { 64 }, 0, n, only, sr);
+        const auto human = harmonise (voice, { 64 }, 0, n, hu, sr);
+        // When each first sounds
+        auto onset = [&] (const std::vector<float>& x) { for (int i = 0; i < n; ++i) if (std::abs (x[(size_t) i]) > 0.02f) return i; return n; };
+        const double lateMs = 1000.0 * (onset (human) - onset (exact)) / sr;
+        const double got = centsOff (pitchOf (human, n / 2, 8192, sr), hzOf (64));
+        std::printf ("     humanized: comes in %.1f ms later, %+.1f cents from E4\n", lateMs, got);
+        CHECK (lateMs > 5.0 && lateMs < 60.0);
+        CHECK (std::abs (got) < 15.0);
+        CHECK (rmsDb (human, n / 2, 8192) > rmsDb (exact, n / 2, 8192) - 3.0);
+    }
+
+    // The detector: the note sung, its latency, and a voice with vibrato followed
+    {
+        Harmony h;
+        const auto voice = sing (196.0, n, sr, 30.0);
+        harmonise (voice, { 67 + 4 }, 0, n, only, sr, &h);
+        CHECK (std::abs (centsOff (h.detectedHz(), 196.0)) < 40.0);
+        std::printf ("     latency %d samples (%.1f ms)\n", h.latencySamples(), 1000.0 * h.latencySamples() / sr);
+        CHECK (h.latencySamples() > 0 && h.latencySamples() < (int) (sr * 0.045));
+    }
+
+    // A chord: three keys, three copies; the singer's own voice unchanged and undelayed
+    {
+        const auto voice = sing (220.0, n, sr);
+        Harmony h;
+        Harmony::Settings s; s.harmonyGain = 0.7f; s.dryGain = 1.0f;
+        std::vector<float> outL (voice.size()), outR (voice.size());
+        h.prepare (sr);
+        for (int at = 0; at < n; at += 256)
+        {
+            MidiBuffer midi;
+            if (at == 0) for (int k : { 60, 64, 67 }) midi.addEvent (MidiMessage::noteOn (1, k, (uint8) 100), 0);
+            h.process (voice.data() + at, nullptr, midi, outL.data() + at, outR.data() + at, jmin (256, n - at), s);
+        }
+        CHECK (h.voicesSounding() == 3);
+        // Dry alone, keys up: the voice comes through sample for sample
+        Harmony dryOnly; dryOnly.prepare (sr);
+        std::vector<float> dl (voice.size()), dr (voice.size());
+        for (int at = 0; at < n; at += 256)
+            dryOnly.process (voice.data() + at, nullptr, {}, dl.data() + at, dr.data() + at, jmin (256, n - at), s);
+        double worst = 0; for (int i = 0; i < n; ++i) worst = jmax (worst, (double) std::abs (0.5f * (dl[(size_t) i] + dr[(size_t) i]) - voice[(size_t) i]));
+        std::printf ("     with no keys held the voice comes out within %.6f of itself\n", worst);
+        CHECK (worst < 0.02);
+        CHECK (dryOnly.voicesSounding() == 0);
+    }
+
+    // Keys let go: the copies fade within 100 ms, unless the last chord is held
+    {
+        const auto voice = sing (220.0, n, sr);
+        const int upAt = n / 2;
+        const auto out = harmonise (voice, { 64 }, 0, upAt, only, sr);
+        const double before = rmsDb (out, upAt - 8192, 8192), after = rmsDb (out, upAt + (int) (0.15 * sr), 8192);
+        std::printf ("     keys up: %.1f dB before, %.1f dB 150 ms after\n", before, after);
+        CHECK (after < before - 40.0);
+        Harmony::Settings hold = only; hold.holdLastChord = true;
+        const auto held = harmonise (voice, { 64 }, 0, upAt, hold, sr);
+        CHECK (rmsDb (held, upAt + (int) (0.15 * sr), 8192) > before - 3.0);
+        CHECK (std::abs (centsOff (pitchOf (held, upAt + (int) (0.3 * sr), 8192, sr), hzOf (64))) < 15.0);
+    }
+
+    // Harmony notes from the chord held: the voice on A3 with C major held
+    {
+        const auto voice = sing (hzOf (64), n, sr);        // singing E4
+        Harmony::Settings s = only; s.mode = Harmony::oneAbove;
+        const auto out = harmonise (voice, { 48, 52, 55 }, 0, n, s, sr);   // C major, low: the copy is G4, the chord note above E
+        const double got = pitchOf (out, n / 2, 8192, sr);
+        std::printf ("     sung E4 over C major, one above: %.1f Hz (G4 is %.1f)\n", got, hzOf (67));
+        CHECK (std::abs (centsOff (got, hzOf (67))) < 15.0);
+        s.mode = Harmony::oneBelow;
+        const double below = pitchOf (harmonise (voice, { 48, 52, 55 }, 0, n, s, sr), n / 2, 8192, sr);
+        std::printf ("     one below: %.1f Hz (C4 is %.1f)\n", below, hzOf (60));
+        CHECK (std::abs (centsOff (below, hzOf (60))) < 15.0);
+    }
+
+    // Silence and noise: nothing made up, nothing blows up
+    {
+        std::vector<float> quiet ((size_t) n, 0.0f), hiss ((size_t) n);
+        Random r (3); for (auto& v : hiss) v = 0.1f * (r.nextFloat() * 2 - 1);
+        const auto a = harmonise (quiet, { 60, 64 }, 0, n, only, sr);
+        const auto b = harmonise (hiss, { 60, 64 }, 0, n, only, sr);
+        float pa = 0, pb = 0; bool finite = true;
+        for (int i = 0; i < n; ++i) { pa = jmax (pa, std::abs (a[(size_t) i])); pb = jmax (pb, std::abs (b[(size_t) i])); finite = finite && std::isfinite (b[(size_t) i]); }
+        std::printf ("     silence in: peak %.6f out; noise at -26 dB in: peak %.3f out\n", pa, pb);
+        CHECK (pa < 1e-6f && finite && pb < 0.5f);
+    }
+
+    // The words: an "s" after a sung note is in the copies too, quieter and only its hiss; noise long after a word is not
+    {
+        auto voice = sing (220.0, n, sr);
+        Random r (5);
+        const int sAt = (int) (0.6 * sr), sLen = (int) (0.12 * sr), lateAt = (int) (1.4 * sr);
+        for (int i = sAt; i < n; ++i) voice[(size_t) i] = 0.0f;
+        for (int i = 0; i < sLen; ++i) { voice[(size_t) (sAt + i)] = 0.1f * (r.nextFloat() * 2 - 1); voice[(size_t) (lateAt + i)] = 0.1f * (r.nextFloat() * 2 - 1); }
+        const auto out = harmonise (voice, { 60, 64 }, 0, n, only, sr);
+        const int lat = (int) (0.045 * sr);
+        const double in1 = rmsDb (voice, sAt + sLen / 4, sLen / 2), s1 = rmsDb (out, sAt + lat + sLen / 4, sLen / 2), s2 = rmsDb (out, lateAt + lat + sLen / 4, sLen / 2);
+        std::printf ("     an s after a sung note: %.1f dB in the voice, %.1f dB in the copies; the same hiss 0.7 s after the word: %.1f dB\n", in1, s1, s2);
+        CHECK (s1 > in1 - 20.0 && s1 < in1 - 2.0 && s2 < -80.0);
+    }
+
+    // The vocoder: the voice's shape on the keys held, nothing without keys
+    {
+        const auto voice = sing (150.0, n, sr);
+        Vocoder v; v.prepare (sr);
+        Vocoder::Settings s;
+        std::vector<float> outL (voice.size()), outR (voice.size());
+        for (int at = 0; at < n; at += 256)
+        {
+            MidiBuffer midi;
+            if (at == 256 * 40) midi.addEvent (MidiMessage::noteOn (1, 57, (uint8) 100), 0);
+            if (at == 256 * 300) midi.addEvent (MidiMessage::noteOff (1, 57), 0);
+            v.process (voice.data() + at, nullptr, midi, outL.data() + at, outR.data() + at, jmin (256, n - at), s);
+        }
+        std::vector<float> mono (voice.size());
+        for (size_t i = 0; i < mono.size(); ++i) mono[i] = 0.5f * (outL[i] + outR[i]);
+        const double before = rmsDb (mono, 256 * 10, 4096), during = rmsDb (mono, 256 * 150, 8192), after = rmsDb (mono, 256 * 320, 8192);
+        const double got = pitchOf (mono, 256 * 150, 8192, sr), voiceDb = rmsDb (voice, 256 * 150, 8192);
+        std::printf ("     vocoder: %.1f dB before the key, %.1f dB with it (voice %.1f dB), %.1f dB after; heard %.1f Hz on A3 (%.1f)\n",
+                     before, during, voiceDb, after, got, hzOf (57));
+        CHECK (std::abs (centsOff (got, hzOf (57))) < 15.0);
+        CHECK (during > voiceDb - 4.0 && during < voiceDb + 4.0);      // as loud as the voice it came from
+        CHECK (before < during - 20.0 && after < during - 20.0);     // only the voice's hiss without keys
+        // And silent with no voice at all
+        Vocoder q; q.prepare (sr);
+        std::vector<float> z (4096, 0.0f), ql (4096), qr (4096);
+        for (int at = 0; at < 4096; at += 256)
+        {
+            MidiBuffer midi; if (at == 0) midi.addEvent (MidiMessage::noteOn (1, 60, (uint8) 100), 0);
+            q.process (z.data() + at, nullptr, midi, ql.data() + at, qr.data() + at, 256, s);
+        }
+        float peak = 0; for (int i = 2048; i < 4096; ++i) peak = jmax (peak, std::abs (ql[(size_t) i]));
+        std::printf ("     vocoder with a key and no voice: peak %.6f\n", peak);
+        CHECK (peak < 0.003f);
+    }
+
+    // In the engine: a microphone input with the Vocoder, hearing the first input's keys
+    {
+        const File scratch = File::getSpecialLocation (File::tempDirectory).getChildFile ("StageRigVoiceFxTest-" + String (Time::currentTimeMillis()));
+        scratch.createDirectory();
+        struct Cleanup { File d; ~Cleanup() { d.deleteRecursively(); } } cleanup { scratch };
+        PropertiesFile::Options opts;
+        opts.applicationName = "StageRigVoiceFxTest";
+        opts.filenameSuffix = "settings";
+        PropertiesFile settings (scratch.getChildFile ("test.settings"), opts);
+        PluginHost host (settings);
+        Engine engine (host, settings, /*startAudioDevice*/ false);
+        auto settle = [&engine] { pump (30); for (const auto t0 = Time::getMillisecondCounterHiRes(); engine.hasPendingLoads() && Time::getMillisecondCounterHiRes() - t0 < 60000.0;) pump (20); };
+        const int mic = engine.addInput ("Vocal mic", InputDef::Kind::audio);
+        engine.setInputAudioChannels (mic, 0, -1);
+        String error;
+        CHECK (engine.addEffect (mic, 0, -1, BuiltInEffectsFormat::describe ("stagerig:vocoder"), error));
+        settle();
+        const auto keyboard = engine.getSetup().inputs[0].name;
+        CHECK (! engine.getSetup().inputs[0].isAudio());
+        const double esr = engine.getSampleRate() > 0 ? engine.getSampleRate() : 48000.0;
+        const auto voice = sing (150.0, (int) esr * 3, esr);
+        int at = 0;
+        std::vector<float> got;
+        auto play = [&] (int blocks)
+        {
+            AudioBuffer<float> outBuf (2, kBlock);
+            for (int b = 0; b < blocks && at + kBlock <= (int) voice.size(); ++b, at += kBlock)
+            {
+                const float* inp[1] = { voice.data() + at };
+                outBuf.clear();
+                engine.renderBlockForTesting (inp, 1, outBuf.getArrayOfWritePointers(), 2, kBlock);
+                for (int i = 0; i < kBlock; ++i) got.push_back (0.5f * (outBuf.getSample (0, i) + outBuf.getSample (1, i)));
+            }
+        };
+        // Not hearing the keyboard yet: a key does nothing
+        engine.injectMidi (0, MidiMessage::noteOn (1, 57, (uint8) 100));
+        play (20);
+        const double deaf = rmsDb (got, (int) got.size() - 8 * kBlock, 8 * kBlock);
+        engine.injectMidi (0, MidiMessage::noteOff (1, 57));
+        engine.setInputNotesFrom (mic, keyboard);
+        CHECK (engine.getSetup().inputs[(size_t) mic].notesFromName == keyboard);
+        play (4);
+        engine.injectMidi (0, MidiMessage::noteOn (1, 57, (uint8) 100));
+        play (30);
+        const double hearing = rmsDb (got, (int) got.size() - 16 * kBlock, 16 * kBlock);
+        const double pitch = pitchOf (got, (int) got.size() - 16 * kBlock - 1000, 8192, esr);
+        std::printf ("     in the engine: %.1f dB before it hears the keyboard, %.1f dB after, at %.1f Hz (A3 %.1f)\n", deaf, hearing, pitch, hzOf (57));
+        CHECK (deaf < hearing - 20.0);
+        CHECK (std::abs (centsOff (pitch, hzOf (57))) < 15.0);
+        // Renamed, it is still heard; kept in the setup's file
+        engine.setInputName (0, "Upper keys");
+        CHECK (engine.getSetup().inputs[(size_t) mic].notesFromName == "Upper keys");
+        CHECK (InputDef::fromVar (engine.getSetup().inputs[(size_t) mic].toVar()).notesFromName == "Upper keys");
+        play (10);
+        CHECK (rmsDb (got, (int) got.size() - 8 * kBlock, 8 * kBlock) > hearing - 3.0);
+        engine.injectMidi (0, MidiMessage::noteOff (1, 57));
+        play (20);
+        const double after = rmsDb (got, (int) got.size() - 8 * kBlock, 8 * kBlock);
+        std::printf ("     key let go: %.1f dB\n", after);
+        CHECK (after < hearing - 20.0);
+
+        /* Following a guitar: a second audio input, on the interface's other
+           channel, strums A minor; the microphone follows it and the vocoder
+           sounds A, C and E with no key touched. */
+        const int gtrIn = engine.addInput ("Guitar", InputDef::Kind::audio);
+        engine.setInputAudioChannels (gtrIn, 1, -1);
+        settle();
+        CHECK (engine.chordHeard (gtrIn).isEmpty());                  // nobody follows it yet: it is not listened to
+        engine.setInputNotesFrom (mic, "Guitar");
+        CHECK (InputDef::fromVar (engine.getSetup().inputs[(size_t) mic].toVar()).notesFromName == "Guitar");
+        const int gn = (int) (esr * 4.0);
+        const auto strummed = guitarfx::play ({ { 0.3, { 45, 52, 57, 60, 64 } } }, 3.0, gn, esr);
+        const auto sung = sing (150.0, gn, esr);
+        std::vector<float> mix;
+        String chordAt2;
+        {
+            AudioBuffer<float> outBuf (2, kBlock);
+            for (int a = 0; a + kBlock <= gn; a += kBlock)
+            {
+                const float* inp[2] = { sung.data() + a, strummed.data() + a };
+                outBuf.clear();
+                engine.renderBlockForTesting (inp, 2, outBuf.getArrayOfWritePointers(), 2, kBlock);
+                // The guitar is heard too, on its own input: the vocoder is what is left when it is taken away
+                for (int i = 0; i < kBlock; ++i) mix.push_back (0.5f * (outBuf.getSample (0, i) + outBuf.getSample (1, i)) - strummed[(size_t) (a + i)]);
+                if (a <= (int) (esr * 2.0) && a + kBlock > (int) (esr * 2.0)) chordAt2 = engine.chordHeard (gtrIn);
+            }
+        }
+        const int from = (int) (esr * 1.5), len = 16384;
+        auto partial = [&] (double hz)
+        {
+            double re = 0, im = 0;
+            for (int i = 0; i < len; ++i) { const double w = 0.5 - 0.5 * std::cos (MathConstants<double>::twoPi * i / len), ph = MathConstants<double>::twoPi * hz * i / esr;
+                                            re += w * mix[(size_t) (from + i)] * std::cos (ph); im += w * mix[(size_t) (from + i)] * std::sin (ph); }
+            return 20.0 * std::log10 (std::sqrt (re * re + im * im) / len + 1e-12);
+        };
+        const double a4 = partial (hzOf (69)), c5 = partial (hzOf (72)), e5 = partial (hzOf (76)), off = jmax (partial (hzOf (70)), partial (hzOf (74)), partial (hzOf (77)));
+        std::printf ("     following a guitar: heard %s; the vocoder's A4 %.0f, C5 %.0f, E5 %.0f dB, notes not in the chord %.0f dB; before the strum %.1f dB\n",
+                     chordAt2.toRawUTF8(), a4, c5, e5, off, rmsDb (mix, 0, (int) (esr * 0.25)));
+        CHECK (chordAt2 == "Am");
+        CHECK (jmin (a4, c5, e5) > off + 12.0);
+        CHECK (rmsDb (mix, 0, (int) (esr * 0.25)) < rmsDb (mix, from, len) - 20.0);       // no chord yet: the vocoder silent
+        // The guitar quiet: the chord let go, the vocoder silent again
+        CHECK (engine.chordHeard (gtrIn).isEmpty());
+        CHECK (rmsDb (mix, gn - 8 * kBlock, 4 * kBlock) < rmsDb (mix, from, len) - 20.0);
+        // The guitar's input taken away: the microphone follows nothing, and nothing is left hanging
+        engine.removeInput (gtrIn);
+        play (4);
+        CHECK (rmsDb (got, (int) got.size() - 2 * kBlock, 2 * kBlock) < hearing - 20.0);
+    }
+
+    // The format: described, made, and its settings kept
+    {
+        BuiltInEffectsFormat f;
+        const auto d = BuiltInEffectsFormat::describe ("stagerig:harmony");
+        CHECK (d.name == "Harmony" && BuiltInEffectsFormat::isBuiltIn (d) && d.fileOrIdentifier == "stagerig:harmony");
+        CHECK (BuiltInEffectsFormat::describe ("Vocoder").fileOrIdentifier == "stagerig:vocoder");
+        CHECK (BuiltInEffectsFormat::describe ("nothing").name.isEmpty());
+        String error;
+        auto p = BuiltInEffectsFormat::createInstance (d, sr, 256, error);
+        CHECK (p != nullptr && error.isEmpty());
+        if (p != nullptr)
+        {
+            auto params = p->getParameters();
+            CHECK (params.size() == 7);
+            params[0]->setValueNotifyingHost (1.0f);       // the last harmony mode
+            params[1]->setValueNotifyingHost (0.25f);
+            MemoryBlock state; p->getStateInformation (state);
+            auto q = BuiltInEffectsFormat::createInstance (d, sr, 256, error);
+            q->setStateInformation (state.getData(), (int) state.getSize());
+            CHECK (std::abs (q->getParameters()[0]->getValue() - 1.0f) < 1e-4f && std::abs (q->getParameters()[1]->getValue() - 0.25f) < 1e-3f);
+            // As a plugin, in blocks, with the keys as MIDI
+            p->prepareToPlay (sr, 256);
+            params[0]->setValueNotifyingHost (0.0f);
+            const auto voice = sing (220.0, n, sr);
+            AudioBuffer<float> buf (2, 256);
+            std::vector<float> out ((size_t) n);
+            for (int at = 0; at + 256 <= n; at += 256)
+            {
+                for (int c = 0; c < 2; ++c) buf.copyFrom (c, 0, voice.data() + at, 256);
+                MidiBuffer midi; if (at == 0) midi.addEvent (MidiMessage::noteOn (1, 64, (uint8) 100), 0);
+                p->processBlock (buf, midi);
+                CHECK (midi.isEmpty() || at > 0);
+                for (int i = 0; i < 256; ++i) out[(size_t) (at + i)] = 0.5f * (buf.getSample (0, i) + buf.getSample (1, i));
+            }
+            CHECK (p->getLatencySamples() == 0);       // the voice is not held back: only the copies come late
+            float peak = 0; for (auto v : out) peak = jmax (peak, std::abs (v));
+            std::printf ("     as a plugin: peak %.3f\n", peak);
+            CHECK (peak > 0.1f && peak < 1.0f);
+        }
+        auto vd = BuiltInEffectsFormat::describe ("stagerig:vocoder");
+        auto v = BuiltInEffectsFormat::createInstance (vd, sr, 256, error);
+        CHECK (v != nullptr && v->getParameters().size() == 5 && v->acceptsMidi());
+        OwnedArray<PluginDescription> found;
+        f.findAllTypesForFile (found, "stagerig:vocoder");
+        CHECK (found.size() == 1 && found[0]->name == "Vocoder");
+    }
 }
 
 int main()
@@ -3052,9 +4179,31 @@ int main()
         return exportSounds (String (n));
     if (const char* n = std::getenv ("STAGERIG_TEST_OPEN_SETUP"); n != nullptr && *n != 0)
         return openSetup (String (n));
+    if (const char* n = std::getenv ("STAGERIG_TEST_CHORD_FILE"); n != nullptr && *n != 0)
+    {
+        const int rc = chordsInFile (File (String (n)));
+        std::fflush (stdout);
+        std::_Exit (rc);
+    }
+    if (const char* n = std::getenv ("STAGERIG_TEST_VOICEFX_FILE"); n != nullptr && *n != 0)
+    {
+        const char* o = std::getenv ("STAGERIG_TEST_VOICEFX_OUT");
+        const int rc = voiceEffectsOnFile (File (String (n)), o != nullptr && *o != 0 ? File (String (o)) : File());
+        std::fflush (stdout);
+        std::_Exit (rc);
+    }
+    if (const char* n = std::getenv ("STAGERIG_TEST_VOICEFX"); n != nullptr && *n != 0)
+    {
+        testChordFollow();
+        testVoiceEffects();
+        std::printf (failures == 0 ? "EngineTest: voice effect checks passed\n" : "EngineTest: %d failure(s)\n", failures);
+        std::fflush (stdout);
+        std::_Exit (failures == 0 ? 0 : 1);
+    }
     if (const char* n = std::getenv ("STAGERIG_TEST_VOICE"); n != nullptr && *n != 0)
     {
         testVoice();
+        testVoiceSection();
         std::printf (failures == 0 ? "EngineTest: voice checks passed\n" : "EngineTest: %d failure(s)\n", failures);
         std::fflush (stdout);
         std::_Exit (failures == 0 ? 0 : 1);
@@ -3084,6 +4233,8 @@ int main()
     testSoundBrowser();
     testSoundIndex();
     testClapPresets();
+    testChordFollow();
+    testVoiceEffects();
     testDw8000Banks (scratchDir);
     TemporaryFile settingsTmp (scratchDir.getChildFile ("test.settings"));
     PropertiesFile::Options opts;
@@ -6847,6 +7998,7 @@ int main()
             std::printf ("     chords read and named: %s\n", MidiFx::describe (dd).toRawUTF8());
         }
         testVoice();
+        testVoiceSection();
         // Humanize: every note lands within the window, never early; its off follows by the note's own length; velocity stays within the band.
         {
             EffectDef d; d.kind = EffectDef::Kind::humanize; d.humanTimingMs = 25; d.humanVelocity = 10;

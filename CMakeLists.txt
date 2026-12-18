@@ -146,6 +146,7 @@ target_sources(StageRig PRIVATE
     Source/RemoteServer.cpp Source/Charts.cpp Source/Notation.cpp Source/NotationPaint.cpp
     Source/TabPages.cpp Source/Hotspot.cpp Source/QrCode.cpp Source/PluginView.cpp
     Source/Engine.cpp
+    Source/ChordFollow.cpp
     Source/SongPlayer.cpp
     Source/GmSynth.cpp
     Source/SfzSynth.cpp
@@ -159,6 +160,7 @@ target_sources(StageRig PRIVATE
     Source/PluginInstallScan.cpp
     Source/DecentSampler.cpp
     Source/SamplerPluginFormat.cpp
+    Source/VoiceEffects.cpp
     Source/MidiEditor.cpp
     Source/GmMixer.cpp
     Source/PatchDialog.cpp
@@ -290,6 +292,7 @@ target_sources(StageRigPluginHost PRIVATE
     Source/FileHandleLimit.cpp
     Source/ClapPluginFormat.cpp
     Source/SamplerPluginFormat.cpp
+    Source/VoiceEffects.cpp
     Source/SfzSynth.cpp
     Source/DecentSampler.cpp
     Source/Ipc/Protocol.cpp)
@@ -377,7 +380,7 @@ add_test(NAME LibraryTest COMMAND LibraryTest)
 
 juce_add_console_app(RemoteTest PRODUCT_NAME "RemoteTest")
 target_sources(RemoteTest PRIVATE Tests/RemoteTest.cpp Source/Notation.cpp Source/NotationPaint.cpp
-    Source/TabPages.cpp Source/Recorder.cpp Source/Stretch.cpp Source/MidiFx.cpp Source/RemoteServer.cpp Source/LowLatency.cpp Source/DeviceReservation.cpp Source/Charts.cpp Source/Hotspot.cpp Source/QrCode.cpp Source/PluginView.cpp Source/PluginView.cpp Source/QrCode.cpp Source/Model.cpp Source/ClapPluginFormat.cpp Source/PluginHost.cpp Source/SoundsPacks.cpp Source/PluginId.cpp Source/PluginScanner.cpp Source/PluginIcons.cpp Source/MappingSuggestions.cpp Source/Ipc/Protocol.cpp Source/RemotePlugin.cpp Source/Engine.cpp Source/SongPlayer.cpp Source/GmSynth.cpp Source/MidiEditor.cpp Source/GmMixer.cpp Source/MidiOuts.cpp Source/Midi2Inputs.cpp Source/PropertyExchange.cpp Source/ControlMaps.cpp Source/Surfaces.cpp)
+    Source/TabPages.cpp Source/Recorder.cpp Source/Stretch.cpp Source/MidiFx.cpp Source/RemoteServer.cpp Source/LowLatency.cpp Source/DeviceReservation.cpp Source/Charts.cpp Source/Hotspot.cpp Source/QrCode.cpp Source/PluginView.cpp Source/PluginView.cpp Source/QrCode.cpp Source/Model.cpp Source/ClapPluginFormat.cpp Source/PluginHost.cpp Source/VoiceEffects.cpp Source/SoundsPacks.cpp Source/PluginId.cpp Source/PluginScanner.cpp Source/PluginIcons.cpp Source/MappingSuggestions.cpp Source/Ipc/Protocol.cpp Source/RemotePlugin.cpp Source/Engine.cpp Source/ChordFollow.cpp Source/SongPlayer.cpp Source/GmSynth.cpp Source/MidiEditor.cpp Source/GmMixer.cpp Source/MidiOuts.cpp Source/Midi2Inputs.cpp Source/PropertyExchange.cpp Source/ControlMaps.cpp Source/Surfaces.cpp)
 target_include_directories(RemoteTest PRIVATE Source)
 target_compile_definitions(RemoteTest PRIVATE
     STAGERIG_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/Tests/data"
@@ -388,14 +391,14 @@ target_link_libraries(RemoteTest PRIVATE
     ClapHeaders Ableton::Link
     StageRigAssets
     juce::juce_audio_basics juce::juce_audio_devices juce::juce_midi_ci juce::juce_audio_formats
-    juce::juce_audio_processors juce::juce_audio_utils
+    juce::juce_audio_processors juce::juce_audio_utils juce::juce_dsp
     juce::juce_core juce::juce_data_structures juce::juce_events
     juce::juce_graphics juce::juce_gui_basics juce::juce_gui_extra
     juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 add_test(NAME RemoteTest COMMAND RemoteTest)
 
 juce_add_console_app(EngineTest PRODUCT_NAME "EngineTest")
-target_sources(EngineTest PRIVATE Tests/EngineTest.cpp Source/SongFiles.cpp Source/SongFileWindows.cpp Source/PluginWatch.cpp Source/PluginId.cpp Source/Charts.cpp Source/TempoDetect.cpp Source/Recorder.cpp Source/Stretch.cpp Source/MidiFx.cpp Source/QrCode.cpp Source/LowLatency.cpp Source/DeviceReservation.cpp Source/Model.cpp Source/ClapPluginFormat.cpp Source/PluginHost.cpp Source/SoundsPacks.cpp Source/PluginScanner.cpp Source/PluginIcons.cpp Source/MappingSuggestions.cpp Source/Ipc/Protocol.cpp Source/RemotePlugin.cpp Source/Engine.cpp Source/Loudness.cpp Source/SongPlayer.cpp Source/GmSynth.cpp Source/SfzSynth.cpp Source/SoundFiles.cpp Source/SoundIndex.cpp Source/DecentSampler.cpp Source/SamplerPluginFormat.cpp Source/MidiEditor.cpp Source/GmMixer.cpp Source/MidiOuts.cpp Source/Midi2Inputs.cpp Source/PropertyExchange.cpp Source/ControlMaps.cpp Source/Surfaces.cpp)
+target_sources(EngineTest PRIVATE Tests/EngineTest.cpp Source/SongFiles.cpp Source/SongFileWindows.cpp Source/PluginWatch.cpp Source/PluginId.cpp Source/Charts.cpp Source/TempoDetect.cpp Source/Recorder.cpp Source/Stretch.cpp Source/MidiFx.cpp Source/QrCode.cpp Source/LowLatency.cpp Source/DeviceReservation.cpp Source/Model.cpp Source/ClapPluginFormat.cpp Source/PluginHost.cpp Source/SoundsPacks.cpp Source/PluginScanner.cpp Source/PluginIcons.cpp Source/MappingSuggestions.cpp Source/Ipc/Protocol.cpp Source/RemotePlugin.cpp Source/Engine.cpp Source/ChordFollow.cpp Source/Loudness.cpp Source/SongPlayer.cpp Source/GmSynth.cpp Source/SfzSynth.cpp Source/SoundFiles.cpp Source/SoundIndex.cpp Source/DecentSampler.cpp Source/SamplerPluginFormat.cpp Source/VoiceEffects.cpp Source/MidiEditor.cpp Source/GmMixer.cpp Source/MidiOuts.cpp Source/Midi2Inputs.cpp Source/PropertyExchange.cpp Source/ControlMaps.cpp Source/Surfaces.cpp)
 target_include_directories(EngineTest PRIVATE Source)
 target_compile_definitions(EngineTest PRIVATE
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_ALSA=1 JUCE_JACK=0 JUCE_MODAL_LOOPS_PERMITTED=1

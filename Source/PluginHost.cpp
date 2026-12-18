@@ -1,4 +1,5 @@
 #include "PluginHost.h"
+#include "VoiceEffects.h"
 #include "PluginId.h"
 #include "SoundsPacks.h"
 #include <cstdlib>
@@ -52,6 +53,8 @@ PluginHost::PluginHost (PropertiesFile& s) : settings (s)
     addDefaultFormatsToManager (formatManager);
     // JUCE has no CLAP format; ours goes alongside its own.
     formatManager.addFormat (new ClapPluginFormat());
+    // StageRig's own effects for a singer (VoiceEffects.h): never scanned, always here.
+    formatManager.addFormat (new BuiltInEffectsFormat());
 
     deadMansPedal = settings.getFile().getSiblingFile ("RecentlyCrashedPluginsList");
     templates = std::make_unique<MappingTemplates> (settings.getFile().getSiblingFile ("mapping-templates.json"));

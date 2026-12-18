@@ -1,4 +1,5 @@
 #include "SoundFiles.h"
+#include "VoiceEffects.h"
 #include "ClapPluginFormat.h"
 #include "PluginId.h"
 #include "PluginHost.h"
@@ -88,6 +89,14 @@ bool SoundFiles::findPlugin (PluginDescription& d, const File& settingsFolder, P
         if (f == File()) return false;
         d = SamplerPluginFormat::describe (f);
         if (standIn != nullptr) *standIn = s + " plays in place of " + wanted;
+        return true;
+    }
+    if (BuiltInEffectsFormat::isBuiltIn (d))
+    {
+        // Harmony, Vocoder: part of StageRig, on every computer
+        const auto b = BuiltInEffectsFormat::describe (d.fileOrIdentifier.isNotEmpty() ? d.fileOrIdentifier : d.name);
+        if (b.name.isEmpty()) return false;
+        d = b;
         return true;
     }
     const auto types = host.getKnownPlugins().getTypes();
