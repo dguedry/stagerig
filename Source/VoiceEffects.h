@@ -81,9 +81,10 @@ public:
         float dryGain = 1.0f;        // the singer's own voice
         float spread = 0.5f;         // 0: every copy in the middle .. 1: wide
         bool holdLastChord = false;  // the copies keep to the last chord after the keys are let go
-        /* 1: each copy carries the singer's own quick movements -- vibrato,
-           a scoop into the note -- on top of its note, as a second singer
-           following would. 0: every copy exactly on its note. */
+        /* 1: each copy moves with the singer -- vibrato, a scoop into the
+           note, and where they sit on it, a touch sharp or flat -- so it stays
+           a true interval from them, as a second singer listening would.
+           0: every copy exactly on its note. */
         float follow = 1.0f;
         /* 0..1: each copy its own singer -- a little late, its own slow
            drift and tuning, its own vocal tract (formants), its own attack. */
@@ -99,6 +100,8 @@ public:
     float detectedHz() const            { return voiced ? (float) (sampleRate / period) : 0.0f; }
     int latencySamples() const          { return latency; }
     int voicesSounding() const;
+    int heardNoteNow() const            { return heardNote; }
+    double sungNoteNow() const          { return sungNote; }
 
 private:
     void detect();
@@ -118,7 +121,16 @@ private:
     int sinceDetect = 0;
     bool voiced = false;
     double period = 480.0;             // in samples at the full rate
-    double sungNote = 60.0;            // smoothed: what the chord modes harmonise against, steady through vibrato
+    double sungNote = 60.0;            // smoothed: steady through vibrato
+    /* The note the singer means, as a second singer would hear it: the chord's
+       note nearest, kept until the voice has clearly gone to another -- not
+       whatever semitone a scoop or a flat moment happens to pass. The copies
+       harmonise against it, and carry the singer's movement from it (heardRef,
+       which glides to it so that a new note never makes a copy jump). */
+    int heardNote = -1;
+    double heardRef = 60.0;
+    double heardFor = 0.0;             // seconds since the singer came in: the first reading of a note is often a scoop
+    double voicedFor = 0.0;
     int unvoicedRun = 0;
 
     // Low pass for finding the pitch and its periods: two biquads at 900 Hz
@@ -148,6 +160,7 @@ private:
         double cents = 0.0;            // each a little off the others, as singers are
         // Humanize: each its own singer
         double delay = 0.0;            // samples later than the voice
+        double lateness = 1.0;         // this word's share of its usual lateness: a singer is never as late twice
         double formant = 1.0;          // its vocal tract, against the singer's
         double drift = 0.0, driftTarget = 0.0, driftTimer = 0.0;   // cents, wandering slowly
         double vibPhase = 0.0, vibRate = 5.5;

@@ -3451,6 +3451,68 @@ namespace voicefx
     }
 }
 
+/** STAGERIG_TEST_HARMONY_RENDER=<voice.wav>: Harmony on a recording, written to
+    STAGERIG_TEST_HARMONY_OUT (stereo wav), to measure and listen to. The chords:
+    STAGERIG_TEST_HARMONY_EVENTS=<text: "seconds key on|off" a line>, or
+    STAGERIG_TEST_HARMONY_GUITAR=<wav at the voice's rate> heard as a guitar.
+    STAGERIG_TEST_HARMONY_SET="mode=1 follow=1 humanize=0.5 dry=0 gain=1 spread=0". */
+static int harmonyRender (const File& wav)
+{
+    AudioFormatManager fm; fm.registerBasicFormats();
+    std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (wav));
+    if (r == nullptr) { std::printf ("cannot read %s\n", wav.getFullPathName().toRawUTF8()); return 1; }
+    const double sr = r->sampleRate;
+    const int n = (int) jmin<int64> (r->lengthInSamples, (int64) (sr * 120)) / 256 * 256;
+    AudioBuffer<float> buf ((int) r->numChannels, n);
+    r->read (&buf, 0, n, 0, true, true);
+    Harmony::Settings s;
+    for (auto kv : StringArray::fromTokens (String (std::getenv ("STAGERIG_TEST_HARMONY_SET") != nullptr ? std::getenv ("STAGERIG_TEST_HARMONY_SET") : ""), " ", ""))
+    {
+        const auto k = kv.upToFirstOccurrenceOf ("=", false, false); const float v = kv.fromFirstOccurrenceOf ("=", false, false).getFloatValue();
+        if (k == "mode") s.mode = (int) v; else if (k == "follow") s.follow = v; else if (k == "humanize") s.humanize = v;
+        else if (k == "dry") s.dryGain = v; else if (k == "gain") s.harmonyGain = v; else if (k == "spread") s.spread = v;
+        else if (k == "hold") s.holdLastChord = v > 0.5f;
+    }
+    struct Ev { int at; int key; bool on; };
+    std::vector<Ev> evs;
+    if (const char* e = std::getenv ("STAGERIG_TEST_HARMONY_EVENTS"); e != nullptr && *e != 0)
+        for (auto line : StringArray::fromLines (File (String (e)).loadFileAsString()))
+        {
+            auto t = StringArray::fromTokens (line.trim(), " ", "");
+            if (t.size() >= 3) evs.push_back ({ (int) (t[0].getDoubleValue() * sr), t[1].getIntValue(), t[2] == "on" });
+        }
+    std::unique_ptr<AudioBuffer<float>> guitar;
+    if (const char* g = std::getenv ("STAGERIG_TEST_HARMONY_GUITAR"); g != nullptr && *g != 0)
+        if (std::unique_ptr<AudioFormatReader> gr (fm.createReaderFor (File (String (g)))); gr != nullptr)
+        {
+            guitar = std::make_unique<AudioBuffer<float>> ((int) gr->numChannels, n);
+            guitar->clear();
+            gr->read (guitar.get(), 0, (int) jmin<int64> (n, gr->lengthInSamples), 0, true, true);
+        }
+    Harmony h; h.prepare (sr);
+    ChordFollow cf; cf.prepare (sr);
+    AudioBuffer<float> out (2, n);
+    for (int at = 0; at < n; at += 256)
+    {
+        MidiBuffer midi;
+        for (auto& e : evs) if (e.at >= at && e.at < at + 256)
+            midi.addEvent (e.on ? MidiMessage::noteOn (1, e.key, (uint8) 100) : MidiMessage::noteOff (1, e.key), e.at - at);
+        if (guitar != nullptr) cf.process (guitar->getReadPointer (0) + at, nullptr, 256, midi);
+        h.process (buf.getReadPointer (0) + at, nullptr, midi, out.getWritePointer (0) + at, out.getWritePointer (1) + at, 256, s);
+        if (std::getenv ("STAGERIG_TEST_HARMONY_TRACE") != nullptr)
+            std::printf ("%.3f heard %d sung %.2f hz %.1f\n", at / sr, h.heardNoteNow(), h.sungNoteNow(), h.detectedHz());
+    }
+    File f (String (std::getenv ("STAGERIG_TEST_HARMONY_OUT")));
+    f.deleteFile();
+    WavAudioFormat wf;
+    std::unique_ptr<OutputStream> os (f.createOutputStream().release());
+    std::unique_ptr<AudioFormatWriter> w (wf.createWriterFor (os.get(), sr, 2, 24, {}, 0));
+    if (w == nullptr) return 1;
+    os.release();
+    w->writeFromAudioSampleBuffer (out, 0, n);
+    return 0;
+}
+
 /** STAGERIG_TEST_VOICEFX_FILE=<voice.wav>: Harmony on a real recording, one key
     held: how often, where there is a voice, the copy is on the key. With
     STAGERIG_TEST_VOICEFX_OUT=<folder>, what came out is kept as wav files to
@@ -3830,8 +3892,7 @@ static void testVoiceEffects()
     }
 
     /* Following the singer: the copy carries the voice's vibrato -- as deep
-       as the voice's -- around its own note; a singer flat all along is not
-       followed down. */
+       as the voice's -- around its own note. */
     {
         Harmony::Settings fol = only; fol.follow = 1.0f;
         auto spanOf = [&] (const std::vector<float>& x, double wantHz, double& lo, double& hi, double& mean)
@@ -3851,10 +3912,15 @@ static void testVoiceEffects()
         std::printf ("     following: the voice's vibrato %.0f..%+.0f cents, the copy's %.0f..%+.0f around E4 (mean %+.1f)\n", vlo, vhi, clo, chi, cmean);
         CHECK (chi - clo > 0.7 * (vhi - vlo) && chi - clo < 1.3 * (vhi - vlo));
         CHECK (std::abs (cmean) < 6.0);
-        const auto flat = sing (220.0 * std::pow (2.0, -30.0 / 1200.0), n, sr);      // 30 cents flat, all the way
+        /* A singer 30 cents flat all along: a following copy sits with them, a true
+           interval away -- two voices 30 cents apart beat as an out-of-tune unison does;
+           not following, it is on its key. */
+        const auto flat = sing (220.0 * std::pow (2.0, -30.0 / 1200.0), n, sr);
         const double got = centsOff (pitchOf (harmonise (flat, { 64 }, 0, n, fol, sr), n / 2, 8192, sr), hzOf (64));
-        std::printf ("     a singer 30 cents flat: the copy %+.1f cents from E4\n", got);
-        CHECK (std::abs (got) < 6.0);
+        const double pinned = centsOff (pitchOf (harmonise (flat, { 64 }, 0, n, only, sr), n / 2, 8192, sr), hzOf (64));
+        std::printf ("     a singer 30 cents flat: the copy %+.1f cents from E4 following, %+.1f not\n", got, pinned);
+        CHECK (std::abs (got + 30.0) < 6.0);
+        CHECK (std::abs (pinned) < 6.0);
     }
 
     /* Humanize: each copy its own singer -- later than the voice by its own
@@ -4182,6 +4248,12 @@ int main()
     if (const char* n = std::getenv ("STAGERIG_TEST_CHORD_FILE"); n != nullptr && *n != 0)
     {
         const int rc = chordsInFile (File (String (n)));
+        std::fflush (stdout);
+        std::_Exit (rc);
+    }
+    if (const char* n = std::getenv ("STAGERIG_TEST_HARMONY_RENDER"); n != nullptr && *n != 0)
+    {
+        const int rc = harmonyRender (File (String (n)));
         std::fflush (stdout);
         std::_Exit (rc);
     }

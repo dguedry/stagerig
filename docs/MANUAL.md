@@ -1368,24 +1368,25 @@ no delay; the copies come about 30 ms after it. Its settings:
   just below the one you sing), **Two above my note**, **Two below my note**,
   **One above my note**, **One below my note**. These work out the harmony
   from what you sing: hold a C chord and sing E, and **One above my note**
-  sings G.
+  sings G. A chord note sung a little sharp or flat, or reached with a scoop,
+  counts as that note, and a copy is never put a second or less from you.
 - **Harmony level** -- the copies, against your voice (-3 dB to start).
 - **Dry voice** -- your own voice; all the way down, only the copies.
 - **Spread** -- the copies in the middle, or spread left and right.
 - **Hold the last chord** -- the copies stay on the last chord when the keys
   are let go, so you can play a chord, take your hands off and keep singing.
   Off, they fade 60 ms after the keys go up.
-- **Follow my voice** -- at 100 % each copy carries your vibrato, scoops and
-  small inflections on top of its own note, as a second singer following you
-  would; your slow drift off pitch is not copied, so the harmony stays in
-  tune with the chord. At 0 % every copy sits exactly on its note -- the
-  sound of pitch correction.
-- **Humanize** -- each copy its own singer: a few milliseconds late, its own
-  slow wander in tuning, a slightly different voice (its formants moved a
+- **Follow my voice** -- at 100 % each copy moves with you: your vibrato,
+  scoops and small inflections, and where you sit on a note -- a touch sharp
+  or flat -- so it stays a true interval from you and blends, as a second
+  singer listening to you would. At 0 % every copy sits exactly on its note
+  whatever you do -- the sound of pitch correction.
+- **Humanize** -- each copy its own singer: a few milliseconds late, by a
+  different amount each word, its own slow wander in tuning, a slightly different voice (its formants moved a
   little) and its own attack. 0 % makes them all exactly alike.
 
-It hears one voice at a time, from about F2 to B5. Breath and consonants,
-which have no note, are not copied.
+It hears one voice at a time, from about F2 to B5. The consonants of your
+words come through in the copies too; breath with no word near it does not.
 
 **Vocoder** is the robot choir: a synth plays the keys held and your voice
 shapes it, band by band, so the synth says your words. With no keys held it

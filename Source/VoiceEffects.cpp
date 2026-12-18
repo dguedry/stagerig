@@ -104,6 +104,9 @@ void Harmony::reset()
     sinceDetect = 0;
     voiced = false;
     unvoicedRun = 0;
+    heardNote = -1;
+    heardRef = 60.0;
+    heardFor = voicedFor = 0.0;
     period = 480.0;
     marks.clear();
     lastMark = 0;
@@ -187,8 +190,14 @@ void Harmony::detect()
     if (found)
     {
         const double p = lag * decimate, note = 69.0 + 12.0 * std::log2 (sampleRate / p / 440.0);
-        if (! voiced) sungNote = note;
-        else sungNote += (note - sungNote) * (1.0 - std::exp (-hopSeconds / 0.15));
+        /* Steady through vibrato -- but quick to settle when the voice comes in:
+           a note often starts with a scoop, and its first reading is not the note. */
+        if (! voiced) { sungNote = note; voicedFor = 0.0; }
+        else
+        {
+            voicedFor += hopSeconds;
+            sungNote += (note - sungNote) * (1.0 - std::exp (-hopSeconds / (voicedFor < 0.15 ? 0.04 : 0.15)));
+        }
         period = jlimit ((double) minPeriod, (double) maxPeriod, p);
         voiced = true;
         unvoicedRun = 0;
@@ -258,7 +267,7 @@ void Harmony::placeMarks()
             double length = p;
             if (lastMarkVoiced && pos - lastMarkPos > 0.75 * p && pos - lastMarkPos < 1.33 * p) length = pos - lastMarkPos;
             marks.push_back ({ at, (float) frac, (float) length, true,
-                               (float) (69.0 + 12.0 * std::log2 (sampleRate / length / 440.0)), (float) sungNote });
+                               (float) (69.0 + 12.0 * std::log2 (sampleRate / length / 440.0)), (float) heardRef });
             lastMark = at;
             lastMarkPos = pos;
             lastMarkVoiced = true;
@@ -268,7 +277,7 @@ void Harmony::placeMarks()
             const auto u = (int64) (sampleRate * 0.005);
             if (written <= lastMark + 2 * u) break;
             lastMark += u;
-            marks.push_back ({ lastMark, 0.0f, (float) u, false, (float) sungNote, (float) sungNote });
+            marks.push_back ({ lastMark, 0.0f, (float) u, false, (float) heardRef, (float) heardRef });
             lastMarkPos = (double) lastMark;
             lastMarkVoiced = false;
         }
@@ -290,6 +299,42 @@ void Harmony::chooseTargets (const Settings& s)
     }
     else lastChord.clear();
 
+    {
+        // What note the singer means (see heardNote)
+        bool pc[12] = {};
+        bool anyHeld = false;
+        for (int k : held) { pc[k % 12] = true; anyHeld = true; }
+        auto meant = [&] (double x)
+        {
+            const int semitone = (int) jlimit (0.0, 127.0, std::round (x));
+            /* The chord's note, sung sharp or flat, unless the voice is squarely on
+               another: a singer between C# and D over a C# chord is singing C#. */
+            if (anyHeld && ! (! pc[semitone % 12] && std::abs (x - semitone) < 0.3))
+            {
+                int best = -1; double near = 0.75;
+                for (int n = (int) std::floor (x) - 1; n <= (int) std::ceil (x) + 1; ++n)
+                    if (n >= 0 && n < 128 && pc[n % 12] && std::abs (x - n) < near) { near = std::abs (x - n); best = n; }
+                if (best >= 0) return best;
+            }
+            return semitone;
+        };
+        const double dtHop = (double) hopDec * decimate / sampleRate;
+        if (voiced)
+        {
+            const bool fresh = heardNote < 0 || sinceVoiced > 0.04;       // a new word, phrase or breath: a new note
+            heardFor = fresh ? 0.0 : heardFor + dtHop;
+            if (fresh)
+                for (auto& vo : voices) vo.lateness = 0.6 + 0.8 * vo.random.nextDouble();   // each word comes in its own time
+            // Freely while the note settles; after that only when the voice has clearly gone to another
+            if (fresh || heardFor < 0.15 || (std::abs (sungNote - heardNote) > 0.7 && meant (sungNote) != heardNote))
+            {
+                heardNote = meant (sungNote);
+                if (fresh) heardRef = heardNote;
+            }
+        }
+        if (heardNote >= 0) heardRef += (heardNote - heardRef) * (1.0 - std::exp (-dtHop / 0.04));
+    }
+
     KeyList want;
     if (s.mode == keysHeld)
     {
@@ -299,10 +344,12 @@ void Harmony::chooseTargets (const Settings& s)
     {
         bool pc[12] = {};
         for (int k : held) pc[k % 12] = true;
-        const int sung = (int) std::lround (sungNote);
+        const int sung = heardNote >= 0 ? heardNote : (int) std::lround (sungNote);
+        /* A third away at the least: a second or a unison beside the singer is
+           a clash, not a harmony (a chord heard as sus2 or maj7 has such a note). */
         KeyList above, below;
-        for (int n = sung + 1; n <= sung + 24 && n < 128 && above.size() < 2; ++n) if (pc[n % 12]) above.add (n);
-        for (int n = sung - 1; n >= sung - 24 && n >= 0 && below.size() < 2; --n) if (pc[n % 12]) below.add (n);
+        for (int n = sung + 3; n <= sung + 24 && n < 128 && above.size() < 2; ++n) if (pc[n % 12]) above.add (n);
+        for (int n = sung - 3; n >= sung - 24 && n >= 0 && below.size() < 2; --n) if (pc[n % 12]) below.add (n);
         auto take = [&] (const KeyList& from, int i) { if (i < from.size()) want.add (from[i]); };
         switch (s.mode)
         {
@@ -371,7 +418,7 @@ void Harmony::chooseTargets (const Settings& s)
     for (int v = 0; v < maxVoices; ++v)
     {
         auto& vo = voices[(size_t) v];
-        vo.delay = hum * lateMs[v] * 0.001 * sampleRate;
+        vo.delay = hum * lateMs[v] * vo.lateness * 0.001 * sampleRate;
         vo.formant = 1.0 + hum * tract[v];
         // A slow wander in tuning, as a singer holding a note has
         if ((vo.driftTimer -= dt) <= 0.0)
