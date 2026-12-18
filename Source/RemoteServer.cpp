@@ -339,7 +339,9 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
      screen has room for: one row each was a name cut to a few letters beside
      a slider the width of a tablet. */
   .kgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:4px 22px; }
-  .kgrid .kgroup { grid-column:1/-1; color:var(--dim); font-size:11px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; margin:12px 0 2px; }
+  .kgrid .kgroup { grid-column:1/-1; color:var(--dim); font:inherit; font-size:11px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; margin:12px 0 2px;
+                   background:none; border:0; padding:8px 0; text-align:left; cursor:pointer; }
+  .kgrid .kgroup.warn { color:var(--accent); }
   .knob { display:grid; grid-template-columns:1fr auto; grid-template-areas:"n v" "s s"; align-items:end; gap:0 10px; padding:6px 0 2px; min-width:0; }
   .knob .kn { grid-area:n; color:var(--text); font-size:14px; font-weight:600; line-height:1.2; overflow-wrap:anywhere;
               display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
@@ -1958,6 +1960,13 @@ function render(s) {
     loadSlots(i);
     if (!panelFolded(inp.name)) loadPanel(i);
   });
+  /* The send effects' own knobs, once for the band, under every input: there
+     only when a send's panel is ticked "Show these knobs on the tablet". */
+  let sendKnobs = oldKnobs["sends"];
+  if (!sendKnobs) { sendKnobs = document.createElement("div"); sendKnobs.className = "knobs"; sendKnobs.dataset.input = "sends"; }
+  const sendWrap = document.createElement("div"); sendWrap.className = "input";      // boxed and spaced as an input's is
+  sendWrap.appendChild(sendKnobs); root.appendChild(sendWrap);
+  loadPanel("sends");
 
   renderSets(s);
   syncTabs();
@@ -2032,12 +2041,18 @@ async function loadPanel(i) {
     let group = "";
     knobs.forEach(k => {
       if (!k.name && k.value < 0) return;                 // a knob that turns nothing: a place on the keyboard, nothing to show here
-      if (k.group && k.group !== group) {                 // an effect chain's own knobs, under its name
+      if (k.group && k.group !== group) {                 // an effect chain's own knobs, under its name: tap the name to fold them away
         group = k.group;
-        const h = document.createElement("div"); h.className = "kgroup"; h.textContent = group;
+        const g = group;
+        const h = document.createElement("button"); h.className = "kgroup"; h.dataset.group = g;
+        h.onclick = () => {
+          try { localStorage.setItem(groupKey(i, g), groupFolded(i, g) ? "0" : "1"); } catch (e) {}
+          host.dataset.key = ""; loadPanel(i);
+        };
         grid.appendChild(h);
       }
       const row = document.createElement("label"); row.className = "knob" + (k.value < 0 ? " off" : "");
+      if (group && groupFolded(i, group)) row.style.display = "none";
       if (k.switch) {
         // A two-state parameter (a Leslie's slow/fast) is a button, not a slider: one tap flips it.
         row.innerHTML = '<span class="kn"></span><button class="ksw"></button><span class="kv"></span>';
@@ -2060,7 +2075,7 @@ async function loadPanel(i) {
       };
       r.oninput = () => {
         pending = (r.value / 1000).toFixed(3);
-        row.querySelector(".kv").textContent = k.id === "level" ? dbText(r.value / 1000) : k.id === "pan" ? panText(r.value / 1000) : Math.round(r.value / 10) + "%";
+        row.querySelector(".kv").textContent = k.id === "level" || k.id.startsWith("s:") ? dbText(r.value / 1000) : k.id === "pan" ? panText(r.value / 1000) : Math.round(r.value / 10) + "%";
         r.style.setProperty("--p", r.value / 10 + "%");
         if (!timer) timer = setTimeout(send, 60);
       };
@@ -2070,6 +2085,14 @@ async function loadPanel(i) {
     });
     host.appendChild(sec);
   }
+  /* Each group's name, with how it stands: folded or open, and -- folded --
+     how many of its switches are off, so nothing switched off hides unseen. */
+  host.querySelectorAll("button.kgroup").forEach(h => {
+    const g = h.dataset.group, folded = groupFolded(i, g);
+    const off = knobs.filter(k => k.group === g && k.switch && k.value >= 0 && k.value < 0.5).length;
+    h.textContent = (folded ? "\u25B8 " : "\u25BE ") + g + (folded && off ? " \u00B7 " + off + " off" : "");
+    h.classList.toggle("warn", folded && off > 0);
+  });
   btns.forEach((bt, n) => {
     const b = host.querySelector('button[data-btn="' + n + '"]');
     if (b && !(b.dataset.at && Date.now() - b.dataset.at < 1500)) b.classList.toggle("on", !!bt.on);     // not while a tap is on its way
@@ -2096,9 +2119,22 @@ const panText = v => { const p = Math.round((v * 2 - 1) * 50); return p === 0 ? 
 function panelFolded(name) {
   try { return localStorage.getItem("panelFolded:" + name) === "1"; } catch (e) { return false; }
 }
+/* A group of knobs within a panel, folded or open on this tablet. An input's
+   own effects and the send effects start folded: set at the soundcheck, then
+   left alone. */
+function groupKey(i, g) {
+  const who = i === "sends" ? "sends" : (lastState && lastState.inputs[i] ? lastState.inputs[i].name : i);
+  return "groupFolded:" + who + ":" + g;
+}
+function groupFolded(i, g) {
+  let v = null;
+  try { v = localStorage.getItem(groupKey(i, g)); } catch (e) {}
+  return v === null || v === "" ? (g === "Input effects" || i === "sends") : v === "1";
+}
 function pollPanels() {
   if (tab !== "programs" || document.visibilityState !== "visible" || !lastState) return;
   lastState.inputs.forEach((inp, i) => { if (!inp.track && !inp.hidden && !panelFolded(inp.name)) loadPanel(i); });
+  loadPanel("sends");
 }
 
 // ---- controls ---------------------------------------------------------------
@@ -3534,23 +3570,26 @@ String RemoteServer::panelJson (int input) const
        the plugin last reported them: no round trip here. */
     DynamicObject::Ptr o (new DynamicObject());
     const auto& inputs = engine.getSetup().inputs;
-    if (input < 0 || input >= (int) inputs.size() || hub == nullptr) return JSON::toString (var (o.get()), true);
+    if (input < 0 || input >= (int) inputs.size()) return JSON::toString (var (o.get()), true);
     const auto& in = inputs[(size_t) input];
     const int program = in.currentProgram;
     const auto& prog = in.programs[(size_t) program];
     o->setProperty ("input", input);
     o->setProperty ("program", program);
-    if (prog.slots.empty()) return JSON::toString (var (o.get()), true);
-    int slot = hub->getFocusSlot (input);
+    /* A microphone's sound may have no instrument at all: its effects' knobs,
+       its sends and its input's effects are still shown. */
+    const bool hasSlot = ! prog.slots.empty();
+    static const SlotDef noSlot;
+    int slot = hub != nullptr ? hub->getFocusSlot (input) : 0;      // no keyboard knobs to follow: the first instrument
     if (slot < 0) slot = 0;
-    slot = jlimit (0, (int) prog.slots.size() - 1, slot);
-    const auto& sd = prog.slots[(size_t) slot];
-    const auto view = hub->viewFor (input);
+    slot = jlimit (0, jmax (0, (int) prog.slots.size() - 1), slot);
+    const auto& sd = hasSlot ? prog.slots[(size_t) slot] : noSlot;
+    const auto view = hub != nullptr ? hub->viewFor (input) : SurfaceView();
     auto slotName = [] (const SlotDef& s) { return s.kind == SlotDef::Kind::plugin ? s.plugin.name : s.kind == SlotDef::Kind::gm ? String ("General MIDI")
                                                  : s.kind == SlotDef::Kind::shared ? s.sharedName + " (shared)"
                                                  : s.kind == SlotDef::Kind::external ? String ("MIDI device") : s.targetInputName; };
     o->setProperty ("slot", slot);
-    o->setProperty ("instrument", slotName (sd));
+    o->setProperty ("instrument", hasSlot ? slotName (sd) : String());
     Array<var> instruments;
     for (int si = 0; si < (int) prog.slots.size(); ++si)
     {
@@ -3561,11 +3600,11 @@ String RemoteServer::panelJson (int input) const
         instruments.add (var (so.get()));
     }
     o->setProperty ("instruments", instruments);
-    o->setProperty ("sounds", (sd.isPlugin() || sd.isGm()) && onSoundList != nullptr);     // Sounds... is offered for it
-    const auto gmNow = sd.isGm() ? gmSlotSoundName (sd) : String();
-    o->setProperty ("sound", sd.isGm() ? gmNow.substring (0, 1).toUpperCase() + gmNow.substring (1)
+    o->setProperty ("sounds", hasSlot && (sd.isPlugin() || sd.isGm()) && onSoundList != nullptr);     // Sounds... is offered for it
+    const auto gmNow = hasSlot && sd.isGm() ? gmSlotSoundName (sd) : String();
+    o->setProperty ("sound", ! hasSlot ? String() : sd.isGm() ? gmNow.substring (0, 1).toUpperCase() + gmNow.substring (1)
                                        : sd.isPlugin() ? sd.soundName : String());         // the one it was given, shown on that button
-    const bool hasPage = sd.isPlugin() && view.knobLevels != SurfaceView().knobLevels;
+    const bool hasPage = hasSlot && sd.isPlugin() && view.knobLevels != SurfaceView().knobLevels;
     o->setProperty ("page", hasPage ? view.page : -1);
     o->setProperty ("pageCount", hasPage ? view.pageCount : 0);
     o->setProperty ("pageName", hasPage ? view.pageName : String());
@@ -3578,12 +3617,21 @@ String RemoteServer::panelJson (int input) const
         if (group.isNotEmpty()) k->setProperty ("group", group);
         knobs.add (var (k.get()));
     };
-    if (! sd.isShared())    // a shared instrument's level and pan are its own, set in its window
+    if (hasSlot && ! sd.isShared())    // a shared instrument's level and pan are its own, set in its window
     {
         const float levelDb = engine.slotGainDbNow (input, program, slot);        // as it is now: a scene may have it for itself
         knob ("level", "Level", (levelDb + 60.0) / 72.0, levelDb <= -59.9f ? String ("off") : (levelDb >= 0.0f ? "+" : "") + String (levelDb, 1) + " dB");
         const int pan = roundToInt (sd.pan * 50.0f);
         knob ("pan", "Pan", (sd.pan + 1.0) / 2.0, pan == 0 ? String ("C") : pan < 0 ? "L " + String (-pan) : "R " + String (pan));
+    }
+    /* How much of this sound goes to each send effect (the singer's "more
+       reverb"): one slider a send, id s:<send>, the same scale as a level. */
+    const bool sounds = hasSlot || ! prog.effects.empty() || in.isAudio();      // an empty sound sends nothing: no slider for it
+    for (int k = 0; sounds && k < (int) engine.getSetup().sends.size(); ++k)
+    {
+        const auto sl = prog.sendLevel (k);
+        knob ("s:" + String (k), engine.getSetup().sends[(size_t) k].name + " send", (sl.gainDb + 60.0) / 72.0,
+              sl.gainDb <= -59.9f ? String ("off") : (sl.gainDb >= 0.0f ? "+" : "") + String (sl.gainDb, 1) + " dB");
     }
     if (hasPage)
         for (int k = 0; k < SurfaceView::numKnobs; ++k)
@@ -3597,6 +3645,7 @@ String RemoteServer::panelJson (int input) const
         for (const auto& pk : prog.panel)
         {
             const int n = placeInChain[pk.slot]++;
+            if (! prog.panelShownOnTablet (true)) continue;      // "Show these knobs on the tablet", unticked
             if (ProgramDef::isMidiChain (pk.slot) || prog.chainFor (pk.slot) == nullptr) continue;
             const String group = pk.slot < 0 ? String ("Effects") : slotName (prog.slots[(size_t) pk.slot]) + " effects";
             auto text = engine.panelTextNow (input, program, pk);
@@ -3604,10 +3653,26 @@ String RemoteServer::panelJson (int input) const
             knob ("c:" + String (pk.slot) + ":" + String (n), pk.name, engine.panelValueNow (input, program, pk), text, pk.isSwitch, group);
         }
     }
+    /* The input's own effects (its rack: the same whatever the sound), id
+       r:<n>. Last, and folded away on the stand until asked for: knobs set at
+       the soundcheck. */
+    if (in.rack.panelShownOnTablet (true))
+    {
+        const int rackAt = Engine::inputRackAddress (input);
+        int n = 0;
+        for (const auto& pk : in.rack.panel)
+        {
+            if (pk.slot != -1) continue;
+            const int at = n++;                                 // its place among the chain's own
+            auto text = engine.panelTextNow (rackAt, 0, pk);
+            if (text.isEmpty()) text = String (roundToInt (pk.value * 100.0f)) + "%";
+            knob ("r:" + String (at), pk.name, engine.panelValueNow (rackAt, 0, pk), text, pk.isSwitch, "Input effects");
+        }
+    }
     o->setProperty ("knobs", knobs);
     // The instrument's buttons (its on/off controls), in their order: pressed with id b:<n>.
     Array<var> buttons;
-    if (sd.isPlugin())
+    if (hasSlot && sd.isPlugin())
         for (int b = 0; b < view.buttonNames.size() && b < (int) view.buttonOn.size(); ++b)
         {
             DynamicObject::Ptr bo (new DynamicObject());
@@ -3616,6 +3681,39 @@ String RemoteServer::panelJson (int input) const
             buttons.add (var (bo.get()));
         }
     o->setProperty ("buttons", buttons);
+    return JSON::toString (var (o.get()), true);
+}
+
+String RemoteServer::sendPanelsJson() const
+{
+    /* The send effects' own knobs (a reverb's length), once for the band and
+       only those ticked "Show these knobs on the tablet": the same shape as
+       panelJson, each knob x:<send>:<n> under "<send> effects". */
+    DynamicObject::Ptr o (new DynamicObject());
+    o->setProperty ("program", -1);
+    o->setProperty ("slot", 0);
+    Array<var> knobs;
+    const auto& sends = engine.getSetup().sends;
+    for (int k = 0; k < (int) sends.size(); ++k)
+    {
+        if (! sends[(size_t) k].chain.panelShownOnTablet (false)) continue;
+        const int at = Engine::sendAddress (k);
+        int n = 0;
+        for (const auto& pk : sends[(size_t) k].chain.panel)
+        {
+            if (pk.slot != -1) continue;
+            const int place = n++;
+            auto text = engine.panelTextNow (at, 0, pk);
+            if (text.isEmpty()) text = String (roundToInt (pk.value * 100.0f)) + "%";
+            DynamicObject::Ptr ko (new DynamicObject());
+            ko->setProperty ("id", "x:" + String (k) + ":" + String (place)); ko->setProperty ("name", pk.name);
+            ko->setProperty ("value", engine.panelValueNow (at, 0, pk)); ko->setProperty ("text", text);
+            if (pk.isSwitch) ko->setProperty ("switch", true);
+            ko->setProperty ("group", sends[(size_t) k].name + " effects");
+            knobs.add (var (ko.get()));
+        }
+    }
+    o->setProperty ("knobs", knobs);
     return JSON::toString (var (o.get()), true);
 }
 
@@ -4481,6 +4579,14 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
     if (path.startsWith ("/api/panel"))
     {
         // GET ...?input=  the knobs of that input's current program, with their values now.
+        // GET ...?input=sends  the send effects' own knobs, once for the band.
+        if (query["input"] == "sends")
+        {
+            String body;
+            if (produceOnMessageThread ([this] { return sendPanelsJson(); }, body, 2000)) sendJson (sock, "200 OK", body);
+            else sendBusy (sock);
+            return;
+        }
         const int input = arg ("input");
         String body;
         if (produceOnMessageThread ([this, input] { return panelJson (input); }, body, 2000))
@@ -4498,12 +4604,42 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         const double value = jlimit (0.0, 1.0, query["value"].getDoubleValue());
         MessageManager::callAsync ([this, stillHere = alive, input, slot, id, value, forProgram]
         { if (! stillHere->load()) return;
+            if (id.startsWith ("x:"))
+            {
+                // A send effect's own knob: x:<send>:<its place among that send's knobs>. The band's, whatever the input.
+                const auto parts = StringArray::fromTokens (id.substring (2), ":", "");
+                const int k = parts.size() == 2 ? parts[0].getIntValue() : -1;
+                const auto& sends = engine.getSetup().sends;
+                if (k < 0 || k >= (int) sends.size() || ! sends[(size_t) k].chain.panelShownOnTablet (false)) return;
+                if (onEdited) onEdited();
+                engine.setPanelKnob (Engine::sendAddress (k), 0, -1, parts[1].getIntValue(), (float) value);
+                engine.panelKnobsMoved (Engine::sendAddress (k), 0);
+                return;
+            }
             const auto& inputs = engine.getSetup().inputs;
             if (input < 0 || input >= (int) inputs.size()) return;
             const int program = inputs[(size_t) input].currentProgram;
             // A slider still moving as the program changed belongs to the old one: it must not turn a knob on the new.
             if (forProgram >= 0 && forProgram != program) return;
             if (onEdited) onEdited();
+            if (id.startsWith ("s:"))
+            {
+                // How much of this sound goes to a send: s:<send>, on a level's scale. Switched off and on elsewhere, it stays so.
+                const int k = id.substring (2).getIntValue();
+                if (k < 0 || k >= (int) engine.getSetup().sends.size()) return;
+                auto sl = inputs[(size_t) input].programs[(size_t) program].sendLevel (k);
+                sl.gainDb = (float) (-60.0 + value * 72.0);
+                engine.setProgramSend (input, program, k, sl);
+                return;
+            }
+            if (id.startsWith ("r:"))
+            {
+                // A knob of the input's own effects: r:<its place among them>.
+                if (! inputs[(size_t) input].rack.panelShownOnTablet (true)) return;
+                engine.setPanelKnob (Engine::inputRackAddress (input), 0, -1, id.substring (2).getIntValue(), (float) value);
+                engine.panelKnobsMoved (Engine::inputRackAddress (input), 0);
+                return;
+            }
             if (id == "level")    engine.setSlotGainDb (input, program, slot, (float) (-60.0 + value * 72.0));
             else if (id == "pan") engine.setSlotPan (input, program, slot, (float) (value * 2.0 - 1.0));
             else if (id.startsWith ("k:") && hub != nullptr)

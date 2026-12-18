@@ -46,8 +46,9 @@ static std::vector<EffectDef> effectsFromVar (const var& parent, const char* key
 
 /* An output's, a send's or an input's own effects keep their knobs too:
    written only when there are some, so setups without stay as they were. */
-static void panelToVar (DynamicObject& o, const std::vector<PanelKnob>& panel)
+static void panelToVar (DynamicObject& o, const std::vector<PanelKnob>& panel, int onTablet = -1)
 {
+    if (onTablet >= 0) o.setProperty ("panelOnTablet", onTablet > 0);
     if (panel.empty()) return;
     Array<var> arr;
     for (auto& k : panel) arr.add (k.toVar());
@@ -60,6 +61,12 @@ static std::vector<PanelKnob> panelFromVar (const var& parent)
     if (auto* arr = obj (parent) != nullptr ? obj (parent)->getProperty ("panel").getArray() : nullptr)
         for (auto& k : *arr) out.push_back (PanelKnob::fromVar (k));
     return out;
+}
+
+static int panelOnTabletFromVar (const var& parent)
+{
+    if (auto* o = obj (parent); o != nullptr && o->hasProperty ("panelOnTablet")) return (bool) o->getProperty ("panelOnTablet") ? 1 : 0;
+    return -1;
 }
 
 std::vector<std::vector<int>> EffectDef::defaultBandChords()
@@ -579,6 +586,7 @@ var ProgramDef::toVar() const
     Array<var> mapArr;
     for (auto& m : mappings) mapArr.add (m.toVar());
     o->setProperty ("mappings", mapArr);
+    if (panelOnTablet >= 0) o->setProperty ("panelOnTablet", panelOnTablet > 0);
     if (! panel.empty())        // only written when there is one, so setups without stay as they were
     {
         Array<var> panelArr;
@@ -621,6 +629,7 @@ ProgramDef ProgramDef::fromVar (const var& v)
         for (auto& m : *arr) p.mappings.push_back (MappingDef::fromVar (m));
     if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("panel").getArray() : nullptr)
         for (auto& k : *arr) p.panel.push_back (PanelKnob::fromVar (k));
+    p.panelOnTablet = panelOnTabletFromVar (v);
     if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("sends").getArray() : nullptr)
         for (auto& sv : *arr)
         {
@@ -671,7 +680,7 @@ var SendDef::toVar() const
     if (output != 0) o->setProperty ("output", output);
     if (returnDb != 0.0f) o->setProperty ("returnDb", returnDb);
     o->setProperty ("effects", effectsToVar (chain.effects));
-    panelToVar (*o, chain.panel);
+    panelToVar (*o, chain.panel, chain.panelOnTablet);
     return var (o);
 }
 
@@ -683,6 +692,7 @@ SendDef SendDef::fromVar (const var& v)
     d.returnDb = jlimit (-60.0f, 12.0f, (float) prop<double> (v, "returnDb", 0.0));
     d.chain.effects = effectsFromVar (v);
     d.chain.panel = panelFromVar (v);
+    d.chain.panelOnTablet = panelOnTabletFromVar (v);
     return d;
 }
 
@@ -724,7 +734,7 @@ var InputDef::toVar() const
         for (auto& m : rack.mappings) maps.add (m.toVar());
         o->setProperty ("effectMappings", maps);
     }
-    panelToVar (*o, rack.panel);
+    panelToVar (*o, rack.panel, rack.panelOnTablet);
 
     // Only store non-empty programs to keep files small.
     Array<var> progs;
@@ -799,6 +809,7 @@ InputDef InputDef::fromVar (const var& v)
     if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("effectMappings").getArray() : nullptr)
         for (auto& m : *arr) in.rack.mappings.push_back (MappingDef::fromVar (m));
     in.rack.panel = panelFromVar (v);
+    in.rack.panelOnTablet = panelOnTabletFromVar (v);
 
     if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("programs").getArray() : nullptr)
         for (auto& pv : *arr)

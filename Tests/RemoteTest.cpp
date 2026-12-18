@@ -349,6 +349,62 @@ int main()
             check (ask ("/api/layer?input=0&slot=1").isEmpty() || ! JSON::parse (ask ("/api/layer?input=0&slot=1")).hasProperty ("on"), "without the code, nothing");
             check (engine.slotEnabledNow (0, 4, 1), "...and nothing changed");
             check (! perf::RemoteServer::isEditingRoute ("/api/layer?input=0&slot=1"), "switching an instrument is playing, never locked");
+            /* The stand's knobs beyond the sound's own: how much goes to each send, the
+               input's own effects (r:), and a send's own panel (x:), which is there only
+               once ticked "Show these knobs on the tablet". */
+            {
+                auto knobsNow = [&] (const String& of) { const auto v = JSON::parse (ask ("/api/panel?input=" + of + "&t=LAYERS")); return v["knobs"].getArray() != nullptr ? *v["knobs"].getArray() : Array<var>(); };
+                auto find = [] (const Array<var>& ks, const String& id) { for (const auto& k : ks) if (k["id"].toString() == id) return k; return var(); };
+                const int send = engine.addSend ("Reverb");
+                check (send == 0, "a send effect to send to");
+                perf::PanelKnob gate; gate.name = "Gate"; gate.value = 0.3f;
+                const int rack = perf::Engine::inputRackAddress (0), sendAt = perf::Engine::sendAddress (send);
+                engine.setPanel (rack, 0, -1, { gate });
+                perf::PanelKnob len; len.name = "Length"; len.value = 0.5f;
+                engine.setPanel (sendAt, 0, -1, { len });
+                auto ks = knobsNow ("0");
+                check (find (ks, "s:0")["name"].toString() == "Reverb send" && find (ks, "s:0")["text"].toString() == "off", "each send has its slider on the input, off to begin with");
+                check (find (ks, "r:0")["name"].toString() == "Gate" && find (ks, "r:0")["group"].toString() == "Input effects", "the input's own effects' knobs are there, under their own heading");
+                check (std::abs ((double) find (ks, "r:0")["value"] - 0.3) < 0.01, "...where they stand");
+                ask ("/api/knob?input=0&program=4&slot=0&id=s:0&value=0.75&t=LAYERS");
+                check (std::abs (engine.getSetup().inputs[0].programs[4].sendLevel (0).gainDb - (-6.0f)) < 0.1f, "the send's slider sets how much this sound sends");
+                ask ("/api/knob?input=0&program=4&slot=0&id=r:0&value=0.8&t=LAYERS");
+                check (std::abs (engine.getPanel (rack, 0, -1)[0].value - 0.8f) < 0.01f, "an input-effects knob turned on the stand turns it on the computer");
+                ask ("/api/knob?input=0&program=3&slot=0&id=r:0&value=0.1&t=LAYERS");
+                check (std::abs (engine.getPanel (rack, 0, -1)[0].value - 0.8f) < 0.01f, "...but not from a slider left over from another sound");
+                check (engine.panelOnTablet (rack, 0) && ! engine.panelOnTablet (sendAt, 0) && engine.panelOnTablet (0, 4), "unasked: an input's and a sound's knobs are on the tablet, a send's are not");
+                check (knobsNow ("sends").isEmpty(), "a send's own knobs stay off the stand until ticked");
+                ask ("/api/knob?input=sends&program=-1&slot=0&id=x:0:0&value=0.9&t=LAYERS");
+                check (std::abs (engine.getPanel (sendAt, 0, -1)[0].value - 0.5f) < 0.01f, "...and cannot be turned from it");
+                engine.setPanelOnTablet (sendAt, 0, true);
+                ks = knobsNow ("sends");
+                check (ks.size() == 1 && ks[0]["id"].toString() == "x:0:0" && ks[0]["group"].toString() == "Reverb effects", "ticked, they are listed once for the band");
+                ask ("/api/knob?input=sends&program=-1&slot=0&id=x:0:0&value=0.9&t=LAYERS");
+                check (std::abs (engine.getPanel (sendAt, 0, -1)[0].value - 0.9f) < 0.01f, "...and turn");
+                /* STAGERIG_TEST_SERVE=<seconds>: stays up as it stands here, for a look at the page in a browser
+                   (http://127.0.0.1:<port>/?t=LAYERS): an input with a send, its own effects' knobs and a send's panel. */
+                if (const char* secs = std::getenv ("STAGERIG_TEST_SERVE"); secs != nullptr && *secs != 0)
+                {
+                    perf::PanelKnob comp; comp.name = "Compress"; comp.value = 0.5f;
+                    perf::PanelKnob on; on.name = "Strip"; on.isSwitch = true; on.value = 0.0f;
+                    engine.setPanel (rack, 0, -1, { gate, comp, on });
+                    std::printf ("serving on %d\n", port); std::fflush (stdout);
+                    for (const auto t0 = Time::getMillisecondCounterHiRes(); Time::getMillisecondCounterHiRes() - t0 < 1000.0 * String (secs).getDoubleValue();)
+                        MessageManager::getInstance()->runDispatchLoopUntil (20);
+                }
+                engine.setPanelOnTablet (rack, 0, false);
+                check (find (knobsNow ("0"), "r:0").isVoid(), "unticked, an input's knobs leave the stand");
+                ask ("/api/knob?input=0&program=4&slot=0&id=r:0&value=0.2&t=LAYERS");
+                check (std::abs (engine.getPanel (rack, 0, -1)[0].value - 0.8f) < 0.01f, "...and a request for one does nothing");
+                // Kept with the setup, and only once chosen
+                const auto saved = engine.getSetup().toVar();
+                const auto back = perf::Setup::fromVar (saved);
+                check (back.inputs[0].rack.panelOnTablet == 0 && back.sends[0].chain.panelOnTablet == 1 && back.inputs[0].programs[4].panelOnTablet == -1,
+                       "the choice is saved with the setup; a sound never asked keeps none");
+                check (! JSON::toString (back.inputs[0].programs[4].toVar()).contains ("panelOnTablet"), "...so setups from before are written as they were");
+                engine.setPanelOnTablet (rack, 0, true);
+                engine.removeSend (send);
+            }
             // A hand-made request: a part's channel far out of range is refused quietly, and the server still answers after it.
             ask ("/api/part?ch=2000000000&muted=1&t=LAYERS");
             ask ("/api/part?ch=0&muted=1&t=LAYERS");

@@ -374,6 +374,11 @@ struct ProgramDef
     std::vector<MappingDef> mappings;
     /** The chains' own knobs and switches (PanelKnob), each on the chain its slot names. */
     std::vector<PanelKnob> panel;
+    /** Whether those knobs are on the tablet too: -1 as its kind of chain goes
+        (a sound's and an input's are, a send's is not), 0 never, 1 always.
+        An output's never are. Saved as "panelOnTablet" only once chosen. */
+    int panelOnTablet = -1;
+    bool panelShownOnTablet (bool byDefault) const { return panelOnTablet < 0 ? byDefault : panelOnTablet > 0; }
     /** How much goes to each of the setup's send effects (Setup::sends), by
         index; missing ones send nothing. */
     std::vector<SendLevel> sends;

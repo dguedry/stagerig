@@ -8173,6 +8173,18 @@ public:
     {
         for (auto* c : std::initializer_list<Component*> { &knobBox, &newKnobBtn, &newSwitchBtn, &removeBtn, &nameLabel, &nameEd, &ccLabel, &ccBox, &latchBox, &turnsLabel, &view, &addBtn, &windowsBtn, &hint, &tryLabel, &trySlider })
             addAndMakeVisible (c);
+        /* On the tablet or not: a sound's and an input's knobs are unless unticked, a send's only once ticked;
+           an output's never (nobody turns the master limiter from a music stand by accident). */
+        if (! Engine::isOutputAddress (address))
+        {
+            addAndMakeVisible (tabletBox);
+            tabletBox.setToggleState (engine.panelOnTablet (address, program), dontSendNotification);
+            tabletBox.setTooltip (Engine::isSendAddress (address) ? "Ticked: this send's knobs are on every tablet, under the inputs, folded away until tapped"
+                                  : Engine::isInputRackAddress (address) ? "Ticked: these knobs are on the tablet under this input, folded away until tapped"
+                                  : "Ticked: this sound's knobs are on the tablet, under its level and pan");
+            tabletBox.onClick = [this] { engine.setPanelOnTablet (address, program, tabletBox.getToggleState()); owner.markDirty(); };
+        }
+
         windowsBtn.setTooltip ("Opens the windows of the effects this knob turns, to set each where an end of the knob should put it");
         windowsBtn.onClick = [this]
         {
@@ -8276,6 +8288,7 @@ public:
         r.removeFromTop (6);
         row = r.removeFromTop (24);
         tryLabel.setBounds (row.removeFromLeft (150)); trySlider.setBounds (row.removeFromLeft (220));
+        row.removeFromLeft (12); tabletBox.setBounds (row);
         r.removeFromTop (12);
         turnsLabel.setBounds (r.removeFromTop (18));
         auto bottom = r.removeFromBottom (26);
@@ -8615,6 +8628,7 @@ private:
     TextEditor nameEd;
     Slider trySlider;
     ToggleButton latchBox { "Each press switches it" };
+    ToggleButton tabletBox { "Show these knobs on the tablet" };
     Viewport view;
     Component list;
     std::vector<std::unique_ptr<TargetRow>> targetRows;

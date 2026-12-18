@@ -1509,8 +1509,26 @@ switch can turn its Leslie and another effect together.
 A sound's panel knobs are on the tablet too: in **Sounds**, under the
 keyboard's level, pan and page of knobs, headed **Effects** for the sound's
 own effects or *<instrument> effects* for one instrument's. A switch is a
-button there. (An input's, an output's and a send's panels stay on the
-laptop for now.)
+button there.
+
+More of the stand's sliders come from the effects around the sound:
+
+- **Sends.** Each send effect has a slider beside level and pan, named for it
+  (*Reverb send*): how much of this sound goes to it. A singer's "more reverb".
+- **Input effects.** The knobs of an input's own effects (a vocal strip's Gate,
+  Compress, De-ess) are under that input, headed **Input effects**, folded
+  away until you tap the heading: they are set at the soundcheck and then left
+  alone. Folded, the heading says how many of its switches are off, so nothing
+  switched off hides unseen.
+- **A send's own knobs** (a reverb's length) are the whole band's, so they are
+  listed once, under all the inputs, and only when you ask for them.
+
+Any heading folds its knobs away with a tap, and each tablet remembers its own.
+To keep a set of knobs off the tablets altogether, untick **Show these knobs on
+the tablet** in the window where the knobs are made (**Knobs...**). A sound's
+and an input's start ticked; a send's start unticked. An output's knobs are
+never on the tablet: nobody should reach the master limiter from a music
+stand.
 
 
 ### Input effects: the same whatever the sound

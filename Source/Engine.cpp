@@ -7464,6 +7464,19 @@ std::vector<PanelKnob> Engine::getPanel (int inputIndex, int program, int slot) 
     return out;
 }
 
+bool Engine::panelOnTablet (int inputIndex, int program) const
+{
+    if (isOutputAddress (inputIndex)) return false;
+    const auto* def = defFor (inputIndex, program);
+    return def != nullptr && def->panelShownOnTablet (! isSendAddress (inputIndex));
+}
+
+void Engine::setPanelOnTablet (int inputIndex, int program, bool shown)
+{
+    if (isOutputAddress (inputIndex)) return;
+    if (auto* def = defFor (inputIndex, program)) def->panelOnTablet = shown ? 1 : 0;
+}
+
 float Engine::panelValueNow (int inputIndex, int program, const PanelKnob& k) const
 {
     if (! k.isSwitch) return k.value;

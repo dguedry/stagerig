@@ -4222,9 +4222,108 @@ static void testVoiceEffects()
     }
 }
 
+/** STAGERIG_TEST_EFFECTS_FILE=<a .stagerig-effects>: the set on a microphone
+    input, as Add effect > Ready effects puts it there. Lists what each plugin
+    stands at and the panel's knobs. With STAGERIG_TEST_EFFECTS_IN=<voice.wav>
+    and STAGERIG_TEST_EFFECTS_OUT=<out.wav> the recording goes through it (its
+    first channel; the wav's rate is taken to be the engine's). STAGERIG_TEST_EFFECTS_KNOBS
+    ="Gate=0.8,Air=1" turns panel knobs first. */
+static int effectsOnFile (const File& fxFile)
+{
+    const File scratch = File::getSpecialLocation (File::tempDirectory).getChildFile ("StageRigEffectsFileTest-" + String (Time::currentTimeMillis()));
+    scratch.createDirectory();
+    struct Cleanup { File d; ~Cleanup() { d.deleteRecursively(); } } cleanup { scratch };
+    PropertiesFile::Options opts;
+    opts.applicationName = "StageRigEffectsFileTest";
+    opts.filenameSuffix = "settings";
+    PropertiesFile settings (scratch.getChildFile ("test.settings"), opts);
+    PluginHost host (settings);
+    if (auto xml = parseXML (File::getSpecialLocation (File::userApplicationDataDirectory).getChildFile ("StageRig/StageRig.settings")))
+        for (auto* v : xml->getChildWithTagNameIterator ("VALUE"))
+            if (v->getStringAttribute ("name") == "pluginList")
+                if (auto* kp = v->getChildByName ("KNOWNPLUGINS")) host.getKnownPlugins().recreateFromXml (*kp);
+    Engine engine (host, settings, /*startAudioDevice*/ false);
+    auto settle = [&engine] { pump (30); for (const auto t0 = Time::getMillisecondCounterHiRes(); engine.hasPendingLoads() && Time::getMillisecondCounterHiRes() - t0 < 60000.0;) pump (20); };
+    const int mic = engine.addInput ("Vocal mic", InputDef::Kind::audio);
+    engine.setInputAudioChannels (mic, 0, -1);
+    String name, error;
+    std::vector<EffectDef> effects;
+    std::vector<MappingDef> maps;
+    std::vector<PanelKnob> panel;
+    StringArray left;
+    if (! EffectChains::read (fxFile, scratch, host, name, effects, maps, left, error, nullptr, nullptr, &panel))
+    { std::printf ("cannot read: %s\n", error.toRawUTF8()); return 1; }
+    for (const auto& l : left) std::printf ("left out: %s\n", l.toRawUTF8());
+    const int added = engine.addEffects (mic, 0, -1, effects, maps, panel);
+    settle();
+    std::printf ("%s: %d of %d effects added, %d knobs\n", name.toRawUTF8(), added, (int) effects.size(), (int) engine.getPanel (mic, 0, -1).size());
+    if (const char* k = std::getenv ("STAGERIG_TEST_EFFECTS_KNOBS"); k != nullptr && *k != 0)
+    {
+        const auto now = engine.getPanel (mic, 0, -1);
+        for (const auto& kv : StringArray::fromTokens (String (k), ",", {}))
+            for (int i = 0; i < (int) now.size(); ++i)
+                if (now[(size_t) i].name == kv.upToFirstOccurrenceOf ("=", false, false).trim())
+                    engine.setPanelKnob (mic, 0, -1, i, kv.fromFirstOccurrenceOf ("=", false, false).getFloatValue());
+        settle();
+    }
+    int rc = added == (int) effects.size() && left.isEmpty() ? 0 : 1;
+    for (int e = 0; e < added; ++e)
+        if (auto* p = engine.getPlugin (mic, 0, -1, e))
+        {
+            std::printf ("  %d %s%s\n", e, p->getName().toRawUTF8(), p->isAlive() ? "" : "  (NOT RUNNING)");
+            if (! p->isAlive()) rc = 1;
+            for (const auto& pi : p->getParameters())
+            {
+                float v = 0.0f;
+                p->fetchParameterValue (pi.index, v);
+                std::printf ("      %-28s %.4f  %s\n", pi.name.toRawUTF8(), v, p->parameterText (pi.index, v).toRawUTF8());
+            }
+        }
+    for (const auto& k : engine.getPanel (mic, 0, -1))
+    {
+        std::printf ("  knob %-12s %.2f ->", k.name.toRawUTF8(), k.value);
+        for (const auto& t : k.targets) std::printf (" [%d %s %.3f..%.3f]", t.effect, t.paramName.toRawUTF8(), t.minValue, t.maxValue);
+        std::printf ("\n");
+    }
+    const char* in = std::getenv ("STAGERIG_TEST_EFFECTS_IN");
+    const char* out = std::getenv ("STAGERIG_TEST_EFFECTS_OUT");
+    if (in == nullptr || *in == 0 || out == nullptr || *out == 0) return rc;
+    AudioFormatManager fm; fm.registerBasicFormats();
+    std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (File (String (in))));
+    if (r == nullptr) { std::printf ("cannot read %s\n", in); return 1; }
+    const int n = (int) jmin<int64> (r->lengthInSamples, (int64) (r->sampleRate * 120));
+    AudioBuffer<float> buf ((int) r->numChannels, n + kBlock);
+    buf.clear();
+    r->read (&buf, 0, n, 0, true, true);
+    AudioBuffer<float> got (2, n), blockOut (2, kBlock);
+    for (int at = 0; at + kBlock <= n; at += kBlock)
+    {
+        const float* inp[1] = { buf.getReadPointer (0, at) };
+        blockOut.clear();
+        engine.renderBlockForTesting (inp, 1, blockOut.getArrayOfWritePointers(), 2, kBlock);
+        for (int c = 0; c < 2; ++c) got.copyFrom (c, at, blockOut, c, 0, kBlock);
+    }
+    WavAudioFormat wf;
+    File of { String (out) };
+    of.deleteFile();
+    std::unique_ptr<OutputStream> os (of.createOutputStream().release());
+    std::unique_ptr<AudioFormatWriter> w (os != nullptr ? wf.createWriterFor (os.get(), engine.getSampleRate(), 2, 24, {}, 0) : nullptr);
+    if (w == nullptr) return 1;
+    os.release();
+    w->writeFromAudioSampleBuffer (got, 0, n);
+    std::printf ("engine rate %.0f, recording's %.0f\n", engine.getSampleRate(), r->sampleRate);
+    return rc;
+}
+
 int main()
 {
     ScopedJuceInitialiser_GUI init;
+    if (const char* n = std::getenv ("STAGERIG_TEST_EFFECTS_FILE"); n != nullptr && *n != 0)
+    {
+        const int rc = effectsOnFile (File (String (n)));
+        std::fflush (stdout);
+        std::_Exit (rc);
+    }
     if (const char* m = std::getenv ("STAGERIG_TEST_MIDI2"); m != nullptr && *m != 0)
         return probeMidi2();
     if (const char* m = std::getenv ("STAGERIG_TEST_MIDICI"); m != nullptr && *m != 0)

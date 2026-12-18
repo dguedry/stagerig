@@ -92,6 +92,7 @@ private:
     /** The backing track of the song in play: whether there is one, running, where. */
     juce::String transportJson() const;
     juce::String panelJson (int input) const;      // the knobs of an input's current program
+    juce::String sendPanelsJson() const;           // the send effects' own knobs, those shown on the tablet
     juce::String controlsJson() const;             // what every pedal, knob and button does: the Controls panel, to read from the stand
     /** The armed song's MIDI-file parts, read once per file (by path and date). */
     struct FilePart { int channel = 1; juce::String name; int program = 0; };

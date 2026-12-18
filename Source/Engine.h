@@ -866,6 +866,11 @@ public:
     std::vector<PanelKnob> getPanel (int inputIndex, int program, int slot) const;
     void setPanel (int inputIndex, int program, int slot, const std::vector<PanelKnob>& knobs);
     void setPanelKnob (int inputIndex, int program, int slot, int knob, float value);
+    /** Whether a program's, an input's or a send's panel knobs are on the tablet
+        (ProgramDef::panelOnTablet, with what its kind of chain does unasked:
+        a send's stay off it, an output's always do). */
+    bool panelOnTablet (int inputIndex, int program) const;
+    void setPanelOnTablet (int inputIndex, int program, bool shown);
     /** Where a knob stands now. A switch that turns an effect on and off stands
         where the effect does, whatever switched it: its own row, a pedal, a song's part. */
     float panelValueNow (int inputIndex, int program, const PanelKnob&) const;
