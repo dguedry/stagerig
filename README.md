@@ -145,7 +145,7 @@ other plugin, and it plays sampled instruments itself.
   with an input trim -- reverb on the vocal for the ballad, drive on the guitar
   for the solo -- and a level meter on the laptop and on the tablet. Effects
   get MIDI too, so a vocoder or harmoniser plays from the keyboard. Harmony
-  and a Vocoder with six sounds are built in: they follow a keyboard, the
+  and a Vocoder with five sounds are built in: they follow a keyboard, the
   chords of a guitar, or a part of a song's MIDI file.
 - **Insert effects** per instrument and per sound.
 - **Your own effects rack.** Give a set of effects a panel of knobs and

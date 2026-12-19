@@ -103,6 +103,8 @@ void Harmony::reset()
     written = decWritten = 0;
     sinceDetect = 0;
     gathered.fill (-1.0f); carried.fill (false); anyGathered = false;
+    chordHeld = 0; chordWait = 0.0; chordHeardNote = -1;
+    lifted.clear(); liftedFor = 0.0;
     voiced = false;
     unvoicedRun = 0;
     heardNote = -1;
@@ -352,6 +354,14 @@ void Harmony::chooseTargets (const Settings& s)
         }
         std::sort (held.begin(), held.end(), [this] (int a, int b) { return keys.pressOrder (a) > keys.pressOrder (b); });
     }
+    /* Hands come off the keys between one chord and the next. The copies sing through that:
+       let go for a moment at every change, they hiccup where a singer would carry on. */
+    {
+        const double dtHop = (double) hopDec * decimate / sampleRate;
+        if (! held.empty()) { lifted = held; liftedFor = 0.0; }
+        else if (s.mode != keysHeld && ! lifted.empty() && (liftedFor += dtHop) < 0.12) held = lifted;     // (in "the keys held" the keys are played: let go is let go)
+        else lifted.clear();
+    }
     if (s.holdLastChord)
     {
         if (! held.empty()) lastChord = held;
@@ -384,7 +394,11 @@ void Harmony::chooseTargets (const Settings& s)
             const bool fresh = heardNote < 0 || sinceVoiced > 0.04;       // a new word, phrase or breath: a new note
             heardFor = fresh ? 0.0 : heardFor + dtHop;
             if (fresh)
-                for (auto& vo : voices) vo.lateness = 0.6 + 0.8 * vo.random.nextDouble();   // each word comes in its own time
+                for (auto& vo : voices)
+                {
+                    vo.lateness = 0.6 + 0.8 * vo.random.nextDouble();       // each word comes in its own time
+                    vo.scoop = -(15.0 + 35.0 * vo.random.nextDouble());     // and from a little under its note
+                }
             // Freely while the note settles; after that only when the voice has clearly gone to another
             if (fresh || heardFor < 0.15 || (std::abs (sungNote - heardNote) > 0.7 && meant (sungNote) != heardNote))
             {
@@ -449,6 +463,15 @@ void Harmony::chooseTargets (const Settings& s)
     }
     else if (voiced || want.empty())
     {
+        /* A chord is changed a moment before the singer moves to its note. For that moment the
+           copies stay where they are: taken to the new chord under the old note at once, and then
+           again under the new one, a copy leaps away and back in a tenth of a second. */
+        unsigned pcs = 0;
+        for (int k : held) pcs |= 1u << (k % 12);
+        const double dtHop = (double) hopDec * decimate / sampleRate;
+        if (pcs != chordHeld) { chordHeld = pcs; chordWait = s.gatherArpeggios ? 0.0 : 0.1; }      // (an arpeggio changes with every note)
+        if (heardNote != chordHeardNote || heardFor < dtHop) { chordHeardNote = heardNote; chordWait = 0.0; }
+        chordWait = jmax (0.0, chordWait - dtHop);
         // Through a consonant the copies keep the notes they had
         for (int v = 0; v < maxVoices; ++v)
         {
@@ -456,6 +479,7 @@ void Harmony::chooseTargets (const Settings& s)
             if (v < want.size())
             {
                 if (! vo.on && vo.gain < 0.01) vo.note = want[v];
+                if (chordWait > 0.0 && vo.on && vo.gain > 0.05) continue;
                 vo.on = true; vo.key = -1; vo.wantNote = want[v];
             }
             else vo.on = false;
@@ -463,40 +487,50 @@ void Harmony::chooseTargets (const Settings& s)
     }
 
     const double dt = (double) hopDec * decimate / sampleRate;
-    const double release = dt / 0.06, glide = 1.0 - std::exp (-dt / 0.03);
+    const double release = dt / 0.06;
     const double hum = jlimit (0.0, 1.0, (double) s.humanize);
     /* The words: a copy that sang only the vowels would be a pad under the singer, not
        another singer. Through a consonant in or after a word the copies carry its hiss and
        click, unmoved in pitch -- they have none -- and only what is above the voice's own
        notes, so the end of a vowel is not sung twice. Not noise with no word near it. */
     sinceVoiced = voiced ? 0.0 : sinceVoiced + dt;
-    const double consonant = sinceVoiced < 0.25 ? 0.4 : 0.0;
+    int singing = 0;
+    for (auto& vo : voices) if (vo.on) ++singing;
+    // Three copies saying an "s" together are a hiss louder than the singer's: together they stay about one voice's
+    const double consonant = sinceVoiced < 0.25 ? 0.4 / std::sqrt ((double) jmax (1, singing)) : 0.0;
     // Each copy its own singer: how late, its vocal tract, how slowly it comes in
-    static const double lateMs[maxVoices]  = { 9.0, 16.0, 5.0, 22.0 };
+    static const double lateMs[maxVoices]  = { 18.0, 30.0, 12.0, 40.0 };
+    static const double slide[maxVoices]   = { 0.03, 0.05, 0.02, 0.06 };     // seconds more to reach a new note
     static const double tract[maxVoices]   = { -0.05, 0.05, -0.08, 0.07 };
     static const double slower[maxVoices]  = { 0.015, 0.035, 0.005, 0.05 };
     for (int v = 0; v < maxVoices; ++v)
     {
         auto& vo = voices[(size_t) v];
         vo.delay = hum * lateMs[v] * vo.lateness * 0.001 * sampleRate;
-        vo.formant = 1.0 + hum * tract[v];
+        /* A voice higher than the singer's has a smaller throat, a lower one a larger: a copy
+           moved far with the singer's own exactly is what a machine sounds like. A fifth up, about 9%. */
+        const double away = jlimit (-12.0, 12.0, vo.note - heardRef);
+        vo.formant = (1.0 + hum * tract[v]) * std::pow (2.0, jmin (1.0, 2.0 * hum) * 0.15 * away / 12.0);
         // A slow wander in tuning, as a singer holding a note has
         if ((vo.driftTimer -= dt) <= 0.0)
         {
             vo.driftTarget = (vo.random.nextDouble() * 2.0 - 1.0) * 7.0;
             vo.driftTimer = 0.3 + 0.5 * vo.random.nextDouble();
+            vo.levelTarget = std::pow (10.0, hum * (vo.random.nextDouble() * 2.0 - 1.0) * 2.0 / 20.0);     // up to 2 dB either way
         }
+        vo.level += (vo.levelTarget - vo.level) * (1.0 - std::exp (-dt / 0.3));
+        vo.scoop *= std::exp (-dt / 0.07);
         vo.drift += (vo.driftTarget - vo.drift) * (1.0 - std::exp (-dt / 0.25));
         // A vibrato of its own, only where it does not carry the singer's
         vo.vibPhase = std::fmod (vo.vibPhase + MathConstants<double>::twoPi * vo.vibRate * dt, MathConstants<double>::twoPi);
         const double vib = std::sin (vo.vibPhase) * 10.0 * (1.0 - jlimit (0.0, 1.0, (double) s.follow));
-        vo.offsetCents = hum * (2.0 * vo.cents + vo.drift + vib);
+        vo.offsetCents = hum * (2.0 * vo.cents + vo.drift + vib + vo.scoop);
         const double attack = 1.0 - std::exp (-dt / (0.02 + hum * slower[v]));
         const double to = ! vo.on ? 0.0 : voiced ? 1.0 : consonant;
         // In smoothly, out in a straight line: gone 60 ms after the keys are let go
         if (to > vo.gain) vo.gain += (to - vo.gain) * attack;
         else vo.gain = jmax (to, vo.gain - release);
-        vo.note += (vo.wantNote - vo.note) * glide;
+        vo.note += (vo.wantNote - vo.note) * (1.0 - std::exp (-dt / (0.03 + hum * slide[v])));      // a singer slides to the next note
         const double place = (v == 0 ? -0.5 : v == 1 ? 0.5 : v == 2 ? -1.0 : 1.0) * jlimit (0.0f, 1.0f, s.spread);
         const double angle = (place + 1.0) * MathConstants<double>::pi / 4.0;
         // Equal power, and in the middle as loud in each side as the singer's own voice
@@ -512,8 +546,12 @@ void Harmony::placeGrains (const Settings& s)
     const double follow = jlimit (0.0, 1.0, (double) s.follow);
     const float* const whole = in.data();
     const float* const hiss = hi.data();
-    for (auto& vo : voices)
+    const double hum = jlimit (0.0, 1.0, (double) s.humanize);
+    static const double behind[maxVoices] = { 0.012, 0.030, 0.020, 0.040 };     // seconds each follows the singer's movement after it
+    static const double less[maxVoices]   = { 0.10, 0.25, 0.15, 0.30 };         // and how much less of it
+    for (int v = 0; v < maxVoices; ++v)
     {
+        auto& vo = voices[(size_t) v];
         if (vo.gain < 0.0005) { vo.nextGrain = (double) (readAt + (int64) maxPeriod); continue; }
         if (vo.nextGrain < (double) readAt - maxPeriod) vo.nextGrain = (double) readAt;
         for (int guard = 0; guard < 64; ++guard)
@@ -531,7 +569,19 @@ void Harmony::placeGrains (const Settings& s)
                the copy off its note. On its note, and on that the singer's own
                quick movements here, as much as it follows them. */
             double note = vo.note + vo.offsetCents / 100.0;
-            if (it->voiced) note += follow * jlimit (-1.5, 1.5, (double) (it->note - it->smooth));
+            if (it->voiced)
+            {
+                // Not the singer's every movement at the same instant in every copy: that is one voice, copied
+                const double seen = jlimit (-1.5, 1.5, (double) (it->note - it->smooth)), tau = hum * behind[v];
+                const double took = (double) it->length / sampleRate;
+                /* What is carried is the singer's movement -- vibrato, a scoop, a fall -- not where
+                   they have come to rest, past a third of a semitone: a singer a little flat is better
+                   kept a true interval from than beaten against, but one sitting a semitone under the
+                   note would put every copy a semitone under the band. */
+                vo.sits += (seen - vo.sits) * (1.0 - std::exp (-took / 0.2));
+                vo.moved += (seen - vo.sits - vo.moved) * (tau > 0.0 ? 1.0 - std::exp (-took / tau) : 1.0);
+                note += follow * ((1.0 - hum * less[v]) * vo.moved + jlimit (-0.3, 0.3, vo.sits));
+            }
             const double wantPeriod = sampleRate / (440.0 * std::pow (2.0, (note - 69.0) / 12.0));
             const double ratio = it->voiced ? jlimit (0.25, 4.0, (double) it->length / wantPeriod) : 1.0;
             /* Its vocal tract: the period read faster or slower moves the
@@ -539,7 +589,9 @@ void Harmony::placeGrains (const Settings& s)
             const double f = jlimit (0.8, 1.25, vo.formant);
             const double half = p / f;
             // Periods laid closer than they came overlap more: kept to the level of the voice
-            const float g = (float) (vo.gain / std::sqrt (ratio / f));
+            /* (Fully evened out, a copy far above the singer came out some 5 dB under one below:
+               its notes fall where the voice has less. Half of that is given back.) */
+            const float g = (float) (vo.gain * vo.level / std::sqrt (std::sqrt (ratio) / f));
             const float gl = g * vo.panL, gr = g * vo.panR;
             const double outCentre = c + vo.delay, srcCentre = (double) it->at + it->frac;
             const double w = MathConstants<double>::pi / half;
@@ -644,7 +696,14 @@ void Vocoder::prepare (double sr)
         const double hz = low * std::pow (high / low, (double) i / (numBands - 1));
         auto& b = bands[(size_t) i];
         for (auto* f : { &b.m1, &b.m2, &b.c1, &b.c2 }) bandPass (*f, sampleRate, hz, 5.0);
+        /* A synth's high notes are weaker than its low ones, and a voice's consonants and vowel
+           colours are weaker than its low notes: each band is lifted by its place, so the words are heard. */
+        b.lift = (float) jlimit (0.5, 6.0, std::pow (hz / 300.0, 0.75));
+        // Bands to either side in turn: a little width
+        const double angle = (1.0 + (i % 2 == 0 ? -1.0 : 1.0)) * MathConstants<double>::pi / 4.0;
+        b.panL = (float) (MathConstants<double>::sqrt2 * std::cos (angle)); b.panR = (float) (MathConstants<double>::sqrt2 * std::sin (angle));
     }
+    smoothCoef = (float) (1.0 - std::exp (-1.0 / (0.005 * sampleRate)));
     highPass (hiss1, sampleRate, 4500.0);
     highPass (hiss2, sampleRate, 4500.0);
     attackCoef = (float) (1.0 - std::exp (-1.0 / (0.002 * sampleRate)));
@@ -655,11 +714,11 @@ void Vocoder::prepare (double sr)
 
 void Vocoder::reset()
 {
-    for (auto& b : bands) { b.m1.clear(); b.m2.clear(); b.c1.clear(); b.c2.clear(); b.envM = b.envC = 0.0f; }
+    for (auto& b : bands) { b.m1.clear(); b.m2.clear(); b.c1.clear(); b.c2.clear(); b.envM = b.smooth1 = b.smooth2 = 0.0f; }
     for (auto& n : notes) n = Note();
     hiss1.clear(); hiss2.clear();
     keys.reset();
-    lead = Lead(); bendSemis = modWheel = 0.0f;
+    lead = Lead(); bendSemis = modWheel = 0.0f; fullness = 1.0f;
 }
 
 int Vocoder::notesSounding() const
@@ -714,11 +773,13 @@ void Vocoder::process (const float* inL, const float* inR, const MidiBuffer& mid
     }
 
     const float release = (float) (1.0 - std::exp (-1.0 / (jlimit (5.0f, 500.0f, s.releaseMs) * 0.001 * sampleRate)));
-    const float carrierFloor = 0.0005f;
+    // How loud each synth is under the same voice: set so that every one comes out about as loud as the voice
+    static const float makeup[numSounds] = { 31.0f, 31.0f, 26.0f, 23.0f, 17.0f };
+    const float loud = makeup[jlimit (0, numSounds - 1, s.sound)] * s.level;
     for (int i = 0; i < numSamples; ++i)
     {
         const float x = inR != nullptr ? 0.5f * (inL[i] + inR[i]) : inL[i];
-        float carrier = 0.0f, gate = 0.0f;
+        float carrier = 0.0f, held = 0.0f;
         if (isLead || lead.amp > 1e-4f)
         {
             lead.amp += ((lead.gate ? 1.0f : 0.0f) - lead.amp) * (lead.gate ? carrierAttack : carrierRelease);
@@ -731,14 +792,14 @@ void Vocoder::process (const float* inL, const float* inR, const MidiBuffer& mid
             const double late = lead.phase + 0.12 >= 1.0 ? lead.phase - 0.88 : lead.phase + 0.12;
             carrier += lead.amp * (0.26f * saw (lead.phase, inc) + 0.06f * (saw (lead.phase, inc) - saw (late, inc)));
             lead.phase += inc; if (lead.phase >= 1.0) lead.phase -= 1.0;
-            gate = jmax (gate, lead.amp);
+            held += lead.amp;
         }
         for (auto& n : notes)
         {
             if (n.key < 0) continue;
 
             n.amp += ((n.gate ? 1.0f : 0.0f) - n.amp) * (n.gate ? carrierAttack : carrierRelease);
-            gate = jmax (gate, n.amp);
+            held += n.amp;
             if (! n.gate && n.amp < 1e-4f) { n.key = -1; n.amp = 0.0f; continue; }
             auto saw = [] (double ph, double inc) { return (float) (2.0 * ph - 1.0) - polyBlep (ph, inc); };
             auto square = [&saw] (double ph, double inc) { const double half = ph + 0.5 >= 1.0 ? ph - 0.5 : ph + 0.5; return 0.5f * (saw (ph, inc) - saw (half, inc)); };
@@ -759,7 +820,6 @@ void Vocoder::process (const float* inL, const float* inR, const MidiBuffer& mid
                                           + std::sin ((float) (MathConstants<double>::twoPi * harmonic[h] * n.phase2)));
                     carrier += n.amp * 0.07f * o; break;
                 }
-                case whisper:   // no pitch at all: the keys only open it
                 case funkLead:  // played above, as one note
                     break;
                 default:        // bright: two saws a little apart
@@ -770,25 +830,32 @@ void Vocoder::process (const float* inL, const float* inR, const MidiBuffer& mid
             n.phase3 += n.inc3; if (n.phase3 >= 1.0) n.phase3 -= 1.0;
             n.phase4 += n.inc4; if (n.phase4 >= 1.0) n.phase4 -= 1.0;
         }
-        noise = noise * 1664525u + 1013904223u;
-        carrier += ((float) (noise >> 9) / 4194304.0f - 1.0f) * (s.sound == whisper ? 0.42f : 0.003f) * gate;      // only under a note
+        // More keys are a fuller sound, not a louder one
+        fullness += (jmax (1.0f, held) - fullness) * carrierAttack;
+        carrier /= std::sqrt (fullness);
 
-        float voc = 0.0f;
+        /* The classic way: the synth through a row of narrow filters, each one turned up and down
+           by the voice's level in the same filter. Nothing is corrected by the synth's own level
+           in a band: that made every synth sound alike, and raised the gaps between its notes. */
+        float vocL = 0.0f, vocR = 0.0f;
+        const float width = 0.25f;
         for (auto& b : bands)
         {
             const float ym = b.m2.run (b.m1.run (x));
             const float yc = b.c2.run (b.c1.run (carrier));
-            const float am = std::abs (ym), ac = std::abs (yc);
+            const float am = std::abs (ym);
             b.envM += (am - b.envM) * (am > b.envM ? attackCoef : release);
-            b.envC += (ac - b.envC) * (ac > b.envC ? carrierAttack : carrierRelease);
-            // The synth's level in this band made the voice's
-            voc += yc * (b.envM / (b.envC + carrierFloor));
+            /* The voice's level in the band without the beat of its own pitch in it (smoothed twice):
+               left in, that beat is a rasp on every note. */
+            b.smooth1 += (b.envM - b.smooth1) * smoothCoef;
+            b.smooth2 += (b.smooth1 - b.smooth2) * smoothCoef;
+            const float y = yc * b.smooth2 * b.lift;
+            vocL += y * (1.0f + width * (b.panL - 1.0f)); vocR += y * (1.0f + width * (b.panR - 1.0f));
         }
         const float hiss = hiss2.run (hiss1.run (x)) * s.consonants * 1.5f;
-        // Each band follows the synth's level and undoes it: the keys' own fade is put back here
-        const float wet = voc * gate * 1.4f * s.level + hiss;
-        outL[i] = wet + s.dryGain * inL[i];
-        outR[i] = wet + s.dryGain * (inR != nullptr ? inR[i] : inL[i]);
+        const float out = loud;
+        outL[i] = vocL * out + hiss + s.dryGain * inL[i];
+        outR[i] = vocR * out + hiss + s.dryGain * (inR != nullptr ? inR[i] : inL[i]);
     }
 }
 

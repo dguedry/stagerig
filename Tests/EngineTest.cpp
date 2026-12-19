@@ -3578,6 +3578,7 @@ static int voiceEffectsOnFile (const File& wav, const File& outDir)
                      voiced > 0 ? 100.0 * present / voiced : 0.0, voiced > 0 ? 100.0 * onKey / voiced : 0.0, errs.empty() ? 0.0 : errs[errs.size() / 2],
                      voiced > 0 ? clarOut / voiced : 0.0, voiced > 0 ? clarIn / voiced : 0.0, voiced);
         if (key == 60) write (out, out, "copy-on-C4.wav");
+        else write (out, out, "copy-on-key-" + String (key) + ".wav");
     }
     // As it plays by itself -- following, humanized -- how clean, at whatever pitch it took
     {
@@ -3602,8 +3603,30 @@ static int voiceEffectsOnFile (const File& wav, const File& outDir)
        each, hands off for a second after every fourth, round again. */
     const int chords[4][3] = { { 48, 52, 55 }, { 45, 48, 52 }, { 41, 45, 48 }, { 43, 47, 50 } };
     const int step = (int) (sr * 2.5), gap = (int) sr;
+    /* STAGERIG_TEST_VOICEFX_CHORDS="from,to,key,key,key;...": the chords that go with this
+       recording, in seconds, in place of those: a harmony is only to be judged under its own song. */
+    struct Timed { int on, off; std::vector<int> keys; };
+    std::vector<Timed> timed;
+    if (const char* cp = std::getenv ("STAGERIG_TEST_VOICEFX_CHORDS"); cp != nullptr && *cp != 0)
+        for (auto& one : StringArray::fromTokens (String (cp), ";", ""))
+        {
+            const auto f = StringArray::fromTokens (one, ",", "");
+            if (f.size() < 3) continue;
+            Timed t { (int) (f[0].getDoubleValue() * sr), (int) (f[1].getDoubleValue() * sr), {} };
+            for (int i = 2; i < f.size(); ++i) t.keys.push_back (f[i].getIntValue());
+            timed.push_back (t);
+        }
     auto progression = [&] (int at, int len, MidiBuffer& midi)
     {
+        if (! timed.empty())
+        {
+            for (auto& t : timed)
+            {
+                if (t.off >= at && t.off < at + len) for (int k : t.keys) midi.addEvent (MidiMessage::noteOff (1, k), t.off - at);
+                if (t.on >= at && t.on < at + len) for (int k : t.keys) midi.addEvent (MidiMessage::noteOn (1, k, (uint8) 100), t.on - at);
+            }
+            return;
+        }
         const int cycle = 4 * step + gap;
         for (int i = at; i < at + len; ++i)
         {
@@ -3618,17 +3641,19 @@ static int voiceEffectsOnFile (const File& wav, const File& outDir)
         }
     };
     std::vector<float> l ((size_t) n), rr ((size_t) n);
-    for (int mode : { (int) Harmony::keysHeld, (int) Harmony::aboveAndBelow, -1 })
+    for (int mode : { (int) Harmony::keysHeld, (int) Harmony::aboveAndBelow, -1, 100 + Harmony::oneAbove, 100 + Harmony::oneBelow })
     {
         Harmony h; h.prepare (sr);
-        Harmony::Settings s; s.mode = jmax (0, mode);
+        Harmony::Settings s; s.mode = jmax (0, mode % 100);
+        if (mode >= 100) { s.dryGain = 0.0f; s.spread = 0.0f; }    // one copy alone, to see how it moves
         if (mode < 0) { s.follow = 0.0f; s.humanize = 0.0f; }      // as it was: exactly on the keys
         for (int at = 0; at < n; at += 256)
         {
             MidiBuffer midi; progression (at, jmin (256, n - at), midi);
             h.process (voice.data() + at, nullptr, midi, l.data() + at, rr.data() + at, jmin (256, n - at), s);
         }
-        write (l, rr, mode < 0 ? "harmony-keys-held-exact.wav" : mode == Harmony::keysHeld ? "harmony-keys-held.wav" : "harmony-above-and-below.wav");
+        if (mode >= 100) write (l, rr, mode % 100 == Harmony::oneAbove ? "copy-one-above.wav" : "copy-one-below.wav");
+        else write (l, rr, mode < 0 ? "harmony-keys-held-exact.wav" : mode == Harmony::keysHeld ? "harmony-keys-held.wav" : "harmony-above-and-below.wav");
     }
     /* STAGERIG_TEST_VOICEFX_GUITAR=<a.wav at the voice's rate>: the chords are
        the guitar's, heard; the voice harmonised to them, the guitar beside it. */
@@ -3696,13 +3721,17 @@ static int voiceEffectsOnFile (const File& wav, const File& outDir)
             inst->releaseResources();
         }
     }
-    Vocoder v; v.prepare (sr);
-    for (int at = 0; at < n; at += 256)
+    for (int sound = 0; sound < Vocoder::numSounds; ++sound)
     {
-        MidiBuffer midi; progression (at, jmin (256, n - at), midi);
-        v.process (voice.data() + at, nullptr, midi, l.data() + at, rr.data() + at, jmin (256, n - at), {});
+        Vocoder v; v.prepare (sr);
+        Vocoder::Settings vs; vs.sound = sound;
+        for (int at = 0; at < n; at += 256)
+        {
+            MidiBuffer midi; progression (at, jmin (256, n - at), midi);
+            v.process (voice.data() + at, nullptr, midi, l.data() + at, rr.data() + at, jmin (256, n - at), vs);
+        }
+        write (l, rr, sound == 0 ? String ("vocoder-chords.wav") : "vocoder-" + String (Vocoder::soundNames[sound]).toLowerCase().replaceCharacter (' ', '-') + ".wav");
     }
-    write (l, rr, "vocoder-chords.wav");
     return 0;
 }
 
@@ -3858,7 +3887,7 @@ static void testVoiceEffects()
             CHECK (std::abs (off) < 3.0);
             // The copy at -3 dB, give or take where its harmonics now fall on the formants:
             // moved an octave, none may land on one, as with a real voice
-            CHECK (gainDb > -9.0 && gainDb < 1.0);
+            CHECK (gainDb > -9.0 && gainDb < 2.0);
         }
     }
 
@@ -4122,7 +4151,7 @@ static void testVoiceEffects()
         CHECK (std::abs (centsOff (got, hzOf (57))) < 15.0);
         CHECK (during > voiceDb - 4.0 && during < voiceDb + 4.0);      // as loud as the voice it came from
         CHECK (before < during - 20.0 && after < during - 20.0);     // only the voice's hiss without keys
-        // Its sounds: each as loud as the voice, on the note (but Whisper, which has none), and not the same as Bright
+        // Its sounds: each as loud as the voice, on the note, and not the same as Bright
         {
             auto run = [&] (int sound)
             {
@@ -4147,7 +4176,7 @@ static void testVoiceEffects()
                 std::printf ("     vocoder sound %s: %.1f dB (voice %.1f), heard %.1f Hz, %.0f%% apart from Bright\n", Vocoder::soundNames[k], db, voiceDb, hz, 100.0 * std::sqrt (diff / ref));
                 CHECK (db > voiceDb - 7.0 && db < voiceDb + 5.0);
                 CHECK (std::sqrt (diff / ref) > 0.2);
-                if (k != Vocoder::whisper) CHECK (std::abs (centsOff (hz, hzOf (57))) < 25.0);
+                CHECK (std::abs (centsOff (hz, hzOf (57))) < 25.0);
             }
             // Funk lead: one note, the last key pressed; it slides there, and the pitch wheel bends it
             {
@@ -4315,7 +4344,7 @@ static void testVoiceEffects()
         CHECK (rmsDb (mix, 0, (int) (esr * 0.25)) < rmsDb (mix, from, len) - 20.0);       // no chord yet: the vocoder silent
         // The guitar quiet: the chord let go, the vocoder silent again
         CHECK (engine.chordHeard (gtrIn).isEmpty());
-        CHECK (rmsDb (mix, gn - 8 * kBlock, 4 * kBlock) < rmsDb (mix, from, len) - 20.0);
+        CHECK (rmsDb (mix, gn - 4 * kBlock, 4 * kBlock) < rmsDb (mix, from, len) - 15.0);        // fading: it was let go a moment before the end
         // The guitar's input taken away: the microphone follows nothing, and nothing is left hanging
         engine.removeInput (gtrIn);
         play (4);

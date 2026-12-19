@@ -89,8 +89,9 @@ public:
            has been silent for gatherSeconds. */
         bool gatherArpeggios = false;
         /* 1: each copy moves with the singer -- vibrato, a scoop into the
-           note, and where they sit on it, a touch sharp or flat -- so it stays
-           a true interval from them, as a second singer listening would.
+           note, a fall off it -- as a second singer listening would; and a
+           little towards where they sit on it, sharp or flat, but it stays
+           with the band's note, not theirs.
            0: every copy exactly on its note. */
         float follow = 1.0f;
         /* 0..1: each copy its own singer -- a little late, its own slow
@@ -175,6 +176,10 @@ private:
         double drift = 0.0, driftTarget = 0.0, driftTimer = 0.0;   // cents, wandering slowly
         double vibPhase = 0.0, vibRate = 5.5;
         double offsetCents = 0.0;      // all of it together, now
+        double scoop = 0.0;            // cents under its note as a word starts, rising to it
+        double sits = 0.0;             // where the singer has come to rest against their note, semitones
+        double moved = 0.0;            // the singer's quick movement as this one follows it: a little behind, a little less
+        double level = 1.0, levelTarget = 1.0;      // no singer holds one level
         juce::Random random;
     };
     std::array<Voice, maxVoices> voices;
@@ -187,6 +192,11 @@ private:
        the new chord comes, so the copies are never left with one note to sing. */
     std::array<bool, 128> carried {};
     bool anyGathered = false;
+    unsigned chordHeld = 0;            // the held chord's notes, as last seen; and how long the copies still wait for the singer to follow it
+    double chordWait = 0.0;
+    int chordHeardNote = -1;
+    KeyList lifted;                    // the chord just let go, sung on for a moment in case the next is coming
+    double liftedFor = 0.0;
     void gather (int key);
     int latency = 1536;
     float minPeriod = 40, maxPeriod = 560;
@@ -197,8 +207,8 @@ class Vocoder
 public:
     static constexpr int numBands = 24, maxNotes = 8;
     /** What the synth sounds like under the voice. Bright is what it always was. */
-    enum Sound { bright, hollow, strings, organ, whisper, funkLead, numSounds };
-    static constexpr const char* soundNames[numSounds] = { "Bright", "Hollow", "Strings", "Organ", "Whisper", "Funk lead" };
+    enum Sound { bright, hollow, strings, organ, funkLead, numSounds };
+    static constexpr const char* soundNames[numSounds] = { "Bright", "Hollow", "Strings", "Organ", "Funk lead" };
 
     struct Settings
     {
@@ -222,7 +232,7 @@ private:
         float run (float x) { const float y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; return y; }
         void clear() { z1 = z2 = 0; }
     };
-    struct Band { Biquad m1, m2, c1, c2; float envM = 0, envC = 0; };
+    struct Band { Biquad m1, m2, c1, c2; float envM = 0, smooth1 = 0, smooth2 = 0, lift = 1, panL = 1, panR = 1; };
     struct Note { int key = -1; double phase1 = 0, phase2 = 0, inc1 = 0, inc2 = 0, phase3 = 0, phase4 = 0, inc3 = 0, inc4 = 0; float amp = 0; bool gate = false; juce::uint32 age = 0; };
 
     double sampleRate = 48000.0;
@@ -232,7 +242,7 @@ private:
     HeldKeys keys;
     juce::uint32 clock = 0;
     juce::uint32 noise = 22222;
-    float attackCoef = 0, carrierAttack = 0, carrierRelease = 0;
+    float attackCoef = 0, carrierAttack = 0, carrierRelease = 0, smoothCoef = 0, fullness = 1;
     /* Funk lead: one note at a time, the last key pressed, sliding to it from
        the one before; bent by the pitch wheel and shaken by the mod wheel. */
     struct Lead { int key = -1; double semis = 60.0, phase = 0, vib = 0; float amp = 0; bool gate = false; } lead;

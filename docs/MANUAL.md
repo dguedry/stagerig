@@ -1415,12 +1415,21 @@ no delay; the copies come about 30 ms after it. Its settings:
   off, only the keys down (or held by the pedal) count.
 - **Follow my voice** -- at 100 % each copy moves with you: your vibrato,
   scoops and small inflections, and where you sit on a note -- a touch sharp
-  or flat -- so it stays a true interval from you and blends, as a second
-  singer listening to you would. At 0 % every copy sits exactly on its note
-  whatever you do -- the sound of pitch correction.
-- **Humanize** -- each copy its own singer: a few milliseconds late, by a
-  different amount each word, its own slow wander in tuning, a slightly different voice (its formants moved a
-  little) and its own attack. 0 % makes them all exactly alike.
+  or flat, up to a third of a semitone -- so it stays a true interval from
+  you and blends, as a second singer listening to you would. Further off
+  than that, the copies stay with the band's note rather than yours. At 0 %
+  every copy sits exactly on its note whatever you do -- the sound of pitch
+  correction.
+- **Humanize** -- each copy its own singer: a little late, by a different
+  amount each word; into each word from just under its note; sliding to the
+  next note in its own time; following your vibrato a moment behind you; its
+  own slow wander in tuning and level; its own attack; and a voice of its
+  own -- a copy above you a little lighter, one below a little darker, as
+  higher and lower singers are. 0 % makes them all exactly alike.
+
+In the "my note" choices the copies sing through the moment your hands are
+off the keys between two chords, and when a chord changes just before you
+move to its note they wait for you rather than leap.
 
 It hears one voice at a time, from about F2 to B5. The consonants of your
 words come through in the copies too; breath with no word near it does not.
@@ -1432,8 +1441,7 @@ settings: **Vocoder level**, **Dry voice** (off to start), **Consonants**,
 **Release** (how quickly it lets go when you stop singing), **Octave**
 (the synth an octave or two down or up) and **Sound**, the synth's tone:
 **Bright** (the buzzy classic), **Hollow** (reedy, like a clarinet),
-**Strings** (thicker, an ensemble), **Organ** (pure and smooth),
-**Whisper** (no pitch at all: a breathy voice that the keys only switch on)
+**Strings** (thicker, an ensemble), **Organ** (pure and smooth)
 and **Funk lead**, the talking synth line of 1980s funk: one note at a time
 (the last key pressed), sliding from note to note, with a hard edge. The
 pitch wheel bends it and the mod wheel adds vibrato, so
