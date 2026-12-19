@@ -180,6 +180,7 @@ private:
         double sits = 0.0;             // where the singer has come to rest against their note, semitones
         double moved = 0.0;            // the singer's quick movement as this one follows it: a little behind, a little less
         double level = 1.0, levelTarget = 1.0;      // no singer holds one level
+        juce::int64 lastAir = -1;      // the period its last one took its breath from (see placeGrains)
         juce::Random random;
     };
     std::array<Voice, maxVoices> voices;

@@ -601,6 +601,30 @@ void Harmony::placeGrains (const Settings& s)
             const double outCentre = c + vo.delay, srcCentre = (double) it->at + it->frac;
             const double w = MathConstants<double>::pi / half;
             const float* const from = it->voiced ? whole : hiss;
+            /* A copy above the singer needs more periods than were sung, so some are used twice.
+               The note of a voice repeats from one period to the next; its breath never does, and
+               a period laid down twice has the same breath twice: a buzz, the sound of a machine.
+               So the breath (what is above the voice's own notes) of a period used again comes
+               from the one beside it, and no two in a row are the same. */
+            double airShift = 0.0;
+            if (it->voiced)
+            {
+                if (it->at == vo.lastAir)
+                {
+                    const bool before = it != marks.begin() && (it - 1)->voiced && (double) it->at - (double) (it - 1)->at < 1.5 * p;
+                    const bool after = (it + 1) != marks.end() && (it + 1)->voiced && (it + 1)->at + p + 2 <= written
+                                         && (double) (it + 1)->at - (double) it->at < 1.5 * p;
+                    const auto* other = before && after ? (vo.random.nextBool() ? &*(it - 1) : &*(it + 1))
+                                      : before ? &*(it - 1) : after ? &*(it + 1) : nullptr;
+                    if (other != nullptr)
+                    {
+                        airShift = ((double) other->at + other->frac) - srcCentre;
+                        vo.lastAir = other->at;
+                    }
+                }
+                else vo.lastAir = it->at;
+            }
+            else vo.lastAir = -1;
             for (int64 to = (int64) std::ceil (outCentre - half); (double) to < outCentre + half; ++to)
             {
                 if (to < readAt) continue;
@@ -608,7 +632,21 @@ void Harmony::placeGrains (const Settings& s)
                 const double sp = srcCentre + rel * f;
                 const int64 i0 = (int64) std::floor (sp);
                 const float t = (float) (sp - (double) i0);
-                const float a = from[(size_t) (i0 & ringMask)], b = from[(size_t) ((i0 + 1) & ringMask)];
+                float a = from[(size_t) (i0 & ringMask)], b = from[(size_t) ((i0 + 1) & ringMask)];
+                if (airShift != 0.0)
+                {
+                    // Its own breath out, the neighbour's in
+                    const double sq = sp + airShift;
+                    const int64 j0 = (int64) std::floor (sq);
+                    const float u = (float) (sq - (double) j0);
+                    const float ha = hiss[(size_t) (i0 & ringMask)], hb = hiss[(size_t) ((i0 + 1) & ringMask)];
+                    const float na = hiss[(size_t) (j0 & ringMask)], nb = hiss[(size_t) ((j0 + 1) & ringMask)];
+                    const float own = ha + (hb - ha) * t, theirs = na + (nb - na) * u;
+                    const float x = (a + (b - a) * t - own + theirs) * (float) (0.5 + 0.5 * std::cos (w * rel));
+                    acc[0][(size_t) (to & ringMask)] += x * gl;
+                    acc[1][(size_t) (to & ringMask)] += x * gr;
+                    continue;
+                }
                 const float x = (a + (b - a) * t) * (float) (0.5 + 0.5 * std::cos (w * rel));
                 acc[0][(size_t) (to & ringMask)] += x * gl;
                 acc[1][(size_t) (to & ringMask)] += x * gr;
