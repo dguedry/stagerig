@@ -196,6 +196,9 @@ class Vocoder
 {
 public:
     static constexpr int numBands = 24, maxNotes = 8;
+    /** What the synth sounds like under the voice. Bright is what it always was. */
+    enum Sound { bright, hollow, strings, organ, whisper, numSounds };
+    static constexpr const char* soundNames[numSounds] = { "Bright", "Hollow", "Strings", "Organ", "Whisper" };
 
     struct Settings
     {
@@ -204,6 +207,7 @@ public:
         float consonants = 0.5f;       // how much of the voice's hiss comes through
         float releaseMs = 40.0f;       // how fast a band lets go when the voice does
         int octave = 0;                // the synth an octave down or up
+        int sound = bright;            // the synth's tone (Sound)
     };
 
     void prepare (double sampleRate);
@@ -219,7 +223,7 @@ private:
         void clear() { z1 = z2 = 0; }
     };
     struct Band { Biquad m1, m2, c1, c2; float envM = 0, envC = 0; };
-    struct Note { int key = -1; double phase1 = 0, phase2 = 0, inc1 = 0, inc2 = 0; float amp = 0; bool gate = false; juce::uint32 age = 0; };
+    struct Note { int key = -1; double phase1 = 0, phase2 = 0, inc1 = 0, inc2 = 0, phase3 = 0, phase4 = 0, inc3 = 0, inc4 = 0; float amp = 0; bool gate = false; juce::uint32 age = 0; };
 
     double sampleRate = 48000.0;
     std::array<Band, numBands> bands;

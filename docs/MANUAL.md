@@ -1417,8 +1417,11 @@ words come through in the copies too; breath with no word near it does not.
 shapes it, band by band, so the synth says your words. With no keys held it
 is silent (only the hiss of "s" and "t" passes, by **Consonants**). Its
 settings: **Vocoder level**, **Dry voice** (off to start), **Consonants**,
-**Release** (how quickly it lets go when you stop singing) and **Octave**
-(the synth an octave or two down or up).
+**Release** (how quickly it lets go when you stop singing), **Octave**
+(the synth an octave or two down or up) and **Sound**, the synth's tone:
+**Bright** (the buzzy classic), **Hollow** (reedy, like a clarinet),
+**Strings** (thicker, an ensemble), **Organ** (pure and smooth) and
+**Whisper** (no pitch at all: a breathy voice that the keys only switch on).
 
 **Following a guitar.** Set **Follows** to the guitar's audio input and
 the chords it strums are heard and played as if held on keys: major, minor,

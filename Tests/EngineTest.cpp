@@ -4122,6 +4122,34 @@ static void testVoiceEffects()
         CHECK (std::abs (centsOff (got, hzOf (57))) < 15.0);
         CHECK (during > voiceDb - 4.0 && during < voiceDb + 4.0);      // as loud as the voice it came from
         CHECK (before < during - 20.0 && after < during - 20.0);     // only the voice's hiss without keys
+        // Its sounds: each as loud as the voice, on the note (but Whisper, which has none), and not the same as Bright
+        {
+            auto run = [&] (int sound)
+            {
+                Vocoder w; w.prepare (sr);
+                Vocoder::Settings ws; ws.sound = sound;
+                std::vector<float> l (voice.size()), r (voice.size());
+                for (int at = 0; at < n; at += 256)
+                {
+                    MidiBuffer midi;
+                    if (at == 256 * 40) midi.addEvent (MidiMessage::noteOn (1, 57, (uint8) 100), 0);
+                    w.process (voice.data() + at, nullptr, midi, l.data() + at, r.data() + at, jmin (256, n - at), ws);
+                }
+                return l;
+            };
+            const auto brightOut = run (Vocoder::bright);
+            for (int k = 1; k < Vocoder::numSounds; ++k)
+            {
+                const auto out = run (k);
+                const double db = rmsDb (out, 256 * 150, 8192), hz = pitchOf (out, 256 * 150, 8192, sr);
+                double diff = 0.0, ref = 0.0;
+                for (int i = 256 * 150; i < 256 * 150 + 8192; ++i) { diff += square (out[(size_t) i] - brightOut[(size_t) i]); ref += square (brightOut[(size_t) i]); }
+                std::printf ("     vocoder sound %s: %.1f dB (voice %.1f), heard %.1f Hz, %.0f%% apart from Bright\n", Vocoder::soundNames[k], db, voiceDb, hz, 100.0 * std::sqrt (diff / ref));
+                CHECK (db > voiceDb - 7.0 && db < voiceDb + 5.0);
+                CHECK (std::sqrt (diff / ref) > 0.2);
+                if (k != Vocoder::whisper) CHECK (std::abs (centsOff (hz, hzOf (57))) < 25.0);
+            }
+        }
         // And silent with no voice at all
         Vocoder q; q.prepare (sr);
         std::vector<float> z (4096, 0.0f), ql (4096), qr (4096);
@@ -4312,7 +4340,7 @@ static void testVoiceEffects()
         }
         auto vd = BuiltInEffectsFormat::describe ("stagerig:vocoder");
         auto v = BuiltInEffectsFormat::createInstance (vd, sr, 256, error);
-        CHECK (v != nullptr && v->getParameters().size() == 5 && v->acceptsMidi());
+        CHECK (v != nullptr && v->getParameters().size() == 6 && v->acceptsMidi());
         OwnedArray<PluginDescription> found;
         f.findAllTypesForFile (found, "stagerig:vocoder");
         CHECK (found.size() == 1 && found[0]->name == "Vocoder");

@@ -687,6 +687,8 @@ void Vocoder::process (const float* inL, const float* inR, const MidiBuffer& mid
         use->key = k; use->gate = true; use->age = ++clock;
         use->inc1 = hz * std::pow (2.0, 0.07 / 12.0) / sampleRate;
         use->inc2 = hz * std::pow (2.0, -0.07 / 12.0) / sampleRate;
+        use->inc3 = hz * std::pow (2.0, 0.19 / 12.0) / sampleRate;        // the wider pair, for Strings
+        use->inc4 = hz * std::pow (2.0, -0.19 / 12.0) / sampleRate;
     }
 
     const float release = (float) (1.0 - std::exp (-1.0 / (jlimit (5.0f, 500.0f, s.releaseMs) * 0.001 * sampleRate)));
@@ -701,14 +703,37 @@ void Vocoder::process (const float* inL, const float* inR, const MidiBuffer& mid
             n.amp += ((n.gate ? 1.0f : 0.0f) - n.amp) * (n.gate ? carrierAttack : carrierRelease);
             gate = jmax (gate, n.amp);
             if (! n.gate && n.amp < 1e-4f) { n.key = -1; n.amp = 0.0f; continue; }
-            const float a = (float) (2.0 * n.phase1 - 1.0) - polyBlep (n.phase1, n.inc1);
-            const float b = (float) (2.0 * n.phase2 - 1.0) - polyBlep (n.phase2, n.inc2);
-            carrier += n.amp * 0.15f * (a + b);
+            auto saw = [] (double ph, double inc) { return (float) (2.0 * ph - 1.0) - polyBlep (ph, inc); };
+            auto square = [&saw] (double ph, double inc) { const double half = ph + 0.5 >= 1.0 ? ph - 0.5 : ph + 0.5; return 0.5f * (saw (ph, inc) - saw (half, inc)); };
+            switch (s.sound)
+            {
+                case hollow:    // two squares: the odd harmonics only, as a clarinet or an old game
+                    carrier += n.amp * 0.15f * (square (n.phase1, n.inc1) + square (n.phase2, n.inc2)); break;
+                case strings:   // four saws spread wide: an ensemble
+                    carrier += n.amp * 0.09f * (saw (n.phase1, n.inc1) + saw (n.phase2, n.inc2) + saw (n.phase3, n.inc3) + saw (n.phase4, n.inc4)); break;
+                case organ:     // drawbars: the note, octaves and fifths above it, pure tones
+                {
+                    static const int harmonic[] = { 1, 2, 3, 4, 6, 8 };
+                    static const float pull[] = { 1.0f, 0.8f, 0.6f, 0.5f, 0.3f, 0.25f };
+                    float o = 0.0f;
+                    for (int h = 0; h < 6; ++h)
+                        if (harmonic[h] * n.inc1 < 0.45)
+                            o += pull[h] * (std::sin ((float) (MathConstants<double>::twoPi * harmonic[h] * n.phase1))
+                                          + std::sin ((float) (MathConstants<double>::twoPi * harmonic[h] * n.phase2)));
+                    carrier += n.amp * 0.07f * o; break;
+                }
+                case whisper:   // no pitch at all: the keys only open it
+                    break;
+                default:        // bright: two saws a little apart
+                    carrier += n.amp * 0.15f * (saw (n.phase1, n.inc1) + saw (n.phase2, n.inc2)); break;
+            }
             n.phase1 += n.inc1; if (n.phase1 >= 1.0) n.phase1 -= 1.0;
             n.phase2 += n.inc2; if (n.phase2 >= 1.0) n.phase2 -= 1.0;
+            n.phase3 += n.inc3; if (n.phase3 >= 1.0) n.phase3 -= 1.0;
+            n.phase4 += n.inc4; if (n.phase4 >= 1.0) n.phase4 -= 1.0;
         }
         noise = noise * 1664525u + 1013904223u;
-        carrier += ((float) (noise >> 9) / 4194304.0f - 1.0f) * 0.003f * gate;      // only under a note
+        carrier += ((float) (noise >> 9) / 4194304.0f - 1.0f) * (s.sound == whisper ? 0.42f : 0.003f) * gate;      // only under a note
 
         float voc = 0.0f;
         for (auto& b : bands)
@@ -752,6 +777,10 @@ namespace
                 addHostedParameter (std::unique_ptr<AudioParameterFloat> (releaseMs = new AudioParameterFloat (ParameterID { "release", 1 }, "Release", NormalisableRange<float> (5.0f, 300.0f, 1.0f, 0.5f), 40.0f,
                                                                    AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String ((int) v) + " ms"; }))));
                 addHostedParameter (std::unique_ptr<AudioParameterChoice> (octave = new AudioParameterChoice (ParameterID { "octave", 1 }, "Octave", StringArray { "Two down", "One down", "As played", "One up", "Two up" }, 2)));
+                StringArray sounds;
+                for (int k = 0; k < Vocoder::numSounds; ++k) sounds.add (Vocoder::soundNames[k]);
+                // Last, so the knobs already on it keep their places; a setup from before has none and gets Bright
+                addHostedParameter (std::unique_ptr<AudioParameterChoice> (sound = new AudioParameterChoice (ParameterID { "sound", 1 }, "Sound", sounds, 0)));
             }
             else
             {
@@ -809,7 +838,7 @@ namespace
             {
                 Vocoder::Settings s;
                 s.level = gain (level); s.dryGain = gain (dry); s.consonants = consonants->get();
-                s.releaseMs = releaseMs->get(); s.octave = octave->getIndex() - 2;
+                s.releaseMs = releaseMs->get(); s.octave = octave->getIndex() - 2; s.sound = sound->getIndex();
                 vocoder.process (inL, inR, midi, outL, outR, n, s);
             }
             else
@@ -851,6 +880,7 @@ namespace
         AudioParameterFloat* releaseMs = nullptr;
         AudioParameterFloat* spread = nullptr;
         AudioParameterChoice* octave = nullptr;
+        AudioParameterChoice* sound = nullptr;
         AudioParameterChoice* mode = nullptr;
         AudioParameterBool* hold = nullptr;
         AudioParameterBool* gatherBox = nullptr;
