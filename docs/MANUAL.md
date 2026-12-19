@@ -1376,6 +1376,18 @@ audio input -- **+ Add effect > For a voice: Harmony, Vocoder** -- then, in
 audio input -- whose chords it should follow. Nothing else is needed: no plugin to install, and a
 sound with them shared in the library opens on any computer.
 
+What tells the voice which notes to sing can be any of three things:
+
+- **A keyboard.** Any MIDI input: the keys held, chords or single notes,
+  with its sustain pedal.
+- **A guitar, or anything else plugged into an audio input.** StageRig
+  listens to it and works out the chord: strummed, or picked a note at a
+  time with **Gather arpeggios** on. See *Following a guitar* below.
+- **A part of a song's MIDI file.** The backing track carries the harmony,
+  and nobody plays it. See *Harmony from a song's MIDI file* below.
+
+A keyboard and a MIDI part can both be heard at once.
+
 **Harmony** sings with you: copies of your own voice, moved to other notes,
 so they keep your vowels and words. Your voice goes through as it came, with
 no delay; the copies come about 30 ms after it. Its settings:
@@ -1413,7 +1425,7 @@ no delay; the copies come about 30 ms after it. Its settings:
 It hears one voice at a time, from about F2 to B5. The consonants of your
 words come through in the copies too; breath with no word near it does not.
 
-**Vocoder** is the robot choir: a synth plays the keys held and your voice
+**Vocoder** is the talking synth: a synth plays the keys held and your voice
 shapes it, band by band, so the synth says your words. With no keys held it
 is silent (only the hiss of "s" and "t" passes, by **Consonants**). Its
 settings: **Vocoder level**, **Dry voice** (off to start), **Consonants**,
