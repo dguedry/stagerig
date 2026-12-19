@@ -66,6 +66,11 @@ namespace
     }
 }
 
+/** A sample as it may safely go in: one that is not a number (a plugin before this one gone
+    wrong) is silence, and nothing is louder than eight times full scale. Without this a single
+    bad sample stays in the filters for good. */
+static inline float tame (float x) { return std::isfinite (x) ? jlimit (-8.0f, 8.0f, x) : 0.0f; }
+
 void Harmony::prepare (double sr)
 {
     sampleRate = sr > 0.0 ? sr : 48000.0;
@@ -629,7 +634,7 @@ void Harmony::process (const float* inL, const float* inR, const MidiBuffer& mid
         const int n = jmin (64, numSamples - done);
         for (int i = done; i < done + n; ++i)
         {
-            const float x = inR != nullptr ? 0.5f * (inL[i] + inR[i]) : inL[i];
+            const float x = inR != nullptr ? 0.5f * (tame (inL[i]) + tame (inR[i])) : tame (inL[i]);
             const auto at = (size_t) (written & ringMask);
             in[at] = x;
             lp[at] = lp2.run (lp1.run (x));
@@ -654,7 +659,7 @@ void Harmony::process (const float* inL, const float* inR, const MidiBuffer& mid
                 hl = acc[0][at]; hr = acc[1][at];
                 acc[0][at] = acc[1][at] = 0.0f;
             }
-            const float l = inL[i], rr = inR != nullptr ? inR[i] : inL[i];
+            const float l = tame (inL[i]), rr = inR != nullptr ? tame (inR[i]) : l;
             outL[i] = dry * l + wet * hl;
             outR[i] = dry * rr + wet * hr;
         }
@@ -764,7 +769,8 @@ void Vocoder::process (const float* inL, const float* inR, const MidiBuffer& mid
         for (auto& n : notes) if (n.key < 0) { use = &n; break; }
         if (use == nullptr) for (auto& n : notes) if (! n.gate && (use == nullptr || n.amp < use->amp)) use = &n;
         if (use == nullptr) for (auto& n : notes) if (use == nullptr || n.age < use->age) use = &n;
-        const double hz = 440.0 * std::pow (2.0, (k + 12 * jlimit (-2, 2, s.octave) - 69) / 12.0);
+        double hz = 440.0 * std::pow (2.0, (k + 12 * jlimit (-2, 2, s.octave) - 69) / 12.0);
+        while (hz > 0.2 * sampleRate) hz *= 0.5;          // a note the rate cannot carry is played an octave lower, not left to run away
         use->key = k; use->gate = true; use->age = ++clock;
         use->inc1 = hz * std::pow (2.0, 0.07 / 12.0) / sampleRate;
         use->inc2 = hz * std::pow (2.0, -0.07 / 12.0) / sampleRate;
@@ -778,7 +784,8 @@ void Vocoder::process (const float* inL, const float* inR, const MidiBuffer& mid
     const float loud = makeup[jlimit (0, numSounds - 1, s.sound)] * s.level;
     for (int i = 0; i < numSamples; ++i)
     {
-        const float x = inR != nullptr ? 0.5f * (inL[i] + inR[i]) : inL[i];
+        const float xl = tame (inL[i]), xr = inR != nullptr ? tame (inR[i]) : xl;
+        const float x = 0.5f * (xl + xr);
         float carrier = 0.0f, held = 0.0f;
         if (isLead || lead.amp > 1e-4f)
         {
@@ -786,12 +793,12 @@ void Vocoder::process (const float* inL, const float* inR, const MidiBuffer& mid
             if (lead.gate) lead.semis += (leadTarget - lead.semis) * glide;
             lead.vib += 5.6 / sampleRate; if (lead.vib >= 1.0) lead.vib -= 1.0;
             const double note = lead.semis + bendSemis + 0.35 * modWheel * std::sin (MathConstants<double>::twoPi * lead.vib);
-            const double inc = 440.0 * std::pow (2.0, (note - 69.0) / 12.0) / sampleRate;
+            const double inc = jmin (0.2, 440.0 * std::pow (2.0, (note - 69.0) / 12.0) / sampleRate);
             auto saw = [] (double ph, double dt) { return (float) (2.0 * ph - 1.0) - polyBlep (ph, dt); };
             // One hard saw with a narrow pulse on it for the edge: no second voice, so nothing softens it
             const double late = lead.phase + 0.12 >= 1.0 ? lead.phase - 0.88 : lead.phase + 0.12;
             carrier += lead.amp * (0.26f * saw (lead.phase, inc) + 0.06f * (saw (lead.phase, inc) - saw (late, inc)));
-            lead.phase += inc; if (lead.phase >= 1.0) lead.phase -= 1.0;
+            lead.phase += inc; if (lead.phase >= 1.0) lead.phase -= std::floor (lead.phase);
             held += lead.amp;
         }
         for (auto& n : notes)
@@ -825,10 +832,10 @@ void Vocoder::process (const float* inL, const float* inR, const MidiBuffer& mid
                 default:        // bright: two saws a little apart
                     carrier += n.amp * 0.15f * (saw (n.phase1, n.inc1) + saw (n.phase2, n.inc2)); break;
             }
-            n.phase1 += n.inc1; if (n.phase1 >= 1.0) n.phase1 -= 1.0;
-            n.phase2 += n.inc2; if (n.phase2 >= 1.0) n.phase2 -= 1.0;
-            n.phase3 += n.inc3; if (n.phase3 >= 1.0) n.phase3 -= 1.0;
-            n.phase4 += n.inc4; if (n.phase4 >= 1.0) n.phase4 -= 1.0;
+            n.phase1 += n.inc1; if (n.phase1 >= 1.0) n.phase1 -= std::floor (n.phase1);
+            n.phase2 += n.inc2; if (n.phase2 >= 1.0) n.phase2 -= std::floor (n.phase2);
+            n.phase3 += n.inc3; if (n.phase3 >= 1.0) n.phase3 -= std::floor (n.phase3);
+            n.phase4 += n.inc4; if (n.phase4 >= 1.0) n.phase4 -= std::floor (n.phase4);
         }
         // More keys are a fuller sound, not a louder one
         fullness += (jmax (1.0f, held) - fullness) * carrierAttack;
@@ -854,8 +861,8 @@ void Vocoder::process (const float* inL, const float* inR, const MidiBuffer& mid
         }
         const float hiss = hiss2.run (hiss1.run (x)) * s.consonants * 1.5f;
         const float out = loud;
-        outL[i] = vocL * out + hiss + s.dryGain * inL[i];
-        outR[i] = vocR * out + hiss + s.dryGain * (inR != nullptr ? inR[i] : inL[i]);
+        outL[i] = vocL * out + hiss + s.dryGain * xl;
+        outR[i] = vocR * out + hiss + s.dryGain * xr;
     }
 }
 

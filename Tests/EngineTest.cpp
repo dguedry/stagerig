@@ -3861,6 +3861,98 @@ static int chordsInFile (const File& wav)
     return 0;
 }
 
+/* Harmony and the Vocoder under everything a stage can throw at them: every sample rate,
+   blocks of any length, keys and settings at random (some out of range), silence, noise,
+   overload, and samples that are not numbers at all (a plugin before them gone wrong).
+   Nothing that comes out may be other than a number or run away, and afterwards, on a
+   clean voice with keys held, both must sound again. */
+static void testVoiceEffectsStress()
+{
+    using namespace voicefx;
+    std::printf ("  Harmony and Vocoder: stress\n");
+    Random rnd (20261219);
+    for (double sr : { 22050.0, 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 })
+    {
+        const int phase = (int) (sr * 1.2), n = phase * 6;
+        auto voice = sing (150.0, n, sr);
+        std::vector<float> a ((size_t) n), b ((size_t) n);
+        for (int i = 0; i < n; ++i)
+        {
+            float x = voice[(size_t) i];
+            switch (i / phase)
+            {
+                case 1: x = 0.0f; break;                                              // silence
+                case 2: x = rnd.nextFloat() * 2.0f - 1.0f; break;                      // noise, full scale
+                case 3: x = ((i / 37) % 2 == 0 ? 4.0f : -4.0f); break;                 // far over full scale
+                case 4: if (rnd.nextInt (500) == 0) x = rnd.nextBool() ? std::numeric_limits<float>::quiet_NaN() : std::numeric_limits<float>::infinity();
+                        else if (rnd.nextInt (800) == 0) x = 1.0e30f; break;           // not numbers, and absurd ones
+                default: break;                                                       // 0: the voice; 5: the voice again
+            }
+            a[(size_t) i] = x; b[(size_t) i] = (i / phase == 2) ? rnd.nextFloat() * 2.0f - 1.0f : x;
+        }
+        for (int which = 0; which < 2; ++which)
+        {
+            Harmony h; Vocoder v;
+            if (which == 0) h.prepare (sr); else v.prepare (sr);
+            std::vector<float> outL ((size_t) n), outR ((size_t) n);
+            int bad = 0; float peak = 0.0f;
+            for (int at = 0; at < n;)
+            {
+                const int ph = at / phase;
+                const int len = jmin (n - at, phase * (ph + 1) - at, 1 + rnd.nextInt (rnd.nextInt (8) == 0 ? 2048 : 300));
+                MidiBuffer midi;
+                Harmony::Settings hs; Vocoder::Settings vs;
+                if (ph < 5)
+                {
+                    for (int e = rnd.nextInt (4); --e >= 0;)
+                    {
+                        const int key = rnd.nextInt (128), where = rnd.nextInt (len);
+                        switch (rnd.nextInt (6))
+                        {
+                            case 0: case 1: midi.addEvent (MidiMessage::noteOn (1 + rnd.nextInt (16), key, (uint8) (1 + rnd.nextInt (127))), where); break;
+                            case 2: midi.addEvent (MidiMessage::noteOff (1 + rnd.nextInt (16), key), where); break;
+                            case 3: midi.addEvent (MidiMessage::pitchWheel (1, rnd.nextInt (16384)), where); break;
+                            case 4: midi.addEvent (MidiMessage::controllerEvent (1, rnd.nextBool() ? 1 : 64, rnd.nextInt (128)), where); break;
+                            default: midi.addEvent (rnd.nextBool() ? MidiMessage::allNotesOff (1) : MidiMessage::allSoundOff (1), where); break;
+                        }
+                    }
+                    hs.mode = rnd.nextInt (10) - 2; hs.harmonyGain = rnd.nextFloat() * 4.0f; hs.dryGain = rnd.nextFloat() * 2.0f;
+                    hs.spread = rnd.nextFloat() * 2.0f - 0.5f; hs.holdLastChord = rnd.nextBool(); hs.gatherArpeggios = rnd.nextBool();
+                    hs.follow = rnd.nextFloat() * 2.0f - 0.5f; hs.humanize = rnd.nextFloat() * 2.0f - 0.5f;
+                    vs.level = rnd.nextFloat() * 4.0f; vs.dryGain = rnd.nextFloat() * 2.0f; vs.consonants = rnd.nextFloat() * 2.0f - 0.5f;
+                    vs.releaseMs = rnd.nextFloat() * 1200.0f - 100.0f; vs.octave = rnd.nextInt (9) - 4; vs.sound = rnd.nextInt (10) - 2;
+                }
+                else if (at == phase * 5)
+                {
+                    for (int ch = 1; ch <= 16; ++ch) { midi.addEvent (MidiMessage::allNotesOff (ch), 0); midi.addEvent (MidiMessage::controllerEvent (ch, 64, 0), 0); }
+                    midi.addEvent (MidiMessage::pitchWheel (1, 8192), 0); midi.addEvent (MidiMessage::controllerEvent (1, 1, 0), 0);
+                    for (int key : { 57, 60, 64 }) midi.addEvent (MidiMessage::noteOn (1, key, (uint8) 100), 0);
+                }
+                const float* inR = rnd.nextBool() ? b.data() + at : nullptr;
+                if (which == 0) h.process (a.data() + at, inR, midi, outL.data() + at, outR.data() + at, len, hs);
+                else            v.process (a.data() + at, inR, midi, outL.data() + at, outR.data() + at, len, vs);
+                for (int i = at; i < at + len; ++i)
+                {
+                    const float l = outL[(size_t) i], r = outR[(size_t) i];
+                    if (! (std::isfinite (l) && std::isfinite (r))) ++bad;
+                    else peak = jmax (peak, std::abs (l), std::abs (r));
+                }
+                at += len;
+            }
+            // The clean voice at the end, keys held, the settings as they come: it sounds, at a sane level
+            std::vector<float> mono ((size_t) n);
+            for (int i = 0; i < n; ++i) mono[(size_t) i] = std::isfinite (outL[(size_t) i]) ? outL[(size_t) i] : 0.0f;
+            const int tail = (int) (sr * 0.4);
+            const double after = rmsDb (mono, n - tail, tail), voiceDb = rmsDb (voice, n - tail, tail);
+            std::printf ("     %s at %.0f Hz: %d samples that are not numbers, peak %.1f, on the clean voice afterwards %.1f dB (voice %.1f)\n",
+                         which == 0 ? "harmony" : "vocoder", sr, bad, peak, after, voiceDb);
+            CHECK (bad == 0);
+            CHECK (peak < 200.0f);
+            CHECK (after > voiceDb - 15.0 && after < voiceDb + 15.0);
+        }
+    }
+}
+
 static void testVoiceEffects()
 {
     using namespace voicefx;
@@ -4545,6 +4637,7 @@ int main()
     {
         testChordFollow();
         testVoiceEffects();
+        testVoiceEffectsStress();
         std::printf (failures == 0 ? "EngineTest: voice effect checks passed\n" : "EngineTest: %d failure(s)\n", failures);
         std::fflush (stdout);
         std::_Exit (failures == 0 ? 0 : 1);
@@ -4584,6 +4677,7 @@ int main()
     testClapPresets();
     testChordFollow();
     testVoiceEffects();
+    testVoiceEffectsStress();
     testDw8000Banks (scratchDir);
     TemporaryFile settingsTmp (scratchDir.getChildFile ("test.settings"));
     PropertiesFile::Options opts;
