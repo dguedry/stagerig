@@ -7831,6 +7831,45 @@ int main()
         std::printf ("     on Monitors (3+4): ch1 %.3f ch2 %.3f ch3 %.3f ch4 %.3f\n", p[0], p[1], p[2], p[3]);
         CHECK (p[2] > 0.02f && p[3] > 0.02f && p[0] < 1e-4f && p[1] < 1e-4f);
 
+        // A monitor mix: the input plays on the first output, and the monitor output hears it at its own level
+        {
+            engine.setInputOutput (0, 0);
+            levels (8);                                         // the note settles on its new output
+            const auto house = levels (8);
+            CHECK (house[0] > 0.02f && house[2] < 1e-4f);
+            engine.setOutputMonitor (0, true);
+            CHECK (! engine.getSetup().outputs[0].monitor);             // never the house's
+            engine.setOutputMonitor (mon, true);
+            const auto same = levels (8);
+            engine.setMonitorLevel (mon, 0, -6.0f);
+            const auto less = levels (8);
+            std::printf ("     a monitor mix: house %.3f, in the mix %.3f, at -6 dB %.3f (house still %.3f)\n", house[0], same[2], less[2], less[0]);
+            CHECK (std::abs (same[2] - same[0]) < same[0] * 0.1f);
+            CHECK (std::abs (less[2] - less[0] * 0.5f) < less[0] * 0.1f);
+            // (the house against itself over time is no check: this synth's level wanders; ch1 against ch3 in one pass is)
+            const auto kept = Setup::fromVar (engine.getSetup().toVar());
+            CHECK (kept.outputs[(size_t) mon].monitor && kept.inputs[0].monitorDb.size() == 2 && kept.inputs[0].monitorDb[1] == -6.0f);
+            CHECK (engine.getMonitorLevel (mon, 0) == -6.0f && engine.getMonitorLevel (mon, Engine::monitorTrack) == 0.0f);
+            engine.setMonitorLevel (mon, 0, -60.0f);
+            const auto off = levels (8);
+            CHECK (off[2] < 1e-4f && off[0] > 0.02f);
+            // Sent there itself, its level in the mix is its level
+            engine.setInputOutput (0, mon);
+            engine.setMonitorLevel (mon, 0, 0.0f);
+            levels (8);
+            const auto full = levels (8);
+            engine.setMonitorLevel (mon, 0, -6.0f);
+            const auto own = levels (8);
+            std::printf ("     sent to the monitor output itself at -6 dB: %.3f (%.3f at 0)\n", own[2], full[2]);
+            CHECK (own[2] > full[2] * 0.3f && own[2] < full[2] * 0.8f && own[0] < 1e-4f);     // about half; this synth's level wanders a little
+            engine.setMonitorLevel (mon, 0, 0.0f);
+            engine.setOutputMonitor (mon, false);
+            engine.setInputOutput (0, 0);
+            const auto none = levels (8);
+            CHECK (none[2] < 1e-4f && none[0] > 0.02f);
+            engine.setInputOutput (0, mon);
+        }
+
         engine.setOutputGainDb (mon, -6.0f);
         const auto q = levels (8);
         std::printf ("     master -6 dB: ch3 %.3f (was %.3f)\n", q[2], p[2]);

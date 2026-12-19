@@ -100,7 +100,7 @@ private:
     const std::vector<FilePart>& partsOf (const juce::File&) const;
     juce::String slotsJson (int inputIndex) const;
     /** The mixer page: every level with its meter, and what the tuner hears. */
-    juce::String mixerJson();
+    juce::String mixerJson (int myMix = -1);
     /** The tablet's tuner silences an input: if the tablet stops asking (its
         page shut, its wifi gone) the tuner is put away so the sound comes back. */
     void watchTabletTuner();

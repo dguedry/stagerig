@@ -339,6 +339,15 @@ public:
     void setOutputName (int output, const juce::String&);
     void setOutputChannels (int output, int left, int right);
     void setOutputGainDb (int output, float dB);
+    /** A monitor mix, for in-ears (OutputDef::monitor): the output also hears
+        every input, the backing track and the send effects, each at a level
+        of its own in this mix. Never the first output. */
+    void setOutputMonitor (int output, bool monitor);
+    /** What a monitor mix is made of besides the inputs. */
+    enum MonitorSource { monitorTrack = -1, monitorEffects = -2 };
+    /** A source's level in a monitor mix, -60 (off) to +12 dB: an input's number, or a MonitorSource. */
+    void setMonitorLevel (int output, int source, float dB);
+    float getMonitorLevel (int output, int source) const;
     /** For the mixer's meters: the loudest an instrument, a send effect's
         return or an output has been since last asked (1 = full scale). */
     float takeSlotPeak (int inputIndex, int program, int slot);
@@ -1046,6 +1055,12 @@ private:
     struct ProgramRuntime;
     struct InputRuntime;
     struct OutputRuntime;
+    static constexpr int maxMonitorOutputs = 16;
+    /** The monitor mixes' levels, from the setup onto the runtimes. */
+    void syncMonitorMix();
+    std::atomic<bool> anyMonitor { false };
+    juce::AudioBuffer<float> tapMix;                         // audio thread: one input's sound, on its way to several outputs
+    const std::atomic<float>* tapGains = nullptr;            // audio thread: the input being played's levels in the monitor mixes
 
     /** The shared instruments' runtimes, one program of one slot each, in
         Setup::shared's order; same lock as runtimes. */

@@ -302,6 +302,8 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
   .meter.clip b { background:#ff3b3b; }
   /* The output's level: two thin lines along the bottom of the top bar, in
      every view and taking no room. All red for a moment when it clips. */
+  .dlg .mine { display:flex; flex-wrap:wrap; gap:8px 18px; margin:0 0 12px; }
+  .dlg .mine label { display:flex; gap:8px; align-items:center; font-size:15px; }
   .outlvl { position:absolute; left:0; right:0; bottom:0; height:7px; display:none; flex-direction:column; gap:1px; pointer-events:none; }
   .outlvl.on { display:flex; }
   .outlvl i { display:block; flex:1; background:var(--bg); overflow:hidden; }
@@ -604,7 +606,16 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
   <h2>SETUP</h2>
   <p class="cur" id="sheetName"></p>
   <div class="acts"><button class="go" id="sheetSave">Save</button><button id="sheetSaveAs">Save as...</button><button id="sheetClose">Close</button></div>
-  <label class="bmTab"><input type="checkbox" id="outLvlShow"> Show the output's level along the top bar (on this tablet)</label>
+  <h2>THIS TABLET</h2>
+  <label class="bmTab"><input type="checkbox" id="outLvlShow"> Show the output's level along the top bar</label>
+  <div id="mineBox">
+    <p class="note">Whose tablet is this? Tick your inputs and it shows only those, under Sounds and in the mixer. None ticked: all of them.</p>
+    <div id="mineList" class="mine"></div>
+  </div>
+  <div id="myMixBox">
+    <p class="note">Your in-ear mix: the mixer then opens with your own level for every input, and the bar along the top shows what you hear.</p>
+    <select id="myMixSel" class="find"></select>
+  </div>
   <h2 id="sheetOpenHead">OPEN ANOTHER</h2>
   <div id="sheetFiles" class="list"></div>
   <p class="note" id="sheetNote"></p>
@@ -715,6 +726,7 @@ async function openSheet() {
   try { d = await api("/api/setup"); } catch (e) { if (!e.gate) show(e.message); return; }
   setupTitle(d.name);
   document.getElementById("sheetName").textContent = d.name || "Unsaved setup";
+  drawMine();
   document.getElementById("sheetSave").disabled = false;
   const host = document.getElementById("sheetFiles"); host.innerHTML = "";
   const others = (d.files || []);
@@ -1008,7 +1020,14 @@ function buildMixer(d) {
 }
 async function pollMixer() {
   let d;
-  try { d = await api("/api/mixer"); } catch (e) { return; }
+  const mine = myMixOutput();
+  try { d = await api("/api/mixer" + (mine >= 0 ? "?mix=" + mine : "")); } catch (e) { return; }
+  /* Only this tablet's: its own inputs when it chose some, and not the house's
+     sends and outputs once it has a mix of its own. */
+  d.groups = d.groups.filter(g => (!g.input || isMine(g.input)) && !(g.house && (mine >= 0 || myInputs.length)));
+  if (myInputs.length) d.groups.forEach(g => {        // in a mix of its own, this tablet's inputs come first: more me
+    if (g.strips.some(s => s.k === "m")) g.strips = g.strips.filter(s => s.k !== "m").concat(g.strips.filter(s => s.k === "m" && s.input && isMine(s.input)), g.strips.filter(s => s.k === "m" && !(s.input && isMine(s.input))));
+  });
   if (tab === "mixer") {
     const key = JSON.stringify(d.groups.map(g => [g.title, g.tuner, g.strips.map(s => [s.k, s.a, s.b, s.c, s.name])]));
     if (key !== mixKey) { mixKey = key; buildMixer(d); }
@@ -1775,6 +1794,45 @@ function meterPct(v) {
   const db = 20 * Math.log10(v);
   return Math.max(0, Math.min(100, (db + 60) / 60 * 100));
 }
+/* Whose tablet this is: its inputs (by name; none chosen is all of them) and
+   its in-ear mix (a monitor output, by name). Kept on the tablet, so each
+   player's shows their own. */
+/* A link can say it too, as it can say the stand: ?mine=Upper,Vocal mic and ?mix=Ears. */
+{ const q = new URLSearchParams(location.search);
+  try {
+    if (q.get("mine") !== null) localStorage.setItem("myInputs", JSON.stringify(q.get("mine").split(",").map(x => x.trim()).filter(x => x)));
+    if (q.get("mix") !== null) localStorage.setItem("myMix", q.get("mix").trim());
+  } catch (e) {} }
+let myInputs = []; try { myInputs = JSON.parse(localStorage.getItem("myInputs") || "[]") || []; } catch (e) {}
+let myMixName = ""; try { myMixName = localStorage.getItem("myMix") || ""; } catch (e) {}
+function isMine(name) { return !myInputs.length || myInputs.includes(name); }
+function myMixOutput() {
+  if (!myMixName || !lastState) return -1;
+  const m = (lastState.mixes || []).find(x => x.name === myMixName);
+  return m ? m.output : -1;
+}
+function drawMine() {
+  const s = lastState; if (!s) return;
+  const list = document.getElementById("mineList"); list.textContent = "";
+  const names = s.inputs.filter(x => !x.track && !x.stageHidden).map(x => x.name);
+  document.getElementById("mineBox").style.display = names.length > 1 ? "" : "none";
+  names.forEach(n => {
+    const l = document.createElement("label"), c = document.createElement("input");
+    c.type = "checkbox"; c.checked = myInputs.includes(n);
+    c.onchange = () => {
+      myInputs = myInputs.filter(x => x !== n && names.includes(x)); if (c.checked) myInputs.push(n);
+      try { localStorage.setItem("myInputs", JSON.stringify(myInputs)); } catch (e) {}
+      mixKey = ""; refresh(true);
+    };
+    l.appendChild(c); l.appendChild(document.createTextNode(n)); list.appendChild(l);
+  });
+  const sel = document.getElementById("myMixSel"), mixes = s.mixes || [];
+  document.getElementById("myMixBox").style.display = mixes.length ? "" : "none";
+  sel.textContent = "";
+  [{ name: "" }].concat(mixes).forEach(m => { const o = document.createElement("option"); o.value = m.name; o.textContent = m.name || "No mix of my own"; sel.appendChild(o); });
+  sel.value = mixes.some(m => m.name === myMixName) ? myMixName : "";
+  sel.onchange = () => { myMixName = sel.value; try { localStorage.setItem("myMix", myMixName); } catch (e) {} mixKey = ""; if (mixTimer) pollMixer(); };
+}
 /* The output's level along the top bar: shown unless this tablet hid it (the
    tick is in the sheet under the setup's name). */
 function outLvlShown() { try { return localStorage.getItem("outLevel") !== "0"; } catch (e) { return true; } }
@@ -1786,7 +1844,8 @@ const outLvl = document.getElementById("outLvl"), outLvlBars = outLvl.querySelec
 async function pollLevels() {
   try {
     const r = await api("/api/levels");
-    if (r.out && outLvlShown()) {
+    const mine = myMixOutput(), lv = mine >= 0 && r.outs && r.outs[mine] ? r.outs[mine] : r.out;
+    if (lv && outLvlShown()) { r.out = lv;
       [r.out.left, r.out.right].forEach((v, k) => { const p = meterPct(v);
         outLvlBars[k].style.width = p + "%"; outLvlBars[k].style.backgroundSize = (p > 0 ? 10000 / p : 100) + "% 100%"; });
       outLvl.classList.toggle("clip", !!r.out.clip);
@@ -1837,6 +1896,7 @@ function drawLayers(host, i, inp) {
 
 function render(s) {
   lastState = s;
+  s.inputs.forEach(inp => { inp.stageHidden = !!inp.hidden; if (!isMine(inp.name)) inp.hidden = true; });
   setupTitle(s.setup);
   marks.render(document.getElementById("bmHost"), s.bookmarks);
   if (s.tempo) showTempo(s.tempo);
@@ -3516,6 +3576,18 @@ String RemoteServer::stateJson() const
             root->setProperty ("stands", names);                             // who the charts are for: a tablet says which it is
         }
     }
+    {
+        // The monitor mixes, for a tablet to say which is its own
+        Array<var> mixes;
+        for (int k = 1; k < (int) setup.outputs.size(); ++k)
+        {
+            if (! setup.outputs[(size_t) k].monitor) continue;
+            DynamicObject::Ptr m (new DynamicObject());
+            m->setProperty ("output", k); m->setProperty ("name", setup.outputs[(size_t) k].name);
+            mixes.add (var (m.get()));
+        }
+        if (! mixes.isEmpty()) root->setProperty ("mixes", mixes);
+    }
     return JSON::toString (var (root.get()), true);
 }
 
@@ -3877,15 +3949,26 @@ String RemoteServer::levelsJson() const
         o->setProperty ("right", l.right);
         o->setProperty ("clip", l.clipped);
         root->setProperty ("out", var (o.get()));
+        // ...and of every output, for a tablet whose own mix is another
+        Array<var> outs;
+        for (int k = 0; k < (int) setup.outputs.size(); ++k)
+        {
+            const auto lk = engine.getOutputLevel (k);
+            DynamicObject::Ptr ok (new DynamicObject());
+            ok->setProperty ("left", lk.left); ok->setProperty ("right", lk.right); ok->setProperty ("clip", lk.clipped);
+            outs.add (var (ok.get()));
+        }
+        root->setProperty ("outs", outs);
     }
     return JSON::toString (var (root.get()), true);
 }
 
-String RemoteServer::mixerJson()
+String RemoteServer::mixerJson (int myMix)
 {
     DynamicObject::Ptr root (new DynamicObject());
     const auto& setup = engine.getSetup();
     Array<var> groups;
+    if (myMix <= 0 || myMix >= (int) setup.outputs.size() || ! setup.outputs[(size_t) myMix].monitor) myMix = -1;
     auto strip = [] (const char* kind, int a, int b, int c, const String& name, float dB, float peak) -> DynamicObject::Ptr
     {
         DynamicObject::Ptr o (new DynamicObject());
@@ -3893,13 +3976,38 @@ String RemoteServer::mixerJson()
         o->setProperty ("name", name); o->setProperty ("db", dB); o->setProperty ("peak", peak);
         return o;
     };
-    auto group = [&groups] (const String& title, const Array<var>& strips, int tunerInput)
+    auto group = [&groups] (const String& title, const Array<var>& strips, int tunerInput, const String& inputName = {}, bool house = false)
     {
         DynamicObject::Ptr g (new DynamicObject());
         g->setProperty ("title", title); g->setProperty ("strips", strips);
         if (tunerInput >= 0) g->setProperty ("tuner", tunerInput);
+        if (inputName.isNotEmpty()) g->setProperty ("input", inputName);     // whose it is: a tablet may show only its own
+        if (house) g->setProperty ("house", true);                           // the whole band's: not shown beside a tablet's own mix
         groups.add (var (g.get()));
     };
+    if (myMix > 0)
+    {
+        /* This tablet's own mix (a monitor output, for in-ears): its level, then
+           every input, the backing track and the send effects as they are heard
+           there. Nothing here changes what the house hears. */
+        const auto& out = setup.outputs[(size_t) myMix];
+        Array<var> strips;
+        strips.add (var (strip ("o", myMix, 0, 0, "My level", out.gainDb, engine.takeOutputPeak (myMix)).get()));
+        bool anyTrack = false;
+        for (int i = 0; i < (int) setup.inputs.size(); ++i)
+        {
+            const auto& in = setup.inputs[(size_t) i];
+            if (in.isTrack()) { anyTrack = true; continue; }
+            auto o = strip ("m", myMix, i, 0, in.name, engine.getMonitorLevel (myMix, i), 0.0f);
+            o->setProperty ("input", in.name);
+            strips.add (var (o.get()));
+        }
+        if (anyTrack || ! setup.shared.empty() || engine.hasTrack())
+            strips.add (var (strip ("m", myMix, Engine::monitorTrack, 0, "Backing track", out.monitorTrackDb, 0.0f).get()));
+        if (! setup.sends.empty())
+            strips.add (var (strip ("m", myMix, Engine::monitorEffects, 0, "Send effects", out.monitorEffectsDb, 0.0f).get()));
+        group ("My mix: " + out.name, strips, -1);
+    }
     for (int i = 0; i < (int) setup.inputs.size(); ++i)
     {
         const auto& in = setup.inputs[(size_t) i];
@@ -3919,20 +4027,20 @@ String RemoteServer::mixerJson()
             o->setProperty ("on", engine.slotEnabledNow (i, p, k));
             strips.add (var (o.get()));
         }
-        if (! strips.isEmpty()) group (in.name + (prog.name.isNotEmpty() ? ": " + prog.name : String()), strips, in.isAudio() ? i : -1);
+        if (! strips.isEmpty()) group (in.name + (prog.name.isNotEmpty() ? ": " + prog.name : String()), strips, in.isAudio() ? i : -1, in.name);
     }
     if (! setup.sends.empty())
     {
         Array<var> strips;
         for (int k = 0; k < (int) setup.sends.size(); ++k)
             strips.add (var (strip ("s", k, 0, 0, setup.sends[(size_t) k].name, setup.sends[(size_t) k].returnDb, engine.takeSendPeak (k)).get()));
-        group ("Send effects", strips, -1);
+        group ("Send effects", strips, -1, {}, true);
     }
     {
         Array<var> strips;
         for (int k = 0; k < (int) setup.outputs.size(); ++k)
             strips.add (var (strip ("o", k, 0, 0, setup.outputs[(size_t) k].name, setup.outputs[(size_t) k].gainDb, engine.takeOutputPeak (k)).get()));
-        group ("Outputs", strips, -1);
+        group ("Outputs", strips, -1, {}, true);
     }
     root->setProperty ("groups", groups);
 
@@ -4316,7 +4424,8 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
     {
         if (tabletTuner.load()) tunerAskedMs = Time::currentTimeMillis();
         String body;
-        if (produceOnMessageThread ([this] { return mixerJson(); }, body, 500))
+        const int myMix = arg ("mix", -1);
+        if (produceOnMessageThread ([this, myMix] { return mixerJson (myMix); }, body, 500))
             sendJson (sock, "200 OK", body);
         else
             sendBusy (sock);
@@ -4340,6 +4449,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
             else if (kind == "t") { if (hasDb) engine.setProgramInputGainDb (a, b, dB); }
             else if (kind == "s") { if (hasDb) engine.setSendReturnDb (a, dB); }
             else if (kind == "o") { if (hasDb) engine.setOutputGainDb (a, dB); }
+            else if (kind == "m") { if (hasDb) engine.setMonitorLevel (a, b, dB); }       // a source's level in a monitor mix
         });
         sendJson (sock, "200 OK", "{\"ok\":true}");
         return;

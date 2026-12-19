@@ -655,6 +655,12 @@ var OutputDef::toVar() const
     if (gainDb != 0.0f) o->setProperty ("gainDb", gainDb);
     if (volumeCC > 0)   o->setProperty ("volumeCC", volumeCC);
     if (pedalTopDb != 0.0f) o->setProperty ("pedalTopDb", pedalTopDb);
+    if (monitor)
+    {
+        o->setProperty ("monitor", true);
+        if (monitorTrackDb != 0.0f)   o->setProperty ("monitorTrackDb", monitorTrackDb);
+        if (monitorEffectsDb != 0.0f) o->setProperty ("monitorEffectsDb", monitorEffectsDb);
+    }
     o->setProperty ("effects", effectsToVar (chain.effects));
     panelToVar (*o, chain.panel);
     return var (o);
@@ -669,6 +675,9 @@ OutputDef OutputDef::fromVar (const var& v)
     d.gainDb   = (float) prop<double> (v, "gainDb", 0.0);
     d.volumeCC = jlimit (0, 127, prop<int> (v, "volumeCC", 0));
     d.pedalTopDb = jlimit (0.0f, 12.0f, (float) prop<double> (v, "pedalTopDb", 0.0));
+    d.monitor = prop<bool> (v, "monitor", false);
+    d.monitorTrackDb   = jlimit (-60.0f, 12.0f, (float) prop<double> (v, "monitorTrackDb", 0.0));
+    d.monitorEffectsDb = jlimit (-60.0f, 12.0f, (float) prop<double> (v, "monitorEffectsDb", 0.0));
     d.chain.effects = effectsFromVar (v);
     d.chain.panel = panelFromVar (v);
     return d;
@@ -726,6 +735,12 @@ var InputDef::toVar() const
     o->setProperty ("respondToProgramChange", respondToProgramChange);
     if (hiddenOnStage) o->setProperty ("hiddenOnStage", true);
     if (notesMuted) o->setProperty ("notesMuted", true);
+    if (std::any_of (monitorDb.begin(), monitorDb.end(), [] (float d) { return d != 0.0f; }))
+    {
+        Array<var> a;
+        for (float d : monitorDb) a.add (d);
+        o->setProperty ("monitorDb", a);
+    }
     if (midi1Only) o->setProperty ("midi1Only", true);
     o->setProperty ("programChangeChannel", programChangeChannel);
     o->setProperty ("currentProgram", currentProgram);
@@ -805,6 +820,8 @@ InputDef InputDef::fromVar (const var& v)
     in.respondToProgramChange = prop<bool> (v, "respondToProgramChange", true);
     in.hiddenOnStage = prop<bool> (v, "hiddenOnStage", false);
     in.notesMuted = prop<bool> (v, "notesMuted", false);
+    if (auto* a = v["monitorDb"].getArray())
+        for (auto& d : *a) in.monitorDb.push_back (jlimit (-60.0f, 12.0f, (float) (double) d));
     in.midi1Only              = prop<bool> (v, "midi1Only", false);
     in.programChangeChannel   = juce::jlimit (-1, 16, prop<int> (v, "programChangeChannel", InputDef::pcChannelSameAsNotes));
     in.currentProgram         = jlimit (0, numPrograms - 1, prop<int> (v, "currentProgram", 0));

@@ -1957,6 +1957,51 @@ private:
 //==============================================================================
 //  SlotsPanel
 //==============================================================================
+/** A monitor mix's levels (OutputDef::monitor): every input, the backing track
+    and the send effects as that output hears them. The same faders as the
+    tablet's "My mix". */
+class MonitorMixComponent : public Component
+{
+public:
+    MonitorMixComponent (Engine& e, MainComponent& o, int out) : engine (e), owner (o), output (out)
+    {
+        const auto& setup = engine.getSetup();
+        for (int i = 0; i < (int) setup.inputs.size(); ++i)
+            if (! setup.inputs[(size_t) i].isTrack()) add (setup.inputs[(size_t) i].name, i);
+        add ("Backing track", Engine::monitorTrack);
+        if (! setup.sends.empty()) add ("Send effects", Engine::monitorEffects);
+        setSize (360, 12 + 30 * (int) rows.size());
+    }
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (8, 6);
+        for (auto& row : rows)
+        {
+            auto line = r.removeFromTop (30).reduced (0, 3);
+            row->name.setBounds (line.removeFromLeft (130));
+            row->level.setBounds (line);
+        }
+    }
+private:
+    struct Row { Label name; Slider level; };
+    void add (const String& name, int source)
+    {
+        auto row = std::make_unique<Row>();
+        row->name.setText (name, dontSendNotification);
+        row->level.setRange (-60.0, 12.0, 0.5);
+        row->level.setSliderStyle (Slider::LinearBar);
+        row->level.setTextValueSuffix (" dB");
+        row->level.setDoubleClickReturnValue (true, 0.0);
+        row->level.setValue (engine.getMonitorLevel (output, source), dontSendNotification);
+        row->level.setTooltip ("How loud this is in the monitor mix; the house hears no change. All the way down is off. Double-click for 0 dB, as loud as in the house.");
+        row->level.onValueChange = [this, source, s = &row->level] { engine.setMonitorLevel (output, source, (float) s->getValue()); owner.markDirty(); };
+        addAndMakeVisible (row->name); addAndMakeVisible (row->level);
+        rows.push_back (std::move (row));
+    }
+    Engine& engine; MainComponent& owner; int output;
+    std::vector<std::unique_ptr<Row>> rows;
+};
+
 /** Options > Outputs: the device channel pairs the rig lands on, each with a
     master chain and a volume. A window of its own because it is set up once
     per venue, not touched mid-set. */
@@ -2032,6 +2077,19 @@ public:
             if (int s = list.getSelectedRow(); s >= 0 && topBox.getSelectedId() >= 100) { engine.setOutputPedalTopDb (s, (float) (topBox.getSelectedId() - 100)); owner.markDirty(); }
         };
 
+        // A monitor mix, for in-ears: it hears everything, each at a level of its own
+        addAndMakeVisible (monitorToggle);
+        monitorToggle.setTooltip ("For in-ears or a wedge: this output also hears every input, the backing track and the send effects, each at its own level here, "
+                                  "whatever the house hears. A tablet can take it as its own mix. Not for the first output, which is the house's.");
+        monitorToggle.onClick = [this] { if (int s = list.getSelectedRow(); s > 0) { engine.setOutputMonitor (s, monitorToggle.getToggleState()); owner.markDirty(); refresh(); } };
+        addAndMakeVisible (mixBtn);
+        mixBtn.setTooltip ("How loud each input, the backing track and the send effects are in this monitor mix");
+        mixBtn.onClick = [this]
+        {
+            if (int s = list.getSelectedRow(); s > 0)
+                CallOutBox::launchAsynchronously (std::make_unique<MonitorMixComponent> (engine, owner, s), mixBtn.getScreenBounds(), nullptr);
+        };
+
         for (auto* l : { &nameLabel, &channelsLabel, &volumeLabel, &ccLabel, &chainLabel })
         {
             addAndMakeVisible (l);
@@ -2063,6 +2121,9 @@ public:
         const auto& def = outs[(size_t) s];
         if (nameEditor.getText() != def.name) nameEditor.setText (def.name, dontSendNotification);
         volume.setValue (def.gainDb, dontSendNotification);
+        monitorToggle.setEnabled (s > 0);
+        monitorToggle.setToggleState (def.monitor && s > 0, dontSendNotification);
+        mixBtn.setEnabled (def.monitor && s > 0);
         ccLabel.setText (def.volumeCC > 0 ? "Follows CC " + String (def.volumeCC) : "No pedal or knob moves this volume yet", dontSendNotification);
         {
             const int id = 100 + roundToInt (def.pedalTopDb);
@@ -2106,6 +2167,10 @@ public:
         pedalsBtn.setBounds (vr.removeFromLeft (90)); vr.removeFromLeft (8);
         if (topBox.isVisible()) { topBox.setBounds (vr.removeFromRight (150)); vr.removeFromRight (8); }
         ccLabel.setBounds (vr);
+        r.removeFromTop (8);
+        auto mr = r.removeFromTop (24);
+        monitorToggle.setBounds (mr.removeFromLeft (330)); mr.removeFromLeft (8);
+        mixBtn.setBounds (mr.removeFromLeft (90));
         r.removeFromTop (12);
         chainLabel.setBounds (r.removeFromTop (20));
         chain.setBounds (r.removeFromTop (chain.preferredHeight()));
@@ -2127,7 +2192,7 @@ public:
         int users = 0;
         for (auto& in : engine.getSetup().inputs) if (in.output == row) ++users;
         g.drawText ("channels " + String (d.left + 1) + (d.right >= 0 ? "+" + String (d.right + 1) : String ("")) + ", "
-                    + String (users) + (users == 1 ? " input" : " inputs") + ", " + String (d.chain.effects.size()) + (d.chain.effects.size() == 1 ? " effect" : " effects"),
+                    + (d.monitor && row > 0 ? String ("a monitor mix") : String (users) + (users == 1 ? " input" : " inputs")) + ", " + String (d.chain.effects.size()) + (d.chain.effects.size() == 1 ? " effect" : " effects"),
                     8, 21, w - 12, 16, Justification::centredLeft, true);
     }
     void selectedRowsChanged (int) override { refresh(); }
@@ -2155,6 +2220,8 @@ private:
     Slider volume;
     TextButton pedalsBtn { "Pedals..." };
     ComboBox topBox;
+    ToggleButton monitorToggle { "A monitor mix (in-ears): it hears every input" };
+    TextButton mixBtn { "Its mix..." };
     EffectChainComponent chain;
 };
 

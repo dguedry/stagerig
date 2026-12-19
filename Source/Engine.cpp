@@ -429,6 +429,8 @@ struct Engine::InputRuntime
        never be let go by it, so the audio thread lets go of it all. */
     std::atomic<bool> deviceLost { false };
     std::atomic<bool> notesMuted { false };      // a keyboard's notes are dropped on the way in (InputDef::notesMuted)
+    std::atomic<float> monGain[Engine::maxMonitorOutputs];   // its level in each monitor mix, by output (syncMonitorMix)
+    InputRuntime() { for (auto& g : monGain) g.store (1.0f); }
     bool wasMuted = false;                       // audio thread: to let go of what was held as the mute comes on
     std::atomic<int> channel { 0 };
     std::atomic<bool> respondToProgramChange { true };
@@ -520,6 +522,8 @@ struct Engine::OutputRuntime
     std::atomic<uint32> clipMs { 0 };
     std::atomic<int> left { 0 }, right { 1 }, volumeCC { 0 };
     std::atomic<float> pedalTop { 1.0f };        // the gain with the volume pedal all the way up
+    std::atomic<bool> monitor { false };         // a monitor mix: it also hears every input, the track and the sends
+    std::atomic<float> monTrack { 1.0f }, monEffects { 1.0f };
     AudioBuffer<float> mix;
     perf::Takeover volumeTakeover;               // the MIDI thread's: a fader's hold on the volume
 };
@@ -538,6 +542,7 @@ struct Engine::SendRuntime
 Engine::Engine (PluginHost& h, PropertiesFile& s, bool startAudioDevice) : host (h), settings (s)
 {
     std::fill (std::begin (guardGain), std::end (guardGain), 1.0f);
+    tapMix.setSize (2, blockSize);
 
     /* Link is made now and switched on only if it was on last time. Its
        callbacks arrive on its own thread, so they only post events. */
@@ -2106,6 +2111,7 @@ void Engine::rebuildRuntimes()
     }
     ensureLentLoaded();
     refreshNotesFrom();
+    syncMonitorMix();
 }
 
 void Engine::refreshNotesFrom()
@@ -2534,6 +2540,7 @@ void Engine::removeOutput (int output)
             if (def.output == output) def.output = 0;
             else if (def.output > output) --def.output;
             runtimes[(size_t) i]->output.store (def.output);
+            if (output < (int) def.monitorDb.size()) def.monitorDb.erase (def.monitorDb.begin() + output);     // its levels in the monitor mixes follow their outputs
             // An instrument on it plays on its keyboard's output again; those on later ones follow.
             for (int p = 0; p < (int) def.programs.size(); ++p)
             {
@@ -2592,6 +2599,7 @@ void Engine::removeOutput (int output)
     }
     destroyProgramPlugins (gone->chain);
     setup.outputs.erase (setup.outputs.begin() + output);
+    syncMonitorMix();
     listeners.call ([] (Listener& l) { l.outputsChanged(); l.setupChanged(); });
 }
 
@@ -2627,6 +2635,62 @@ float Engine::takeSendPeak (int send)
 float Engine::takeOutputPeak (int output)
 {
     return output >= 0 && output < (int) outputs.size() ? outputs[(size_t) output]->peak.exchange (0.0f) : 0.0f;
+}
+
+void Engine::syncMonitorMix()
+{
+    bool any = false;
+    const ScopedLock sl (lock);
+    for (int o = 0; o < (int) outputs.size() && o < (int) setup.outputs.size(); ++o)
+    {
+        const auto& def = setup.outputs[(size_t) o];
+        const bool mon = def.monitor && o > 0 && o < maxMonitorOutputs;
+        outputs[(size_t) o]->monitor.store (mon);
+        outputs[(size_t) o]->monTrack.store (Decibels::decibelsToGain (def.monitorTrackDb, -59.9f));
+        outputs[(size_t) o]->monEffects.store (Decibels::decibelsToGain (def.monitorEffectsDb, -59.9f));
+        any = any || mon;
+    }
+    for (int i = 0; i < (int) runtimes.size() && i < (int) setup.inputs.size(); ++i)
+    {
+        const auto& levels = setup.inputs[(size_t) i].monitorDb;
+        for (int o = 0; o < maxMonitorOutputs; ++o)
+            runtimes[(size_t) i]->monGain[o].store (o < (int) levels.size() ? Decibels::decibelsToGain (levels[(size_t) o], -59.9f) : 1.0f);
+    }
+    anyMonitor.store (any);
+}
+
+void Engine::setOutputMonitor (int output, bool monitor)
+{
+    if (output <= 0 || output >= (int) setup.outputs.size() || output >= maxMonitorOutputs) return;
+    setup.outputs[(size_t) output].monitor = monitor;
+    syncMonitorMix();
+    listeners.call ([] (Listener& l) { l.outputsChanged(); });
+}
+
+void Engine::setMonitorLevel (int output, int source, float dB)
+{
+    if (output <= 0 || output >= (int) setup.outputs.size() || output >= maxMonitorOutputs) return;
+    dB = jlimit (-60.0f, 12.0f, dB);
+    if (source == monitorTrack)        setup.outputs[(size_t) output].monitorTrackDb = dB;
+    else if (source == monitorEffects) setup.outputs[(size_t) output].monitorEffectsDb = dB;
+    else if (source >= 0 && source < (int) setup.inputs.size())
+    {
+        auto& levels = setup.inputs[(size_t) source].monitorDb;
+        if ((int) levels.size() <= output) levels.resize ((size_t) output + 1, 0.0f);
+        levels[(size_t) output] = dB;
+    }
+    else return;
+    syncMonitorMix();
+}
+
+float Engine::getMonitorLevel (int output, int source) const
+{
+    if (output < 0 || output >= (int) setup.outputs.size()) return 0.0f;
+    if (source == monitorTrack)   return setup.outputs[(size_t) output].monitorTrackDb;
+    if (source == monitorEffects) return setup.outputs[(size_t) output].monitorEffectsDb;
+    if (source < 0 || source >= (int) setup.inputs.size()) return 0.0f;
+    const auto& levels = setup.inputs[(size_t) source].monitorDb;
+    return output < (int) levels.size() ? levels[(size_t) output] : 0.0f;
 }
 
 void Engine::setOutputGainDb (int output, float dB)
@@ -8565,6 +8629,7 @@ void Engine::audioDeviceAboutToStart (AudioIODevice* device)
             for (auto& e : rt->effects) prep (*e);
         }
     }
+    tapMix.setSize (2, blockSize, false, false, true);
     for (auto& o : outputs)
     {
         o->mix.setSize (2, blockSize, false, false, true);
@@ -8749,6 +8814,28 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
             sendClock (n, chunkStartMs, false, false);
         }
 
+        /* The monitor mixes: an output marked as one hears, besides what is
+           sent to it, the backing track, every input and the send effects, each
+           at its own level there. The track is all the house's outputs hold so
+           far, so it is taken from them now. */
+        const bool monitors = anyMonitor.load (std::memory_order_relaxed) && tapMix.getNumSamples() >= n;
+        auto toMonitors = [&] (const AudioBuffer<float>& from, int home, auto&& gainFor)
+        {
+            for (int m = 1; m < (int) outputs.size() && m < maxMonitorOutputs; ++m)
+            {
+                auto& mon = *outputs[(size_t) m];
+                if (m == home || ! mon.monitor.load (std::memory_order_relaxed)) continue;
+                const float g = gainFor (mon, m);
+                if (g <= 0.0f) continue;
+                mon.mix.addFrom (0, 0, from, 0, 0, n, g);
+                mon.mix.addFrom (1, 0, from, 1, 0, n, g);
+            }
+        };
+        if (monitors && player != nullptr)
+            for (auto& o : outputs)
+                if (! o->monitor.load (std::memory_order_relaxed))
+                    toMonitors (o->mix, -1, [] (OutputRuntime& mon, int) { return mon.monTrack.load (std::memory_order_relaxed); });
+
         /* Which programs are lent this block: named by a slot of a program
            that is current (or still sounding). Those play whether or not
            their own input is on them. */
@@ -8776,6 +8863,21 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
             if (outputs.empty()) break;
             int idx = rt->output.load (std::memory_order_relaxed);
             if (idx < 0 || idx >= (int) outputs.size()) idx = 0;
+            if (monitors)
+            {
+                // Played into a buffer of its own, then onto its output and into each monitor mix
+                tapMix.clear (0, n);
+                float* tapOut[2] = { tapMix.getWritePointer (0), tapMix.getWritePointer (1) };
+                tapGains = rt->monGain;
+                processInput (*rt, inChunk, numIn, tapOut, 2, n, panicNow);
+                tapGains = nullptr;
+                auto& home = *outputs[(size_t) idx];
+                const float g = home.monitor.load (std::memory_order_relaxed) && idx < maxMonitorOutputs ? rt->monGain[idx].load (std::memory_order_relaxed) : 1.0f;
+                home.mix.addFrom (0, 0, tapMix, 0, 0, n, g);
+                home.mix.addFrom (1, 0, tapMix, 1, 0, n, g);
+                toMonitors (tapMix, idx, [&rt] (OutputRuntime&, int m) { return rt->monGain[m].load (std::memory_order_relaxed); });
+                continue;
+            }
             float* busOut[2] = { outputs[(size_t) idx]->mix.getWritePointer (0), outputs[(size_t) idx]->mix.getWritePointer (1) };
             processInput (*rt, inChunk, numIn, busOut, 2, n, panicNow);
         }
@@ -8787,11 +8889,23 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
         {
             static const MidiBuffer none;
             float* busOut[2] = { outputs[0]->mix.getWritePointer (0), outputs[0]->mix.getWritePointer (1) };
+            if (monitors && ! sharedRuntimes.empty())
+            {
+                tapMix.clear (0, n);
+                busOut[0] = tapMix.getWritePointer (0); busOut[1] = tapMix.getWritePointer (1);
+            }
             for (auto& sh : sharedRuntimes)
             {
                 sh->received.clear();
                 sh->received.swapWith (sh->sentMidi);
                 processProgram (*sh, none, &sh->received, nullptr, nullptr, busOut, 2, n, panicNow, false);
+            }
+            if (monitors && ! sharedRuntimes.empty())
+            {
+                // With the backing track in a monitor mix: they are the band's, not one player's
+                outputs[0]->mix.addFrom (0, 0, tapMix, 0, 0, n);
+                outputs[0]->mix.addFrom (1, 0, tapMix, 1, 0, n);
+                toMonitors (tapMix, 0, [] (OutputRuntime& mon, int) { return mon.monTrack.load (std::memory_order_relaxed); });
             }
         }
 
@@ -8809,6 +8923,7 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
             notePeak (sd->peak, view.getMagnitude (0, n) * g);
             outputs[(size_t) o]->mix.addFrom (0, 0, view, 0, 0, n, g);
             outputs[(size_t) o]->mix.addFrom (1, 0, view, 1, 0, n, g);
+            if (monitors) toMonitors (view, o, [g] (OutputRuntime& mon, int) { return g * mon.monEffects.load (std::memory_order_relaxed); });
         }
         for (auto& o : outputs)
         {
@@ -9804,6 +9919,10 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
                 && outputs[(size_t) own]->mix.getNumSamples() >= numSamples)
         {
             addInto (outputs[(size_t) own]->mix, 1.0f);
+            if (tapGains != nullptr)        // and into the monitor mixes, at its input's level there
+                for (int m = 1; m < (int) outputs.size() && m < maxMonitorOutputs; ++m)
+                    if (m != own && outputs[(size_t) m]->monitor.load (std::memory_order_relaxed))
+                        if (const float g = tapGains[m].load (std::memory_order_relaxed); g > 0.0f) addInto (outputs[(size_t) m]->mix, g);
             for (int k = 0; k < (int) sends.size() && k < Setup::maxSends; ++k)
             {
                 if (! prog.sendOn[(size_t) k].load (std::memory_order_relaxed)) continue;

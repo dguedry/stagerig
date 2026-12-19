@@ -433,9 +433,15 @@ struct OutputDef
     float gainDb = 0.0f;              // the master volume
     int volumeCC = 0;                 // controller that moves it, on any input and channel; 0 = none
     float pedalTopDb = 0.0f;          // the volume with that pedal all the way up, 0..+12 dB
+    /* A monitor mix, for in-ears: besides what is sent here, it hears every
+       input at a level of its own (InputDef::monitorDb), the backing track and
+       the send effects. Never the first output, which is the house's. */
+    bool monitor = false;
+    float monitorTrackDb = 0.0f;      // the backing track and the shared instruments in this mix
+    float monitorEffectsDb = 0.0f;    // the send effects in this mix
     ProgramDef chain;
 
-    bool isDefault() const { return name == "Main" && left == 0 && right == 1 && gainDb == 0.0f && volumeCC == 0 && pedalTopDb == 0.0f && chain.effects.empty(); }
+    bool isDefault() const { return name == "Main" && left == 0 && right == 1 && gainDb == 0.0f && volumeCC == 0 && pedalTopDb == 0.0f && ! monitor && chain.effects.empty(); }
 
     juce::var toVar() const;
     static OutputDef fromVar (const juce::var&);
@@ -570,6 +576,9 @@ struct InputDef
         sounds are in use and StageRig's are not wanted. Its pedals, knobs and
         program changes go on working. */
     bool notesMuted = false;
+    /* How loud this input is in each monitor mix (OutputDef::monitor), by the
+       output's number; one not listed is at 0 dB, as loud as in the house. */
+    std::vector<float> monitorDb;
     /** A keyboard that speaks MIDI 2.0 is heard as MIDI 2.0, its controllers
         at full resolution (Midi2Inputs.h); this hears it as MIDI 1.0 instead,
         for one that misbehaves. */

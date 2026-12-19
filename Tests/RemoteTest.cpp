@@ -354,6 +354,26 @@ int main()
                 const auto l = JSON::parse (ask ("/api/levels?t=LAYERS"));
                 check (l["out"].hasProperty ("left") && l["out"].hasProperty ("right") && l["out"].hasProperty ("clip"), "the levels carry the output's");
             }
+            // A monitor mix: a tablet's own levels, in the mixer and nowhere in the house's
+            {
+                const int mon = engine.addOutput ("Ears", 2, 3);
+                check (! JSON::parse (ask ("/api/state?t=LAYERS")).hasProperty ("mixes"), "no monitor mix, none offered");
+                engine.setOutputMonitor (mon, true);
+                const auto st = JSON::parse (ask ("/api/state?t=LAYERS"));
+                check (st["mixes"].size() == 1 && st["mixes"][0]["name"].toString() == "Ears" && (int) st["mixes"][0]["output"] == mon, "a monitor mix is offered by name");
+                const auto plain = JSON::parse (ask ("/api/mixer?t=LAYERS"));
+                check (! plain["groups"][0]["title"].toString().startsWith ("My mix"), "the mixer without a mix of one's own is as it was");
+                const auto mine = JSON::parse (ask ("/api/mixer?mix=" + String (mon) + "&t=LAYERS"));
+                const auto strips = mine["groups"][0]["strips"];
+                check (mine["groups"][0]["title"].toString() == "My mix: Ears" && strips[0]["name"].toString() == "My level" && strips[1]["k"].toString() == "m", "with one, it leads the mixer");
+                ask ("/api/mixset?k=m&a=" + String (mon) + "&b=0&c=0&db=-9&t=LAYERS");
+                MessageManager::getInstance()->runDispatchLoopUntil (100);
+                check (engine.getMonitorLevel (mon, 0) == -9.0f, "its fader sets the input's level in that mix");
+                check ((double) JSON::parse (ask ("/api/mixer?mix=" + String (mon) + "&t=LAYERS"))["groups"][0]["strips"][1]["db"] == -9.0, "...and reads back");
+                check (JSON::parse (ask ("/api/levels?t=LAYERS"))["outs"].size() == (int) engine.getSetup().outputs.size(), "every output's level is there");
+                engine.removeOutput (mon);
+                check (engine.getSetup().inputs[0].monitorDb.size() <= 1, "its levels go with the output");
+            }
             // A keyboard muted from the stand, and played again
             {
                 auto mutedNow = [&] { const auto s = JSON::parse (ask ("/api/state?t=LAYERS")); return (bool) s["inputs"][0]["muted"]; };
@@ -403,6 +423,7 @@ int main()
                     perf::PanelKnob comp; comp.name = "Compress"; comp.value = 0.5f;
                     perf::PanelKnob on; on.name = "Strip"; on.isSwitch = true; on.value = 0.0f;
                     engine.setPanel (rack, 0, -1, { gate, comp, on });
+                    engine.setOutputMonitor (engine.addOutput ("Ears", 2, 3), true);
                     std::printf ("serving on %d\n", port); std::fflush (stdout);
                     for (const auto t0 = Time::getMillisecondCounterHiRes(); Time::getMillisecondCounterHiRes() - t0 < 1000.0 * String (secs).getDoubleValue();)
                         MessageManager::getInstance()->runDispatchLoopUntil (20);

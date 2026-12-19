@@ -1958,6 +1958,28 @@ The tablet's **GUI** chooser lists an output's master effects under every input
 that lands on it, along with the input's own effects and the send effects its
 sound is sending to.
 
+### Monitor mixes: each player's own mix for in-ears
+
+An output can be a **monitor mix**: besides anything sent to it, it hears
+every input, the backing track and the send effects, each at a level of its
+own in that mix. The first output stays the house mix and hears no change,
+so a player can turn themselves up in their ears without the room knowing.
+
+1. Add an output on the channels the in-ears (or a wedge) are plugged into.
+2. Select it and tick **A monitor mix (in-ears): it hears every input**. It
+   starts as a copy of the house: everything at 0 dB.
+3. **Its mix...** opens its levels: one bar for each input, one for the
+   **Backing track** (with any shared instruments) and one for the **Send
+   effects**. All the way down is off; a double-click is 0 dB. The output's
+   own **Master volume** is how loud the whole mix is.
+
+The levels are saved with the setup. Each needs a pair of channels of its
+own, so an interface with four outputs gives the house and one monitor mix,
+one with eight gives three. An instrument or a backing-track file sent
+straight to the monitor output (a click only the drummer hears) still plays
+there as before. On the tablet, a player picks the mix as their own and
+moves these levels from the stand: see [The Mixer tab](#the-mixer-tab).
+
 ### More outputs than one interface has
 
 StageRig plays through one audio interface, the one chosen in **Audio...**,
@@ -3051,6 +3073,24 @@ at 0 dB. Every slider has a meter under it that turns amber near the top and
 red when it is about to clip. These are the same levels as on the laptop, so
 a move here is saved with the setup, and for the part when a song with parts
 is up.
+
+**Your own inputs only.** With several players, each tablet can show only
+its own: tap the setup's name at the top and, under **This tablet**, tick
+your inputs. The Sounds tab and the mixer then show those and nothing else,
+and the mixer leaves out the send effects and the outputs, which are the
+whole band's. With none ticked, the tablet shows every input. The choice is
+kept on the tablet, so each player's can differ.
+
+**My mix.** When the setup has a [monitor mix](#monitor-mixes-each-players-own-mix-for-in-ears),
+the same place offers **Your in-ear mix**. Pick yours and the Mixer tab opens
+with **My mix**: **My level**, then a slider for every input as you hear it,
+your own inputs first, then the **Backing track** and the **Send effects**.
+Nothing here changes what the house hears. The level bar along the top then
+shows your mix instead of the main output.
+
+A link can carry both choices, to set a tablet up in one go: add
+`&mine=Upper,Vocal mic` and `&mix=Ears` (your inputs' and your mix's names) to
+the address the tablet opens.
 
 An audio input's group has a **Tuner** button. Tap it and play one string:
 the note shows large, with a mark that sits in the middle and turns green
