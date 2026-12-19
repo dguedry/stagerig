@@ -197,8 +197,8 @@ class Vocoder
 public:
     static constexpr int numBands = 24, maxNotes = 8;
     /** What the synth sounds like under the voice. Bright is what it always was. */
-    enum Sound { bright, hollow, strings, organ, whisper, numSounds };
-    static constexpr const char* soundNames[numSounds] = { "Bright", "Hollow", "Strings", "Organ", "Whisper" };
+    enum Sound { bright, hollow, strings, organ, whisper, funkLead, numSounds };
+    static constexpr const char* soundNames[numSounds] = { "Bright", "Hollow", "Strings", "Organ", "Whisper", "Funk lead" };
 
     struct Settings
     {
@@ -233,6 +233,10 @@ private:
     juce::uint32 clock = 0;
     juce::uint32 noise = 22222;
     float attackCoef = 0, carrierAttack = 0, carrierRelease = 0;
+    /* Funk lead: one note at a time, the last key pressed, sliding to it from
+       the one before; bent by the pitch wheel and shaken by the mod wheel. */
+    struct Lead { int key = -1; double semis = 60.0, phase = 0, vib = 0; float amp = 0; bool gate = false; } lead;
+    float bendSemis = 0.0f, modWheel = 0.0f;
 };
 
 /** The format the two are hosted as. Their identifiers: "stagerig:harmony", "stagerig:vocoder". */

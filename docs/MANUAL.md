@@ -1420,8 +1420,12 @@ settings: **Vocoder level**, **Dry voice** (off to start), **Consonants**,
 **Release** (how quickly it lets go when you stop singing), **Octave**
 (the synth an octave or two down or up) and **Sound**, the synth's tone:
 **Bright** (the buzzy classic), **Hollow** (reedy, like a clarinet),
-**Strings** (thicker, an ensemble), **Organ** (pure and smooth) and
-**Whisper** (no pitch at all: a breathy voice that the keys only switch on).
+**Strings** (thicker, an ensemble), **Organ** (pure and smooth),
+**Whisper** (no pitch at all: a breathy voice that the keys only switch on)
+and **Funk lead**, the talking synth line of 1980s funk: one note at a time
+(the last key pressed), sliding from note to note, with a hard edge. The
+pitch wheel bends it and the mod wheel adds vibrato, so
+play it as a lead with one hand. The other sounds play every key held.
 
 **Following a guitar.** Set **Follows** to the guitar's audio input and
 the chords it strums are heard and played as if held on keys: major, minor,

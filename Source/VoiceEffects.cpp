@@ -659,23 +659,45 @@ void Vocoder::reset()
     for (auto& n : notes) n = Note();
     hiss1.clear(); hiss2.clear();
     keys.reset();
+    lead = Lead(); bendSemis = modWheel = 0.0f;
 }
 
 int Vocoder::notesSounding() const
 {
     int n = 0;
     for (auto& x : notes) if (x.key >= 0 && x.amp > 0.05f) ++n;
+    if (lead.amp > 0.05f) ++n;
     return n;
 }
 
 void Vocoder::process (const float* inL, const float* inR, const MidiBuffer& midi, float* outL, float* outR, int numSamples, const Settings& s)
 {
-    for (const auto meta : midi) keys.handle (meta.getMessage());
+    for (const auto meta : midi)
+    {
+        const auto m = meta.getMessage();
+        keys.handle (m);
+        if (m.isPitchWheel()) bendSemis = 2.0f * (float) (m.getPitchWheelValue() - 8192) / 8192.0f;
+        else if (m.isControllerOfType (1)) modWheel = (float) m.getControllerValue() / 127.0f;
+    }
+    // Funk lead plays one note: the last key pressed that is still held
+    const bool isLead = s.sound == funkLead;
+    {
+        const auto held = keys.newestFirst();
+        const int want = isLead && ! held.empty() ? held[0] : -1;
+        if (want >= 0)
+        {
+            if (! lead.gate && lead.amp < 0.01f) lead.semis = want + 12 * jlimit (-2, 2, s.octave);     // from silence it starts on the note
+            lead.key = want; lead.gate = true;
+        }
+        else lead.gate = false;
+    }
+    const double leadTarget = lead.key + 12 * jlimit (-2, 2, s.octave);
+    const double glide = 1.0 - std::exp (-1.0 / (0.045 * sampleRate));          // about a twentieth of a second to slide
     // The synth plays what is held: a note for each key, the oldest let go to make room
-    for (auto& n : notes) if (n.key >= 0 && ! keys.sounding (n.key)) n.gate = false;
+    for (auto& n : notes) if (n.key >= 0 && (isLead || ! keys.sounding (n.key))) n.gate = false;
     for (int k = 0; k < 128; ++k)
     {
-        if (! keys.sounding (k)) continue;
+        if (isLead || ! keys.sounding (k)) continue;
         bool has = false;
         for (auto& n : notes) if (n.key == k && n.gate) has = true;
         if (has) continue;
@@ -697,9 +719,24 @@ void Vocoder::process (const float* inL, const float* inR, const MidiBuffer& mid
     {
         const float x = inR != nullptr ? 0.5f * (inL[i] + inR[i]) : inL[i];
         float carrier = 0.0f, gate = 0.0f;
+        if (isLead || lead.amp > 1e-4f)
+        {
+            lead.amp += ((lead.gate ? 1.0f : 0.0f) - lead.amp) * (lead.gate ? carrierAttack : carrierRelease);
+            if (lead.gate) lead.semis += (leadTarget - lead.semis) * glide;
+            lead.vib += 5.6 / sampleRate; if (lead.vib >= 1.0) lead.vib -= 1.0;
+            const double note = lead.semis + bendSemis + 0.35 * modWheel * std::sin (MathConstants<double>::twoPi * lead.vib);
+            const double inc = 440.0 * std::pow (2.0, (note - 69.0) / 12.0) / sampleRate;
+            auto saw = [] (double ph, double dt) { return (float) (2.0 * ph - 1.0) - polyBlep (ph, dt); };
+            // One hard saw with a narrow pulse on it for the edge: no second voice, so nothing softens it
+            const double late = lead.phase + 0.12 >= 1.0 ? lead.phase - 0.88 : lead.phase + 0.12;
+            carrier += lead.amp * (0.26f * saw (lead.phase, inc) + 0.06f * (saw (lead.phase, inc) - saw (late, inc)));
+            lead.phase += inc; if (lead.phase >= 1.0) lead.phase -= 1.0;
+            gate = jmax (gate, lead.amp);
+        }
         for (auto& n : notes)
         {
             if (n.key < 0) continue;
+
             n.amp += ((n.gate ? 1.0f : 0.0f) - n.amp) * (n.gate ? carrierAttack : carrierRelease);
             gate = jmax (gate, n.amp);
             if (! n.gate && n.amp < 1e-4f) { n.key = -1; n.amp = 0.0f; continue; }
@@ -723,6 +760,7 @@ void Vocoder::process (const float* inL, const float* inR, const MidiBuffer& mid
                     carrier += n.amp * 0.07f * o; break;
                 }
                 case whisper:   // no pitch at all: the keys only open it
+                case funkLead:  // played above, as one note
                     break;
                 default:        // bright: two saws a little apart
                     carrier += n.amp * 0.15f * (saw (n.phase1, n.inc1) + saw (n.phase2, n.inc2)); break;

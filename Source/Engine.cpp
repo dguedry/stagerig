@@ -9075,7 +9075,9 @@ void Engine::processInput (InputRuntime& in, const float* const* audioIn, int nu
         for (const auto meta : in.block)
         {
             const auto m = meta.getMessage();
-            if (m.isNoteOnOrOff() || m.isSustainPedalOn() || m.isSustainPedalOff() || m.isAllNotesOff() || m.isAllSoundOff())
+            // ...and its two wheels, which the Vocoder's lead sound bends and shakes with
+            if (m.isNoteOnOrOff() || m.isSustainPedalOn() || m.isSustainPedalOff() || m.isAllNotesOff() || m.isAllSoundOff()
+                || m.isPitchWheel() || m.isControllerOfType (1))
                 in.notesOut.addEvent (meta.data, meta.numBytes, meta.samplePosition);
         }
         if (panicNow) in.notesOut.addEvent (MidiMessage::allNotesOff (1), 0);
@@ -9102,7 +9104,8 @@ void Engine::processInput (InputRuntime& in, const float* const* audioIn, int nu
         for (const auto meta : in.received)
         {
             const auto m = meta.getMessage();
-            if (! (m.isNoteOnOrOff() || m.isSustainPedalOn() || m.isSustainPedalOff() || m.isAllNotesOff() || m.isAllSoundOff())) continue;
+            if (! (m.isNoteOnOrOff() || m.isSustainPedalOn() || m.isSustainPedalOff() || m.isAllNotesOff() || m.isAllSoundOff()
+                   || m.isPitchWheel() || m.isControllerOfType (1))) continue;
             const int pos = jlimit (0, jmax (0, numSamples - 1), meta.samplePosition);
             in.heardNotes.addEvent (meta.data, meta.numBytes, pos);
             in.block.addEvent (meta.data, meta.numBytes, pos);

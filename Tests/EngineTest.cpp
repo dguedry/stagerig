@@ -4149,6 +4149,29 @@ static void testVoiceEffects()
                 CHECK (std::sqrt (diff / ref) > 0.2);
                 if (k != Vocoder::whisper) CHECK (std::abs (centsOff (hz, hzOf (57))) < 25.0);
             }
+            // Funk lead: one note, the last key pressed; it slides there, and the pitch wheel bends it
+            {
+                Vocoder w; w.prepare (sr);
+                Vocoder::Settings ws; ws.sound = Vocoder::funkLead;
+                std::vector<float> l (voice.size()), r (voice.size());
+                for (int at = 0; at < n; at += 256)
+                {
+                    MidiBuffer midi;
+                    if (at == 256 * 40)  midi.addEvent (MidiMessage::noteOn (1, 57, (uint8) 100), 0);
+                    if (at == 256 * 120) midi.addEvent (MidiMessage::noteOn (1, 64, (uint8) 100), 0);          // a second key, the first still held
+                    if (at == 256 * 200) midi.addEvent (MidiMessage::pitchWheel (1, 16383), 0);               // the wheel all the way up: two semitones
+                    if (at == 256 * 280) { midi.addEvent (MidiMessage::pitchWheel (1, 8192), 0); midi.addEvent (MidiMessage::noteOff (1, 64), 0); }
+                    w.process (voice.data() + at, nullptr, midi, l.data() + at, r.data() + at, jmin (256, n - at), ws);
+                }
+                const double first = pitchOf (l, 256 * 80, 8192, sr), second = pitchOf (l, 256 * 160, 8192, sr),
+                             bent = pitchOf (l, 256 * 240, 8192, sr), back = pitchOf (l, 256 * 320, 8192, sr);
+                const double mid = pitchOf (l, 256 * 120 + 600, 2048, sr);
+                std::printf ("     funk lead: A3 alone %.1f Hz (220.0); E4 pressed over it %.1f (329.6), %.1f on the way; wheel up %.1f (370.0); E4 let go %.1f (220.0)\n",
+                             first, second, mid, bent, back);
+                CHECK (std::abs (centsOff (first, hzOf (57))) < 20.0 && std::abs (centsOff (second, hzOf (64))) < 20.0);
+                CHECK (std::abs (centsOff (bent, hzOf (66))) < 25.0 && std::abs (centsOff (back, hzOf (57))) < 20.0);
+                CHECK (mid > 225.0 && mid < 325.0);          // sliding, not there at once
+            }
         }
         // And silent with no voice at all
         Vocoder q; q.prepare (sr);
@@ -4341,6 +4364,7 @@ static void testVoiceEffects()
         auto vd = BuiltInEffectsFormat::describe ("stagerig:vocoder");
         auto v = BuiltInEffectsFormat::createInstance (vd, sr, 256, error);
         CHECK (v != nullptr && v->getParameters().size() == 6 && v->acceptsMidi());
+        if (auto* sound = dynamic_cast<AudioParameterChoice*> (v->getParameters().getLast())) CHECK (sound->choices.size() == Vocoder::numSounds);
         OwnedArray<PluginDescription> found;
         f.findAllTypesForFile (found, "stagerig:vocoder");
         CHECK (found.size() == 1 && found[0]->name == "Vocoder");
