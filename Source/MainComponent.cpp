@@ -8152,7 +8152,7 @@ void MainComponent::showOscSettings()
     keyboard, with a name the player gives it and what it does, and -- for a
     keyboard swapped for another whose pedal or knob sends another number --
     a Teach button: move that control on the new keyboard, and it does what the
-    old one did, in every sound. GP's Rig Manager idea, kept to what is needed. */
+    old one did, in every sound. */
 class KeyboardControlsPanel : public Component,
                               private Engine::Listener
 {
