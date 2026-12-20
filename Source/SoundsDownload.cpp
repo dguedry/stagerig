@@ -134,7 +134,7 @@ namespace
                 const auto st = stateOf (row->pack, sums);
                 const bool get = st == State::notInstalled || st == State::outOfDate;
                 row->state.setText (st == State::notInstalled ? "" : st == State::current ? "installed, up to date"
-                                  : st == State::outOfDate ? "update available" : "installed", dontSendNotification);
+                                  : st == State::outOfDate ? (needsOnlyUpdate (row->pack, sums) ? "small update" : "update available") : "installed", dontSendNotification);
                 row->state.setColour (Label::textColourId, st == State::outOfDate ? amber : textDim);
                 row->box.setEnabled (get || sums.empty());
                 bool ticked = get && (st == State::outOfDate || firstTime || ! anythingInstalled());
@@ -153,10 +153,15 @@ namespace
         void refreshButtons()
         {
             int n = 0, mb = 0;
-            bool unknown = false;
-            for (auto& row : rows) if (row->box.getToggleState() && row->box.isEnabled()) { ++n; mb += row->pack.megabytes; unknown = unknown || row->pack.megabytes == 0; }
+            bool unknown = false, small = false;
+            for (auto& row : rows) if (row->box.getToggleState() && row->box.isEnabled()) 
+            {
+                ++n;
+                if (needsOnlyUpdate (row->pack, sums)) { small = true; continue; }      // a few megabytes at most: not worth counting
+                mb += row->pack.megabytes; unknown = unknown || row->pack.megabytes == 0;
+            }
             downloadBtn.setEnabled (n > 0 && ! running);
-            downloadBtn.setButtonText (n == 0 ? "Download" : unknown && mb == 0 ? String ("Download") : "Download  (" + (mb >= 1000 ? String (mb / 1000.0, 1) + " GB" : String (mb) + " MB") + (unknown ? " and more" : "") + ")");
+            downloadBtn.setButtonText (n == 0 ? "Download" : mb == 0 && small && ! unknown ? String ("Download  (small)") : unknown && mb == 0 ? String ("Download") : "Download  (" + (mb >= 1000 ? String (mb / 1000.0, 1) + " GB" : String (mb) + " MB") + (unknown ? " and more" : "") + ")");
         }
 
         void fetchSums()

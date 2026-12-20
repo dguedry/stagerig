@@ -3567,17 +3567,23 @@ private:
             {
                 auto it = byKind.find (k);
                 if (it == byKind.end()) continue;
+                // A kind's leading sounds (the file says "first") stay at its top, above the menus by first word.
                 std::map<String, std::vector<int>> byWord;
-                for (int i : it->second) byWord[sounds.getReference (i).name.upToFirstOccurrenceOf (" ", false, false)].push_back (i);
+                std::vector<int> rest;
                 PopupMenu kindMenu;
+                for (int i : it->second)
+                    if (sounds.getReference (i).first) item (kindMenu, i);
+                    else { rest.push_back (i); byWord[sounds.getReference (i).name.upToFirstOccurrenceOf (" ", false, false)].push_back (i); }
+                if (kindMenu.getNumItems() > 0 && ! rest.empty()) kindMenu.addSeparator();
+                const int leading = kindMenu.getNumItems();
                 std::vector<int> loose;
                 if (it->second.size() > 30)
                     for (auto& [word, run] : byWord)
                         if (run.size() >= 8) { PopupMenu sub; addRun (sub, run, word); kindMenu.addSubMenu (word + "  (" + String ((int) run.size()) + ")", sub); }
                         else loose.insert (loose.end(), run.begin(), run.end());
-                else loose = it->second;
+                else loose = rest;
                 std::sort (loose.begin(), loose.end());      // installed() sorted them by name
-                if (! loose.empty() && kindMenu.getNumItems() > 0) kindMenu.addSeparator();
+                if (! loose.empty() && kindMenu.getNumItems() > leading) kindMenu.addSeparator();
                 addRun (kindMenu, loose, {});
                 ready.addSubMenu (k + "  (" + String ((int) it->second.size()) + ")", kindMenu);
             }

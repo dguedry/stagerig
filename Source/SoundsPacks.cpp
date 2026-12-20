@@ -51,8 +51,9 @@ News whatsNew (const std::map<String, String>& sums)
             if (! known) { n.toDownload.push_back (p); n.key << zip << '=' << sum << ';'; }    // a pack this StageRig never knew
             continue;
         }
-        if (have == sum) continue;
+        if (compare (p, have, installedUpdateStamp (p), sums) == State::current) continue;
         n.key << zip << '=' << sum << ';';
+        if (const auto u = sums.find (p.update()); u != sums.end()) n.key << p.update() << '=' << u->second << ';';
         if (where == systemFolder (p)) n.bySystem.add (p.name);
         else n.toDownload.push_back (p);
     }
@@ -93,6 +94,13 @@ String installedStamp (const Pack& p, File* where)
     return {};
 }
 
+String installedUpdateStamp (const Pack& p)
+{
+    for (const auto& f : { userFolder (p), systemFolder (p) })
+        if (f.isDirectory()) return f.getChildFile (".stagerig-update.sha256").loadFileAsString().trim();
+    return {};
+}
+
 bool anythingInstalled()
 {
     for (const auto& p : packs())
@@ -124,9 +132,27 @@ State stateOf (const Pack& p, const std::map<String, String>& sums)
     File where;
     const auto have = installedStamp (p, &where);
     if (where == File()) return State::notInstalled;
+    return compare (p, have, installedUpdateStamp (p), sums);
+}
+
+State compare (const Pack& p, const String& haveZip, const String& haveUpdate, const std::map<String, String>& sums, bool* small)
+{
+    if (small != nullptr) *small = false;
     const auto it = sums.find (p.zip());
     if (it == sums.end()) return State::unknown;
-    return have == it->second ? State::current : State::outOfDate;
+    if (haveZip != it->second) return State::outOfDate;
+    const auto u = sums.find (p.update());
+    if (u == sums.end() || haveUpdate == u->second) return State::current;
+    if (small != nullptr) *small = true;
+    return State::outOfDate;
+}
+
+bool needsOnlyUpdate (const Pack& p, const std::map<String, String>& sums)
+{
+    File where;
+    const auto have = installedStamp (p, &where);
+    bool small = false;
+    return where != File() && compare (p, have, installedUpdateStamp (p), sums, &small) == State::outOfDate && small;
 }
 
 StringArray installCommand (const File& script, const StringArray& ids)

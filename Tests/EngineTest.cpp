@@ -25,6 +25,7 @@
 #include "SoundBrowser.h"
 #include "SoundFinder.h"
 #include "SoundIndex.h"
+#include "SoundsPacks.h"
 #include "PanelParams.h"
 #include "PropertyExchange.h"
 #include "PluginWatch.h"
@@ -971,25 +972,41 @@ static int probeLevels (const String& path)
             play (8);
             kept.clear();
         }
+        /* STAGERIG_TEST_LEVELS_KNOBS="Sparkle=1,Bass=0": the sound's own knobs turned there first, by
+           name, as the player would, then twenty seconds for a modelled instrument to rebuild itself. */
+        if (const char* k = std::getenv ("STAGERIG_TEST_LEVELS_KNOBS"); k != nullptr && *k != 0)
+        {
+            const auto all = engine.getPanel (0, p, -1);
+            for (const auto& kv : StringArray::fromTokens (String (k), ",", {}))
+            {
+                bool found = false;
+                for (int i = 0; i < (int) all.size(); ++i)
+                    if (all[(size_t) i].name == kv.upToFirstOccurrenceOf ("=", false, false).trim())
+                    { engine.setPanelKnob (0, p, -1, i, kv.fromFirstOccurrenceOf ("=", false, false).getFloatValue()); found = true; }
+                std::printf ("KNOB %s %s\n", kv.toRawUTF8(), found ? "turned" : "NOT FOUND");
+            }
+            for (const auto t0 = Time::getMillisecondCounterHiRes(); Time::getMillisecondCounterHiRes() - t0 < 20000.0;) { play (8); pump (100); }
+            kept.clear();
+        }
         const char* vel = std::getenv ("STAGERIG_TEST_LEVELS_VEL");      // how hard, in place of 90
         /* STAGERIG_TEST_LEVELS_PHRASE="0 72 450, 400 75 450": a phrase instead, each note as when it
            starts, its key and how long it is held, in milliseconds (kept with LEVELS_AUDIO). */
         if (const char* phrase = std::getenv ("STAGERIG_TEST_LEVELS_PHRASE"); phrase != nullptr && *phrase != 0)
         {
-            struct Move { double ms; bool on; int key; };
+            struct Move { double ms; bool on; int key; int vel; };
             std::vector<Move> moves;
             for (const auto& n : StringArray::fromTokens (String (phrase), ",", {}))
-                if (const auto w = StringArray::fromTokens (n.trim(), " ", {}); w.size() == 3)
+                if (const auto w = StringArray::fromTokens (n.trim(), " ", {}); w.size() == 3 || w.size() == 4)      // a fourth: how hard
                 {
-                    moves.push_back ({ w[0].getDoubleValue(), true, jlimit (0, 127, w[1].getIntValue()) });
-                    moves.push_back ({ w[0].getDoubleValue() + w[2].getDoubleValue(), false, jlimit (0, 127, w[1].getIntValue()) });
+                    moves.push_back ({ w[0].getDoubleValue(), true, jlimit (0, 127, w[1].getIntValue()), w.size() == 4 ? jlimit (1, 127, w[3].getIntValue()) : 0 });
+                    moves.push_back ({ w[0].getDoubleValue() + w[2].getDoubleValue(), false, jlimit (0, 127, w[1].getIntValue()), 0 });
                 }
             std::stable_sort (moves.begin(), moves.end(), [] (const Move& x, const Move& y) { return x.ms < y.ms; });
             double now = 0.0;
             for (const auto& m : moves)
             {
                 if (const int wait = (int) std::lround ((m.ms - now) / blockMs); wait > 0) { play (wait); now += wait * blockMs; }
-                engine.injectMidi (0, m.on ? MidiMessage::noteOn (1, m.key, (uint8) (vel != nullptr && *vel != 0 ? jlimit (1, 127, String (vel).getIntValue()) : 90)) : MidiMessage::noteOff (1, m.key));
+                engine.injectMidi (0, m.on ? MidiMessage::noteOn (1, m.key, (uint8) (m.vel > 0 ? m.vel : vel != nullptr && *vel != 0 ? jlimit (1, 127, String (vel).getIntValue()) : 90)) : MidiMessage::noteOff (1, m.key));
             }
             play ((int) (1500.0 / blockMs));
             if (keep)
@@ -10011,6 +10028,41 @@ int main()
                 CHECK (at >= 0 && found[at].name == "Felt Room" && found[at].kind == "Pianos & Keys" && found[at].needs.isEmpty()
                        && found[at].library == "Moved Pack");
                 CHECK (at >= 0 && found[at].engine == "sampled" && found[at].title() == "Felt Room (sampled)");
+
+                // A sound whose file says "first" heads its kind, whatever its name; the rest stay by name.
+                {
+                    auto v = JSON::parse (movedFile.loadFileAsString());
+                    v.getDynamicObject()->setProperty ("name", "Zed Room");
+                    v.getDynamicObject()->setProperty ("first", true);
+                    const auto leader = moved.getChildFile (String ("Zed Room") + SoundFiles::extension);
+                    CHECK (leader.replaceWithText (JSON::toString (v)));
+                    const auto now = SoundFiles::installed (settingsDir, engine.getPluginHost());
+                    int zed = -1, felt = -1, firstOfKind = -1;
+                    for (int i = 0; i < now.size(); ++i)
+                    {
+                        if (now[i].kind == "Pianos & Keys" && firstOfKind < 0) firstOfKind = i;
+                        if (now[i].file == leader) zed = i;
+                        if (now[i].file == movedFile) felt = i;
+                    }
+                    CHECK (zed >= 0 && zed == firstOfKind && now[zed].first && felt > zed && ! now[felt].first);
+                    leader.deleteFile();
+                }
+
+                // A pack's small update: the zip unchanged, only the update's sum to catch up with.
+                {
+                    using namespace SoundsPacks;
+                    const auto pack19 = packs().front();
+                    const String z (String::repeatedString ("a", 64)), u1 (String::repeatedString ("b", 64)), u2 (String::repeatedString ("c", 64));
+                    const auto sums = parseSums (z + "  " + pack19.zip() + "\n" + u2 + "  " + pack19.update() + "\n");
+                    CHECK (sums.size() == 2);
+                    bool small = false;
+                    CHECK (compare (pack19, z, u2, sums, &small) == State::current && ! small);
+                    CHECK (compare (pack19, z, u1, sums, &small) == State::outOfDate && small);
+                    CHECK (compare (pack19, z, {}, sums, &small) == State::outOfDate && small);
+                    CHECK (compare (pack19, u1, u2, sums, &small) == State::outOfDate && ! small);       // another zip: the whole pack
+                    CHECK (compare (pack19, z, u1, parseSums (z + "  " + pack19.zip()), &small) == State::current);   // no update in the release
+                    CHECK (compare (pack19, z, {}, {}, &small) == State::unknown);
+                }
 
                 /* Hundreds of ready sounds (the free-plugins pack brings ~780): the
                    Add menu scans on every open, so a scan after the first reads

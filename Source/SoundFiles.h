@@ -34,6 +34,8 @@ struct SoundFiles
         juce::String engine;
         /** The plugins it plays that this computer does not have, by name. */
         juce::StringArray needs;
+        /** Heads its kind, before the rest by name: the file says "first" (StageRig Sounds' own piano). */
+        bool first = false;
 
         /** The name with the engine after it, "Warm Pad (Surge XT)"; alone when it says the engine already ("Six Sines Bass"). */
         juce::String title() const { return withEngine (name, engine); }
@@ -43,7 +45,7 @@ struct SoundFiles
     /** Info::engine for a sound playing these instruments. */
     static juce::String engineOf (const std::vector<juce::PluginDescription>& instruments);
 
-    /** Every ready sound on this computer, sorted by kind then name: in the
+    /** Every ready sound on this computer, sorted by kind then name (a kind's `first` ones leading): in the
         folders instruments are looked for, and in My sounds. */
     static juce::Array<Info> installed (const juce::File& settingsFolder, PluginHost&);
 

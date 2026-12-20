@@ -13,6 +13,9 @@ namespace perf
     stagerig-sounds package's /usr/bin/stagerig-sounds) puts each pack in a
     folder of its own and leaves a stamp file there with the sha256 of the
     zip it came from; the release's SHA256SUMS says what the current one is.
+    A pack whose recordings have not changed keeps its zip from one release to
+    the next and gets a small "<pack>.update" beside it, the files that changed
+    since that zip, with a second stamp for the update unpacked over the pack.
     This knows the same packs, folders and stamps, so the command, the
     package and StageRig agree on what is installed and what is out of date. */
 namespace SoundsPacks
@@ -26,6 +29,7 @@ namespace SoundsPacks
         int megabytes = 0;     // the download; 0 when not known (a pack newer than this StageRig)
         bool plugins = false;  // the free-plugins pack, which goes elsewhere
         juce::String zip() const { return folder.replace (" ", "-") + ".zip"; }
+        juce::String update() const { return folder.replace (" ", "-") + ".update"; }   // what changed since the zip
     };
     const std::vector<Pack>& packs();
     /** A pack from its zip's name, as install.sh names them ("StageRig-Strings.zip" is
@@ -65,7 +69,17 @@ namespace SoundsPacks
     /** The sums, as "<zip> -> sha256", from a SHA256SUMS text. */
     std::map<juce::String, juce::String> parseSums (const juce::String& text);
 
+    /** The stamp of the update unpacked over the installed copy, or empty. */
+    juce::String installedUpdateStamp (const Pack&);
+
     enum class State { notInstalled, current, outOfDate, unknown };
+    /** How a copy with these two stamps stands against the release's sums: out of
+        date when its zip is another, or the zip's update is. `small` is set when
+        only the update is needed, a download of a few megabytes at most. */
+    State compare (const Pack&, const juce::String& haveZip, const juce::String& haveUpdate,
+                   const std::map<juce::String, juce::String>& sums, bool* small = nullptr);
+    /** An installed pack that needs only its update, not the whole zip. */
+    bool needsOnlyUpdate (const Pack&, const std::map<juce::String, juce::String>& sums);
     /** What the player should see for a pack, given the release's sums (empty: not fetched). */
     State stateOf (const Pack&, const std::map<juce::String, juce::String>& sums);
 

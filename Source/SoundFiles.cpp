@@ -417,6 +417,7 @@ Array<SoundFiles::Info> SoundFiles::installed (const File& settingsFolder, Plugi
                     c.info.name = v.getProperty ("name", f.getFileNameWithoutExtension()).toString();
                     c.info.about = v.getProperty ("about", var()).toString();
                     c.info.kind = v.getProperty ("kind", var()).toString();
+                    c.info.first = (bool) v.getProperty ("first", false);
                     if (! SfzSynth::categories().contains (c.info.kind)) c.info.kind = SfzSynth::categoryOf (c.info.name);
                     const auto here_ = f.getParentDirectory();
                     if (auto* slots = v.getProperty ("program", var()).getProperty ("slots", var()).getArray())
@@ -450,6 +451,7 @@ Array<SoundFiles::Info> SoundFiles::installed (const File& settingsFolder, Plugi
     std::sort (found.begin(), found.end(), [&] (const Info& a, const Info& b)
     {
         if (a.kind != b.kind) return kinds.indexOf (a.kind) < kinds.indexOf (b.kind);
+        if (a.first != b.first) return a.first;
         return a.name.compareNatural (b.name, false) < 0;
     });
     return found;
