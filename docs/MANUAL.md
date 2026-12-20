@@ -3466,6 +3466,13 @@ Control on the same computer:
    part's name whenever it changes. A button on `/stagerig/refresh` fills
    every such widget at once, after a layout is opened.
 
+A layout to start from, with the song, the part and the tempo shown and
+buttons for the songs, the parts, the backing track, tap tempo and panic, is
+in StageRig's repository:
+[docs/examples/open-stage-control/stagerig.json](https://github.com/dguedry/stagerig/blob/main/docs/examples/open-stage-control/stagerig.json).
+Download it and open it with **Session ▸ Open**. Each of its widgets sends to
+`127.0.0.1:9000`: with StageRig on another computer, change their **target**.
+
 A button for one song has the address `/stagerig/song` and the song's number
 or name in **preArgs**. A fader for a knob has the address `/stagerig/knob`,
 the input and the knob in **preArgs** (`["Upper", "Brightness"]`) and a range

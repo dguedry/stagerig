@@ -1,0 +1,295 @@
+{
+  "createdWith": "Open Stage Control",
+  "version": "1.31.2",
+  "type": "session",
+  "content": {
+    "type": "root",
+    "id": "root",
+    "widgets": [
+      {
+        "type": "text",
+        "id": "song_name",
+        "address": "/stagerig/song/name",
+        "target": "127.0.0.1:9000",
+        "left": 10,
+        "top": 10,
+        "width": 560,
+        "height": 80,
+        "default": "",
+        "css": "font-size:200%"
+      },
+      {
+        "type": "text",
+        "id": "part_name",
+        "address": "/stagerig/part/name",
+        "target": "127.0.0.1:9000",
+        "left": 10,
+        "top": 100,
+        "width": 560,
+        "height": 80,
+        "default": "",
+        "css": "font-size:200%"
+      },
+      {
+        "type": "text",
+        "id": "tempo",
+        "address": "/stagerig/tempo",
+        "target": "127.0.0.1:9000",
+        "left": 580,
+        "top": 10,
+        "width": 180,
+        "height": 80,
+        "default": "",
+        "css": "font-size:200%"
+      },
+      {
+        "type": "button",
+        "id": "refresh",
+        "label": "Refresh",
+        "address": "/stagerig/refresh",
+        "target": "127.0.0.1:9000",
+        "mode": "tap",
+        "on": 1,
+        "left": 580,
+        "top": 100,
+        "width": 180,
+        "height": 90,
+        "css": ""
+      },
+      {
+        "type": "button",
+        "id": "song_prev",
+        "label": "Song <",
+        "address": "/stagerig/song/previous",
+        "target": "127.0.0.1:9000",
+        "mode": "tap",
+        "on": 1,
+        "left": 10,
+        "top": 200,
+        "width": 180,
+        "height": 90,
+        "css": ""
+      },
+      {
+        "type": "button",
+        "id": "song_next",
+        "label": "Song >",
+        "address": "/stagerig/song/next",
+        "target": "127.0.0.1:9000",
+        "mode": "tap",
+        "on": 1,
+        "left": 200,
+        "top": 200,
+        "width": 180,
+        "height": 90,
+        "css": ""
+      },
+      {
+        "type": "button",
+        "id": "part_prev",
+        "label": "Part <",
+        "address": "/stagerig/part/previous",
+        "target": "127.0.0.1:9000",
+        "mode": "tap",
+        "on": 1,
+        "left": 390,
+        "top": 200,
+        "width": 180,
+        "height": 90,
+        "css": ""
+      },
+      {
+        "type": "button",
+        "id": "part_next",
+        "label": "Part >",
+        "address": "/stagerig/part/next",
+        "target": "127.0.0.1:9000",
+        "mode": "tap",
+        "on": 1,
+        "left": 580,
+        "top": 200,
+        "width": 180,
+        "height": 90,
+        "css": ""
+      },
+      {
+        "type": "button",
+        "id": "playstop",
+        "label": "Play / Stop",
+        "address": "/stagerig/playstop",
+        "target": "127.0.0.1:9000",
+        "mode": "tap",
+        "on": 1,
+        "left": 10,
+        "top": 300,
+        "width": 370,
+        "height": 90,
+        "css": ""
+      },
+      {
+        "type": "button",
+        "id": "tap",
+        "label": "Tap tempo",
+        "address": "/stagerig/tap",
+        "target": "127.0.0.1:9000",
+        "mode": "tap",
+        "on": 1,
+        "left": 390,
+        "top": 300,
+        "width": 180,
+        "height": 90,
+        "css": ""
+      },
+      {
+        "type": "button",
+        "id": "panic",
+        "label": "Panic",
+        "address": "/stagerig/panic",
+        "target": "127.0.0.1:9000",
+        "mode": "tap",
+        "on": 1,
+        "left": 580,
+        "top": 300,
+        "width": 180,
+        "height": 90,
+        "css": "--color-widget:#c0392b"
+      },
+      {
+        "type": "button",
+        "id": "part_1",
+        "label": "Part 1",
+        "address": "/stagerig/part",
+        "target": "127.0.0.1:9000",
+        "mode": "tap",
+        "on": 1,
+        "left": 10,
+        "top": 400,
+        "width": 180,
+        "height": 90,
+        "css": "",
+        "preArgs": [
+          1
+        ]
+      },
+      {
+        "type": "button",
+        "id": "part_2",
+        "label": "Part 2",
+        "address": "/stagerig/part",
+        "target": "127.0.0.1:9000",
+        "mode": "tap",
+        "on": 1,
+        "left": 200,
+        "top": 400,
+        "width": 180,
+        "height": 90,
+        "css": "",
+        "preArgs": [
+          2
+        ]
+      },
+      {
+        "type": "button",
+        "id": "part_3",
+        "label": "Part 3",
+        "address": "/stagerig/part",
+        "target": "127.0.0.1:9000",
+        "mode": "tap",
+        "on": 1,
+        "left": 390,
+        "top": 400,
+        "width": 180,
+        "height": 90,
+        "css": "",
+        "preArgs": [
+          3
+        ]
+      },
+      {
+        "type": "button",
+        "id": "part_4",
+        "label": "Part 4",
+        "address": "/stagerig/part",
+        "target": "127.0.0.1:9000",
+        "mode": "tap",
+        "on": 1,
+        "left": 580,
+        "top": 400,
+        "width": 180,
+        "height": 90,
+        "css": "",
+        "preArgs": [
+          4
+        ]
+      },
+      {
+        "type": "button",
+        "id": "part_5",
+        "label": "Part 5",
+        "address": "/stagerig/part",
+        "target": "127.0.0.1:9000",
+        "mode": "tap",
+        "on": 1,
+        "left": 10,
+        "top": 500,
+        "width": 180,
+        "height": 90,
+        "css": "",
+        "preArgs": [
+          5
+        ]
+      },
+      {
+        "type": "button",
+        "id": "part_6",
+        "label": "Part 6",
+        "address": "/stagerig/part",
+        "target": "127.0.0.1:9000",
+        "mode": "tap",
+        "on": 1,
+        "left": 200,
+        "top": 500,
+        "width": 180,
+        "height": 90,
+        "css": "",
+        "preArgs": [
+          6
+        ]
+      },
+      {
+        "type": "button",
+        "id": "part_7",
+        "label": "Part 7",
+        "address": "/stagerig/part",
+        "target": "127.0.0.1:9000",
+        "mode": "tap",
+        "on": 1,
+        "left": 390,
+        "top": 500,
+        "width": 180,
+        "height": 90,
+        "css": "",
+        "preArgs": [
+          7
+        ]
+      },
+      {
+        "type": "button",
+        "id": "part_8",
+        "label": "Part 8",
+        "address": "/stagerig/part",
+        "target": "127.0.0.1:9000",
+        "mode": "tap",
+        "on": 1,
+        "left": 580,
+        "top": 500,
+        "width": 180,
+        "height": 90,
+        "css": "",
+        "preArgs": [
+          8
+        ]
+      }
+    ]
+  }
+}
