@@ -25,6 +25,7 @@
 #include "StagePanel.h"
 #include "SoundBrowser.h"
 #include "SoundFinder.h"
+#include "PluginFinder.h"
 #include "SoundIndex.h"
 #include "SoundsPacks.h"
 #include "PanelParams.h"
@@ -2235,6 +2236,51 @@ static void testSoundIndex()
         CHECK (added.isEmpty());
         finder.showFavoritesOnly (false);
         CHECK (finder.lines().size() == (int) all.size() + 1);
+    }
+
+    // Find a plugin: typed to narrow across every maker, a star on every line
+    {
+        auto plug = [] (const char* name, const char* maker, const char* format, const char* category)
+        {
+            PluginDescription d;
+            d.name = name; d.manufacturerName = maker; d.pluginFormatName = format; d.category = category;
+            return d;
+        };
+        Array<PluginDescription> fx;
+        fx.add (plug ("Calf Reverb", "Calf Studio Gear", "LV2", "Reverb"));
+        fx.add (plug ("Dragonfly Hall Reverb", "Michael Willis", "VST3", "Fx|Reverb"));
+        fx.add (plug ("Reverb Deluxe", "Acme", "VST3", "Fx"));
+        fx.add (plug ("Calf Compressor", "Calf Studio Gear", "LV2", "Dynamics"));
+        fx.add (plug ("TAL Chorus", "TAL", "VST3", "Fx|Modulation"));
+        auto names = [&fx] (const std::vector<int>& found) { StringArray n; for (int i : found) n.add (fx[i].name); return n.joinIntoString ("|"); };
+        // What starts with it first, then a word of the name, then the ones that only have it elsewhere
+        CHECK (names (searchPlugins (fx, "reverb")) == "Reverb Deluxe|Calf Reverb|Dragonfly Hall Reverb");
+        CHECK (names (searchPlugins (fx, "calf comp")) == "Calf Compressor");       // every word, in any of name, maker, format, kind
+        CHECK (names (searchPlugins (fx, "TAL")) == "TAL Chorus");
+        CHECK (names (searchPlugins (fx, "lv2")) == "Calf Compressor|Calf Reverb");
+        CHECK (names (searchPlugins (fx, "dynamics")) == "Calf Compressor");
+        CHECK (searchPlugins (fx, {}).size() == 5 && searchPlugins (fx, "zzz").empty());
+
+        PluginFinder pf (fx, { "TAL Chorus (VST3)" }, nullptr, false);
+        pf.setSize (640, 600);
+        CHECK (pf.lines().size() == 5);
+        String chosen;
+        std::vector<std::pair<String, bool>> stars;
+        pf.add = [&chosen] (const PluginDescription& d) { chosen = d.name; };
+        pf.favorite = [&stars] (const PluginDescription& d, bool on) { stars.push_back ({ pluginFavoriteKey (d), on }); };
+        pf.setSearch ("hall");
+        pf.navigate (KeyPress (KeyPress::returnKey));                               // Return after typing: the best one
+        CHECK (chosen == "Dragonfly Hall Reverb");
+        pf.setSearch ("calf");
+        pf.navigate (KeyPress (KeyPress::downKey));
+        CHECK (pf.navigate (KeyPress ('D', ModifierKeys::commandModifier, 0)));
+        CHECK (stars.size() == 1 && stars[0] == std::make_pair (String ("Calf Compressor (LV2)"), true) && pf.starred (0));
+        pf.setSearch ({});
+        pf.showFavoritesOnly (true);
+        CHECK (pf.lines().joinIntoString ("|") == "Calf Compressor|TAL Chorus");     // the one starred before, and the new one
+        pf.toggleFavorite (1);
+        CHECK (stars.size() == 2 && stars[1] == std::make_pair (String ("TAL Chorus (VST3)"), false));
+        CHECK (pf.lines().joinIntoString ("|") == "Calf Compressor");
     }
 }
 

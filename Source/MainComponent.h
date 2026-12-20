@@ -143,6 +143,8 @@ public:
     void showSoundsFor (int slot);
     /** Find a sound (SoundFinder): every ready sound, sampled instrument and plugin sound in files, searched together. */
     void showSoundFinder();
+    /** Find a plugin (PluginFinder): the effects, for that chain, or the instruments, for the sound being edited; typed to narrow, starred to keep at hand. */
+    void showPluginFinder (bool instruments, int address, int program, int slot);
     /** A sound from Find a sound into that program: a ready sound as Ready sound opens it, anything else as a new instrument playing it. */
     void addFoundSound (int input, int program, const struct FoundSound&);
     /** Every sound StageRig can find for the plugin there: yours, its own programs, VST3 presets, the maker's. */

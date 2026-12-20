@@ -32,6 +32,7 @@
 #include "ControllerWindows.h"
 #include "SoundBrowser.h"
 #include "SoundFinder.h"
+#include "PluginFinder.h"
 #include "SoundIndex.h"
 #include "UpdateCheck.h"
 #include "Liveness.h"
@@ -990,8 +991,21 @@ private:
 //==============================================================================
 /** "Add instrument/effect" menu: grouped by manufacturer like KnownPluginList::addToMenu,
     but every entry carries the plugin's icon. Item ids are idBase + index into `types`. */
-static void addPluginsToMenu (PopupMenu& menu, const Array<PluginDescription>& types, PluginIcons& icons, int idBase = 1)
+static void addPluginsToMenu (PopupMenu& menu, const Array<PluginDescription>& types, PluginIcons& icons, int idBase = 1, const StringArray& starred = {})
 {
+    // The ones starred in Find a plugin, first: by name, with no maker's menu to open.
+    {
+        Array<int> favorites;
+        for (int i = 0; i < types.size(); ++i) if (starred.contains (pluginFavoriteKey (types[i]))) favorites.add (i);
+        std::sort (favorites.begin(), favorites.end(), [&] (int a, int b) { return types[a].name.compareNatural (types[b].name) < 0; });
+        if (! favorites.isEmpty())
+        {
+            menu.addSectionHeader ("Favorites");
+            for (int i : favorites)
+                menu.addItem (idBase + i, types[i].name + "  [" + types[i].pluginFormatName + "]", true, false, icons.get (types[i], 32));
+            menu.addSeparator();
+        }
+    }
     StringArray makers;
     for (auto& d : types) makers.addIfNotAlreadyThere (d.manufacturerName.isNotEmpty() ? d.manufacturerName : "Other");
     makers.sortNatural();
@@ -1028,6 +1042,8 @@ static int sampledStyles (const Array<SfzSynth::Instrument>& all, const SfzSynth
 
 /* Ready sounds' (and My sounds'), starred in Find a sound: a list of their own, each by its file. */
 static const char* const readyFavorites = "Ready sounds";
+/* Plugins starred in Find a plugin: one list, each by pluginFavoriteKey. */
+static const char* const pluginFavorites = "Favorite plugins";
 
 static StringArray favoriteSounds (PropertiesFile&, const String& listName);
 
@@ -1820,7 +1836,9 @@ private:
             owner.showStatus ("No effect plugins known yet. Use Plugins... to scan for VST3, LV2 or CLAP plugins.");
             return;
         }
-        constexpr int midiBase = 100000, sendBase = 200000, readyBase = 400000, keepId = 399999, knobsId = 399998, libraryId = 399997, openFileId = 399996, harmonyId = 399995, vocoderId = 399994;
+        constexpr int midiBase = 100000, sendBase = 200000, readyBase = 400000, keepId = 399999, knobsId = 399998, libraryId = 399997, openFileId = 399996, harmonyId = 399995, vocoderId = 399994, findId = 399993;
+        const auto starredPlugins = favoriteSounds (owner.getSettings(), pluginFavorites);
+        const String findItem ("Find an effect...  (type to search every effect plugin, and star your favorites)");
         PopupMenu menu;
         const auto ports = midiOutputPorts();
         /* Ready effects: sets of effects kept from any chain, each plugin as it
@@ -1863,15 +1881,18 @@ private:
             menu.addSubMenu ("Ready effects", readyMenu);
             menu.addItem (knobsId, knobsItem, anyHere);
             menu.addSeparator();
-            addPluginsToMenu (menu, effects, engine.getPluginHost().getIcons());
+            menu.addItem (findId, findItem);
+            menu.addSeparator();
+            addPluginsToMenu (menu, effects, engine.getPluginHost().getIcons(), 1, starredPlugins);
         }
         else
         {
             /* Three things, said plainly: what they do, not what they are. */
             PopupMenu fxMenu, procMenu, sendMenu;
             fxMenu.addSubMenu ("For a voice: Harmony, Vocoder", voiceMenu);
+            fxMenu.addItem (findId, findItem, ! effects.isEmpty());
             fxMenu.addSeparator();
-            addPluginsToMenu (fxMenu, effects, engine.getPluginHost().getIcons());
+            addPluginsToMenu (fxMenu, effects, engine.getPluginHost().getIcons(), 1, starredPlugins);
             if (effects.isEmpty()) fxMenu.addItem (99999, "No effect plugins known yet: scan under Plugins...", false);
             /* Any plugin can be a MIDI effect: arpeggiators and chord
                generators are filed as instruments as often as effects, and a
@@ -1887,7 +1908,7 @@ private:
             procMenu.addItem (300008, "Voice  (this instrument plays one note of the chord: four horns, a note apiece)");
             procMenu.addItem (300009, "Lip trill  (a trumpet's: hold a key and tap a higher one)");
             procMenu.addSectionHeader ("Plugins");
-            addPluginsToMenu (procMenu, all, engine.getPluginHost().getIcons(), midiBase);
+            addPluginsToMenu (procMenu, all, engine.getPluginHost().getIcons(), midiBase, starredPlugins);
             if (all.isEmpty()) procMenu.addItem (99998, "No plugins known yet: scan under Plugins...", false);
             addPortItems (sendMenu, ports, sendBase);
             if (! notesOnly) menu.addSubMenu ("Effect on the sound (reverb, EQ, amp...)", fxMenu);
@@ -1912,6 +1933,7 @@ private:
             if (result == libraryId) { owner.showEffectsLibrary (a.first, a.second, slot); return; }
             if (result == openFileId) { owner.openEffectsFile (a.first, a.second, slot); return; }
             if (result == knobsId) { owner.editPanel (a.first, a.second, slot); return; }
+            if (result == findId) { owner.showPluginFinder (false, a.first, a.second, slot); return; }
             if (result == harmonyId || result == vocoderId)
             {
                 const auto d = BuiltInEffectsFormat::describe (result == harmonyId ? "stagerig:harmony" : "stagerig:vocoder");
@@ -3549,7 +3571,9 @@ private:
             if (d.isInstrument) types.add (d);
         if (types.isEmpty()) types = engine.getPluginHost().getKnownPlugins().getTypes();   // nothing filed as one: offer what there is
         PopupMenu plugins;
-        addPluginsToMenu (plugins, types, engine.getPluginHost().getIcons());
+        plugins.addItem (329001, "Find a plugin...  (type to search every instrument plugin, and star your favorites)", ! types.isEmpty());
+        plugins.addSeparator();
+        addPluginsToMenu (plugins, types, engine.getPluginHost().getIcons(), 1, favoriteSounds (owner.getSettings(), pluginFavorites));
         if (types.isEmpty()) plugins.addItem (99998, "No plugins known yet: scan under Plugins...", false);
 
         const auto ports = midiOutputPorts();
@@ -3745,6 +3769,7 @@ private:
         {
             const int in = owner.getSelectedInput(), prog = owner.getEditedProgram();
             if (result == 329000) { owner.showSoundFinder(); return; }
+            if (result == 329001) { owner.showPluginFinder (true, -1, -1, -1); return; }
             const int numShared = (int) engine.getSetup().shared.size();
             if (result >= 400000 && result < 400000 + 16 * numShared)
             {
@@ -5807,6 +5832,70 @@ void MainComponent::showSoundFinder()
         auto files = SoundIndex::presetFiles (plugins, keptRoot);
         MessageManager::callAsync ([fp, files = std::move (files)]() mutable { if (fp != nullptr) fp->addSounds (std::move (files), true); });
     });
+    if (auto* w = theme::launchDialog (finder, title, 0, 0)) controllerWindows.push_back (w);
+}
+
+void MainComponent::showPluginFinder (bool instruments, int address, int program, int slot)
+{
+    const juce::String title = instruments ? "Find a plugin" : "Find an effect";
+    // One at a time: an open one was for another place, so it goes.
+    for (auto& w : controllerWindows)
+    {
+        auto* dw = dynamic_cast<DialogWindow*> (w.getComponent());
+        if (dw == nullptr && w != nullptr) dw = w->findParentComponentOfClass<DialogWindow>();
+        if (dw != nullptr && dw->getName() == theme::windowTitle (title)) { delete dw; w = nullptr; }
+    }
+    controllerWindows.erase (std::remove (controllerWindows.begin(), controllerWindows.end(), nullptr), controllerWindows.end());
+    Array<PluginDescription> types;
+    for (auto& d : engine.getPluginHost().getKnownPlugins().getTypes())
+        if (d.isInstrument == instruments) types.add (d);
+    if (types.isEmpty() && instruments) types = engine.getPluginHost().getKnownPlugins().getTypes();
+    auto* finder = new PluginFinder (types, favoriteSounds (settings, pluginFavorites), &engine.getPluginHost().getIcons(), instruments);
+    auto sp = Component::SafePointer<MainComponent> (this);
+    finder->favorite = [sp] (const PluginDescription& d, bool on) { if (sp != nullptr) setFavoriteSound (sp->settings, pluginFavorites, pluginFavoriteKey (d), on); };
+    if (instruments)
+    {
+        // Into the sound being edited when it is chosen, wherever that is by then.
+        finder->add = [sp] (const PluginDescription& d)
+        {
+            if (sp == nullptr) return;
+            String error;
+            if (! sp->engine.addSlot (sp->selectedInput, sp->getEditedProgram(), d, error)) sp->showStatus ("Could not load " + d.name + ": " + error);
+            else if (looksLikeAraPlugin (d)) sp->showStatus (araWarning (d.name));
+            else sp->showStatus ("Added " + d.name);
+            sp->markDirty();
+            if (sp->slotsPanel != nullptr) sp->slotsPanel->refresh();
+        };
+    }
+    else
+    {
+        /* The effects it was opened for, told apart from what may sit at the
+           same place later (as the effects library's window does). */
+        auto chainKey = [this, address, program, slot]
+        {
+            const auto* def = engine.programAt (address, program);
+            if (def == nullptr || def->chainFor (slot) == nullptr) return String();
+            String key = def->name + "|" + String ((int) def->slots.size());
+            if (slot >= 0 && slot < (int) def->slots.size()) key << "|" << def->slots[(size_t) slot].displayName();
+            if (address >= 0 && address < (int) engine.getSetup().inputs.size()) key << "|" << engine.getSetup().inputs[(size_t) address].name;
+            return key;
+        };
+        const auto openedFor = chainKey();
+        finder->add = [sp, address, program, slot, chainKey, openedFor] (const PluginDescription& d)
+        {
+            if (sp == nullptr) return;
+            if (openedFor.isEmpty() || chainKey() != openedFor)
+            {
+                sp->showStatus ("The effects this window was opened for have moved or gone. Open it again from their + Add effect... button.");
+                return;
+            }
+            String error;
+            if (! sp->engine.addEffect (address, program, slot, d, error)) sp->showStatus ("Could not load " + d.name + ": " + error);
+            else if (looksLikeAraPlugin (d)) sp->showStatus (araWarning (d.name));
+            else sp->showStatus ("Added effect " + d.name);
+            sp->markDirty();
+        };
+    }
     if (auto* w = theme::launchDialog (finder, title, 0, 0)) controllerWindows.push_back (w);
 }
 

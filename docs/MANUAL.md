@@ -17,6 +17,7 @@ works inside, see the [README](../README.md).
   - [The tuner](#the-tuner)
 - [Sounds](#sounds)
   - [Find a sound](#find-a-sound)
+  - [Find a plugin, and favorite plugins](#find-a-plugin-and-favorite-plugins)
   - [Ready sounds](#ready-sounds)
   - [Grouping sounds](#grouping-sounds)
 - [Instruments inside a sound](#instruments-inside-a-sound)
@@ -609,6 +610,24 @@ Not every sound is listed. Some plugins give StageRig no way to see their
 sounds: Kontakt's instruments and Serum 2's presets, for example, show only in
 the plugin's own window. Add the plugin as an instrument and choose the sound
 there; the sound you are editing keeps it.
+
+### Find a plugin, and favorite plugins
+
+With many plugins installed, the menus by maker get long. **+ Add effect... ▸
+Find an effect...** lists every effect plugin on this computer in one window:
+type and the list narrows to the ones with every word you typed in their
+name, maker, format or kind ("reverb", "calf comp", "valhalla"), whichever
+maker's menu they are in. Up and Down move through the list; Return or a
+double click adds the one chosen to the effects the window was opened from,
+and the window stays open for the next. **+ Add instrument... ▸ Plugin
+instrument ▸ Find a plugin...** does the same for instruments.
+
+Every line has a star at its end. A click on it, or Ctrl+D on the line
+chosen, makes that plugin a favorite; the same again takes the star away.
+Favorites come first in the menus, under **Favorites** above the makers, for
+instruments, effects and MIDI effects alike, so the few you use most are one
+click away. The window's **Favorites** button shows only those. A star is for
+the plugin in one format: star Surge XT's VST3 and its CLAP stays where it was.
 
 ### Ready sounds
 
