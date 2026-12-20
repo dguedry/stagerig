@@ -1492,6 +1492,26 @@ Both answer the sustain pedal of the keyboard they hear. Their settings can
 go on knobs and pedals like any effect's. Either works on a keyboard input
 too, played by that input's own keys -- an instrument harmonised by itself.
 
+### Sidechain: an effect that listens to something else
+
+Some effects listen to a second signal besides the sound going through them:
+a compressor that pushes the pads down each time the kick hits, a gate that
+opens a synth only while the drums play, a vocoder's carrier. That second
+signal is the *sidechain*. An effect that has one shows a **Side** button in
+its row; press it and choose what it hears:
+
+- **The backing track's audio files** -- the drums of the track can duck the
+  pads you play over it;
+- **another input** -- its whole sound, as it leaves for its output: a mic, a
+  drum pad, the other keyboard.
+
+The button then names the source (*< Kick*). **Nothing** gives it silence
+again. Many plugins also have a switch of their own (*Sidechain*, *External*,
+*SC*) that must be on before they listen; it is in the plugin's window. An
+input that plays after the one being ducked is heard a block late -- a few
+milliseconds, which a compressor does not notice. The choice is saved with the
+sound.
+
 ### Ready effects: a set of effects, kept as it was set
 
 When some effects sound right together -- an EQ into an exciter, a compressor

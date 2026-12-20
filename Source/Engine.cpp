@@ -80,6 +80,7 @@ struct Engine::EffectRuntime : public PluginNode
 {
     using PluginNode::PluginNode;
     std::atomic<bool> bypassed { false };
+    std::atomic<int> sidechain { EffectDef::sidechainNone };   // EffectDef::sidechain
 
     /** A MIDI send in a slot's MIDI chain: no plugin, a port. Fixed when built. */
     bool send = false;
@@ -433,6 +434,10 @@ struct Engine::InputRuntime
     /** InputDef::controlSwaps, by the number that arrives: what it is heard as, or -1 for itself. */
     std::array<std::atomic<int>, 128> ccSwap;
     InputRuntime() { for (auto& g : monGain) g.store (1.0f); for (auto& c : ccSwap) c.store (-1); }
+    /** Audio thread: its whole sound this block, as it leaves for its output -- what a
+        sidechain hears from it (EffectDef::sidechain). sideSamples: how much of it is this block's. */
+    AudioBuffer<float> sideBuf;
+    int sideSamples = 0;
     bool wasMuted = false;                       // audio thread: to let go of what was held as the mute comes on
     std::atomic<int> channel { 0 };
     std::atomic<bool> respondToProgramChange { true };
@@ -545,6 +550,7 @@ Engine::Engine (PluginHost& h, PropertiesFile& s, bool startAudioDevice) : host 
 {
     std::fill (std::begin (guardGain), std::end (guardGain), 1.0f);
     tapMix.setSize (2, blockSize);
+    trackSide.setSize (2, blockSize);
 
     /* Link is made now and switched on only if it was on last time. Its
        callbacks arrive on its own thread, so they only post events. */
@@ -2262,6 +2268,7 @@ std::unique_ptr<Engine::InputRuntime> Engine::makeInputRuntime (const InputDef& 
     rt->block.ensureSize (8192);              // the keys and a loop playing round them
     rt->sentMidi.ensureSize (2048);
     rt->received.ensureSize (2048);
+    rt->sideBuf.setSize (2, jmax (blockSize, 64));
     applyInputDef (*rt, def);
     return rt;
 }
@@ -2812,6 +2819,31 @@ int Engine::addInput (const String& name, InputDef::Kind kind)
     return idx;
 }
 
+/* An input removed: sidechains that listened to it hear nothing, and those
+   listening to a later one follow it down -- in the setup and in what is loaded.
+   Under the lock. */
+void Engine::renumberSidechains (int removed)
+{
+    auto moved = [removed] (int v) { return v == removed ? (int) EffectDef::sidechainNone : v > removed ? v - 1 : v; };
+    auto defs = [&] (std::vector<EffectDef>& chain) { for (auto& e : chain) e.sidechain = moved (e.sidechain); };
+    auto program = [&] (ProgramDef& p) { defs (p.effects); for (auto& sd : p.slots) { defs (sd.effects); defs (sd.midiEffects); } };
+    for (auto& in : setup.inputs) { for (auto& p : in.programs) program (p); program (in.rack); }
+    for (auto& o : setup.outputs) program (o.chain);
+    for (auto& k : setup.sends) program (k.chain);
+    for (auto& p : setup.shared) program (p);
+
+    auto live = [&] (std::vector<std::unique_ptr<EffectRuntime>>& chain) { for (auto& e : chain) e->sidechain.store (moved (e->sidechain.load())); };
+    auto loaded = [&] (ProgramRuntime& p) { live (p.effects); for (auto& sl : p.slots) { live (sl->effects); live (sl->midiEffects); } };
+    for (auto& in : runtimes)
+    {
+        for (auto& [n, p] : in->loaded) loaded (*p);
+        if (in->rack != nullptr) loaded (*in->rack);
+    }
+    for (auto& o : outputs) loaded (o->chain);
+    for (auto& k : sends) loaded (k->chain);
+    for (auto& p : sharedRuntimes) loaded (*p);
+}
+
 void Engine::removeInput (int inputIndex)
 {
     if (! validInput (inputIndex)) return;
@@ -2821,6 +2853,7 @@ void Engine::removeInput (int inputIndex)
         const ScopedLock sl (lock);
         in = std::move (runtimes[(size_t) inputIndex]);
         runtimes.erase (runtimes.begin() + inputIndex);
+        renumberSidechains (inputIndex);
         // Nodes report their input index for "touched" events; fix the survivors.
         for (int i = inputIndex; i < (int) runtimes.size(); ++i)
             for (auto& [p, rt] : runtimes[(size_t) i]->loaded)
@@ -5590,6 +5623,7 @@ std::unique_ptr<Engine::EffectRuntime> Engine::buildEffect (int inputIndex, int 
 {
     auto fx = std::make_unique<EffectRuntime> (*this, inputIndex, program, slotIndex, effectIndex);
     fx->bypassed.store (def.bypassed);
+    fx->sidechain.store (def.sidechain);
     fx->midi.ensureSize (2048);
     fx->produced.ensureSize (2048);
     nodeRegistry[fx->id] = fx.get();
@@ -6939,6 +6973,27 @@ void Engine::setEffectBypassed (int inputIndex, int program, int slot, int effec
             panelKnobsMoved (inputIndex, program);
             break;
         }
+}
+
+void Engine::setEffectSidechain (int inputIndex, int program, int slot, int effect, int source)
+{
+    auto* defPtr = defFor (inputIndex, program);
+    if (defPtr == nullptr) return;
+    auto* chainDef = defChainFor (*defPtr, slot);
+    if (chainDef == nullptr || effect < 0 || effect >= (int) chainDef->size()) return;
+    source = jmax ((int) EffectDef::sidechainTrack, source);
+    (*chainDef)[(size_t) effect].sidechain = source;
+    if (auto* rt = getLoaded (inputIndex, program))
+        if (auto* chain = runtimeChainFor (*rt, slot))
+            if (effect < (int) chain->size())
+                (*chain)[(size_t) effect]->sidechain.store (source);
+}
+
+bool Engine::effectHasSidechain (int inputIndex, int program, int slot, int effect) const
+{
+    if (effect < 0) return false;
+    auto* p = getPlugin (inputIndex, program, slot, effect);
+    return p != nullptr && p->isAlive() && p->hasSidechain();
 }
 
 Engine::PluginNode* Engine::getNode (int inputIndex, int program, int slot, int effect) const
@@ -8744,6 +8799,8 @@ void Engine::audioDeviceAboutToStart (AudioIODevice* device)
         }
     }
     tapMix.setSize (2, blockSize, false, false, true);
+    trackSide.setSize (2, blockSize, false, false, true);
+    for (auto& in : runtimes) in->sideBuf.setSize (2, blockSize, false, false, true);
     for (auto& o : outputs)
     {
         o->mix.setSize (2, blockSize, false, false, true);
@@ -8928,6 +8985,20 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
             sendClock (n, chunkStartMs, false, false);
         }
 
+        /* The backing track's audio, for a sidechain that listens to it: like
+           the monitors below, it is all the outputs hold so far. */
+        if (trackSide.getNumSamples() >= n)
+        {
+            trackSide.clear (0, n);
+            if (player != nullptr)
+                for (auto& o : outputs)
+                    if (! o->monitor.load (std::memory_order_relaxed))
+                    {
+                        trackSide.addFrom (0, 0, o->mix, 0, 0, n);
+                        trackSide.addFrom (1, 0, o->mix, 1, 0, n);
+                    }
+        }
+
         /* The monitor mixes: an output marked as one hears, besides what is
            sent to it, the backing track, every input and the send effects, each
            at its own level there. The track is all the house's outputs hold so
@@ -8977,6 +9048,26 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
             if (outputs.empty()) break;
             int idx = rt->output.load (std::memory_order_relaxed);
             if (idx < 0 || idx >= (int) outputs.size()) idx = 0;
+            /* Played into a buffer of its own, then onto its output (and into each
+               monitor mix): kept there for the block, it is what a sidechain listening
+               to this input hears. */
+            if (rt->sideBuf.getNumSamples() >= n)
+            {
+                auto& own = rt->sideBuf;
+                own.clear (0, n);
+                float* ownOut[2] = { own.getWritePointer (0), own.getWritePointer (1) };
+                if (monitors) tapGains = rt->monGain;
+                processInput (*rt, inChunk, numIn, ownOut, 2, n, panicNow);
+                tapGains = nullptr;
+                rt->sideSamples = n;
+                auto& home = *outputs[(size_t) idx];
+                const float g = monitors && home.monitor.load (std::memory_order_relaxed) && idx < maxMonitorOutputs ? rt->monGain[idx].load (std::memory_order_relaxed) : 1.0f;
+                home.mix.addFrom (0, 0, own, 0, 0, n, g);
+                home.mix.addFrom (1, 0, own, 1, 0, n, g);
+                if (monitors) toMonitors (own, idx, [&rt] (OutputRuntime&, int m) { return rt->monGain[m].load (std::memory_order_relaxed); });
+                continue;
+            }
+            rt->sideSamples = 0;
             if (monitors)
             {
                 // Played into a buffer of its own, then onto its output and into each monitor mix
@@ -9413,12 +9504,34 @@ static void addNotesOff (MidiBuffer& midi, bool allSoundOff)
     }
 }
 
+/* An input processed earlier in the block is heard this block; one processed
+   later, from the block before -- a few milliseconds, which a compressor's
+   attack does not notice. */
+bool Engine::sidechainFor (int source, int numSamples, const float*& left, const float*& right) const
+{
+    if (source == EffectDef::sidechainTrack)
+    {
+        if (trackSide.getNumSamples() < numSamples) return false;
+        left = trackSide.getReadPointer (0); right = trackSide.getReadPointer (1);
+        return true;
+    }
+    if (source < 0 || source >= (int) runtimes.size()) return false;
+    const auto& in = *runtimes[(size_t) source];
+    if (in.sideSamples <= 0 || in.sideBuf.getNumSamples() < numSamples) return false;
+    left = in.sideBuf.getReadPointer (0); right = in.sideBuf.getReadPointer (1);
+    return true;
+}
+
 void Engine::runChain (std::vector<std::unique_ptr<EffectRuntime>>& chain, const MidiBuffer& midi, AudioBuffer<float>& stereo, int numSamples)
 {
     for (auto& fx : chain)
     {
         if (! fx->alive() || fx->bypassed.load()) continue;
-        fx->plugin->beginProcess (stereo.getReadPointer (0), stereo.getReadPointer (1), midi, numSamples);
+        const float* scL = nullptr;
+        const float* scR = nullptr;
+        if (const int source = fx->sidechain.load (std::memory_order_relaxed); source != EffectDef::sidechainNone)
+            if (! sidechainFor (source, numSamples, scL, scR)) scL = scR = nullptr;
+        fx->plugin->beginProcess (stereo.getReadPointer (0), stereo.getReadPointer (1), midi, numSamples, scL, scR);
         /* Late, or stuck: the sound goes past it as it came, for this block.
            Silence here was every instrument behind an output's effect gone
            quiet for as long as one effect took to be found dead. */

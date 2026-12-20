@@ -292,6 +292,11 @@ private:
                 out.writeBool (instance->acceptsMidi() && instance->getMainBusNumInputChannels() == 0);
                 out.writeBool (instance->hasEditor());
                 out.writeInt (instance->getLatencySamples());
+                {
+                    // Whether it has a sidechain input that is on: read by newer StageRigs, ignored by older ones.
+                    auto* bus = instance->getBusCount (true) > 1 ? instance->getBus (true, 1) : nullptr;
+                    out.writeBool (bus != nullptr && bus->isEnabled() && bus->getNumberOfChannels() > 0);
+                }
                 return ok (out);
             }
 
@@ -946,6 +951,25 @@ private:
             view.addFrom (0, 0, shm->inR, n);
             view.applyGain (0, 0, n, 0.5f);
         }
+
+        /* The sidechain: the first input bus after the main one (enableAllBuses
+           switched it on at load). Silence unless StageRig sends something. */
+        if (instance->getBusCount (true) > 1)
+            if (auto* bus = instance->getBus (true, 1); bus != nullptr && bus->isEnabled())
+            {
+                const int first = bus->getChannelIndexInProcessBlockBuffer (0), count = bus->getNumberOfChannels();
+                const bool on = shm->sidechainOn != 0;
+                for (int c = 0; c < count && first + c < view.getNumChannels(); ++c)
+                {
+                    if (! on) { view.clear (first + c, 0, n); continue; }
+                    if (count == 1)
+                    {
+                        view.copyFrom (first, 0, shm->scL, n, 0.5f);
+                        view.addFrom (first, 0, shm->scR, n, 0.5f);
+                    }
+                    else view.copyFrom (first + c, 0, c % 2 == 0 ? shm->scL : shm->scR, n);
+                }
+            }
 
         instance->processBlock (view, midi);
         midiControls.taken();

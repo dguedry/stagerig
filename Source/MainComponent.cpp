@@ -1322,6 +1322,7 @@ private:
             addAndMakeVisible (icon);
             addAndMakeVisible (name);
             addAndMakeVisible (guiBtn);
+            addChildComponent (sideBtn);
             addAndMakeVisible (upBtn);
             addAndMakeVisible (downBtn);
             addAndMakeVisible (removeBtn);
@@ -1342,6 +1343,52 @@ private:
             upBtn.onClick     = [this, &e, &o] { const auto a = chain.address(); e.moveEffect (a.first, a.second, chain.slot, index, index - 1); o.markDirty(); };
             downBtn.onClick   = [this, &e, &o] { const auto a = chain.address(); e.moveEffect (a.first, a.second, chain.slot, index, index + 1); o.markDirty(); };
             removeBtn.onClick = [this, &e, &o] { const auto a = chain.address(); e.removeEffect (a.first, a.second, chain.slot, index); o.markDirty(); };
+            sideBtn.setTooltip ("Sidechain: what this plugin listens to besides the sound going through it -- "
+                                "the backing track, or another input (a compressor ducking the pads under the kick, a gate opened by the drums)");
+            sideBtn.onClick   = [this] { showSidechainMenu(); };
+        }
+
+        /** The plugin's sidechain input: nothing, the backing track's audio, or another input's sound. */
+        void showSidechainMenu()
+        {
+            auto& e = chain.engine;
+            const auto a = chain.address();
+            const auto& inputs = e.getSetup().inputs;
+            PopupMenu m;
+            m.addSectionHeader ("Its sidechain hears");
+            m.addItem (1, "Nothing", true, def.sidechain == EffectDef::sidechainNone);
+            m.addItem (2, "The backing track's audio files", true, def.sidechain == EffectDef::sidechainTrack);
+            for (int i = 0; i < (int) inputs.size(); ++i)
+                if (i != a.first)          // its own input is already what goes through it
+                    m.addItem (10 + i, inputs[(size_t) i].name, true, def.sidechain == i);
+            m.showMenuAsync (PopupMenu::Options().withTargetComponent (&sideBtn), [this, a] (int r)
+            {
+                if (r <= 0) return;
+                const int source = r == 1 ? (int) EffectDef::sidechainNone : r == 2 ? (int) EffectDef::sidechainTrack : r - 10;
+                chain.engine.setEffectSidechain (a.first, a.second, chain.slot, index, source);
+                chain.owner.markDirty();
+                def.sidechain = source;
+                showSidechain();
+                const auto& ins = chain.engine.getSetup().inputs;
+                chain.owner.showStatus (source == EffectDef::sidechainNone ? def.plugin.name + "'s sidechain hears nothing now."
+                                       : def.plugin.name + "'s sidechain hears " + (source == EffectDef::sidechainTrack ? String ("the backing track")
+                                                                                     : source < (int) ins.size() ? ins[(size_t) source].name : String ("that input"))
+                                         + ". Some plugins also need their own Sidechain switch turned on, in their window.");
+            });
+        }
+
+        void showSidechain()
+        {
+            const auto a = chain.address();
+            const bool has = ! def.isSend() && ! def.isBuiltIn()
+                             && (def.sidechain != EffectDef::sidechainNone || chain.engine.effectHasSidechain (a.first, a.second, chain.slot, index));
+            sideBtn.setVisible (has);
+            const auto& ins = chain.engine.getSetup().inputs;
+            sideBtn.setButtonText (def.sidechain == EffectDef::sidechainNone ? String ("Side")
+                                   : def.sidechain == EffectDef::sidechainTrack ? String ("< Track")
+                                   : def.sidechain < (int) ins.size() ? "< " + ins[(size_t) def.sidechain].name : String ("< ?"));
+            sideBtn.setColour (TextButton::buttonColourId, def.sidechain != EffectDef::sidechainNone ? accentDim : getLookAndFeel().findColour (TextButton::buttonColourId));
+            resized();
         }
 
         void update (const EffectDef& d, bool loaded, bool loading, const String& error, bool canUp, bool canDown)
@@ -1399,6 +1446,7 @@ private:
             name.setColour (Label::textColourId, error.isNotEmpty() ? Colours::orangered : (def.bypassed || loading ? textDim : Colours::white));
             upBtn.setEnabled (canUp);
             downBtn.setEnabled (canDown);
+            showSidechain();
         }
 
         void paint (Graphics& g) override
@@ -1419,6 +1467,7 @@ private:
             downBtn.setBounds (r.removeFromRight (26));
             upBtn.setBounds (r.removeFromRight (26));     r.removeFromRight (4);
             guiBtn.setBounds (r.removeFromRight (64));    r.removeFromRight (4);
+            if (sideBtn.isVisible()) { sideBtn.setBounds (r.removeFromRight (jmin (90, jmax (50, r.getWidth() / 3)))); r.removeFromRight (4); }
             name.setBounds (r);
         }
 
@@ -1429,7 +1478,7 @@ private:
         ToggleButton on;
         ImageComponent icon;
         Label name;
-        TextButton guiBtn { "Window" }, upBtn { "^" }, downBtn { "v" }, removeBtn { "X" };
+        TextButton guiBtn { "Window" }, upBtn { "^" }, downBtn { "v" }, removeBtn { "X" }, sideBtn { "Side" };
     };
 
     /** A send's port, channel and patch recall. */
@@ -9469,6 +9518,16 @@ void MainComponent::runOption (int r)
         showStatus (show ? "The output's level is in the toolbar" : "The output's level is hidden: Options, Audio and sync brings it back");
         return;
     }
+    if (r == 6010)
+    {
+        if (osc != nullptr) { osc.reset(); settings.setValue ("oscOn", false); showStatus ("OSC control off"); return; }
+        const auto err = startOsc();
+        settings.setValue ("oscOn", err.isEmpty());
+        showStatus (err.isEmpty() ? "OSC control on: send to " + RemoteServer::getHostAddress() + ", port " + String (osc->getPort())
+                                  : "OSC control is off: " + err);
+        return;
+    }
+    if (r == 6011) { showOscSettings(); return; }
     if (r == 8) { toggleRecording(); return; }
     if (r >= 3000 && r < 4000)
     {
@@ -9562,16 +9621,6 @@ void MainComponent::runOption (int r)
         return;
     }
     if (r == 10) { engine.setLinkStartStopSync (! engine.isLinkStartStopSync()); return; }
-    if (r == 6010)
-    {
-        if (osc != nullptr) { osc.reset(); settings.setValue ("oscOn", false); showStatus ("OSC control off"); return; }
-        const auto err = startOsc();
-        settings.setValue ("oscOn", err.isEmpty());
-        showStatus (err.isEmpty() ? "OSC control on: send to " + RemoteServer::getHostAddress() + ", port " + String (osc->getPort())
-                                  : "OSC control is off: " + err);
-        return;
-    }
-    if (r == 6011) { showOscSettings(); return; }
     if (r == 23) { engine.setClockStartStop (! engine.isClockStartStop()); return; }
     if (r == 24)
     {

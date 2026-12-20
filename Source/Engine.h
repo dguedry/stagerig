@@ -920,6 +920,10 @@ public:
     /** Moves an effect within its chain. */
     void moveEffect (int inputIndex, int program, int slot, int from, int to);
     void setEffectBypassed (int inputIndex, int program, int slot, int effect, bool);
+    /** What the effect's sidechain input hears (EffectDef::sidechain): saved with it, heard from the next block. */
+    void setEffectSidechain (int inputIndex, int program, int slot, int effect, int source);
+    /** Whether the loaded effect has a sidechain input (false while it loads, or for none). */
+    bool effectHasSidechain (int inputIndex, int program, int slot, int effect) const;
 
     /** Any plugin in a program: effect == -1 is the instrument of `slot`; slot == -1 the
         program chain. Returns nullptr if the program isn't loaded or the plugin failed to
@@ -1080,6 +1084,10 @@ private:
     void syncMonitorMix();
     std::atomic<bool> anyMonitor { false };
     juce::AudioBuffer<float> tapMix;                         // audio thread: one input's sound, on its way to several outputs
+    juce::AudioBuffer<float> trackSide;                      // audio thread: the backing track's audio this block, for sidechains (EffectDef::sidechainTrack)
+    /** Audio thread: where an effect's sidechain comes from this block, or false for silence. */
+    bool sidechainFor (int source, int numSamples, const float*& left, const float*& right) const;
+    void renumberSidechains (int removedInput);
     const std::atomic<float>* tapGains = nullptr;            // audio thread: the input being played's levels in the monitor mixes
 
     /** The shared instruments' runtimes, one program of one slot each, in

@@ -161,6 +161,7 @@ var EffectDef::toVar() const
     o->setProperty ("state", state.toBase64Encoding());
     if (stateFormat.isNotEmpty()) o->setProperty ("stateFormat", stateFormat);
     if (soundName.isNotEmpty()) o->setProperty ("soundName", soundName);
+    if (sidechain != sidechainNone) o->setProperty ("sidechain", sidechain);
     o->setProperty ("bypassed", bypassed);
     return var (o);
 }
@@ -242,6 +243,7 @@ EffectDef EffectDef::fromVar (const var& v)
     }
     if (auto xml = parseXML (propStr (v, "plugin")))
         e.plugin.loadFromXml (*xml);
+    e.sidechain = jmax ((int) sidechainTrack, prop<int> (v, "sidechain", sidechainNone));
     e.state.fromBase64Encoding (propStr (v, "state"));
     e.stateFormat = propStr (v, "stateFormat");
     e.soundName = propStr (v, "soundName");

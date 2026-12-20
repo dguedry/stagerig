@@ -4603,6 +4603,108 @@ static int effectsOnFile (const File& fxFile)
     return rc;
 }
 
+/* Sidechain: a compressor on one input (a steady tone, "pads") listening to
+   another input ("kick") ducks the pads only while the kick sounds, and not at
+   all with no sidechain chosen. With ZamCompX2 (a VST3 with a sidechain input,
+   in the helper process like every plugin); skipped when it is not installed.
+   Removing an input before the kick keeps the sidechain on the kick. */
+static void testSidechain (PluginHost& host, PropertiesFile& settings)
+{
+    std::printf ("--- sidechain\n");
+    File bundle;
+    for (const auto& dir : { File::getSpecialLocation (File::userHomeDirectory).getChildFile (".vst3"), File ("/usr/lib/vst3"), File ("/usr/local/lib/vst3") })
+        if (dir.getChildFile ("ZamCompX2.vst3").exists()) { bundle = dir.getChildFile ("ZamCompX2.vst3"); break; }
+    AudioPluginFormat* vst3 = nullptr;
+    for (auto* f : host.getFormatManager().getFormats()) if (f->getName() == "VST3") vst3 = f;
+    if (vst3 == nullptr || ! bundle.exists()) { std::printf ("     SKIP: ZamCompX2.vst3 is not installed\n"); return; }
+    OwnedArray<PluginDescription> found;
+    host.getKnownPlugins().scanAndAddFile (bundle.getFullPathName(), true, found, *vst3);
+    if (found.isEmpty()) { std::printf ("     SKIP: ZamCompX2.vst3 did not scan\n"); return; }
+
+    Engine engine (host, settings, /*startAudioDevice*/ false);
+    auto settle = [&engine] { pump (30); for (const auto t0 = Time::getMillisecondCounterHiRes(); engine.hasPendingLoads() && Time::getMillisecondCounterHiRes() - t0 < 60000.0;) pump (20); };
+    const int spare = engine.addInput ("Spare", InputDef::Kind::audio);
+    const int pads = engine.addInput ("Pads", InputDef::Kind::audio);
+    const int kick = engine.addInput ("Kick", InputDef::Kind::audio);
+    engine.setInputAudioChannels (spare, 2, -1);
+    engine.setInputAudioChannels (pads, 0, -1);
+    engine.setInputAudioChannels (kick, 1, -1);
+    const int side = engine.addOutput ("Side", 2, 3);
+    engine.setInputOutput (kick, side);                 // the kick is heard elsewhere: output 1-2 is the pads alone
+    engine.setInputOutput (spare, side);
+    String error;
+    CHECK (engine.addEffect (pads, 0, -1, *found[0], error));
+    settle();
+    auto* comp = engine.getPlugin (pads, 0, -1, 0);
+    CHECK (comp != nullptr && comp->isAlive());
+    if (comp == nullptr || ! comp->isAlive()) return;
+    CHECK (engine.effectHasSidechain (pads, 0, -1, 0));
+    for (const auto& p : comp->getParameters())
+    {
+        const auto n = p.name.toLowerCase();
+        float v = -1.0f;
+        if (n.contains ("sidechain") || n.contains ("side chain")) v = 1.0f;
+        else if (n.contains ("threshold")) v = 0.0f;
+        else if (n.contains ("ratio"))     v = 1.0f;
+        else if (n.contains ("attack"))    v = 0.0f;
+        else if (n.contains ("makeup"))    v = 0.0f;
+        else if (n.contains ("knee"))      v = 0.0f;
+        if (v >= 0.0f) comp->setParameterValue (p.index, v, 2000);
+        std::printf ("     %s%s\n", p.name.toRawUTF8(), v >= 0.0f ? "  (set)" : "");
+    }
+
+    const double sr = engine.getSampleRate();
+    double phase = 0.0;
+    auto level = [&] (float kickAmp)
+    {
+        AudioBuffer<float> in (3, kBlock), out (4, kBlock);
+        double sum = 0.0; int count = 0;
+        const int blocks = (int) (sr * 1.0) / kBlock;
+        for (int b = 0; b < blocks; ++b)
+        {
+            for (int i = 0; i < kBlock; ++i)
+            {
+                const float tone = (float) std::sin (phase);
+                in.setSample (0, i, 0.25f * tone);
+                in.setSample (1, i, kickAmp * (float) std::sin (phase * 0.25));
+                in.setSample (2, i, 0.0f);
+                phase += 2.0 * MathConstants<double>::pi * 440.0 / sr;
+            }
+            out.clear();
+            const float* inp[3] = { in.getReadPointer (0), in.getReadPointer (1), in.getReadPointer (2) };
+            engine.renderBlockForTesting (inp, 3, out.getArrayOfWritePointers(), 4, kBlock);
+            if (b >= blocks / 2)                              // after the compressor has settled
+                for (int i = 0; i < kBlock; ++i) { sum += out.getSample (0, i) * out.getSample (0, i); ++count; }
+        }
+        return std::sqrt (sum / jmax (1, count));
+    };
+
+    const double plain = level (0.9f);                       // no sidechain chosen: the kick changes nothing
+    engine.setEffectSidechain (pads, 0, -1, 0, kick);
+    const double ducked = level (0.9f);
+    const double quietKick = level (0.0f);
+    std::printf ("     pads alone %.4f, ducked by the kick %.4f, kick silent %.4f\n", plain, ducked, quietKick);
+    CHECK (plain > 0.01);
+    CHECK (ducked < plain * 0.6);                            // the kick through the sidechain pushes the pads down
+    CHECK (quietKick > plain * 0.8);                         // and lets them back up when it stops
+    CHECK (engine.getSetup().inputs[(size_t) pads].programs[0].effects[0].sidechain == kick);
+    {
+        const auto again = EffectDef::fromVar (engine.getSetup().inputs[(size_t) pads].programs[0].effects[0].toVar());
+        CHECK (again.sidechain == kick);
+    }
+
+    // For a look at it in the window: STAGERIG_TEST_SIDECHAIN_SETUP=<file> keeps the setup there.
+    if (const char* keep = std::getenv ("STAGERIG_TEST_SIDECHAIN_SETUP"); keep != nullptr && *keep != 0)
+        File (String (keep)).replaceWithText (engine.getSetup().toText());
+
+    engine.removeInput (spare);
+    CHECK (engine.getSetup().inputs[(size_t) pads - 1].programs[0].effects[0].sidechain == kick - 1);
+    const double afterRemove = level (0.9f);
+    CHECK (afterRemove < plain * 0.6);                       // still the kick, under its new number
+    engine.removeInput (kick - 1);
+    CHECK (engine.getSetup().inputs[(size_t) pads - 1].programs[0].effects[0].sidechain == EffectDef::sidechainNone);
+}
+
 /* A keyboard swapped for another: its pedal sends 30 where the setup's pedal
    job is on 20. Taught once, CC 30 does the job; teaching reports the number as
    the keyboard sends it and does nothing else; the setup keeps it. */
@@ -4812,6 +4914,7 @@ int main()
             PluginHost h (st);
             testOsc (h, st);
             testControlSwaps (h, st);
+            testSidechain (h, st);
         }
         dir.deleteRecursively();
         std::printf (failures == 0 ? "EngineTest: OSC checks passed\n" : "EngineTest: %d failure(s)\n", failures);
@@ -4914,6 +5017,7 @@ int main()
     PluginHost host (settings);
     testOsc (host, settings);
     testControlSwaps (host, settings);
+    testSidechain (host, settings);
 
     // --- scan LV2 plugins and pick an instrument -------------------------------
     AudioPluginFormat* lv2 = nullptr;

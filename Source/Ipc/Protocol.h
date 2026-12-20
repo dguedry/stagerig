@@ -18,7 +18,7 @@ namespace perf::ipc
 {
 
 constexpr uint32_t kMagic         = 0x50524631;   // "PRF1"
-constexpr uint32_t kVersion       = 3;            // 2 added tempo to the block, 3 the plugin's MIDI out
+constexpr uint32_t kVersion       = 4;            // 2 added tempo to the block, 3 the plugin's MIDI out, 4 the sidechain
 constexpr int      kMaxBlock      = 8192;         // samples per block we can exchange
 constexpr int      kMaxMidi       = 2048;
 constexpr int      kMaxParamChanges = 512;
@@ -75,6 +75,11 @@ struct SharedBlock
     // Audio: stereo in (effects), stereo out
     float inL[kMaxBlock], inR[kMaxBlock];
     float outL[kMaxBlock], outR[kMaxBlock];
+
+    /* What the plugin's sidechain input hears (host writes): only when
+       sidechainOn, else the plugin's sidechain is fed silence. */
+    uint32_t sidechainOn;
+    float scL[kMaxBlock], scR[kMaxBlock];
 };
 
 //==============================================================================

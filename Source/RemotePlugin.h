@@ -67,6 +67,8 @@ public:
     juce::String getName() const                            { return name; }
     bool isInstrument() const                               { return instrument; }
     bool hasEditor() const                                  { return editorAvailable; }
+    /** Whether the plugin has a sidechain input (EffectDef::sidechain): known once loaded. */
+    bool hasSidechain() const                               { return sidechainInput; }
     bool isAlive() const                                    { return alive.load(); }
     juce::String getLastError() const;
     /** The host process, or -1 once it has been reaped. For tests and diagnostics. */
@@ -134,7 +136,8 @@ public:
     /** Queue a parameter change to be applied with the next block. Audio thread only. */
     void queueParameterChange (int index, float value);
     /** Hands a block to the plugin. Input may be nullptr for instruments. Audio thread only. */
-    void beginProcess (const float* inL, const float* inR, const juce::MidiBuffer&, int numSamples);
+    void beginProcess (const float* inL, const float* inR, const juce::MidiBuffer&, int numSamples,
+                       const float* sidechainL = nullptr, const float* sidechainR = nullptr);
 
     /** The tempo reported to the plugin. Set from the message thread; the audio
         thread copies it into each block, so a change costs nothing per block. */
@@ -194,7 +197,7 @@ private:
 
     juce::PluginDescription description;
     juce::String name, shmName;
-    bool instrument = false, editorAvailable = false;
+    bool instrument = false, editorAvailable = false, sidechainInput = false;
     ParamInfoList params;
     std::unique_ptr<std::atomic<float>[]> paramValues;   // sized after load
 

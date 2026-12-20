@@ -350,26 +350,29 @@ void OscControl::sendChanges()
 
 String OscControl::addressList()
 {
-    return
-        "/stagerig/song <number or name>          a song, from 1 as in the songs list\n"
-        "/stagerig/song/next, /song/previous      the next or previous song of the set list\n"
-        "/stagerig/set <number or name>           a set list\n"
-        "/stagerig/set/song <number>              a song by its place in the set list, from 1\n"
-        "/stagerig/part <number or name>          a part of the song in play, from 1\n"
-        "/stagerig/part/next, /part/previous      the next or previous part\n"
-        "/stagerig/sound <input> <number or name> a sound on an input (the input by number from 1, or its name; the sound from 000)\n"
-        "/stagerig/knob <input> <knob> <0..1>     a knob of the sound's own panel, by name or place from 1\n"
-        "/stagerig/cc <input> <controller> <value> a controller into an input, as if its keyboard sent it (0..127, or 0..1)\n"
-        "/stagerig/note <input> <note> <velocity> a note into an input; velocity 0 lets it go\n"
-        "/stagerig/play, /stop, /playstop         the backing track\n"
-        "/stagerig/tempo <bpm>, /tap              the tempo, or one tap of it\n"
-        "/stagerig/transpose <semitones>          the night's transpose\n"
-        "/stagerig/panic                          every note stopped, and the backing track\n"
-        "/stagerig/refresh                        everything below sent again\n"
-        "\n"
-        "Sent back as it changes:\n"
-        "/stagerig/song/number, /song/name, /part/number, /part/name, /tempo, /playing, /transpose,\n"
-        "/stagerig/input/<n>/name, /input/<n>/sound, /input/<n>/sound/name\n";
+    static const char* const rows[][2] = {
+        { "/stagerig/song <number or name>",            "a song, from 1 as in the songs list" },
+        { "/stagerig/song/next, /song/previous",        "the next or previous song of the set list" },
+        { "/stagerig/set <number or name>",             "a set list" },
+        { "/stagerig/set/song <number>",                "a song by its place in the set list, from 1" },
+        { "/stagerig/part <number or name>",            "a part of the song in play, from 1" },
+        { "/stagerig/part/next, /part/previous",        "the next or previous part" },
+        { "/stagerig/sound <input> <number or name>",   "a sound on an input (input from 1 or by name, sound from 000)" },
+        { "/stagerig/knob <input> <knob> <0..1>",       "a knob of the sound's own panel, by name or place from 1" },
+        { "/stagerig/cc <input> <controller> <value>",  "a controller into an input, as its keyboard would send it" },
+        { "/stagerig/note <input> <note> <velocity>",   "a note into an input; velocity 0 lets it go" },
+        { "/stagerig/play, /stop, /playstop",           "the backing track" },
+        { "/stagerig/tempo <bpm>, /tap",                "the tempo, or one tap of it" },
+        { "/stagerig/transpose <semitones>",            "the night's transpose" },
+        { "/stagerig/panic",                            "every note stopped, and the backing track" },
+        { "/stagerig/refresh",                          "everything below sent again" },
+    };
+    String out;
+    for (const auto& r : rows) out << String (r[0]).paddedRight (' ', 44) << r[1] << "\n";
+    out << "\nValues: 0..127 or 0..1 both work. Sent back as it changes:\n"
+           "/stagerig/song/number, /song/name, /part/number, /part/name, /tempo, /playing, /transpose,\n"
+           "/stagerig/input/<n>/name, /input/<n>/sound, /input/<n>/sound/name\n";
+    return out;
 }
 
 } // namespace perf

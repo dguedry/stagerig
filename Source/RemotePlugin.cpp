@@ -285,6 +285,8 @@ bool RemotePlugin::load (const PluginDescription& desc, double sampleRate, int b
         name = in.readString();
         instrument = in.readBool();
         editorAvailable = in.readBool();
+        in.readInt();                                        // its latency
+        sidechainInput = ! in.isExhausted() && in.readBool();
     }
 
     MemoryBlock paramData;
@@ -842,7 +844,8 @@ void RemotePlugin::drainDoneSemaphore()
     while (::sem_trywait (&shm->done) == 0) {}
 }
 
-void RemotePlugin::beginProcess (const float* inL, const float* inR, const MidiBuffer& midi, int numSamples)
+void RemotePlugin::beginProcess (const float* inL, const float* inR, const MidiBuffer& midi, int numSamples,
+                                 const float* sidechainL, const float* sidechainR)
 {
     blockInFlight = false;
     if (shm == nullptr || ! alive.load()) return;
@@ -921,6 +924,12 @@ void RemotePlugin::beginProcess (const float* inL, const float* inR, const MidiB
 
     if (inL != nullptr) FloatVectorOperations::copy (shm->inL, inL, n); else FloatVectorOperations::clear (shm->inL, n);
     if (inR != nullptr) FloatVectorOperations::copy (shm->inR, inR, n); else FloatVectorOperations::clear (shm->inR, n);
+    shm->sidechainOn = sidechainL != nullptr ? 1u : 0u;
+    if (sidechainL != nullptr)
+    {
+        FloatVectorOperations::copy (shm->scL, sidechainL, n);
+        FloatVectorOperations::copy (shm->scR, sidechainR != nullptr ? sidechainR : sidechainL, n);
+    }
 
     shm->requestSeq.fetch_add (1, std::memory_order_release);
     ::sem_post (&shm->request);

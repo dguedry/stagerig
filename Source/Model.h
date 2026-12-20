@@ -26,6 +26,13 @@ struct EffectDef
     juce::String stateFormat;         // the plugin format `state` was saved by, when not this plugin's (a sound made with the VST3, played by the LV2): converted on load
     juce::String soundName;           // the maker's sound it was given (Sounds...), for display; empty if none
     bool bypassed = false;
+    /** What the plugin's sidechain input hears -- a compressor ducking the pads
+        under the kick, a gate opened by the drums: nothing (sidechainNone), the
+        backing track's audio files (sidechainTrack), or an input's whole sound
+        as it leaves for its output (its index). A plugin without a sidechain
+        input ignores it. */
+    static constexpr int sidechainNone = -1, sidechainTrack = -2;
+    int sidechain = sidechainNone;
 
     // A MIDI send ------------------------------------------------------------
     juce::String portIdentifier, portName;
