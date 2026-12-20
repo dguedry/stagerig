@@ -732,6 +732,31 @@ var InputDef::toVar() const
         o->setProperty ("alsoListensTo", extras);
     }
     o->setProperty ("channel", channel);
+    if (! controlSwaps.empty())
+    {
+        Array<var> a;
+        for (const auto& [from, to] : controlSwaps)
+        {
+            auto* e = new DynamicObject();
+            e->setProperty ("from", from);
+            e->setProperty ("to", to);
+            a.add (var (e));
+        }
+        o->setProperty ("controlSwaps", a);
+    }
+    if (! controlNames.empty())
+    {
+        Array<var> a;
+        for (const auto& [cc, name] : controlNames)
+            if (name.isNotEmpty())
+            {
+                auto* e = new DynamicObject();
+                e->setProperty ("cc", cc);
+                e->setProperty ("name", name);
+                a.add (var (e));
+            }
+        if (! a.isEmpty()) o->setProperty ("controlNames", a);
+    }
     o->setProperty ("respondToProgramChange", respondToProgramChange);
     if (hiddenOnStage) o->setProperty ("hiddenOnStage", true);
     if (notesMuted) o->setProperty ("notesMuted", true);
@@ -817,6 +842,19 @@ InputDef InputDef::fromVar (const var& v)
         for (const auto& e : *extras)
             if (e.toString().isNotEmpty()) in.extraDeviceNames.addIfNotAlreadyThere (e.toString());
     in.channel                = prop<int>  (v, "channel", 0);
+    if (auto* swaps = obj (v) != nullptr ? obj (v)->getProperty ("controlSwaps").getArray() : nullptr)
+        for (const auto& e : *swaps)
+        {
+            const int from = (int) e.getProperty ("from", -1), to = (int) e.getProperty ("to", -1);
+            if (from >= 0 && from < 128 && to >= 0 && to < 128 && from != to) in.controlSwaps[from] = to;
+        }
+    if (auto* names = obj (v) != nullptr ? obj (v)->getProperty ("controlNames").getArray() : nullptr)
+        for (const auto& e : *names)
+        {
+            const int cc = (int) e.getProperty ("cc", -1);
+            const auto name = e.getProperty ("name", var()).toString().trim();
+            if (cc >= 0 && cc < 128 && name.isNotEmpty()) in.controlNames[cc] = name;
+        }
     in.respondToProgramChange = prop<bool> (v, "respondToProgramChange", true);
     in.hiddenOnStage = prop<bool> (v, "hiddenOnStage", false);
     in.notesMuted = prop<bool> (v, "notesMuted", false);

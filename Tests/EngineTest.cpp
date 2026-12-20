@@ -4603,6 +4603,59 @@ static int effectsOnFile (const File& fxFile)
     return rc;
 }
 
+/* A keyboard swapped for another: its pedal sends 30 where the setup's pedal
+   job is on 20. Taught once, CC 30 does the job; teaching reports the number as
+   the keyboard sends it and does nothing else; the setup keeps it. */
+static void testControlSwaps (PluginHost& host, PropertiesFile& settings)
+{
+    std::printf ("--- keyboard controls swapped\n");
+    Engine engine (host, settings, /*startAudioDevice*/ false);
+    auto settle = [] { MessageManager::getInstance()->runDispatchLoopUntil (80); };
+    if (engine.getSetup().inputs.empty()) engine.addInput ("Upper");
+    const int a = engine.addSong ("One"), b = engine.addSong ("Two"), c = engine.addSong ("Three");
+    const int set = engine.addSet ("Gig");
+    engine.setSetSongs (set, { a, b, c });
+    engine.selectSet (set);
+    engine.selectSongInSet (0); settle();
+    engine.setPedalCC (Engine::Pedal::nextSong, 20);
+    auto press = [&] (int cc) { engine.receiveFromKeyboard (0, MidiMessage::controllerEvent (1, cc, 127)); engine.receiveFromKeyboard (0, MidiMessage::controllerEvent (1, cc, 0)); settle(); };
+
+    press (30);
+    CHECK (engine.getCurrentSongInSet() == 0);                  // the new keyboard's pedal: nothing yet
+    press (20);
+    CHECK (engine.getCurrentSongInSet() == 1);                  // the old number still works
+    {
+        const auto uses = engine.controlUses (0);
+        bool listed = false;
+        for (const auto& u : uses) if (u.cc == 20 && u.jobs.joinIntoString (";").contains ("Next song")) listed = true;
+        CHECK (listed);
+    }
+
+    struct Taught : Engine::Listener { int input = -1, cc = -1; void controlTaught (int i, int n) override { input = i; cc = n; } } taught;
+    engine.addListener (&taught);
+    engine.armControlTeach (0);
+    press (30);
+    CHECK (taught.input == 0 && taught.cc == 30);
+    CHECK (engine.getCurrentSongInSet() == 1 && engine.getControlTeachInput() == -1);   // taught, not acted on
+    engine.removeListener (&taught);
+
+    engine.setInputControlSwaps (0, { { 30, 20 } });
+    engine.setInputControlNames (0, { { 20, "Next song footswitch" } });
+    press (30);
+    CHECK (engine.getCurrentSongInSet() == 2);                  // CC 30 now does what 20 did
+    CHECK (engine.getSetup().inputs[0].controlName (20) == "Next song footswitch" && engine.getSetup().inputs[0].controlName (7) == "CC 7");
+
+    // Saved and read back with the setup.
+    const auto back = InputDef::fromVar (engine.getSetup().inputs[0].toVar());
+    CHECK (back.controlSwaps.size() == 1 && back.controlSwaps.at (30) == 20);
+    CHECK (back.controlNames.size() == 1 && back.controlNames.at (20) == "Next song footswitch");
+    engine.setInputControlSwaps (0, {});
+    engine.selectSongInSet (0); settle();
+    press (30);
+    CHECK (engine.getCurrentSongInSet() == 0);                  // forgotten: heard as it is again
+    engine.setPedalCC (Engine::Pedal::nextSong, 0);
+}
+
 /* OSC: songs, parts, sounds, knobs and the tempo by OSC message, what goes back
    (only what changed), a button's release ignored, and a real round trip over
    UDP on this computer. Needs no plugin. */
@@ -4758,6 +4811,7 @@ int main()
             PropertiesFile st (dir.getChildFile ("test.settings"), o);
             PluginHost h (st);
             testOsc (h, st);
+            testControlSwaps (h, st);
         }
         dir.deleteRecursively();
         std::printf (failures == 0 ? "EngineTest: OSC checks passed\n" : "EngineTest: %d failure(s)\n", failures);
@@ -4859,6 +4913,7 @@ int main()
 
     PluginHost host (settings);
     testOsc (host, settings);
+    testControlSwaps (host, settings);
 
     // --- scan LV2 plugins and pick an instrument -------------------------------
     AudioPluginFormat* lv2 = nullptr;

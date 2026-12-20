@@ -440,6 +440,25 @@ Each keyboard input has, below the list:
 is no fixed limit of two; add an input for a pedalboard, a second tier, or a
 drum pad.
 
+### Another keyboard in its place: its controls
+
+**Controls...**, beside *Add a controller...* under an input, lists every
+controller the setup gives a job to on that keyboard: the sounds' mappings,
+the knobs of the sounds' own panels, the keyboard's knobs and buttons, the
+pedal jobs, the parts' triggers. Each says what it does ("Cutoff in 12
+sounds; the Next song pedal"). Give each a name -- *Expression pedal*,
+*Sustain* -- and it is easier to find again.
+
+When the keyboard is swapped for another -- a borrowed one at a festival, a
+new one at home -- its pedal or knob may send a different number. Instead of
+changing every sound, press **Teach** beside the controller and move that
+control on the new keyboard: from then on it does what the old one did, in
+every sound and every job. The row then says *comes from CC 4*; **Undo** puts
+it back, and **Hear every controller as it is again** forgets them all, for
+when the old keyboard is back. A controller with no job in the setup -- an
+expression pedal that goes straight to the plugins -- can be added with
+**Add one** and taught the same way. It is all saved with the setup.
+
 ### Audio inputs
 
 An audio input has, in place of the instruments:

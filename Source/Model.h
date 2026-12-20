@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_core/juce_core.h>
+#include <map>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <array>
 #include <vector>
@@ -597,6 +598,22 @@ struct InputDef
     std::vector<ProgramDef> programs { (size_t) numPrograms };
     /** The keyboard's knobs and buttons: see SurfaceControls. */
     SurfaceControls controls;
+    /** Controllers this keyboard sends under other numbers than the setup was
+        made with: the number that arrives, and the one the setup knows it by.
+        A new keyboard whose pedal sends 4 where the old one sent 11 is taught
+        once (Controls...), and every sound's mappings, the pedal jobs and the
+        knobs work as before. Applied as a message arrives, before anything
+        else hears it. */
+    std::map<int, int> controlSwaps;
+    /** The player's names for the setup's controllers on this input, by
+        number: 11 "Expression pedal", 64 "Sustain". Shown wherever a number is. */
+    std::map<int, juce::String> controlNames;
+    /** A controller's name, or "CC <n>". */
+    juce::String controlName (int cc) const
+    {
+        if (const auto it = controlNames.find (cc); it != controlNames.end() && it->second.isNotEmpty()) return it->second;
+        return "CC " + juce::String (cc);
+    }
     /** The input's own effects, whatever sound it is on: a program change
         never touches them. An audio input's come first, before the sound's
         (a gate before the amp); a keyboard's come after its sounds. Only

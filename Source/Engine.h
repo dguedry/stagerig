@@ -86,6 +86,8 @@ public:
         virtual void learnedKeyboardKnob (int inputIndex, int knob) { juce::ignoreUnused (inputIndex, knob); }
         /** A controller was pressed while waiting to learn the tap controller. */
         virtual void tapTempoLearned (int cc) { juce::ignoreUnused (cc); }
+        /** armControlTeach() heard a controller: its number as the keyboard sends it. */
+        virtual void controlTaught (int inputIndex, int incomingCC) { juce::ignoreUnused (inputIndex, incomingCC); }
         /** The tuner pedal was pressed on this input: open the tuner, or close it. */
         virtual void tunerPedal (int input) { juce::ignoreUnused (input); }
         /** The user touched a parameter in a plugin GUI (effect == -1 for an instrument). */
@@ -409,6 +411,21 @@ public:
     void setInputChannel (int inputIndex, int channel);
     /** The keyboard's extra controllers, by device name: see InputDef::extraDeviceNames. */
     void setInputExtraDevices (int inputIndex, const juce::StringArray& names);
+    /** A keyboard swapped for another (InputDef::controlSwaps): what arrives as
+        `from` is heard as `to`. Replaces the input's whole list. */
+    void setInputControlSwaps (int inputIndex, const std::map<int, int>& swaps);
+    void setInputControlNames (int inputIndex, const std::map<int, juce::String>& names);
+    /** The next controller moved on this input's keyboard is reported, as it
+        arrives and before any swap, to the listeners' controlTaught -- and does
+        nothing else. -1 stops waiting. */
+    void armControlTeach (int inputIndex);
+    int  getControlTeachInput() const { return controlTeachInput.load(); }
+    /** Every controller number the setup gives a job to on this input -- its
+        sounds' mappings, the panel knobs' controllers, the keyboard's knobs and
+        buttons, the rig's pedals -- each with what it does there, for the
+        Controls window. */
+    struct ControlUse { int cc = 0; juce::StringArray jobs; };
+    std::vector<ControlUse> controlUses (int inputIndex) const;
     /** Which of them are plugged in and heard now. */
     juce::StringArray getInputExtraDevicesHeard (int inputIndex) const;
     void setInputRespondToProgramChange (int inputIndex, bool);
@@ -962,6 +979,9 @@ public:
     /** Feeds a MIDI message into an input as if it had arrived from its device
         (channel filter, program change and learn handling all apply). Thread-safe. */
     void injectMidi (int inputIndex, const juce::MidiMessage&);
+    /** As if the input's own keyboard sent it, swaps and all (InputDef::controlSwaps):
+        what the MIDI thread does with a message from the device. For tests. */
+    void receiveFromKeyboard (int inputIndex, const juce::MidiMessage&);
     /** A MIDI 2.0 message, as if the input's keyboard spoke MIDI 2.0 and sent it. */
     void injectMidi2 (int inputIndex, const juce::universal_midi_packets::View&);
 
@@ -1085,7 +1105,7 @@ private:
         enum Type { programChange, learn, touched, pluginDied, pluginLoaded, tapTempo, pedalLearn,
                     songStep, editorClosed, outputVolume, outputLearn, rigPanelCC, panelMoved, panelPressed,
                     transport, trackFinished, sectionPedal, sectionEntered, mappedSwitch,
-                    linkTempo, linkStartStop, clockTempo, clockStartStop, surfaceKnob, surfaceButton, surfaceLearn, tunerPedal, partTrigger, partLearn };
+                    linkTempo, linkStartStop, clockTempo, clockStartStop, surfaceKnob, surfaceButton, surfaceLearn, tunerPedal, partTrigger, partLearn, controlTeach };
         Type type; int input = 0, a = 0, b = 0, c = 0, d = 0;
     };
 
@@ -1349,6 +1369,11 @@ private:
     std::vector<std::unique_ptr<juce::MidiInput>> keptPorts;
     bool keepsMidiPortsRead = false;      // not in the tests, which run without the sound card or the keyboards
     int currentScene = -1;       // of the song in play, when it has scenes
+    std::atomic<int> controlTeachInput { -1 };   // armControlTeach
+    /** A controller as this input's setup knows it (InputDef::controlSwaps): MIDI thread. */
+    juce::MidiMessage swappedControl (InputRuntime&, const juce::MidiMessage&) const;
+    bool teachControl (int inputIndex, const juce::MidiMessage&);
+    void fromDevice (InputRuntime&, int inputIndex, const juce::MidiMessage&, juce::int64 exact);
     std::atomic<int> lateBlocks { 0 };
     juce::uint32 callbackCount = 0;       // audio thread: counts the callbacks
     std::atomic<int> lastBlockSamples { 0 };

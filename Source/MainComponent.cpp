@@ -189,6 +189,10 @@ public:
                               "What they send arrives as if this keyboard sent it, on its channel, so MIDI learn, mappings, "
                               "the knobs and the pedal jobs work from them.");
         extrasBtn.onClick = [this] { showExtrasMenu(); };
+        addAndMakeVisible (controlsBtn);
+        controlsBtn.setTooltip ("The pedals, knobs and buttons the setup uses on this keyboard, with names. "
+                                "Another keyboard whose pedal or knob sends another number: teach it here once, and every sound works as before.");
+        controlsBtn.onClick = [this] { owner.showKeyboardControls (selectedInput()); };
 
         addAndMakeVisible (pcChannelBox);
         // Ids: 1 = same as notes, 2 = any, 3.. = channel 1..16
@@ -355,6 +359,7 @@ public:
             c->setVisible (! def.isTrack());
         findBtn.setVisible (! def.isTrack());
         extrasBtn.setVisible (! def.isTrack());
+        controlsBtn.setVisible (! def.isTrack());
         effectsBtn.setVisible (! def.isTrack());
         effectsBtn.setButtonText (def.rack.effects.empty() ? String ("Input effects...")
                                   : "Input effects (" + String ((int) def.rack.effects.size()) + ")...");
@@ -458,7 +463,14 @@ public:
         deviceBox.setBounds (editor.removeFromTop (24));
         // Under the list, not beside it: beside, it left the list too narrow to read a device's name.
         if (findBtn.isVisible()) { editor.removeFromTop (3); findBtn.setBounds (editor.removeFromTop (22)); }
-        if (extrasBtn.isVisible()) { editor.removeFromTop (3); extrasBtn.setBounds (editor.removeFromTop (22)); }
+        if (extrasBtn.isVisible())
+        {
+            editor.removeFromTop (3);
+            auto row = editor.removeFromTop (22);
+            controlsBtn.setBounds (row.removeFromRight (jmin (110, row.getWidth() / 3)));
+            row.removeFromRight (4);
+            extrasBtn.setBounds (row);
+        }
         editor.removeFromTop (6);
         auto chRow = editor.removeFromTop (24);
         channelLabel.setBounds (chRow.removeFromLeft (56));
@@ -662,7 +674,7 @@ private:
     std::unique_ptr<KeyFinder> finder;
     TextButton findBtn { "Find it: play a key..." };
     TextButton effectsBtn { "Input effects..." };
-    TextButton extrasBtn;
+    TextButton extrasBtn, controlsBtn { "Controls..." };
 
     /* The devices that could be this keyboard's controllers, each ticked if it
        is one; a choice ticks or unticks it. Ones saved but not plugged in stay
@@ -7995,6 +8007,232 @@ private:
 void MainComponent::showOscSettings()
 {
     perf::theme::launchDialog (new OscSettingsPanel (*this), "OSC control", 0, 0, false);
+}
+
+//==============================================================================
+/** An input's Controls...: every controller the setup gives a job to on this
+    keyboard, with a name the player gives it and what it does, and -- for a
+    keyboard swapped for another whose pedal or knob sends another number --
+    a Teach button: move that control on the new keyboard, and it does what the
+    old one did, in every sound. GP's Rig Manager idea, kept to what is needed. */
+class KeyboardControlsPanel : public Component,
+                              private Engine::Listener
+{
+public:
+    KeyboardControlsPanel (MainComponent& m, int inputIndex) : owner (m), input (inputIndex)
+    {
+        intro.setJustificationType (Justification::topLeft);
+        intro.setColour (Label::textColourId, textDim);
+        addAndMakeVisible (intro);
+        status.setColour (Label::textColourId, amber);
+        addAndMakeVisible (status);
+        addOne.onClick = [this] { startTeach (-1); };
+        addAndMakeVisible (addOne);
+        forgetAll.onClick = [this]
+        {
+            owner.engine.armControlTeach (-1);
+            teaching = -2;
+            owner.engine.setInputControlSwaps (input, {});
+            owner.markDirty();
+            say ("This keyboard's controllers are heard as they are again.");
+            rebuild();
+        };
+        addAndMakeVisible (forgetAll);
+        view.setViewedComponent (&rowsHolder, false);
+        view.setScrollBarsShown (true, false);
+        addAndMakeVisible (view);
+        owner.engine.addListener (this);
+        rebuild();
+        setSize (860, 560);
+    }
+    ~KeyboardControlsPanel() override
+    {
+        if (owner.engine.getControlTeachInput() == input) owner.engine.armControlTeach (-1);
+        owner.engine.removeListener (this);
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (14);
+        intro.setBounds (r.removeFromTop (54));
+        auto bottom = r.removeFromBottom (30);
+        addOne.setBounds (bottom.removeFromLeft (300));
+        bottom.removeFromLeft (8);
+        forgetAll.setBounds (bottom.removeFromLeft (260));
+        status.setBounds (r.removeFromBottom (26));
+        view.setBounds (r);
+        layoutRows();
+    }
+    void paint (Graphics& g) override { g.fillAll (bgDark); }
+
+private:
+    struct Row
+    {
+        int cc = 0;
+        std::unique_ptr<Label> number, jobs, from;
+        std::unique_ptr<TextEditor> name;
+        std::unique_ptr<TextButton> teach, undo;
+    };
+
+    const InputDef* def() const
+    {
+        const auto& inputs = owner.engine.getSetup().inputs;
+        return input >= 0 && input < (int) inputs.size() ? &inputs[(size_t) input] : nullptr;
+    }
+
+    void say (const String& t) { status.setText (t, dontSendNotification); }
+
+    void rebuild()
+    {
+        rows.clear();
+        rowsHolder.removeAllChildren();
+        const auto* d = def();
+        if (d == nullptr) return;
+        intro.setText ("The pedals, knobs and buttons this setup uses on " + d->name + ", and what each does. "
+                       "Playing another keyboard whose pedal or knob sends another number? Press Teach beside it and move that control "
+                       "on the new keyboard: it then does what the old one did, in every sound.", dontSendNotification);
+        for (const auto& use : owner.engine.controlUses (input))
+        {
+            auto row = std::make_unique<Row>();
+            row->cc = use.cc;
+            row->number = std::make_unique<Label> (String(), "CC " + String (use.cc));
+            row->number->setFont (FontOptions (13.0f, Font::bold));
+            row->name = std::make_unique<TextEditor>();
+            row->name->setText (d->controlNames.count (use.cc) ? d->controlNames.at (use.cc) : String(), false);
+            row->name->setTextToShowWhenEmpty ("a name: Expression pedal", textDim);
+            const int cc = use.cc;
+            auto keep = [this, cc, ed = row->name.get()]
+            {
+                const auto* dd = def();
+                if (dd == nullptr) return;
+                auto names = dd->controlNames;
+                const auto t = ed->getText().trim();
+                if (t.isEmpty()) names.erase (cc); else names[cc] = t;
+                if (names == dd->controlNames) return;
+                owner.engine.setInputControlNames (input, names);
+                owner.markDirty();
+            };
+            row->name->onReturnKey = keep;
+            row->name->onFocusLost = keep;
+            row->jobs = std::make_unique<Label> (String(), use.jobs.isEmpty() ? String ("No job in the setup: passed on to the plugins as it is.")
+                                                                               : use.jobs.joinIntoString ("; "));
+            row->jobs->setColour (Label::textColourId, textDim);
+            row->jobs->setFont (FontOptions (12.0f));
+            row->jobs->setMinimumHorizontalScale (1.0f);
+            int from = -1;
+            for (const auto& [f, t] : d->controlSwaps) if (t == cc) from = f;
+            row->from = std::make_unique<Label> (String(), teaching == cc ? String ("Move it now...")
+                                                         : from >= 0 ? "comes from CC " + String (from) : String ("as it is"));
+            row->from->setColour (Label::textColourId, from >= 0 || teaching == cc ? accent : textDim);
+            row->teach = std::make_unique<TextButton> (teaching == cc ? "Stop" : "Teach");
+            row->teach->onClick = [this, cc] { if (teaching == cc) stopTeach(); else startTeach (cc); };
+            row->undo = std::make_unique<TextButton> ("Undo");
+            row->undo->setVisible (from >= 0);
+            row->undo->onClick = [this, cc]
+            {
+                const auto* dd = def();
+                if (dd == nullptr) return;
+                auto swaps = dd->controlSwaps;
+                for (auto it = swaps.begin(); it != swaps.end();) it = it->second == cc ? swaps.erase (it) : std::next (it);
+                owner.engine.setInputControlSwaps (input, swaps);
+                owner.markDirty();
+                say ("CC " + String (cc) + " is heard as it is again.");
+                rebuild();
+            };
+            for (auto* c : std::initializer_list<Component*> { row->number.get(), row->name.get(), row->jobs.get(), row->from.get(), row->teach.get(), row->undo.get() })
+                rowsHolder.addChildComponent (c);
+            for (auto* c : std::initializer_list<Component*> { row->number.get(), row->name.get(), row->jobs.get(), row->from.get(), row->teach.get() })
+                c->setVisible (true);
+            rows.push_back (std::move (row));
+        }
+        if (rows.empty())
+            say ("No controller has a job in this setup yet. Add one to name it, or to teach a new keyboard's pedal.");
+        forgetAll.setEnabled (! d->controlSwaps.empty());
+        addOne.setButtonText (teaching == -1 ? "Move the control now... (click to stop)" : "Add one: move it on the keyboard");
+        layoutRows();
+    }
+
+    void layoutRows()
+    {
+        const int w = jmax (400, view.getMaximumVisibleWidth());
+        int y = 0;
+        for (auto& r : rows)
+        {
+            Rectangle<int> line (0, y, w, 30);
+            r->number->setBounds (line.removeFromLeft (64));
+            r->name->setBounds (line.removeFromLeft (180).reduced (2, 3));
+            r->undo->setBounds (line.removeFromRight (60).reduced (2, 3));
+            r->teach->setBounds (line.removeFromRight (70).reduced (2, 3));
+            r->from->setBounds (line.removeFromRight (130));
+            r->jobs->setBounds (line.reduced (6, 0));
+            r->jobs->setTooltip (r->jobs->getText());
+            y += 32;
+        }
+        rowsHolder.setSize (w, jmax (y, 10));
+    }
+
+    void startTeach (int cc)
+    {
+        teaching = cc;
+        owner.engine.armControlTeach (input);
+        say (cc < 0 ? "Move the pedal, knob or button on the keyboard..."
+                    : "Move the control on the keyboard that should do what CC " + String (cc) + " does...");
+        rebuild();
+    }
+    void stopTeach()
+    {
+        owner.engine.armControlTeach (-1);
+        teaching = -2;
+        say ({});
+        rebuild();
+    }
+
+    void controlTaught (int inputIndex, int incoming) override
+    {
+        if (inputIndex != input || teaching == -2) return;
+        const auto* d = def();
+        if (d == nullptr) return;
+        const int target = teaching;
+        teaching = -2;
+        if (target < 0)
+        {
+            // Added: a controller of its own, named so it is listed; it does nothing new.
+            auto names = d->controlNames;
+            const int heardAs = d->controlSwaps.count (incoming) ? d->controlSwaps.at (incoming) : incoming;
+            if (! names.count (heardAs)) names[heardAs] = "CC " + String (heardAs);
+            owner.engine.setInputControlNames (input, names);
+            owner.markDirty();
+            say ("CC " + String (heardAs) + " is listed: give it a name.");
+            rebuild();
+            return;
+        }
+        auto swaps = d->controlSwaps;
+        swaps.erase (incoming);
+        for (auto it = swaps.begin(); it != swaps.end();) it = it->second == target ? swaps.erase (it) : std::next (it);
+        if (incoming != target) swaps[incoming] = target;
+        owner.engine.setInputControlSwaps (input, swaps);
+        owner.markDirty();
+        say (incoming == target ? "That control already sends CC " + String (target) + ": nothing to change."
+                                : "CC " + String (incoming) + " on this keyboard now does what " + d->controlName (target) + " did, in every sound.");
+        rebuild();
+    }
+    void setupChanged() override { if (def() == nullptr) { teaching = -2; } rebuild(); }
+
+    MainComponent& owner;
+    const int input;
+    int teaching = -2;            // the controller waiting to be taught, -1 for a new one, -2 for none
+    Label intro, status;
+    TextButton addOne, forgetAll { "Hear every controller as it is again" };
+    Viewport view;
+    Component rowsHolder;
+    std::vector<std::unique_ptr<Row>> rows;
+};
+
+void MainComponent::showKeyboardControls (int inputIndex)
+{
+    const auto& inputs = engine.getSetup().inputs;
+    if (inputIndex < 0 || inputIndex >= (int) inputs.size()) return;
+    perf::theme::launchDialog (new KeyboardControlsPanel (*this, inputIndex), inputs[(size_t) inputIndex].name + ": its controls", 0, 0, true);
 }
 
 /** The toolbar's Tablet button: the Tablets window, or the open one to the front. */

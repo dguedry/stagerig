@@ -317,7 +317,12 @@ private:
     std::unique_ptr<OscControl> osc;
     juce::String startOsc();
     void showOscSettings();
+public:
+    /** An input's Controls... window: names for its controllers, and a new keyboard taught. */
+    void showKeyboardControls (int inputIndex);
+private:
     friend class OscSettingsPanel;
+    friend class KeyboardControlsPanel;
     // Keyboards' knobs, screens and lights, and the setups that say what they do.
     std::unique_ptr<ControlMapLibrary> controlMaps;
     std::unique_ptr<SurfaceHub> surfaceHub;

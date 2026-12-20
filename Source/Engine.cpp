@@ -430,7 +430,9 @@ struct Engine::InputRuntime
     std::atomic<bool> deviceLost { false };
     std::atomic<bool> notesMuted { false };      // a keyboard's notes are dropped on the way in (InputDef::notesMuted)
     std::atomic<float> monGain[Engine::maxMonitorOutputs];   // its level in each monitor mix, by output (syncMonitorMix)
-    InputRuntime() { for (auto& g : monGain) g.store (1.0f); }
+    /** InputDef::controlSwaps, by the number that arrives: what it is heard as, or -1 for itself. */
+    std::array<std::atomic<int>, 128> ccSwap;
+    InputRuntime() { for (auto& g : monGain) g.store (1.0f); for (auto& c : ccSwap) c.store (-1); }
     bool wasMuted = false;                       // audio thread: to let go of what was held as the mute comes on
     std::atomic<int> channel { 0 };
     std::atomic<bool> respondToProgramChange { true };
@@ -2267,6 +2269,11 @@ std::unique_ptr<Engine::InputRuntime> Engine::makeInputRuntime (const InputDef& 
 void Engine::applyInputDef (InputRuntime& rt, const InputDef& def)
 {
     rt.channel.store (def.channel);
+    for (int c = 0; c < 128; ++c)
+    {
+        const auto it = def.controlSwaps.find (c);
+        rt.ccSwap[(size_t) c].store (it != def.controlSwaps.end() ? it->second : -1);
+    }
     rt.respondToProgramChange.store (def.respondToProgramChange);
     rt.programChangeChannel.store (def.programChangeChannel);
     rt.notesMuted.store (def.notesMuted);
@@ -2919,6 +2926,72 @@ void Engine::setInputExtraDevices (int inputIndex, const StringArray& names)
     for (const auto& n : names)
         if (n.isNotEmpty() && n != def.midiDeviceName) def.extraDeviceNames.addIfNotAlreadyThere (n);
     openMidiDevices();
+}
+
+void Engine::setInputControlSwaps (int inputIndex, const std::map<int, int>& swaps)
+{
+    if (! validInput (inputIndex)) return;
+    auto& def = setup.inputs[(size_t) inputIndex];
+    def.controlSwaps.clear();
+    for (const auto& [from, to] : swaps)
+        if (from >= 0 && from < 128 && to >= 0 && to < 128 && from != to) def.controlSwaps[from] = to;
+    applyInputDef (*runtimes[(size_t) inputIndex], def);
+}
+
+void Engine::setInputControlNames (int inputIndex, const std::map<int, String>& names)
+{
+    if (! validInput (inputIndex)) return;
+    auto& def = setup.inputs[(size_t) inputIndex];
+    def.controlNames.clear();
+    for (const auto& [cc, name] : names)
+        if (cc >= 0 && cc < 128 && name.trim().isNotEmpty()) def.controlNames[cc] = name.trim();
+}
+
+void Engine::armControlTeach (int inputIndex)
+{
+    controlTeachInput.store (validInput (inputIndex) ? inputIndex : -1);
+}
+
+std::vector<Engine::ControlUse> Engine::controlUses (int inputIndex) const
+{
+    std::map<int, StringArray> jobs;
+    if (! validInput (inputIndex)) return {};
+    const auto& def = setup.inputs[(size_t) inputIndex];
+    auto soundName = [] (int p, const ProgramDef& pd) { return "sound " + String (p).paddedLeft ('0', 3) + (pd.name.isNotEmpty() ? " " + pd.name : String()); };
+
+    // The sounds' mappings: one line per controller and target name, counting the sounds.
+    std::map<int, std::map<String, StringArray>> mapped;
+    for (int p = 0; p < (int) def.programs.size(); ++p)
+    {
+        const auto& pd = def.programs[(size_t) p];
+        for (const auto& m : pd.mappings)
+            if (m.source == MappingDef::Source::CC && m.number > 0)
+                mapped[m.number][m.paramName.isNotEmpty() ? m.paramName : String ("a setting")].addIfNotAlreadyThere (soundName (p, pd));
+        for (const auto& k : pd.panel)
+            if (k.cc > 0) jobs[k.cc].add ("the " + k.name + " knob of " + soundName (p, pd));
+    }
+    for (const auto& [cc, targets] : mapped)
+        for (const auto& [target, sounds] : targets)
+            jobs[cc].add (target + (sounds.size() == 1 ? " in " + sounds[0] : " in " + String (sounds.size()) + " sounds"));
+
+    for (int k = 0; k < SurfaceControls::numKnobs; ++k)
+        if (const int cc = def.controls.knobCC[(size_t) k]; cc > 0) jobs[cc].add ("keyboard knob " + String (k + 1));
+    for (int a = 0; a < SurfaceControls::numActions; ++a)
+        if (const int cc = SurfaceControls::ccOf (def.controls.buttons[(size_t) a]); cc > 0)
+            jobs[cc].add (String ("the ") + SurfaceControls::actionName (a) + " button");
+    for (int p = 0; p < numPedals; ++p)
+        if (const int cc = pedalCC[(size_t) p].load(); cc > 0) jobs[cc].add (String ("the ") + pedalName ((Pedal) p) + " pedal");
+    for (const auto& song : setup.songs)
+        for (const auto& mk : song.markers)
+            if (mk.trigger.kind == MarkerDef::Trigger::Kind::controller && mk.trigger.input == inputIndex && mk.trigger.number > 0)
+                jobs[mk.trigger.number].add ("part " + mk.name + " of " + song.name);
+    // A controller only named, or only swapped, is listed too: the player asked for it.
+    for (const auto& [cc, name] : def.controlNames) jobs[cc];
+    for (const auto& [from, to] : def.controlSwaps) jobs[to];
+
+    std::vector<ControlUse> out;
+    for (auto& [cc, list] : jobs) out.push_back ({ cc, list });
+    return out;
 }
 
 StringArray Engine::getInputExtraDevicesHeard (int inputIndex) const
@@ -8076,6 +8149,9 @@ void Engine::handleAsyncUpdate()
                 break;
             }
 
+            case Event::controlTeach:
+                listeners.call ([&] (Listener& l) { l.controlTaught (e.input, e.a); });
+                break;
             case Event::learn:
                 // c: 1 + a keyboard knob; d: 1 + a rig pedal -- a controller with a job already, said and not taken.
                 if (e.d > 0)
@@ -8279,11 +8355,7 @@ void Engine::receiveMidi (const String& id, const MidiMessage& m, int64 exact)
     {
         auto& in = *runtimes[(size_t) i];
         if (in.deviceIdentifier == id)
-        {
-            sawMidi (in, i, m, 0, -1);
-            recorder.writeMidi (i, m);
-            routeMidi (in, i, m, exact);
-        }
+            fromDevice (in, i, m, exact);
         else if (in.extraIdentifiers.contains (id))
         {
             /* One of the keyboard's extra controllers: as if the keyboard sent
@@ -8296,10 +8368,52 @@ void Engine::receiveMidi (const String& id, const MidiMessage& m, int64 exact)
             const int to = m.isProgramChange() && pc != InputDef::pcChannelSameAsNotes ? 0 : notes;
             if (to >= 1 && to <= 16) c.setChannel (to);
             sawMidi (in, i, m, c.getChannel() != m.getChannel() ? c.getChannel() : 0, in.extraIdentifiers.indexOf (id));
+            if (teachControl (i, c)) continue;
+            c = swappedControl (in, c);
             recorder.writeMidi (i, c);
             routeMidi (in, i, c, -1);
         }
     }
+}
+
+/** MIDI thread, under the lock: a message from the input's own keyboard. */
+void Engine::fromDevice (InputRuntime& in, int i, const MidiMessage& m, int64 exact)
+{
+    sawMidi (in, i, m, 0, -1);
+    if (teachControl (i, m)) return;
+    const auto heard = swappedControl (in, m);
+    recorder.writeMidi (i, heard);
+    routeMidi (in, i, heard, exact);
+}
+
+void Engine::receiveFromKeyboard (int inputIndex, const MidiMessage& m)
+{
+    if (m.getChannel() == 0) return;
+    const ScopedLock sl (lock);
+    if (inputIndex >= 0 && inputIndex < (int) runtimes.size()) fromDevice (*runtimes[(size_t) inputIndex], inputIndex, m, -1);
+}
+
+/** MIDI thread: a controller as the setup knows it, when this keyboard sends it
+    under another number (InputDef::controlSwaps). Anything else as it came. */
+MidiMessage Engine::swappedControl (InputRuntime& in, const MidiMessage& m) const
+{
+    if (! m.isController()) return m;
+    const int to = in.ccSwap[(size_t) jlimit (0, 127, m.getControllerNumber())].load (std::memory_order_relaxed);
+    if (to < 0) return m;
+    auto c = MidiMessage::controllerEvent (m.getChannel(), to, m.getControllerValue());
+    c.setTimeStamp (m.getTimeStamp());
+    return c;
+}
+
+/** MIDI thread: while the Controls window waits for a controller of this input,
+    the first one moved is reported, as the keyboard sent it, and does nothing else. */
+bool Engine::teachControl (int i, const MidiMessage& m)
+{
+    if (! m.isController() || controlTeachInput.load() != i) return false;
+    int expected = i;
+    if (! controlTeachInput.compare_exchange_strong (expected, -1)) return false;
+    postEvent ({ Event::controlTeach, i, m.getControllerNumber() });
+    return true;
 }
 
 /** MIDI thread, under the lock: counted for the list's light, and kept for the
