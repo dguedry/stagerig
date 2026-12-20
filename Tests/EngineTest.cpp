@@ -4906,6 +4906,15 @@ static void testOsc (PluginHost& host, PropertiesFile& settings)
         OscControl other (engine);
         CHECK (other.start (port, reply, {}).isNotEmpty());              // the port is taken: said, not crashed
 
+        // A program started while OSC is on (a plugin's host) does not keep the port: off and on again works.
+        {
+            ChildProcess child;
+            CHECK (child.start (StringArray { "sleep", "20" }));
+            osc.stop();
+            CHECK (osc.start (port, reply, "127.0.0.1").isEmpty());
+            child.kill();
+        }
+
         struct Heard : OSCReceiver::Listener<OSCReceiver::MessageLoopCallback>
         {
             std::vector<OSCMessage> got;

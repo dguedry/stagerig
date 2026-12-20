@@ -1,5 +1,7 @@
 #pragma once
 
+#include <memory>
+
 #include <juce_osc/juce_osc.h>
 #include <functional>
 #include <map>
@@ -66,6 +68,10 @@ private:
     int inputFrom (const juce::OSCArgument&) const;
 
     Engine& engine;
+    /* Sockets of our own, closed in every program StageRig starts: left to
+       JUCE, a plugin's host process started later kept the port open, and
+       OSC turned off and on again found its own port taken. */
+    std::unique_ptr<juce::DatagramSocket> listenSocket, sendSocket;
     juce::OSCReceiver receiver;
     juce::OSCSender sender;
     bool running = false, senderReady = false;

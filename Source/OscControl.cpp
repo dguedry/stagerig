@@ -1,4 +1,5 @@
 #include "OscControl.h"
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -25,6 +26,13 @@ namespace
         const bool ok = ::bind (fd, reinterpret_cast<sockaddr*> (&a), sizeof (a)) == 0;
         ::close (fd);
         return ok;
+    }
+
+    /** Not handed on to the programs StageRig starts (plugin hosts). */
+    void keepToOurselves (DatagramSocket& s)
+    {
+        const int fd = s.getRawSocketHandle();
+        if (fd >= 0) ::fcntl (fd, F_SETFD, ::fcntl (fd, F_GETFD) | FD_CLOEXEC);
     }
 
     bool isNumber (const OSCArgument& a)  { return a.isInt32() || a.isFloat32(); }
@@ -55,8 +63,11 @@ String OscControl::start (int listenPort, int answerPort, const String& answerHo
 {
     stop();
     if (listenPort < 1 || listenPort > 65535) return "Choose a port from 1 to 65535.";
-    if (! udpPortFree (listenPort) || ! receiver.connect (listenPort))
-        return "Port " + String (listenPort) + " is taken by another program. Choose another one, and the same in the controller.";
+    const String taken = "Port " + String (listenPort) + " is taken by another program. Choose another one, and the same in the controller.";
+    if (! udpPortFree (listenPort)) return taken;
+    listenSocket = std::make_unique<DatagramSocket> (false);
+    keepToOurselves (*listenSocket);
+    if (! listenSocket->bindToPort (listenPort) || ! receiver.connectToSocket (*listenSocket)) { listenSocket.reset(); return taken; }
     receiver.addListener (this);
     port = listenPort;
     replyPort = jlimit (1, 65535, answerPort);
@@ -74,6 +85,8 @@ void OscControl::stop()
     receiver.removeListener (this);
     receiver.disconnect();
     sender.disconnect();
+    listenSocket.reset();
+    sendSocket.reset();
     senderReady = false;
     running = false;
 }
@@ -340,7 +353,9 @@ void OscControl::sendChanges()
     if (! running || replyHost.isEmpty()) return;
     if (! senderReady)
     {
-        senderReady = sender.connect (replyHost, replyPort);
+        sendSocket = std::make_unique<DatagramSocket> (false);
+        keepToOurselves (*sendSocket);
+        senderReady = sendSocket->bindToPort (0) && sender.connectToSocket (*sendSocket, replyHost, replyPort);
         if (! senderReady) return;
         last.clear();
     }

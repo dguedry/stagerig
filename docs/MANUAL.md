@@ -3451,6 +3451,27 @@ Sent back: `/stagerig/song/number`, `/song/name`, `/part/number`, `/part/name`,
 `/tempo`, `/playing`, `/transpose`, and for each input *n*
 `/stagerig/input/n/name`, `/input/n/sound` and `/input/n/sound/name`.
 
+**An example: Open Stage Control.** With StageRig on port 9000 and Open Stage
+Control on the same computer:
+
+1. In Open Stage Control's launcher, set **send** to `127.0.0.1:9000` and
+   **osc-port** to `9001`, then start it. (From another computer, put
+   StageRig's address in place of `127.0.0.1`.)
+2. In StageRig's **Ports and addresses...**, type `127.0.0.1` into **Send what
+   is playing to** (or the other computer's address), port 9001.
+3. In Open Stage Control's editor, add a **button**, set its **address** to
+   `/stagerig/part/next` and its **mode** to `tap`. Press it: the next part
+   comes up.
+4. Add a **text** widget with the address `/stagerig/part/name`: it shows the
+   part's name whenever it changes. A button on `/stagerig/refresh` fills
+   every such widget at once, after a layout is opened.
+
+A button for one song has the address `/stagerig/song` and the song's number
+or name in **preArgs**. A fader for a knob has the address `/stagerig/knob`,
+the input and the knob in **preArgs** (`["Upper", "Brightness"]`) and a range
+of 0 to 1. TouchOSC is set up the same way: StageRig's address and port 9000
+as its host, its own address and port in StageRig for what comes back.
+
 OSC has no password: anyone on the same network who knows the port can send.
 On a venue's shared wifi, leave it off, or use StageRig's own hotspot.
 
