@@ -5,6 +5,7 @@
 #include "StagePanel.h"
 #include "SongsPanel.h"
 #include "RemoteServer.h"
+#include "OscControl.h"
 #include "Hotspot.h"
 #include "HelpWindow.h"
 #include "Library.h"
@@ -137,6 +138,7 @@ public:
     void showKnobsFor (int input, int program, int slot);
     /** Sounds...: an instrument's sounds, from wherever they can be found, to try and keep (SoundBrowser). */
     juce::PropertiesFile& getSettings() { return settings; }
+    bool isOscOn() const { return osc != nullptr && osc->isRunning(); }
     juce::File settingsFolder() { return settings.getFile().getParentDirectory(); }
     void showSoundsFor (int slot);
     /** Find a sound (SoundFinder): every ready sound, sampled instrument and plugin sound in files, searched together. */
@@ -311,6 +313,11 @@ private:
     int songsWidth = 230, inputsWidth = 260, programsWidth = 260;
     void savePaneWidths();
     std::unique_ptr<RemoteServer> remote;
+    /** OSC control (Options, Audio and sync): on when "oscOn" is set. */
+    std::unique_ptr<OscControl> osc;
+    juce::String startOsc();
+    void showOscSettings();
+    friend class OscSettingsPanel;
     // Keyboards' knobs, screens and lights, and the setups that say what they do.
     std::unique_ptr<ControlMapLibrary> controlMaps;
     std::unique_ptr<SurfaceHub> surfaceHub;

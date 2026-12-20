@@ -3351,6 +3351,51 @@ keeps devices apart gives *Link* with no number, and nothing else changes.
 Link is Ableton's, open source, and is built in -- see *Licence* in the
 README.
 
+### OSC control
+
+**Options ▸ Audio and sync ▸ OSC** lets anything that speaks OSC (Open Sound
+Control) work the rig over the network: TouchOSC or Open Stage Control on a
+tablet, a lighting desk, a show controller, a script. Tick **Take orders from
+OSC**, then **Ports and addresses...** shows where to send: this computer's
+address and the port StageRig listens on (9000 unless you change it). Put
+both into the controller.
+
+To have the controller show what is playing, type its own address into
+**Send what is playing to**, and the port it listens on (9001 unless you
+change it). StageRig then tells it the song, the part, every input's sound,
+the tempo and whether the backing track plays, each time one changes.
+
+Numbers are as StageRig shows them: songs, set lists, parts and inputs count
+from 1, sounds from 000. Names work in place of numbers, in any case:
+`/stagerig/song "Let It Be"`, `/stagerig/sound Upper 12`. A button that sends 1
+when pressed and 0 when let go does its job on the press only. Faders can send
+0 to 1 or MIDI's 0 to 127; both are understood.
+
+| Address | What it does |
+| --- | --- |
+| `/stagerig/song <number or name>` | A song, by its place in the songs list |
+| `/stagerig/song/next`, `/song/previous` | The next or previous song of the set list |
+| `/stagerig/set <number or name>` | A set list |
+| `/stagerig/set/song <number>` | A song by its place in the set list |
+| `/stagerig/part <number or name>` | A part of the song in play |
+| `/stagerig/part/next`, `/part/previous` | The next or previous part |
+| `/stagerig/sound <input> <number or name>` | A sound on an input |
+| `/stagerig/knob <input> <knob> <value>` | A knob or switch of the sound's own panel (*Knobs of your own*), by name or place |
+| `/stagerig/cc <input> <controller> <value>` | A controller into an input, as if its keyboard had sent it: every MIDI mapping works from OSC this way |
+| `/stagerig/note <input> <note> <velocity>` | A note into an input; velocity 0 lets it go |
+| `/stagerig/play`, `/stop`, `/playstop` | The backing track |
+| `/stagerig/tempo <bpm>`, `/stagerig/tap` | The tempo, or one tap of it |
+| `/stagerig/transpose <semitones>` | The night's transpose |
+| `/stagerig/panic` | Every note stopped, and the backing track |
+| `/stagerig/refresh` | Everything below sent again |
+
+Sent back: `/stagerig/song/number`, `/song/name`, `/part/number`, `/part/name`,
+`/tempo`, `/playing`, `/transpose`, and for each input *n*
+`/stagerig/input/n/name`, `/input/n/sound` and `/input/n/sound/name`.
+
+OSC has no password: anyone on the same network who knows the port can send.
+On a venue's shared wifi, leave it off, or use StageRig's own hotspot.
+
 ### Following a MIDI clock
 
 When a drum machine, a sequencer or a looper keeps the band's time, the rig

@@ -3,6 +3,7 @@
 #include <cstring>
 #include "../Source/Loudness.h"
 #include "Engine.h"
+#include "OscControl.h"
 #include "TempoDetect.h"
 #include "Stretch.h"
 #include "MidiFx.h"
@@ -4602,6 +4603,142 @@ static int effectsOnFile (const File& fxFile)
     return rc;
 }
 
+/* OSC: songs, parts, sounds, knobs and the tempo by OSC message, what goes back
+   (only what changed), a button's release ignored, and a real round trip over
+   UDP on this computer. Needs no plugin. */
+static void testOsc (PluginHost& host, PropertiesFile& settings)
+{
+    std::printf ("--- OSC control\n");
+    Engine engine (host, settings, /*startAudioDevice*/ false);
+    auto settle = [] { MessageManager::getInstance()->runDispatchLoopUntil (60); };
+    if (engine.getSetup().inputs.empty()) engine.addInput ("Upper");
+    engine.setInputName (0, "Upper");
+    const int intro = engine.addSong ("Intro song");
+    const int ballad = engine.addSong ("Ballad");
+    engine.selectProgram (0, 10);
+    engine.addScene (ballad, "Verse");
+    engine.selectProgram (0, 11);
+    engine.addScene (ballad, "Chorus");
+    settle();
+
+    OscControl osc (engine);
+    CHECK (osc.handle (OSCMessage ("/stagerig/song", 2)));
+    settle();
+    CHECK (engine.currentSongIndex() == ballad && engine.getScene() == 0);
+    osc.handle (OSCMessage ("/stagerig/song", String ("intro SONG")));
+    settle();
+    CHECK (engine.currentSongIndex() == intro);
+    osc.handle (OSCMessage ("/stagerig/song", 2.0f));                  // TouchOSC sends floats
+    settle();
+    CHECK (engine.currentSongIndex() == ballad);
+
+    osc.handle (OSCMessage ("/stagerig/part", String ("chorus")));
+    settle();
+    CHECK (engine.getScene() == 1 && engine.getSetup().inputs[0].currentProgram == 11);
+    osc.handle (OSCMessage ("/stagerig/part/previous", 1.0f));
+    settle();
+    CHECK (engine.getScene() == 0);
+    osc.handle (OSCMessage ("/stagerig/part/next", 0.0f));               // the button let go: nothing
+    settle();
+    CHECK (engine.getScene() == 0);
+    osc.handle (OSCMessage ("/stagerig/part/next"));
+    settle();
+    CHECK (engine.getScene() == 1);
+
+    osc.handle (OSCMessage ("/stagerig/sound", 1, 7));
+    settle();
+    CHECK (engine.getSetup().inputs[0].currentProgram == 7);
+    osc.handle (OSCMessage ("/stagerig/sound", String ("upper"), 9));
+    settle();
+    CHECK (engine.getSetup().inputs[0].currentProgram == 9);
+
+    osc.handle (OSCMessage ("/stagerig/tempo", 133.0f));
+    CHECK (std::abs (engine.getTempoBpm() - 133.0) < 0.01);
+    osc.handle (OSCMessage ("/stagerig/transpose", -2));
+    CHECK (engine.getTranspose() == -2);
+    osc.handle (OSCMessage ("/stagerig/transpose", 0));
+
+    {
+        PanelKnob k; k.name = "Drive"; k.slot = -1; k.value = 0.5f;
+        engine.setPanel (0, 9, -1, { k });
+        bool edited = false;
+        osc.onEdited = [&] { edited = true; };
+        osc.handle (OSCMessage ("/stagerig/knob", 1, String ("drive"), 0.25f));
+        CHECK (std::abs (engine.getSetup().inputs[0].programs[9].panel[0].value - 0.25f) < 0.001f && edited);
+        osc.handle (OSCMessage ("/stagerig/knob", String ("Upper"), 1, 127));   // MIDI's 0..127 is taken too
+        CHECK (std::abs (engine.getSetup().inputs[0].programs[9].panel[0].value - 1.0f) < 0.001f);
+    }
+    {
+        const auto before = engine.getInputMidiCount (0);
+        osc.handle (OSCMessage ("/stagerig/cc", 1, 11, 0.5f));
+        osc.handle (OSCMessage ("/stagerig/note", 1, 60, 100));
+        osc.handle (OSCMessage ("/stagerig/note", 1, 60, 0));
+        CHECK (engine.getInputMidiCount (0) >= before + 3);
+    }
+    CHECK (! osc.handle (OSCMessage ("/stagerig/nonsense")));
+    CHECK (! osc.handle (OSCMessage ("/other/song", 1)));
+
+    // What goes back: everything the first time, then only what changed.
+    {
+        auto has = [] (const std::vector<OSCMessage>& v, const String& addr, const String& text)
+        {
+            for (const auto& m : v)
+                if (m.getAddressPattern().toString() == addr && m.size() == 1
+                    && (m[0].isString() ? m[0].getString() : m[0].isInt32() ? String (m[0].getInt32()) : String (m[0].getFloat32(), 1)) == text)
+                    return true;
+            return false;
+        };
+        const auto first = osc.takeChanges();
+        CHECK (has (first, "/stagerig/song/name", "Ballad") && has (first, "/stagerig/song/number", "2"));
+        CHECK (has (first, "/stagerig/part/name", "Chorus") && has (first, "/stagerig/input/1/sound", "9"));
+        CHECK (has (first, "/stagerig/tempo", "133.0") && has (first, "/stagerig/input/1/name", "Upper"));
+        CHECK (osc.takeChanges().empty());
+        engine.selectSong (intro); settle();
+        const auto next = osc.takeChanges();
+        CHECK (has (next, "/stagerig/song/name", "Intro song") && ! has (next, "/stagerig/tempo", "133.0"));
+    }
+
+    // Over the network: StageRig listens, a controller sends, and hears back.
+    {
+        const int port = 47000 + Random::getSystemRandom().nextInt (1000), reply = port + 1000;
+        CHECK (osc.start (port, reply, "127.0.0.1").isEmpty());
+        OscControl other (engine);
+        CHECK (other.start (port, reply, {}).isNotEmpty());              // the port is taken: said, not crashed
+
+        struct Heard : OSCReceiver::Listener<OSCReceiver::MessageLoopCallback>
+        {
+            std::vector<OSCMessage> got;
+            void oscMessageReceived (const OSCMessage& m) override { got.push_back (m); }
+        } heard;
+        OSCReceiver controller;
+        CHECK (controller.connect (reply));
+        controller.addListener (&heard);
+
+        OSCSender to;
+        CHECK (to.connect ("127.0.0.1", port));
+        to.send (OSCMessage ("/stagerig/tempo", 99.0f));
+        to.send (OSCMessage ("/stagerig/song", 2));
+        for (int i = 0; i < 30 && (std::abs (engine.getTempoBpm() - 99.0) > 0.01 || engine.currentSongIndex() != ballad); ++i) settle();
+        CHECK (std::abs (engine.getTempoBpm() - 99.0) < 0.01 && engine.currentSongIndex() == ballad);
+        osc.sendAll();
+        bool tempoBack = false, songBack = false;
+        for (int i = 0; i < 30 && ! (tempoBack && songBack); ++i)
+        {
+            settle();
+            for (const auto& m : heard.got)
+            {
+                if (m.getAddressPattern().toString() == "/stagerig/tempo" && m.size() == 1 && m[0].isFloat32() && std::abs (m[0].getFloat32() - 99.0f) < 0.01f) tempoBack = true;
+                if (m.getAddressPattern().toString() == "/stagerig/song/name" && m.size() == 1 && m[0].isString() && m[0].getString() == "Ballad") songBack = true;
+            }
+        }
+        CHECK (tempoBack && songBack);
+        controller.removeListener (&heard);
+        controller.disconnect();
+        osc.stop();
+        CHECK (! osc.isRunning());
+    }
+}
+
 int main()
 {
     ScopedJuceInitialiser_GUI init;
@@ -4610,6 +4747,22 @@ int main()
         const int rc = effectsOnFile (File (String (n)));
         std::fflush (stdout);
         std::_Exit (rc);
+    }
+    if (const char* n = std::getenv ("STAGERIG_TEST_OSC"); n != nullptr && *n != 0)
+    {
+        // Only the OSC checks: no plugin scan.
+        const File dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("StageRigOscTest-" + String (Time::currentTimeMillis()));
+        dir.createDirectory();
+        PropertiesFile::Options o; o.applicationName = "StageRigEngineTest"; o.filenameSuffix = "settings"; o.storageFormat = PropertiesFile::storeAsXML;
+        {
+            PropertiesFile st (dir.getChildFile ("test.settings"), o);
+            PluginHost h (st);
+            testOsc (h, st);
+        }
+        dir.deleteRecursively();
+        std::printf (failures == 0 ? "EngineTest: OSC checks passed\n" : "EngineTest: %d failure(s)\n", failures);
+        std::fflush (stdout);
+        std::_Exit (failures == 0 ? 0 : 1);
     }
     if (const char* m = std::getenv ("STAGERIG_TEST_MIDI2"); m != nullptr && *m != 0)
         return probeMidi2();
@@ -4705,6 +4858,7 @@ int main()
     PropertiesFile settings (settingsTmp.getFile(), opts);
 
     PluginHost host (settings);
+    testOsc (host, settings);
 
     // --- scan LV2 plugins and pick an instrument -------------------------------
     AudioPluginFormat* lv2 = nullptr;

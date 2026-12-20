@@ -4960,6 +4960,10 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
             showStatus ("Tablet control on: " + remote->getUrl() + "  code " + remote->getToken());
     }
 
+    // OSC as it was left: a controller on a stand expects the rig to answer after a restart.
+    if (settings.getBoolValue ("oscOn", false))
+        if (const auto err = startOsc(); err.isNotEmpty()) showStatus ("OSC control is off: " + err);
+
     updateTempoLabel();
     startTimerHz (4);
     setSize (1280, 800);
@@ -7881,6 +7885,118 @@ private:
     std::vector<Row> rows;
 };
 
+//==============================================================================
+/* OSC control: started from the saved ports, so the toggle in Options and the
+   start-up use the same numbers the window shows. */
+String MainComponent::startOsc()
+{
+    if (osc == nullptr)
+    {
+        osc = std::make_unique<OscControl> (engine);
+        osc->onEdited = [this] { markDirty(); };
+    }
+    const auto err = osc->start (settings.getIntValue ("oscPort", OscControl::defaultPort),
+                                 settings.getIntValue ("oscReplyPort", OscControl::defaultReplyPort),
+                                 settings.getValue ("oscReplyHost"));
+    if (err.isNotEmpty()) osc.reset();
+    return err;
+}
+
+/** Options, Audio and sync, OSC: on or off, the ports, where to send what is
+    playing, and every address it takes, to copy into a controller's layout. */
+class OscSettingsPanel : public Component
+{
+public:
+    explicit OscSettingsPanel (MainComponent& m) : owner (m)
+    {
+        auto& s = owner.getSettings();
+        onBtn.setToggleState (owner.osc != nullptr && owner.osc->isRunning(), dontSendNotification);
+        onBtn.onClick = [this] { apply(); };
+        addAndMakeVisible (onBtn);
+
+        auto field = [this] (Label& l, TextEditor& e, const String& label, const String& value, bool digits)
+        {
+            l.setText (label, dontSendNotification);
+            addAndMakeVisible (l);
+            e.setText (value, false);
+            if (digits) e.setInputRestrictions (5, "0123456789");
+            e.onReturnKey = [this] { apply(); };
+            e.onFocusLost = [this] { apply(); };
+            addAndMakeVisible (e);
+        };
+        field (portLabel, port, "StageRig listens on port", String (s.getIntValue ("oscPort", OscControl::defaultPort)), true);
+        field (hostLabel, host, "Send what is playing to (the controller's address)", s.getValue ("oscReplyHost"), false);
+        field (replyLabel, replyPort, "on its port", String (s.getIntValue ("oscReplyPort", OscControl::defaultReplyPort)), true);
+        host.setTextToShowWhenEmpty ("for example 192.168.1.20; empty sends nothing back", textDim);
+
+        here.setText ("In the controller, send to " + RemoteServer::getHostAddress() + ", port " + port.getText() + ".", dontSendNotification);
+        here.setColour (Label::textColourId, textDim);
+        addAndMakeVisible (here);
+        status.setColour (Label::textColourId, amber);
+        addAndMakeVisible (status);
+
+        list.setMultiLine (true);
+        list.setReadOnly (true);
+        list.setFont (FontOptions (Font::getDefaultMonospacedFontName(), 12.5f, Font::plain));
+        list.setText (OscControl::addressList(), false);
+        addAndMakeVisible (list);
+        setSize (760, 560);
+    }
+
+    void apply()
+    {
+        auto& s = owner.getSettings();
+        const bool changed = s.getIntValue ("oscPort", OscControl::defaultPort) != port.getText().getIntValue()
+                          || s.getIntValue ("oscReplyPort", OscControl::defaultReplyPort) != replyPort.getText().getIntValue()
+                          || s.getValue ("oscReplyHost") != host.getText().trim();
+        s.setValue ("oscPort", port.getText().getIntValue());
+        s.setValue ("oscReplyPort", replyPort.getText().getIntValue());
+        s.setValue ("oscReplyHost", host.getText().trim());
+        const bool want = onBtn.getToggleState();
+        const bool running = owner.osc != nullptr && owner.osc->isRunning();
+        String err;
+        if (want && (! running || changed)) err = owner.startOsc();
+        if (! want && running) owner.osc.reset();
+        s.setValue ("oscOn", want && err.isEmpty());
+        onBtn.setToggleState (want && err.isEmpty(), dontSendNotification);
+        status.setText (err, dontSendNotification);
+        here.setText ("In the controller, send to " + RemoteServer::getHostAddress() + ", port " + port.getText() + ".", dontSendNotification);
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (16);
+        onBtn.setBounds (r.removeFromTop (28));
+        r.removeFromTop (8);
+        auto row = [&r] (Label& l, TextEditor& e, int w)
+        {
+            auto line = r.removeFromTop (28);
+            l.setBounds (line.removeFromLeft (360));
+            e.setBounds (line.removeFromLeft (w));
+            r.removeFromTop (6);
+        };
+        row (portLabel, port, 90);
+        row (hostLabel, host, 260);
+        row (replyLabel, replyPort, 90);
+        here.setBounds (r.removeFromTop (24));
+        status.setBounds (r.removeFromTop (24));
+        r.removeFromTop (6);
+        list.setBounds (r);
+    }
+    void paint (Graphics& g) override { g.fillAll (bgDark); }
+
+private:
+    MainComponent& owner;
+    ToggleButton onBtn { "Take orders from OSC  (TouchOSC, Open Stage Control, a lighting desk)" };
+    Label portLabel, hostLabel, replyLabel, here, status;
+    TextEditor port, host, replyPort, list;
+};
+
+void MainComponent::showOscSettings()
+{
+    perf::theme::launchDialog (new OscSettingsPanel (*this), "OSC control", 0, 0, false);
+}
+
 /** The toolbar's Tablet button: the Tablets window, or the open one to the front. */
 void MainComponent::showTablets()
 {
@@ -9208,6 +9324,16 @@ void MainComponent::runOption (int r)
         return;
     }
     if (r == 10) { engine.setLinkStartStopSync (! engine.isLinkStartStopSync()); return; }
+    if (r == 6010)
+    {
+        if (osc != nullptr) { osc.reset(); settings.setValue ("oscOn", false); showStatus ("OSC control off"); return; }
+        const auto err = startOsc();
+        settings.setValue ("oscOn", err.isEmpty());
+        showStatus (err.isEmpty() ? "OSC control on: send to " + RemoteServer::getHostAddress() + ", port " + String (osc->getPort())
+                                  : "OSC control is off: " + err);
+        return;
+    }
+    if (r == 6011) { showOscSettings(); return; }
     if (r == 23) { engine.setClockStartStop (! engine.isClockStartStop()); return; }
     if (r == 24)
     {

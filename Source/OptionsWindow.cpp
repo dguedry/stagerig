@@ -291,6 +291,13 @@ namespace
                   engine.isLinkEnabled(), 9);
         p.toggle ("Link also starts and stops the others", "Play and Stop here start and stop them too, on the shared bar.",
                   engine.isLinkStartStopSync(), 10, engine.isLinkEnabled());
+
+        p.header ("OSC");
+        p.toggle ("Take orders from OSC",
+                  "TouchOSC, Open Stage Control, a lighting desk or a show controller can choose songs, parts and sounds, turn knobs and start the backing track, "
+                  "and is told what is playing.",
+                  main.isOscOn(), 6010);
+        p.action ("Ports and addresses...", "Which port StageRig listens on, where it sends what is playing, and every address it takes.", 6011);
     }
 
     void showTab (MainComponent& main, OptionsPage& p)
