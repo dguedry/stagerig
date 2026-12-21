@@ -268,6 +268,10 @@ int main()
             CHECK (PluginRatings::score ({ 4.8, 50 }, m) > PluginRatings::score ({ 5.0, 1 }, m));
             CHECK (PluginRatings::score ({ 5.0, 1 }, m) > PluginRatings::score ({}, m) && PluginRatings::score ({}, m) > PluginRatings::score ({ 2.0, 40 }, m));
             CHECK (std::abs (r.mean() - (4.5 * 2 + 2.0) / 3.0) < 1e-9);
+            // The Plugins window's Rating column: best rated first, the unrated at the mean, equal ones as they were
+            PluginDescription unrated, unrated2; unrated.name = "Nobody A"; unrated.pluginFormatName = "VST3"; unrated2 = unrated; unrated2.name = "Nobody B";
+            const auto order = r.bestFirst ({ vst2, unrated, vst3, unrated2 });
+            CHECK (order == std::vector<int> ({ 2, 1, 3, 0 }));
             bool said = false; String why;
             r.rate (vst3, 4, "not an id", "0.1.203", [&] (const String& e) { said = true; why = e; });
             CHECK (said && why.contains ("update check"));          // nothing sent without the update check's number

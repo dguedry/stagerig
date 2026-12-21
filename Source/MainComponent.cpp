@@ -9656,7 +9656,7 @@ void MainComponent::printProgramMap()
     showStatus ("Sound map opened in your browser — print it from there (Ctrl+P).");
 }
 
-void MainComponent::showRateMenu (const PluginDescription& d, Component* target)
+void MainComponent::showRateMenu (const PluginDescription& d, Component* target, std::function<void()> rated)
 {
     if (! PluginRatings::canRate (d)) { showStatus ("StageRig's own players are not rated: only VST, VST3, CLAP and LV2 plugins."); return; }
     const int mine = pluginRatings->mine (d);
@@ -9668,7 +9668,7 @@ void MainComponent::showRateMenu (const PluginDescription& d, Component* target)
     if (mine > 0) { m.addSeparator(); m.addItem (100, "Take back my rating"); }
     m.addSeparator();
     m.addItem (-1, "Shared with other players, without your name (one rating per computer).", false);
-    m.showMenuAsync (PopupMenu::Options().withTargetComponent (target), [self = SafePointer<MainComponent> (this), d] (int r)
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (target), [self = SafePointer<MainComponent> (this), d, rated] (int r)
     {
         if (self == nullptr || r <= 0) return;
         const int stars = r == 100 ? 0 : r;
@@ -9677,10 +9677,11 @@ void MainComponent::showRateMenu (const PluginDescription& d, Component* target)
             self->showStatus ("Ratings go with the update check, which tells the library this computer is real. Turn it on under Options > StageRig, then rate.");
             return;
         }
-        self->pluginRatings->rate (d, stars, self->settings.getValue ("installId"), runningVersion(), [self, d, stars] (const String& error)
+        self->pluginRatings->rate (d, stars, self->settings.getValue ("installId"), runningVersion(), [self, d, stars, rated] (const String& error)
         {
             if (self == nullptr) return;
             if (error.isNotEmpty()) { self->showStatus ("Could not rate " + d.name + ": " + error); return; }
+            if (rated) rated();
             self->showStatus (stars == 0 ? "Your rating of " + d.name + " is taken back."
                                          : "Thanks: you rated " + d.name + " " + String (stars) + " of 5. " + PluginRatings::longText (self->pluginRatings->of (d)) + ".");
         });
@@ -9690,7 +9691,11 @@ void MainComponent::showRateMenu (const PluginDescription& d, Component* target)
 void MainComponent::showPluginManager()
 {
     auto* content = new PluginManagerComponent (engine.getPluginHost(), [this] (const String& s) { showStatus (s); });
-    content->rate = [self = SafePointer<MainComponent> (this)] (const PluginDescription& d, Component* target) { if (self != nullptr) self->showRateMenu (d, target); };
+    content->ratings = pluginRatings.get();
+    content->rate = [self = SafePointer<MainComponent> (this)] (const PluginDescription& d, Component* target, std::function<void()> rated)
+    {
+        if (self != nullptr) self->showRateMenu (d, target, std::move (rated));
+    };
     content->setSize (1080, 600);
     perf::theme::launchDialog (content, "Plugins", 0, 0);
 }

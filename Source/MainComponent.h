@@ -236,7 +236,7 @@ private:
     /* Ratings of plugins, 1 to 5, shared through the library (PluginRatings): shown in the
        Add menus and Find a plugin, given from the Plugins window and Find a plugin. */
     std::unique_ptr<PluginRatings> pluginRatings;
-    void showRateMenu (const juce::PluginDescription&, juce::Component* target);
+    void showRateMenu (const juce::PluginDescription&, juce::Component* target, std::function<void()> rated = {});
 
     // Updates: a quiet button in the status bar when a newer StageRig is out (UpdateCheck).
     void checkForUpdates();

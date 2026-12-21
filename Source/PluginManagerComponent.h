@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PluginHost.h"
+#include "PluginRatings.h"
 #include "VstenvFlow.h"
 #include "Theme.h"
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -8,6 +9,91 @@
 
 namespace perf
 {
+
+/** JUCE's plugin table with a Rating column: JUCE's own model draws and sorts its columns,
+    this one stands in front of it, adds how players rate each plugin, and can order the
+    rows best rated first -- by a view of its own, leaving the plugin list's order alone.
+    Everything that takes a row (the right-click menu, Remove, Rate) gets the list's index
+    through modelRow(). */
+class RatedPluginTable : public juce::TableListBoxModel
+{
+public:
+    static constexpr int ratingCol = 100;     // JUCE's columns are 1 to 5
+
+    RatedPluginTable (juce::TableListBox& t, juce::KnownPluginList& l, const PluginRatings*& r)
+        : table (t), list (l), ratings (r), inner (*t.getModel())
+    {
+        table.getHeader().addColumn ("Rating", ratingCol, 90, 70, 120, juce::TableHeaderComponent::defaultFlags, 2);
+        table.setModel (this);
+    }
+    ~RatedPluginTable() override { table.setModel (&inner); }
+
+    /** The plugin list's index (or past it, a switched-off file) of a row as shown. */
+    int modelRow (int row) const { return byRating && row >= 0 && row < (int) order.size() ? order[(size_t) row] : row; }
+    std::function<void()> onDelete;
+
+    int getNumRows() override
+    {
+        const int n = inner.getNumRows();
+        if (byRating)
+        {
+            // Rebuilt with every change of the list: best rated first, switched-off files after, as they were
+            const auto types = list.getTypes();
+            order = ratings != nullptr ? ratings->bestFirst (types) : std::vector<int> {};
+            if (! forwards) std::reverse (order.begin(), order.end());
+            for (int i = (int) order.size(); i < n; ++i) order.push_back (i);
+            order.resize ((size_t) n);
+        }
+        return n;
+    }
+    void paintRowBackground (juce::Graphics& g, int row, int w, int h, bool selected) override { inner.paintRowBackground (g, modelRow (row), w, h, selected); }
+    void paintCell (juce::Graphics& g, int row, int col, int w, int h, bool selected) override
+    {
+        if (col != ratingCol) { inner.paintCell (g, modelRow (row), col, w, h, selected); return; }
+        const int i = modelRow (row);
+        if (ratings == nullptr || i < 0 || i >= list.getNumTypes()) return;
+        const auto r = ratings->of (list.getTypes()[i]);
+        const auto mine = ratings->mine (list.getTypes()[i]);
+        juce::String text = r.count > 0 ? juce::String (r.stars, 1) + "  (" + juce::String (r.count) + ")" : juce::String ("-");
+        if (mine > 0) text << "  you " << mine;
+        g.setColour (r.count > 0 ? theme::amber : table.findColour (juce::ListBox::textColourId).withAlpha (0.5f));
+        g.setFont (juce::FontOptions ((float) h * 0.65f, juce::Font::bold));
+        g.drawFittedText (text, 4, 0, w - 6, h, juce::Justification::centredLeft, 1, 0.9f);
+    }
+    juce::String getCellTooltip (int row, int col) override
+    {
+        const int i = modelRow (row);
+        if (col != ratingCol || ratings == nullptr || i < 0 || i >= list.getNumTypes()) return {};
+        const auto& d = list.getTypes()[i];
+        auto t = PluginRatings::longText (ratings->of (d)) + " (players of StageRig and VST Environment)";
+        if (const int m = ratings->mine (d); m > 0) t << ". You gave it " << m << ".";
+        return t + " Rate... rates the plugin selected.";
+    }
+    void cellClicked (int row, int col, const juce::MouseEvent& e) override { inner.cellClicked (modelRow (row), col, e); }
+    void cellDoubleClicked (int row, int col, const juce::MouseEvent& e) override { inner.cellDoubleClicked (modelRow (row), col, e); }
+    void backgroundClicked (const juce::MouseEvent& e) override { inner.backgroundClicked (e); }
+    void deleteKeyPressed (int) override { if (onDelete) onDelete(); }
+    void sortOrderChanged (int col, bool isForwards) override
+    {
+        const auto chosen = modelRow (table.getSelectedRow());
+        byRating = col == ratingCol;
+        forwards = isForwards;
+        if (! byRating) inner.sortOrderChanged (col, isForwards);
+        table.updateContent();
+        if (byRating)       // the plugin chosen stays chosen
+            for (int r = 0; r < (int) order.size(); ++r) if (order[(size_t) r] == chosen) { table.selectRow (r); break; }
+        table.repaint();
+    }
+    int getColumnAutoSizeWidth (int col) override { return col == ratingCol ? 90 : inner.getColumnAutoSizeWidth (col); }
+
+private:
+    juce::TableListBox& table;
+    juce::KnownPluginList& list;
+    const PluginRatings*& ratings;
+    juce::TableListBoxModel& inner;
+    std::vector<int> order;
+    bool byRating = false, forwards = true;
+};
 
 /**
     The Plugins window: JUCE's plugin table plus our own scan controls. Scans run in
@@ -20,7 +106,9 @@ class PluginManagerComponent : public juce::Component,
 {
 public:
     /** Rate a plugin, 1 to 5 (MainComponent::showRateMenu): the Rate... button, for the line selected. */
-    std::function<void (const juce::PluginDescription&, juce::Component* target)> rate;
+    std::function<void (const juce::PluginDescription&, juce::Component* target, std::function<void()> rated)> rate;
+    /** Everyone's ratings, for the Rating column (MainComponent's; may be null). */
+    const PluginRatings* ratings = nullptr;
 
     PluginManagerComponent (PluginHost& h, std::function<void (const juce::String&)> statusCallback = {})
         : host (h), onStatus (std::move (statusCallback)),
@@ -28,6 +116,8 @@ public:
     {
         addAndMakeVisible (list);
         list.getOptionsButton().setVisible (false);     // replaced by the buttons below
+        rated = std::make_unique<RatedPluginTable> (list.getTableListBox(), h.getKnownPlugins(), ratings);
+        rated->onDelete = [this] { removeSelected(); };
 
         for (auto* format : host.getFormatManager().getFormats())
         {
@@ -59,7 +149,7 @@ public:
         removeBtn.onClick = [this] { removeSelected(); };
 
         addAndMakeVisible (rateBtn);
-        rateBtn.setTooltip ("Rate the selected plugin, 1 to 5, for other players: shared without your name, shown in the Add menus");
+        rateBtn.setTooltip ("Rate the selected plugin, 1 to 5, for other players: shared without your name. The Rating column's heading puts the best rated first");
         rateBtn.onClick = [this] { rateSelected(); };
 
         addAndMakeVisible (clearBtn);
@@ -83,6 +173,7 @@ public:
     ~PluginManagerComponent() override
     {
         host.getScanner().removeChangeListener (this);
+        rated.reset();                                  // JUCE's own model back before the table goes
         if (! queue.empty()) new RemainingScans (host, std::move (queue));      // deletes itself when they are done
     }
 
@@ -97,12 +188,13 @@ public:
 
         for (auto* b : scanButtons) { b->setBounds (buttons.removeFromLeft (110)); buttons.removeFromLeft (6); }
         folderBtn.setBounds (buttons.removeFromLeft (120)); buttons.removeFromLeft (6);
-        vstenvBtn.setBounds (buttons.removeFromLeft (190)); buttons.removeFromLeft (18);
-        clearBtn.setBounds (buttons.removeFromRight (90)); buttons.removeFromRight (6);
-        removeBtn.setBounds (buttons.removeFromRight (130)); buttons.removeFromRight (6);
-        rateBtn.setBounds (buttons.removeFromRight (80));
+        vstenvBtn.setBounds (buttons.removeFromLeft (190));
 
-        cancelBtn.setBounds (bottom.removeFromRight (90)); bottom.removeFromRight (6);
+        // What is done to the plugin selected, beside Cancel: the row above is the scans'
+        cancelBtn.setBounds (bottom.removeFromRight (90)); bottom.removeFromRight (18);
+        clearBtn.setBounds (bottom.removeFromRight (90)); bottom.removeFromRight (6);
+        removeBtn.setBounds (bottom.removeFromRight (130)); bottom.removeFromRight (6);
+        rateBtn.setBounds (bottom.removeFromRight (80)); bottom.removeFromRight (12);
         progress.setBounds (bottom.removeFromLeft (220)); bottom.removeFromLeft (8);
         statusLabel.setBounds (bottom);
     }
@@ -165,16 +257,17 @@ private:
 
     void rateSelected()
     {
-        const int row = list.getTableListBox().getSelectedRow();
+        const int row = rated->modelRow (list.getTableListBox().getSelectedRow());
         const auto types = host.getKnownPlugins().getTypes();
         if (row < 0 || row >= types.size()) { status ("Select a plugin in the list first."); return; }
-        if (rate) rate (types[row], &rateBtn);
+        auto self = juce::Component::SafePointer<PluginManagerComponent> (this);
+        if (rate) rate (types[row], &rateBtn, [self] { if (self != nullptr) { self->list.getTableListBox().updateContent(); self->list.getTableListBox().repaint(); } });
     }
 
     void removeSelected()
     {
         auto& kpl = host.getKnownPlugins();
-        const int row = list.getTableListBox().getSelectedRow();
+        const int row = rated->modelRow (list.getTableListBox().getSelectedRow());
         if (row < 0) { status ("Select a plugin in the list first."); return; }
         const auto types = kpl.getTypes();
         if (row < types.size())
@@ -265,6 +358,7 @@ private:
     juce::TextButton folderBtn { "Scan folder..." }, removeBtn { "Remove selected" }, clearBtn { "Clear list" }, cancelBtn { "Cancel" };
     juce::TextButton vstenvBtn { "Windows plugins (vstenv)..." };
     juce::TextButton rateBtn { "Rate..." };
+    std::unique_ptr<RatedPluginTable> rated;
     double progressValue = 0.0;
     juce::ProgressBar progress { progressValue };
     juce::Label statusLabel;

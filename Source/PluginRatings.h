@@ -4,6 +4,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <vector>
 
 namespace perf
 {
@@ -44,6 +45,8 @@ public:
     double score (const juce::PluginDescription&) const;
     static double score (Rating, double mean);
     double mean() const;
+    /** Indexes into `types`, best rated first (score, then how many rated it); equal ones keep their order. */
+    std::vector<int> bestFirst (const juce::Array<juce::PluginDescription>& types) const;
 
     /** This computer's own: 1 to 5, 0 for none. */
     int mine (const juce::PluginDescription&) const;

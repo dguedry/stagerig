@@ -62,6 +62,21 @@ double PluginRatings::mean() const
 
 double PluginRatings::score (const PluginDescription& d) const { return score (of (d), mean()); }
 
+std::vector<int> PluginRatings::bestFirst (const Array<PluginDescription>& types) const
+{
+    const double m = mean();
+    std::vector<std::pair<double, int>> place;
+    for (const auto& d : types) { const auto r = of (d); place.push_back ({ score (r, m), r.count }); }
+    std::vector<int> order;
+    for (int i = 0; i < types.size(); ++i) order.push_back (i);
+    std::stable_sort (order.begin(), order.end(), [&] (int a, int b)
+    {
+        const auto& x = place[(size_t) a]; const auto& y = place[(size_t) b];
+        return x.first != y.first ? x.first > y.first : x.second > y.second;
+    });
+    return order;
+}
+
 int PluginRatings::mine (const PluginDescription& d) const
 {
     const auto it = state->mine.find (keyOf (formatOf (d), d.name));
