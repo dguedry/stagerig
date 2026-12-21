@@ -4913,6 +4913,7 @@ static void testOsc (PluginHost& host, PropertiesFile& settings)
             osc.stop();
             CHECK (osc.start (port, reply, "127.0.0.1").isEmpty());
             child.kill();
+            child.waitForProcessToFinish (2000);    // reaped: the scanner's check below counts this program's sleeps
         }
 
         struct Heard : OSCReceiver::Listener<OSCReceiver::MessageLoopCallback>
