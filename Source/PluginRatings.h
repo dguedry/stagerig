@@ -37,6 +37,14 @@ public:
     static bool canRate (const juce::PluginDescription& d) { return formatOf (d).isNotEmpty(); }
 
     Rating of (const juce::PluginDescription&) const;
+    /** For "best rated first": the average pulled toward everyone's mean until enough players
+        rated it, so one 5 does not outrank 4.8 from fifty; nobody rated it: the mean, so an
+        unknown plugin sits above one many found poor. (VST Environment and the Works page
+        sort the same way.) */
+    double score (const juce::PluginDescription&) const;
+    static double score (Rating, double mean);
+    double mean() const;
+
     /** This computer's own: 1 to 5, 0 for none. */
     int mine (const juce::PluginDescription&) const;
 

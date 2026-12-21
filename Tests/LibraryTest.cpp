@@ -263,6 +263,11 @@ int main()
             r.setTable (JSON::parse (R"({"ratings":[{"format":"VST3","name":"surge xt","stars":4.5,"ratings":2},{"format":"VST2","name":"Old Delay","stars":2,"ratings":1}]})"), 123);
             CHECK (r.of (vst3).count == 2 && r.of (vst3).stars == 4.5 && r.of (vst2).count == 1);
             CHECK (r.of (own).count == 0);
+            // Best rated: many good ratings before one perfect one; unknown (the mean) before many poor ones
+            const double m = 3.5;
+            CHECK (PluginRatings::score ({ 4.8, 50 }, m) > PluginRatings::score ({ 5.0, 1 }, m));
+            CHECK (PluginRatings::score ({ 5.0, 1 }, m) > PluginRatings::score ({}, m) && PluginRatings::score ({}, m) > PluginRatings::score ({ 2.0, 40 }, m));
+            CHECK (std::abs (r.mean() - (4.5 * 2 + 2.0) / 3.0) < 1e-9);
             bool said = false; String why;
             r.rate (vst3, 4, "not an id", "0.1.203", [&] (const String& e) { said = true; why = e; });
             CHECK (said && why.contains ("update check"));          // nothing sent without the update check's number

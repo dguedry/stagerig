@@ -5899,6 +5899,17 @@ void MainComponent::showPluginFinder (bool instruments, int address, int program
     finder->favorite = [sp] (const PluginDescription& d, bool on) { if (sp != nullptr) setFavoriteSound (sp->settings, pluginFavorites, pluginFavoriteKey (d), on); };
     finder->ratingText = [sp] (const PluginDescription& d) { return sp != nullptr ? PluginRatings::shortText (sp->pluginRatings->of (d)) : String(); };
     finder->rate = [sp] (const PluginDescription& d, Component* target) { if (sp != nullptr) sp->showRateMenu (d, target); };
+    {
+        const double mean = pluginRatings->mean();      // once for the window: the sort reads it per plugin
+        finder->ratingScore = [sp, mean] (const PluginDescription& d)
+        {
+            if (sp == nullptr) return std::make_pair (mean, 0);
+            const auto r = sp->pluginRatings->of (d);
+            return std::make_pair (PluginRatings::score (r, mean), r.count);
+        };
+    }
+    finder->sortChanged = [sp] (bool on) { if (sp != nullptr) { sp->settings.setValue ("pluginFinderBestRated", on); sp->settings.saveIfNeeded(); } };
+    if (settings.getBoolValue ("pluginFinderBestRated", false)) finder->sortBestRated (true);
     if (instruments)
     {
         // Into the sound being edited when it is chosen, wherever that is by then.

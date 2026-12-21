@@ -47,6 +47,21 @@ PluginRatings::Rating PluginRatings::of (const PluginDescription& d) const
     return it != state->all.end() ? it->second : Rating {};
 }
 
+double PluginRatings::score (Rating r, double mean)
+{
+    constexpr double weight = 3.0;      // ratings' worth of "average plugin" each one starts with
+    return r.count > 0 ? (weight * mean + r.stars * r.count) / (weight + r.count) : mean;
+}
+
+double PluginRatings::mean() const
+{
+    double sum = 0.0; int n = 0;
+    for (const auto& [k, r] : state->all) { sum += r.stars * r.count; n += r.count; }
+    return n > 0 ? sum / n : 3.5;
+}
+
+double PluginRatings::score (const PluginDescription& d) const { return score (of (d), mean()); }
+
 int PluginRatings::mine (const PluginDescription& d) const
 {
     const auto it = state->mine.find (keyOf (formatOf (d), d.name));

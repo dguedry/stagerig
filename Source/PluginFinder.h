@@ -66,6 +66,10 @@ public:
     std::function<juce::String (const juce::PluginDescription&)> ratingText;
     /** Rate the plugin: a menu of 1 to 5 beside `target`. Rate... or a right click on a line. */
     std::function<void (const juce::PluginDescription&, juce::Component* target)> rate;
+    /** For Best rated: a plugin's place, higher first (PluginRatings::score), and how many rated it. */
+    std::function<std::pair<double, int> (const juce::PluginDescription&)> ratingScore;
+    /** Best rated was switched on or off (kept in the settings). */
+    std::function<void (bool)> sortChanged;
 
     PluginFinder (juce::Array<juce::PluginDescription> plugins, const juce::StringArray& starredKeys, PluginIcons* iconsToUse, bool instruments)
         : types (std::move (plugins)), icons (iconsToUse)
@@ -83,6 +87,13 @@ public:
         favBtn.setColour (juce::TextButton::buttonOnColourId, theme::amber.withAlpha (0.35f));
         favBtn.setTooltip ("Only your favorite plugins. Click the star at the end of a line (or press Ctrl+D) to make it one: favorites head the Add menus");
         favBtn.onClick = [this] { filter(); };
+
+        addAndMakeVisible (bestBtn);
+        bestBtn.setClickingTogglesState (true);
+        bestBtn.setColour (juce::TextButton::buttonOnColourId, theme::amber.withAlpha (0.35f));
+        bestBtn.setTooltip ("The best rated first, by what players gave them in StageRig and VST Environment: "
+                            "a plugin rated by many counts for more than one rated once. Again: by name");
+        bestBtn.onClick = [this] { if (sortChanged) sortChanged (bestBtn.getToggleState()); filter(); };
 
         addAndMakeVisible (list);
         list.setModel (this);
@@ -118,6 +129,8 @@ public:
         auto top = r.removeFromTop (28);
         favBtn.setBounds (top.removeFromRight (94));
         top.removeFromRight (6);
+        bestBtn.setBounds (top.removeFromRight (100));
+        top.removeFromRight (6);
         search.setBounds (top);
         r.removeFromTop (6);
         auto bottom = r.removeFromBottom (30);
@@ -138,6 +151,8 @@ public:
     }
     void setSearch (const juce::String& t) { search.setText (t, false); filter(); }
     void showFavoritesOnly (bool only) { favBtn.setToggleState (only, juce::sendNotificationSync); }
+    /** Best rated first (true), or as the search ranks them. */
+    void sortBestRated (bool on) { bestBtn.setToggleState (on, juce::dontSendNotification); filter(); }
     bool starred (int line) const { return line >= 0 && line < (int) shown.size() && stars[(size_t) shown[(size_t) line]]; }
 
     /** Stars a line's plugin, or puts its star out. */
@@ -249,6 +264,17 @@ private:
     void filter (int keep = -1)
     {
         shown = searchPlugins (types, search.getText());
+        if (bestBtn.getToggleState() && ratingScore)
+        {
+            // Stable: equal places keep the search's order (a name that starts with what was typed first)
+            std::vector<std::pair<double, int>> place;
+            for (const auto& d : types) place.push_back (ratingScore (d));
+            std::stable_sort (shown.begin(), shown.end(), [&] (int a, int b)
+            {
+                const auto& x = place[(size_t) a]; const auto& y = place[(size_t) b];
+                return x.first != y.first ? x.first > y.first : x.second > y.second;
+            });
+        }
         const bool favorites = favBtn.getToggleState();
         if (favorites) shown.erase (std::remove_if (shown.begin(), shown.end(), [this] (int i) { return ! stars[(size_t) i]; }), shown.end());
         list.updateContent();
@@ -275,6 +301,7 @@ private:
     juce::ListBox list;
     juce::Label hint;
     juce::TextButton favBtn { "Favorites" };
+    juce::TextButton bestBtn { "Best rated" };
     juce::TextButton addBtn { "Add" };
     juce::TextButton rateBtn { "Rate..." };
 };
