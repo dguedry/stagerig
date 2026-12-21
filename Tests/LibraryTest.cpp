@@ -272,6 +272,9 @@ int main()
             PluginDescription unrated, unrated2; unrated.name = "Nobody A"; unrated.pluginFormatName = "VST3"; unrated2 = unrated; unrated2.name = "Nobody B";
             const auto order = r.bestFirst ({ vst2, unrated, vst3, unrated2 });
             CHECK (order == std::vector<int> ({ 2, 1, 3, 0 }));
+            // The Add menus' Best rated: only the well rated, best first; nobody rated, or rated poorly, left out
+            CHECK (r.bestRated ({ vst2, unrated, vst3, unrated2 }) == std::vector<int> ({ 2 }));
+            CHECK (r.bestRated ({ vst2, unrated }).empty());
             bool said = false; String why;
             r.rate (vst3, 4, "not an id", "0.1.203", [&] (const String& e) { said = true; why = e; });
             CHECK (said && why.contains ("update check"));          // nothing sent without the update check's number

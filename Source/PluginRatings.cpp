@@ -62,6 +62,21 @@ double PluginRatings::mean() const
 
 double PluginRatings::score (const PluginDescription& d) const { return score (of (d), mean()); }
 
+std::vector<int> PluginRatings::bestRated (const Array<PluginDescription>& types, int most) const
+{
+    constexpr double good = 3.5;
+    const double m = mean();
+    std::vector<int> out;
+    for (int i : bestFirst (types))
+    {
+        const auto r = of (types[i]);
+        if (r.count <= 0 || score (r, m) < good) break;        // best first: the rest are not better
+        out.push_back (i);
+        if ((int) out.size() >= most) break;
+    }
+    return out;
+}
+
 std::vector<int> PluginRatings::bestFirst (const Array<PluginDescription>& types) const
 {
     const double m = mean();

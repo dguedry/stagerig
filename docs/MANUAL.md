@@ -637,7 +637,8 @@ click on its heading puts the best rated first. Ratings are shared through the
 StageRig library, together with those given in VST Environment, one per
 computer and without your name; take yours back the same way. How players rate
 a plugin shows on its line here (*rated 4.3/5*) and after its name in the Add
-menus. **Best rated**, beside the search box, puts the best rated first: a
+menus; a long Add menu also lists up to eight of the best rated near its top,
+under **Best rated by players** (3.5 or better, counting how many rated them). **Best rated**, beside the search box, puts the best rated first: a
 plugin rated well by many players comes before one rated once, and one nobody
 has rated sits in the middle, above those many found poor. Ratings go with the update check (Options ▸ StageRig): the library
 takes them only from computers it has heard from, and StageRig fetches

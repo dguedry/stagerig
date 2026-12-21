@@ -47,6 +47,9 @@ public:
     double mean() const;
     /** Indexes into `types`, best rated first (score, then how many rated it); equal ones keep their order. */
     std::vector<int> bestFirst (const juce::Array<juce::PluginDescription>& types) const;
+    /** The Add menus' "Best rated": at most `most` of `types` that players rate well (3.5 of 5 or
+        better once weighted by how many rated them), best first. Empty when none is. */
+    std::vector<int> bestRated (const juce::Array<juce::PluginDescription>& types, int most = 8) const;
 
     /** This computer's own: 1 to 5, 0 for none. */
     int mine (const juce::PluginDescription&) const;

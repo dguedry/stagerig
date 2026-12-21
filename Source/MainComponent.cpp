@@ -1018,6 +1018,16 @@ static void addPluginsToMenu (PopupMenu& menu, const Array<PluginDescription>& t
             menu.addSeparator();
         }
     }
+    /* What players rate best, next: a short list, best first, for a menu long enough to need it.
+       The makers' menus below stay by name, where a plugin is looked for by its name. */
+    if (menuRatings != nullptr && types.size() > 12)
+        if (const auto best = menuRatings->bestRated (types); ! best.empty())
+        {
+            menu.addSectionHeader ("Best rated by players");
+            for (int i : best)
+                menu.addItem (idBase + i, pluginMenuText (types[i]), true, false, icons.get (types[i], 32));
+            menu.addSeparator();
+        }
     StringArray makers;
     for (auto& d : types) makers.addIfNotAlreadyThere (d.manufacturerName.isNotEmpty() ? d.manufacturerName : "Other");
     makers.sortNatural();
