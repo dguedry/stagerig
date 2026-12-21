@@ -4886,6 +4886,15 @@ static void testGmSounds (PluginHost& host, PropertiesFile& settings)
 
     auto level = [&] (int input, int note)
     {
+        /* As a running audio device would: a block just before the key. JUCE's collector
+           keeps for the next block at most 32 blocks' worth of what came since the last
+           one, and these keys carry no time of their own: with no block since the input
+           was made, a soundfont slower to load than that (a cold disk) left the first
+           key out, and the bass came out silent now and then. */
+        {
+            AudioBuffer<float> warm (2, kBlock);
+            for (int b = 0; b < 2; ++b) { warm.clear(); engine.renderBlockForTesting (nullptr, 0, warm.getArrayOfWritePointers(), 2, kBlock); }
+        }
         engine.receiveFromKeyboard (input, MidiMessage::noteOn (1, note, (uint8) 110));
         AudioBuffer<float> out (2, kBlock);
         double sum = 0.0; int count = 0;
