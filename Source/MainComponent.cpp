@@ -991,6 +991,18 @@ private:
 //==============================================================================
 /** "Add instrument/effect" menu: grouped by manufacturer like KnownPluginList::addToMenu,
     but every entry carries the plugin's icon. Item ids are idBase + index into `types`. */
+/* Everyone's ratings (PluginRatings), for the Add menus: set while the main window is. */
+static const PluginRatings* menuRatings = nullptr;
+
+/** A plugin's line in an Add menu: its name, its format, and how players rate it. */
+static String pluginMenuText (const PluginDescription& d)
+{
+    String t = d.name + "  [" + d.pluginFormatName + "]";
+    if (menuRatings != nullptr)
+        if (const auto r = PluginRatings::shortText (menuRatings->of (d)); r.isNotEmpty()) t << "  " << r;
+    return t;
+}
+
 static void addPluginsToMenu (PopupMenu& menu, const Array<PluginDescription>& types, PluginIcons& icons, int idBase = 1, const StringArray& starred = {})
 {
     // The ones starred in Find a plugin, first: by name, with no maker's menu to open.
@@ -1002,7 +1014,7 @@ static void addPluginsToMenu (PopupMenu& menu, const Array<PluginDescription>& t
         {
             menu.addSectionHeader ("Favorites");
             for (int i : favorites)
-                menu.addItem (idBase + i, types[i].name + "  [" + types[i].pluginFormatName + "]", true, false, icons.get (types[i], 32));
+                menu.addItem (idBase + i, pluginMenuText (types[i]), true, false, icons.get (types[i], 32));
             menu.addSeparator();
         }
     }
@@ -1016,7 +1028,7 @@ static void addPluginsToMenu (PopupMenu& menu, const Array<PluginDescription>& t
             if ((types[i].manufacturerName.isNotEmpty() ? types[i].manufacturerName : "Other") == maker) order.add (i);
         std::sort (order.begin(), order.end(), [&] (int a, int b) { return types[a].name.compareNatural (types[b].name) < 0; });
         for (int i : order)
-            target.addItem (idBase + i, types[i].name + "  [" + types[i].pluginFormatName + "]", true, false, icons.get (types[i], 32));
+            target.addItem (idBase + i, pluginMenuText (types[i]), true, false, icons.get (types[i], 32));
     };
     if (makers.size() == 1) { addItems (menu, makers[0]); return; }
     for (auto& m : makers)
@@ -4706,6 +4718,8 @@ bool MainComponent::looksLikeAraPlugin (const PluginDescription& d)
 
 MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialSetup) : engine (e), settings (s)
 {
+    pluginRatings = std::make_unique<PluginRatings> (settings.getFile().getParentDirectory().getChildFile ("Plugin ratings.json"));
+    menuRatings = pluginRatings.get();
     inputsPanel   = std::make_unique<InputsPanel> (engine, *this);
     programsPanel = std::make_unique<ProgramsPanel> (engine, *this);
     slotsPanel    = std::make_unique<SlotsPanel> (engine, *this);
@@ -5423,6 +5437,7 @@ void MainComponent::updatePressed()
 
 MainComponent::~MainComponent()
 {
+    menuRatings = nullptr;
     // Their windows hold on to the hub: they go first. Then the keyboards are put back as they were, while the engine is still here.
     for (auto& w : controllerWindows)
         if (w != nullptr) delete w.getComponent();
@@ -5882,6 +5897,8 @@ void MainComponent::showPluginFinder (bool instruments, int address, int program
     auto* finder = new PluginFinder (types, favoriteSounds (settings, pluginFavorites), &engine.getPluginHost().getIcons(), instruments);
     auto sp = Component::SafePointer<MainComponent> (this);
     finder->favorite = [sp] (const PluginDescription& d, bool on) { if (sp != nullptr) setFavoriteSound (sp->settings, pluginFavorites, pluginFavoriteKey (d), on); };
+    finder->ratingText = [sp] (const PluginDescription& d) { return sp != nullptr ? PluginRatings::shortText (sp->pluginRatings->of (d)) : String(); };
+    finder->rate = [sp] (const PluginDescription& d, Component* target) { if (sp != nullptr) sp->showRateMenu (d, target); };
     if (instruments)
     {
         // Into the sound being edited when it is chosen, wherever that is by then.
@@ -6320,6 +6337,8 @@ void MainComponent::timerCallback()
     if (! allWetWaiting.empty()) setWaitingAllWet();
     PluginView::dropDeadSessions();      // a mirrored window that was closed ends its session
     checkForUpdates();                    // once a day, when the player said yes
+    if (UpdateCheck::isOn (settings) && Time::getMillisecondCounterHiRes() - startedAt > 20000.0)
+        pluginRatings->refresh (runningVersion());   // everyone's ratings, every few hours (nothing is sent but StageRig's version)
     checkForSounds();                     // new sounds in StageRig Sounds, once a run and daily after
     readNewPluginSounds();                // a plugin installed or updated: its own sounds, in the background
     if (const auto w = whereText(); w != whereLabel.getText()) whereLabel.setText (w, dontSendNotification);
@@ -9626,9 +9645,41 @@ void MainComponent::printProgramMap()
     showStatus ("Sound map opened in your browser — print it from there (Ctrl+P).");
 }
 
+void MainComponent::showRateMenu (const PluginDescription& d, Component* target)
+{
+    if (! PluginRatings::canRate (d)) { showStatus ("StageRig's own players are not rated: only VST, VST3, CLAP and LV2 plugins."); return; }
+    const int mine = pluginRatings->mine (d);
+    PopupMenu m;
+    m.addSectionHeader ("How good is " + d.name + "?  " + PluginRatings::longText (pluginRatings->of (d)));
+    const char* const words[] = { "Poor", "Fair", "Good", "Very good", "Excellent" };
+    for (int n = 5; n >= 1; --n)
+        m.addItem (n, String (n) + " of 5: " + words[n - 1], true, n == mine);
+    if (mine > 0) { m.addSeparator(); m.addItem (100, "Take back my rating"); }
+    m.addSeparator();
+    m.addItem (-1, "Shared with other players, without your name (one rating per computer).", false);
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (target), [self = SafePointer<MainComponent> (this), d] (int r)
+    {
+        if (self == nullptr || r <= 0) return;
+        const int stars = r == 100 ? 0 : r;
+        if (! UpdateCheck::isOn (self->settings))
+        {
+            self->showStatus ("Ratings go with the update check, which tells the library this computer is real. Turn it on under Options > StageRig, then rate.");
+            return;
+        }
+        self->pluginRatings->rate (d, stars, self->settings.getValue ("installId"), runningVersion(), [self, d, stars] (const String& error)
+        {
+            if (self == nullptr) return;
+            if (error.isNotEmpty()) { self->showStatus ("Could not rate " + d.name + ": " + error); return; }
+            self->showStatus (stars == 0 ? "Your rating of " + d.name + " is taken back."
+                                         : "Thanks: you rated " + d.name + " " + String (stars) + " of 5. " + PluginRatings::longText (self->pluginRatings->of (d)) + ".");
+        });
+    });
+}
+
 void MainComponent::showPluginManager()
 {
     auto* content = new PluginManagerComponent (engine.getPluginHost(), [this] (const String& s) { showStatus (s); });
+    content->rate = [self = SafePointer<MainComponent> (this)] (const PluginDescription& d, Component* target) { if (self != nullptr) self->showRateMenu (d, target); };
     content->setSize (1080, 600);
     perf::theme::launchDialog (content, "Plugins", 0, 0);
 }

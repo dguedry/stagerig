@@ -13,6 +13,7 @@
 #include "Surfaces.h"
 #include "SoundsPacks.h"
 #include "SoundIndex.h"
+#include "PluginRatings.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <map>
 #include <mutex>
@@ -232,6 +233,10 @@ private:
     void chooseHotspotAdapter (std::function<void (bool)> done);
     void startHotspot();
     void showPluginManager();
+    /* Ratings of plugins, 1 to 5, shared through the library (PluginRatings): shown in the
+       Add menus and Find a plugin, given from the Plugins window and Find a plugin. */
+    std::unique_ptr<PluginRatings> pluginRatings;
+    void showRateMenu (const juce::PluginDescription&, juce::Component* target);
 
     // Updates: a quiet button in the status bar when a newer StageRig is out (UpdateCheck).
     void checkForUpdates();

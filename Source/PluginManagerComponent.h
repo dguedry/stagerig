@@ -19,6 +19,9 @@ class PluginManagerComponent : public juce::Component,
                                private juce::Timer
 {
 public:
+    /** Rate a plugin, 1 to 5 (MainComponent::showRateMenu): the Rate... button, for the line selected. */
+    std::function<void (const juce::PluginDescription&, juce::Component* target)> rate;
+
     PluginManagerComponent (PluginHost& h, std::function<void (const juce::String&)> statusCallback = {})
         : host (h), onStatus (std::move (statusCallback)),
           list (h.getFormatManager(), h.getKnownPlugins(), h.getDeadMansPedalFile(), &h.getSettings(), true)
@@ -54,6 +57,10 @@ public:
         addAndMakeVisible (removeBtn);
         removeBtn.setTooltip ("Remove the selected plugin: it stays off, out of later scans too. Or switch back on one of the switched-off ones listed below");
         removeBtn.onClick = [this] { removeSelected(); };
+
+        addAndMakeVisible (rateBtn);
+        rateBtn.setTooltip ("Rate the selected plugin, 1 to 5, for other players: shared without your name, shown in the Add menus");
+        rateBtn.onClick = [this] { rateSelected(); };
 
         addAndMakeVisible (clearBtn);
         clearBtn.setTooltip ("Forget every plugin, including the ones switched off after hanging");
@@ -92,7 +99,8 @@ public:
         folderBtn.setBounds (buttons.removeFromLeft (120)); buttons.removeFromLeft (6);
         vstenvBtn.setBounds (buttons.removeFromLeft (190)); buttons.removeFromLeft (18);
         clearBtn.setBounds (buttons.removeFromRight (90)); buttons.removeFromRight (6);
-        removeBtn.setBounds (buttons.removeFromRight (130));
+        removeBtn.setBounds (buttons.removeFromRight (130)); buttons.removeFromRight (6);
+        rateBtn.setBounds (buttons.removeFromRight (80));
 
         cancelBtn.setBounds (bottom.removeFromRight (90)); bottom.removeFromRight (6);
         progress.setBounds (bottom.removeFromLeft (220)); bottom.removeFromLeft (8);
@@ -153,6 +161,14 @@ private:
                 queue.push_back ({ format, juce::FileSearchPath (folder.getFullPathName()) });
             startNext();
         });
+    }
+
+    void rateSelected()
+    {
+        const int row = list.getTableListBox().getSelectedRow();
+        const auto types = host.getKnownPlugins().getTypes();
+        if (row < 0 || row >= types.size()) { status ("Select a plugin in the list first."); return; }
+        if (rate) rate (types[row], &rateBtn);
     }
 
     void removeSelected()
@@ -248,6 +264,7 @@ private:
     juce::OwnedArray<juce::TextButton> scanButtons;
     juce::TextButton folderBtn { "Scan folder..." }, removeBtn { "Remove selected" }, clearBtn { "Clear list" }, cancelBtn { "Cancel" };
     juce::TextButton vstenvBtn { "Windows plugins (vstenv)..." };
+    juce::TextButton rateBtn { "Rate..." };
     double progressValue = 0.0;
     juce::ProgressBar progress { progressValue };
     juce::Label statusLabel;

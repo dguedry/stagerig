@@ -171,6 +171,7 @@ target_sources(StageRig PRIVATE
     Source/Surfaces.cpp
     Source/ControllerWindows.cpp
     Source/UpdateCheck.cpp
+    Source/PluginRatings.cpp
     Source/MainComponent.cpp)
 
 target_include_directories(StageRig PRIVATE Source)
@@ -366,7 +367,7 @@ target_link_libraries(ModelTest PRIVATE
 add_test(NAME ModelTest COMMAND ModelTest)
 
 juce_add_console_app(LibraryTest PRODUCT_NAME "LibraryTest")
-target_sources(LibraryTest PRIVATE Tests/LibraryTest.cpp Source/Library.cpp Source/UpdateCheck.cpp Source/SoundsPacks.cpp Source/PluginId.cpp Source/PluginInstall.cpp Source/ClapPluginFormat.cpp Source/Charts.cpp Source/Model.cpp Source/ControlMaps.cpp Source/MappingSuggestions.cpp Source/QrCode.cpp)
+target_sources(LibraryTest PRIVATE Tests/LibraryTest.cpp Source/Library.cpp Source/UpdateCheck.cpp Source/PluginRatings.cpp Source/SoundsPacks.cpp Source/PluginId.cpp Source/PluginInstall.cpp Source/ClapPluginFormat.cpp Source/Charts.cpp Source/Model.cpp Source/ControlMaps.cpp Source/MappingSuggestions.cpp Source/QrCode.cpp)
 target_include_directories(LibraryTest PRIVATE Source)
 target_compile_definitions(LibraryTest PRIVATE
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=1 JUCE_LOAD_CURL_SYMBOLS_LAZILY=1 JUCE_MODAL_LOOPS_PERMITTED=1

@@ -10,6 +10,7 @@
 #include "OpenOutside.h"
 #include "PluginInstall.h"
 #include "UpdateCheck.h"
+#include "PluginRatings.h"
 #include "SoundsPacks.h"
 #include <cstdio>
 
@@ -245,6 +246,29 @@ int main()
     CHECK (UpdateCheck::isNewer ("0.1.101", "0.1.100") && UpdateCheck::isNewer ("0.1.100", "0.1.99") && UpdateCheck::isNewer ("v0.2", "0.1.115"));
     CHECK (! UpdateCheck::isNewer ("0.1.100", "0.1.100") && ! UpdateCheck::isNewer ("0.1.99", "0.1.100") && ! UpdateCheck::isNewer ("nightly", "0.1.100"));
 
+    // --- plugin ratings: formats, texts, the saved copy --------------------------------------
+    {
+        PluginDescription vst3, vst2, own;
+        vst3.name = "Surge XT"; vst3.pluginFormatName = "VST3";
+        vst2.name = "Old Delay"; vst2.pluginFormatName = "VST";
+        own.name = "Grand Piano"; own.pluginFormatName = "Sampler";
+        CHECK (PluginRatings::formatOf (vst3) == "VST3" && PluginRatings::formatOf (vst2) == "VST2" && ! PluginRatings::canRate (own));
+        CHECK (PluginRatings::shortText ({ 4.25, 3 }) == "4.3/5" || PluginRatings::shortText ({ 4.25, 3 }) == "4.2/5");
+        CHECK (PluginRatings::shortText ({}) .isEmpty());
+        CHECK (PluginRatings::longText ({ 4.0, 1 }) == "Rated 4.0 of 5 by 1 player" && PluginRatings::longText ({ 3.5, 2 }) == "Rated 3.5 of 5 by 2 players");
+        const auto file = dir.getFile().getChildFile ("Plugin ratings.json");
+        {
+            PluginRatings r (file);
+            CHECK (r.of (vst3).count == 0 && r.mine (vst3) == 0);
+            r.setTable (JSON::parse (R"({"ratings":[{"format":"VST3","name":"surge xt","stars":4.5,"ratings":2},{"format":"VST2","name":"Old Delay","stars":2,"ratings":1}]})"), 123);
+            CHECK (r.of (vst3).count == 2 && r.of (vst3).stars == 4.5 && r.of (vst2).count == 1);
+            CHECK (r.of (own).count == 0);
+            bool said = false; String why;
+            r.rate (vst3, 4, "not an id", "0.1.203", [&] (const String& e) { said = true; why = e; });
+            CHECK (said && why.contains ("update check"));          // nothing sent without the update check's number
+        }
+    }
+
     // --- the whole round, against a Worker running here -----------------------------------
     const bool emulator = SystemStats::getEnvironmentVariable ("STAGERIG_LIBRARY_EMULATOR", "").isNotEmpty();
     if (emulator)
@@ -264,6 +288,38 @@ int main()
             UpdateCheck::fetchLatest ("0.1.115", Uuid().toString(), latest, page, host + "/v1/latest", "pianos,orchestra");
             CHECK (latest.isNotEmpty() && latest.containsOnly ("0123456789.") && page.startsWith ("https://github.com/"));
             std::printf ("LibraryTest: the update check says the newest is %s (%s)\n", latest.toRawUTF8(), page.toRawUTF8());
+        }
+        {
+            // Ratings: refused before this computer checked in, taken after, averaged, taken back.
+            PluginDescription d;
+            d.name = "LibraryTest Synth " + String (Time::currentTimeMillis() % 100000); d.pluginFormatName = "VST3"; d.manufacturerName = "Test Maker";
+            PluginRatings r (dir.getFile().getChildFile ("Ratings round.json"));
+            r.server = host + "/v1/ratings";
+            auto rate = [&] (const String& id, int stars)
+            {
+                bool done = false; String error;
+                r.rate (d, stars, id, "0.1.203", [&] (const String& e) { error = e; done = true; });
+                pumpUntil ([&] { return done; }, 15000);
+                return done ? error : String ("no answer");
+            };
+            const auto unknown = Uuid().toString();
+            CHECK (rate (unknown, 5).contains ("does not know this computer"));
+            const auto a = Uuid().toString(), b = Uuid().toString();
+            String latest, page;
+            UpdateCheck::fetchLatest ("0.1.203", a, latest, page, host + "/v1/latest");
+            UpdateCheck::fetchLatest ("0.1.203", b, latest, page, host + "/v1/latest");
+            CHECK (rate (a, 5).isEmpty() && r.mine (d) == 5 && r.of (d).count == 1);
+            CHECK (rate (b, 2).isEmpty() && r.of (d).count == 2 && r.of (d).stars == 3.5);
+            CHECK (rate (b, 4).isEmpty() && r.of (d).count == 2 && r.of (d).stars == 4.5);   // changed, not added
+            CHECK (rate (b, 0).isEmpty() && r.of (d).count == 1 && r.mine (d) == 0);
+            bool changed = false;
+            r.onChange = [&] { changed = true; };
+            r.refresh ("0.1.203", true);
+            pumpUntil ([&] { return changed; }, 15000);
+            CHECK (changed && r.of (d).count == 1 && r.of (d).stars == 5.0);
+            PluginRatings again (dir.getFile().getChildFile ("Ratings round.json"));
+            CHECK (again.of (d).count == 1 && again.mine (d) == 0);                // kept for menus with no network
+            CHECK (rate (a, 0).isEmpty());                                        // the library keeps no test rating
         }
         PropertiesFile::Options o;
         o.applicationName = "LibraryTest"; o.filenameSuffix = "settings"; o.folderName = dir.getFile().getFullPathName();

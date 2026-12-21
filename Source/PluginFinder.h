@@ -62,6 +62,10 @@ public:
     std::function<void (const juce::PluginDescription&)> add;
     /** A plugin was starred (true) or no longer is. */
     std::function<void (const juce::PluginDescription&, bool)> favorite;
+    /** How players rate a plugin ("4.3/5", or "" for none yet), shown on its line (PluginRatings). */
+    std::function<juce::String (const juce::PluginDescription&)> ratingText;
+    /** Rate the plugin: a menu of 1 to 5 beside `target`. Rate... or a right click on a line. */
+    std::function<void (const juce::PluginDescription&, juce::Component* target)> rate;
 
     PluginFinder (juce::Array<juce::PluginDescription> plugins, const juce::StringArray& starredKeys, PluginIcons* iconsToUse, bool instruments)
         : types (std::move (plugins)), icons (iconsToUse)
@@ -86,6 +90,10 @@ public:
         list.setWantsKeyboardFocus (false);
         list.setMouseClickGrabsKeyboardFocus (false);
         list.setColour (juce::ListBox::backgroundColourId, theme::bgDark);
+
+        addAndMakeVisible (rateBtn);
+        rateBtn.setTooltip ("Rate the plugin chosen, 1 to 5, for other players (a right click on a line does too)");
+        rateBtn.onClick = [this] { rateChosen (&rateBtn); };
 
         addAndMakeVisible (addBtn);
         addBtn.setButtonText (instruments ? "Add to this sound" : "Add this effect");
@@ -114,6 +122,8 @@ public:
         r.removeFromTop (6);
         auto bottom = r.removeFromBottom (30);
         addBtn.setBounds (bottom.removeFromRight (200));
+        bottom.removeFromRight (6);
+        rateBtn.setBounds (bottom.removeFromRight (90));
         r.removeFromBottom (4);
         hint.setBounds (r.removeFromBottom (34));
         list.setBounds (r);
@@ -169,6 +179,15 @@ public:
         return false;
     }
 
+    /** Rates the line chosen, or the first when none is. */
+    void rateChosen (juce::Component* target)
+    {
+        int row = list.getSelectedRow();
+        if (row < 0 && ! shown.empty()) row = 0;
+        if (row < 0 || row >= (int) shown.size() || ! rate) return;
+        rate (types.getReference (shown[(size_t) row]), target);
+    }
+
     /** Adds the line chosen, or the first when none is. */
     void addChosen()
     {
@@ -209,6 +228,8 @@ private:
         if (d.manufacturerName.isNotEmpty()) second.add (d.manufacturerName);
         second.add (d.pluginFormatName);
         if (d.category.isNotEmpty()) second.add (d.category.replace ("|", ", "));
+        if (ratingText)
+            if (const auto r = ratingText (d); r.isNotEmpty()) second.add ("rated " + r);
         g.drawText (second.joinIntoString ("  -  "), x, 19, w - x - 10, 14, juce::Justification::centredLeft);
     }
 
@@ -216,6 +237,11 @@ private:
     void listBoxItemClicked (int row, const juce::MouseEvent& e) override
     {
         if (onStar (row, e) && ! e.mods.isPopupMenu()) toggleFavorite (row);
+        else if (e.mods.isPopupMenu() && rate && row >= 0 && row < (int) shown.size())
+        {
+            list.selectRow (row);
+            rate (types.getReference (shown[(size_t) row]), &rateBtn);
+        }
         if (! search.hasKeyboardFocus (false)) search.grabKeyboardFocus();
     }
     void returnKeyPressed (int) override { addChosen(); }
@@ -238,7 +264,7 @@ private:
             return;
         }
         hint.setText (juce::String ((int) shown.size()) + " of " + juce::String (types.size()) + " plugins. Return or a double click adds the one chosen.\n"
-                      "A star makes a plugin a favorite: favorites come first in the Add menus.", juce::dontSendNotification);
+                      "A star makes a plugin a favorite: favorites come first in the Add menus. Rate... (or a right click) rates one for other players.", juce::dontSendNotification);
     }
 
     juce::Array<juce::PluginDescription> types;
@@ -250,6 +276,7 @@ private:
     juce::Label hint;
     juce::TextButton favBtn { "Favorites" };
     juce::TextButton addBtn { "Add" };
+    juce::TextButton rateBtn { "Rate..." };
 };
 
 } // namespace perf
