@@ -4501,7 +4501,8 @@ static void testVoiceEffects()
         CHECK (rmsDb (mix, 0, (int) (esr * 0.25)) < rmsDb (mix, from, len) - 20.0);       // no chord yet: the vocoder silent
         // The guitar quiet: the chord let go, the vocoder silent again
         CHECK (engine.chordHeard (gtrIn).isEmpty());
-        CHECK (rmsDb (mix, gn - 4 * kBlock, 4 * kBlock) < rmsDb (mix, from, len) - 15.0);        // fading: it was let go a moment before the end
+        // The end of what was played: whole blocks, so short of gn unless the rate divides evenly (44.1 kHz does not)
+        CHECK (rmsDb (mix, (int) mix.size() - 4 * kBlock, 4 * kBlock) < rmsDb (mix, from, len) - 15.0);        // fading: it was let go a moment before the end
         // The guitar's input taken away: the microphone follows nothing, and nothing is left hanging
         engine.removeInput (gtrIn);
         play (4);
