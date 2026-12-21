@@ -33,6 +33,41 @@ std::vector<int> gmKitPrograms()
     return all;
 }
 
+/* The kind each instrument is listed under, by program: mostly its family's,
+   with the ones a family holds that a player would look for elsewhere (the
+   accordion with the organs is not where it is looked for; timpani are drums). */
+static String gmKind (int p)
+{
+    if (p < 8)    return "Pianos & Keys";
+    if (p < 16)   return "Mallets & Bells";
+    if (p < 21)   return "Organs";
+    if (p < 24)   return "Other";                       // accordions, harmonica
+    if (p < 32)   return "Guitars";
+    if (p < 40)   return "Bass";
+    if (p == 47)  return "Drums & Percussion";          // timpani
+    if (p < 52)   return "Strings";
+    if (p < 55)   return "Voices";                      // choir aahs, voice oohs, synth voice
+    if (p == 55)  return "Other";                       // orchestra hit
+    if (p < 64)   return "Brass";
+    if (p < 80)   return "Woodwinds";                   // reeds and pipes
+    if (p < 104)  return "Synths";                      // leads, pads, effects
+    if (p < 108)  return "Guitars";                     // sitar, banjo, shamisen, koto
+    if (p == 108) return "Mallets & Bells";             // kalimba
+    if (p == 109 || p == 111) return "Woodwinds";       // bagpipe, shanai
+    if (p == 110) return "Strings";                     // fiddle
+    if (p == 112) return "Mallets & Bells";             // tinkle bell
+    if (p < 120)  return "Drums & Percussion";
+    return "Other";                                     // sound effects
+}
+
+std::vector<GmSound> gmSounds()
+{
+    std::vector<GmSound> all;
+    for (int p = 0; p < 128; ++p) all.push_back ({ "GM " + String (GmSynth::programName (p)), gmKind (p), p });
+    for (int k : gmKitPrograms()) all.push_back ({ "GM " + gmKitName (k), "Drums & Percussion", 1000 + k });
+    return all;
+}
+
 String gmSlotSoundName (const SlotDef& def)
 {
     /* The instrument channels speak for it; the kit on channel 10 only when

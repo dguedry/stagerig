@@ -55,8 +55,9 @@ namespace SoundIndex
         first (the version the makers' sounds are made for), then CLAP, LV2, the rest. */
     std::vector<juce::PluginDescription> pluginsToIndex (const juce::Array<juce::PluginDescription>& known);
 
-    /** Ready sounds and sampled instruments. Message thread. */
-    std::vector<FoundSound> readyAndSampled (const juce::File& settingsFolder, PluginHost&);
+    /** Ready sounds, sampled instruments and the General MIDI player's sounds
+        (`gmSoundfont`: the rig's chosen one, if any, named beside them). Message thread. */
+    std::vector<FoundSound> readyAndSampled (const juce::File& settingsFolder, PluginHost&, const juce::File& gmSoundfont = {});
 
     /** The makers' NKS sounds of each plugin (read already, in the background, by the library). Message thread. */
     std::vector<FoundSound> nksSounds (const std::vector<juce::PluginDescription>&, const ControlMapLibrary&);

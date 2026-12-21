@@ -814,6 +814,9 @@ public:
     /** The built-in General MIDI player: a multitimbral instrument, the
         file's (or its own mixer's) instrument on each channel. */
     bool addGmSlot (int inputIndex, int program);
+    /** A General MIDI player playing one sound (a GmSound's program): an
+        instrument on every channel but 10, or a kit, the keyboard's notes sent to channel 10. */
+    bool addGmSound (int inputIndex, int program, int gmProgram);
     /** The GM player's mixer for one channel: instrument, volume, pan, mute over the file's. */
     void setGmChannel (int inputIndex, int program, int slot, int channel, const SlotDef::GmChannel&);
     /** The soundfont one General MIDI player reads; File() for the rig's usual one. It is read again at once. */

@@ -14,6 +14,7 @@
 #include "ClapPluginFormat.h"
 #include "RemotePlugin.h"
 #include "GmSynth.h"
+#include "GmMixer.h"
 #include "SamplerPluginFormat.h"
 #include "SoundFiles.h"
 #include "SongFiles.h"
@@ -4807,6 +4808,72 @@ static void testControlSwaps (PluginHost& host, PropertiesFile& settings)
 /* OSC: songs, parts, sounds, knobs and the tempo by OSC message, what goes back
    (only what changed), a button's release ignored, and a real round trip over
    UDP on this computer. Needs no plugin. */
+static void testGmSounds (PluginHost& host, PropertiesFile& settings)
+{
+    std::printf ("--- General MIDI sounds as ready sounds, GeneralUser GS first\n");
+    // Every instrument and kit, once each, under a kind the Ready sound menu has
+    const auto all = gmSounds();
+    CHECK (all.size() == 128 + gmKitPrograms().size());
+    std::set<String> names;
+    for (const auto& g : all) { names.insert (g.name); CHECK (SfzSynth::categories().contains (g.kind)); }
+    CHECK (names.size() == all.size());
+    auto kindOf = [&] (int p) { for (const auto& g : all) if (g.program == p) return g.kind; return String(); };
+    CHECK (kindOf (0) == "Pianos & Keys" && kindOf (35) == "Bass" && kindOf (47) == "Drums & Percussion" && kindOf (52) == "Voices"
+           && kindOf (56) == "Brass" && kindOf (73) == "Woodwinds" && kindOf (81) == "Synths" && kindOf (1025) == "Drums & Percussion");
+
+    /* The pack's GeneralUser GS before the distribution's soundfont, and a
+       chosen one before both. STAGERIG_TEST_SOUNDFONT: a soundfont to put in
+       the pack's folder of this (scratch) home for the check. */
+    const auto packFile = GmSynth::packSoundfontFolders()[0].getChildFile (GmSynth::packDefault);
+    if (const char* src = std::getenv ("STAGERIG_TEST_SOUNDFONT"); src != nullptr && *src != 0 && ! packFile.existsAsFile())
+    {
+        packFile.getParentDirectory().createDirectory();
+        File (src).copyFileTo (packFile);
+    }
+    if (! packFile.existsAsFile()) std::printf ("     SKIP the pack's soundfont: set STAGERIG_TEST_SOUNDFONT\n");
+    else
+    {
+        CHECK (GmSynth::findSoundfont() == packFile);
+        CHECK (GmSynth::installedSoundfonts ({}).contains (packFile));
+        const auto chosen = packFile.getSiblingFile ("Chosen.sf2");
+        packFile.copyFileTo (chosen);
+        CHECK (GmSynth::findSoundfont (chosen) == chosen);
+        chosen.deleteFile();
+    }
+    if (! GmSynth::unavailableReason().isEmpty()) { std::printf ("     SKIP playing: %s\n", GmSynth::unavailableReason().toRawUTF8()); return; }
+    std::printf ("     soundfont: %s\n", GmSynth::findSoundfont().getFileName().toRawUTF8());
+
+    Engine engine (host, settings, /*startAudioDevice*/ false);
+    auto settle = [&engine] { pump (30); for (const auto t0 = Time::getMillisecondCounterHiRes(); engine.hasPendingLoads() && Time::getMillisecondCounterHiRes() - t0 < 60000.0;) pump (20); };
+    const int bass = engine.addInput ("Bass keys"), drums = engine.addInput ("Pads");
+    CHECK (engine.addGmSound (bass, 0, 33));                 // Electric Bass (finger)
+    CHECK (engine.addGmSound (drums, 0, 1000 + 25));         // TR-808 kit
+    settle();
+    const auto& bd = engine.getSetup().inputs[(size_t) bass].programs[0].slots.back();
+    const auto& dd = engine.getSetup().inputs[(size_t) drums].programs[0].slots.back();
+    CHECK (bd.isGm() && bd.gmChannels[0].program == 33 && bd.gmChannels[15].program == 33 && bd.gmChannels[9].program == -1 && bd.outChannel == 0);
+    CHECK (dd.isGm() && dd.gmChannels[9].program == 25 && dd.gmChannels[0].program == -1 && dd.outChannel == 10);
+
+    auto level = [&] (int input, int note)
+    {
+        engine.receiveFromKeyboard (input, MidiMessage::noteOn (1, note, (uint8) 110));
+        AudioBuffer<float> out (2, kBlock);
+        double sum = 0.0; int count = 0;
+        for (int b = 0; b < (int) (engine.getSampleRate() * 0.4) / kBlock; ++b)
+        {
+            out.clear();
+            engine.renderBlockForTesting (nullptr, 0, out.getArrayOfWritePointers(), 2, kBlock);
+            for (int i = 0; i < kBlock; ++i) { sum += out.getSample (0, i) * out.getSample (0, i); ++count; }
+        }
+        engine.receiveFromKeyboard (input, MidiMessage::noteOff (1, note));
+        for (int b = 0; b < 40; ++b) { out.clear(); engine.renderBlockForTesting (nullptr, 0, out.getArrayOfWritePointers(), 2, kBlock); }
+        return std::sqrt (sum / jmax (1, count));
+    };
+    const double bassLevel = level (bass, 40), kitLevel = level (drums, 36);
+    std::printf ("     GM Electric Bass (finger) %.4f, GM TR-808 kit %.4f\n", bassLevel, kitLevel);
+    CHECK (bassLevel > 0.005 && kitLevel > 0.005);
+}
+
 static void testOsc (PluginHost& host, PropertiesFile& settings)
 {
     std::printf ("--- OSC control\n");
@@ -4970,6 +5037,7 @@ int main()
             PluginHost h (st);
             testOsc (h, st);
             testControlSwaps (h, st);
+            testGmSounds (h, st);
             testSidechain (h, st);
         }
         dir.deleteRecursively();
@@ -5073,6 +5141,7 @@ int main()
     PluginHost host (settings);
     testOsc (host, settings);
     testControlSwaps (host, settings);
+    testGmSounds (host, settings);
     testSidechain (host, settings);
 
     // --- scan LV2 plugins and pick an instrument -------------------------------

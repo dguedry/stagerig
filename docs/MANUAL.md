@@ -940,7 +940,7 @@ chosen per sound).
   tracks*). A quick sound with nothing to install. **Presets... ▸ Soundfont**
   chooses the file those sounds come from, for this player alone: the rig's
   usual one (**Options ▸ Sounds and plugins ▸ Choose a soundfont...**), any other soundfont on the
-  computer, or a file you pick. So one sound can have FluidR3's piano and
+  computer, or a file you pick. So one sound can have GeneralUser's piano and
   another a drum kit from a different soundfont. Each different soundfont
   in use takes its own memory. Open the setup on a computer that lacks the
   file and the player uses the usual one, and says so.
@@ -2665,9 +2665,9 @@ demo.mid                                              [Edit notes...] [X]
 1. **A new file plays on the General MIDI player** with the instruments it
    asks for: drums on channel 10, bass, strings, whatever each channel's
    program change says. Nothing to set up. The player's sounds come from a
-   soundfont, a file of General MIDI sounds; the one your distribution
-   installs is fine, and **Options ▸ Sounds and plugins ▸ Choose a soundfont...**
-   swaps in another. Without a player or a soundfont the parts window says so,
+   soundfont, a file of General MIDI sounds: GeneralUser GS, which comes with
+   the free StageRig Plugins pack, or else the one your distribution installs.
+   **Options ▸ Sounds and plugins ▸ Choose a soundfont...** swaps in another. Without a player or a soundfont the parts window says so,
    and the parts can play on your own instruments meanwhile.
 2. **Click a part's sound to change it.** The menu offers: the General MIDI
    instrument the file asks for (the first entry); **Another General MIDI
@@ -4360,9 +4360,11 @@ problem, include the log and say what you were doing and when.
 | `<your setup>.charts/` beside it | The songs' charts and backing-track files, copied in when you add them, so the setup and its files travel together. An edited MIDI file keeps its first version here as `<name>.orig.mid`. |
 
 The General MIDI player is FluidSynth (*libfluidsynth3*, Fedora's
-*fluidsynth-libs*) with the soundfont your distribution installs
-(*fluid-soundfont-gm*); **Options ▸ Sounds and plugins ▸ Choose a soundfont...**
-chooses another, such as GeneralUser GS.
+*fluidsynth-libs*) with GeneralUser GS by S. Christian Collins, from the
+StageRig Plugins pack (its `Soundfonts` folder); without the pack, the soundfont
+your distribution installs (*fluid-soundfont-gm*).
+**Options ▸ Sounds and plugins ▸ Choose a soundfont...** chooses another, and
+that choice stays.
 
 To make a look of your own, put a text file in the `Looks` folder, named as
 it should appear under **Options ▸ StageRig ▸ Colours** (`Dusk.txt`), with a line for

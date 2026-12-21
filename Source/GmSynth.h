@@ -23,11 +23,16 @@ public:
 
     /** Is FluidSynth there to be loaded? */
     static bool isAvailable();
-    /** The soundfont to use: `preferred` if it exists, else the system's GM
-        soundfont (FluidR3_GM, then default-GM, then TimGM6mb). None found: empty. */
+    /** The soundfont to use: `preferred` if it exists, else GeneralUser GS from the
+        StageRig Plugins pack, else the system's GM soundfont (FluidR3_GM, then
+        default-GM, then TimGM6mb). None found: empty. */
     static juce::File findSoundfont (const juce::File& preferred = {});
-    /** Every soundfont on this computer, by name: the system's folders and
-        the "Soundfonts" folder beside the settings. */
+    /** The file name of the pack's soundfont, in packSoundfontFolders(). */
+    static constexpr const char* packDefault = "GeneralUser-GS.sf2";
+    /** Where the StageRig Plugins pack keeps soundfonts: the user's install, then the package's. */
+    static juce::Array<juce::File> packSoundfontFolders();
+    /** Every soundfont on this computer, by name: the system's folders, the
+        "Soundfonts" folder beside the settings, and the Plugins pack's. */
     static juce::Array<juce::File> installedSoundfonts (const juce::File& settingsFolder);
     /** Why there is no GM player, in words for the status line; empty when there is one. */
     static juce::String unavailableReason (const juce::File& preferred = {});

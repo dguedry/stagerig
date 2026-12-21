@@ -6345,6 +6345,22 @@ bool Engine::addGmSlot (int inputIndex, int program)
     return true;
 }
 
+bool Engine::addGmSound (int inputIndex, int program, int gmProgram)
+{
+    if (! addGmSlot (inputIndex, program)) return false;
+    const int slot = (int) setup.inputs[(size_t) inputIndex].programs[(size_t) program].slots.size() - 1;
+    const bool kit = gmProgram >= 1000;
+    if (kit) setSlotOutChannel (inputIndex, program, slot, 10);
+    for (int c = 1; c <= 16; ++c)
+    {
+        if (kit != (c == 10)) continue;
+        SlotDef::GmChannel gc;
+        gc.program = kit ? gmProgram - 1000 : gmProgram;
+        setGmChannel (inputIndex, program, slot, c, gc);
+    }
+    return true;
+}
+
 void Engine::setGmSlotSoundfont (int inputIndex, int program, int slotIndex, const File& f)
 {
     if (! validInput (inputIndex) || ! validProgram (program)) return;

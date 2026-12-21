@@ -147,6 +147,8 @@ public:
     void showPluginFinder (bool instruments, int address, int program, int slot);
     /** A sound from Find a sound into that program: a ready sound as Ready sound opens it, anything else as a new instrument playing it. */
     void addFoundSound (int input, int program, const struct FoundSound&);
+    /** A General MIDI player with one of its sounds (an instrument or a kit) added to this sound. */
+    void addGmSound (int input, int program, const struct GmSound&);
     /** Every sound StageRig can find for the plugin there: yours, its own programs, VST3 presets, the maker's. */
     /** Options > Sample libraries > Add a folder: a folder of SFZ instruments, read where it is. */
     void chooseSampleLibrary();

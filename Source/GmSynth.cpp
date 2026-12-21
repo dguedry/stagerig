@@ -72,9 +72,20 @@ namespace
 
 bool GmSynth::isAvailable() { return fluid().ok; }
 
+Array<File> GmSynth::packSoundfontFolders()
+{
+    // The StageRig Plugins pack's Soundfonts folder, in the user's install or the stagerig-sounds package's
+    const auto home = File::getSpecialLocation (File::userHomeDirectory);
+    return { home.getChildFile (".local/share/stagerig/StageRig Plugins/Soundfonts"),
+             File ("/usr/lib/stagerig/StageRig Plugins/Soundfonts") };
+}
+
 File GmSynth::findSoundfont (const File& preferred)
 {
     if (preferred.existsAsFile()) return preferred;
+    // GeneralUser GS from the Plugins pack: better made than the distributions' FluidR3, and a quarter of its size
+    for (const auto& dir : packSoundfontFolders())
+        if (dir.getChildFile (packDefault).existsAsFile()) return dir.getChildFile (packDefault);
     for (auto* path : { "/usr/share/sounds/sf2/FluidR3_GM.sf2",       // Debian, Ubuntu
                         "/usr/share/soundfonts/FluidR3_GM.sf2",       // Fedora, Arch
                         "/usr/share/soundfonts/FluidR3_GM2-2.sf2",
@@ -91,7 +102,8 @@ Array<File> GmSynth::installedSoundfonts (const File& settingsFolder)
     for (const auto& dir : { File ("/usr/share/sounds/sf2"), File ("/usr/share/soundfonts"), File ("/usr/share/sounds/sf3"),
                              File::getSpecialLocation (File::userHomeDirectory).getChildFile (".local/share/sounds/sf2"),
                              File::getSpecialLocation (File::userHomeDirectory).getChildFile (".local/share/soundfonts"),
-                             settingsFolder.getChildFile ("Soundfonts") })
+                             settingsFolder.getChildFile ("Soundfonts"),
+                             packSoundfontFolders()[0], packSoundfontFolders()[1] })
         for (const auto& f : dir.findChildFiles (File::findFiles, false, "*.sf2;*.sf3"))
         {
             bool seen = false;       // one folder is often a link to the other, and default-GM a link to the real one
@@ -107,7 +119,7 @@ String GmSynth::unavailableReason (const File& preferred)
     if (! isAvailable())
         return "the General MIDI player needs FluidSynth (install libfluidsynth3, or fluidsynth-libs on Fedora)";
     if (findSoundfont (preferred) == File())
-        return "no General MIDI soundfont found (install fluid-soundfont-gm, or choose one under Options > Sounds and plugins)";
+        return "no General MIDI soundfont found (install the StageRig Plugins pack, or fluid-soundfont-gm, or choose one under Options > Sounds and plugins)";
     return {};
 }
 

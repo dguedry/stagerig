@@ -3609,6 +3609,8 @@ private:
            quickest way to a sound. */
         const auto settingsFolder = owner.getSettings().getFile().getParentDirectory();
         const auto sounds = SoundFiles::installed (settingsFolder, engine.getPluginHost());
+        // The General MIDI player's sounds are ready sounds too, where it can play
+        const auto gm = GmSynth::isAvailable() ? gmSounds() : std::vector<GmSound>();
         PopupMenu ready;
         {
             /* A kind with many sounds stays a menu you can find things in: sounds
@@ -3651,26 +3653,41 @@ private:
             for (const auto& k : SfzSynth::categories())
             {
                 auto it = byKind.find (k);
-                if (it == byKind.end()) continue;
-                // A kind's leading sounds (the file says "first") stay at its top, above the menus by first word.
-                std::map<String, std::vector<int>> byWord;
-                std::vector<int> rest;
+                // The General MIDI player's instruments of this kind, in a menu of their own at the end
+                std::vector<int> gmHere;
+                for (int g = 0; g < (int) gm.size(); ++g) if (gm[(size_t) g].kind == k) gmHere.push_back (g);
+                if (it == byKind.end() && gmHere.empty()) continue;
                 PopupMenu kindMenu;
-                for (int i : it->second)
-                    if (sounds.getReference (i).first) item (kindMenu, i);
-                    else { rest.push_back (i); byWord[sounds.getReference (i).name.upToFirstOccurrenceOf (" ", false, false)].push_back (i); }
-                if (kindMenu.getNumItems() > 0 && ! rest.empty()) kindMenu.addSeparator();
-                const int leading = kindMenu.getNumItems();
-                std::vector<int> loose;
-                if (it->second.size() > 30)
-                    for (auto& [word, run] : byWord)
-                        if (run.size() >= 8) { PopupMenu sub; addRun (sub, run, word); kindMenu.addSubMenu (word + "  (" + String ((int) run.size()) + ")", sub); }
-                        else loose.insert (loose.end(), run.begin(), run.end());
-                else loose = rest;
-                std::sort (loose.begin(), loose.end());      // installed() sorted them by name
-                if (! loose.empty() && kindMenu.getNumItems() > leading) kindMenu.addSeparator();
-                addRun (kindMenu, loose, {});
-                ready.addSubMenu (k + "  (" + String ((int) it->second.size()) + ")", kindMenu);
+                int count = (int) gmHere.size();
+                if (it != byKind.end())
+                {
+                    count += (int) it->second.size();
+                    // A kind's leading sounds (the file says "first") stay at its top, above the menus by first word.
+                    std::map<String, std::vector<int>> byWord;
+                    std::vector<int> rest;
+                    for (int i : it->second)
+                        if (sounds.getReference (i).first) item (kindMenu, i);
+                        else { rest.push_back (i); byWord[sounds.getReference (i).name.upToFirstOccurrenceOf (" ", false, false)].push_back (i); }
+                    if (kindMenu.getNumItems() > 0 && ! rest.empty()) kindMenu.addSeparator();
+                    const int leading = kindMenu.getNumItems();
+                    std::vector<int> loose;
+                    if (it->second.size() > 30)
+                        for (auto& [word, run] : byWord)
+                            if (run.size() >= 8) { PopupMenu sub; addRun (sub, run, word); kindMenu.addSubMenu (word + "  (" + String ((int) run.size()) + ")", sub); }
+                            else loose.insert (loose.end(), run.begin(), run.end());
+                    else loose = rest;
+                    std::sort (loose.begin(), loose.end());      // installed() sorted them by name
+                    if (! loose.empty() && kindMenu.getNumItems() > leading) kindMenu.addSeparator();
+                    addRun (kindMenu, loose, {});
+                }
+                if (! gmHere.empty())
+                {
+                    PopupMenu gmMenu;
+                    for (int g : gmHere) gmMenu.addItem (350000 + g, gm[(size_t) g].name.fromFirstOccurrenceOf ("GM ", false, false));
+                    if (kindMenu.getNumItems() > 0) kindMenu.addSeparator();
+                    kindMenu.addSubMenu ("General MIDI  (" + String ((int) gmHere.size()) + ")", gmMenu);
+                }
+                ready.addSubMenu (k + "  (" + String (count) + ")", kindMenu);
             }
             if (sounds.isEmpty()) ready.addItem (-1, "None yet: install the stagerig-sounds package  (see Free sampled instruments in the manual)", false);
             ready.addSeparator();
@@ -3765,9 +3782,10 @@ private:
         }
         menu.addSubMenu ("Another keyboard's sound", others);
 
-        menu.showMenuAsync (PopupMenu::Options().withTargetComponent (&addBtn), [this, types, ports, sampled, sounds] (int result)
+        menu.showMenuAsync (PopupMenu::Options().withTargetComponent (&addBtn), [this, types, ports, sampled, sounds, gm] (int result)
         {
             const int in = owner.getSelectedInput(), prog = owner.getEditedProgram();
+            if (result >= 350000 && result - 350000 < (int) gm.size()) { owner.addGmSound (in, prog, gm[(size_t) (result - 350000)]); return; }
             if (result == 329000) { owner.showSoundFinder(); return; }
             if (result == 329001) { owner.showPluginFinder (true, -1, -1, -1); return; }
             const int numShared = (int) engine.getSetup().shared.size();
@@ -5782,7 +5800,7 @@ void MainComponent::showSoundFinder()
 
     // What is quick to read at once; the plugins' files after, from another thread.
     const auto settingsFolder = settings.getFile().getParentDirectory();
-    auto quick = SoundIndex::readyAndSampled (settingsFolder, engine.getPluginHost());
+    auto quick = SoundIndex::readyAndSampled (settingsFolder, engine.getPluginHost(), engine.getGmSoundfont());
     const auto starred = favoriteSounds (settings, readyFavorites);
     for (auto& s : quick) s.favorite = s.type == FoundSound::Type::ready && starred.contains (s.file.getFullPathName());
     const auto plugins = SoundIndex::pluginsToIndex (engine.getPluginHost().getKnownPlugins().getTypes());
@@ -5925,12 +5943,30 @@ void MainComponent::readNewPluginSounds()
     getSoundReader().read (known);
 }
 
+void MainComponent::addGmSound (int input, int program, const GmSound& g)
+{
+    const auto& inputs = engine.getSetup().inputs;
+    if (input < 0 || input >= (int) inputs.size() || program < 0 || program >= InputDef::numPrograms) return;
+    if (inputs[(size_t) input].isAudio()) { showStatus ("Choose a keyboard's sound first: " + g.name + " is an instrument."); return; }
+    const auto& pd = inputs[(size_t) input].programs[(size_t) program];
+    const bool fresh = pd.isEmpty() && pd.name.isEmpty();
+    if (! engine.addGmSound (input, program, g.program)) return;
+    if (fresh) engine.setProgramName (input, program, g.name.fromFirstOccurrenceOf ("GM ", false, false));
+    markDirty();
+    if (slotsPanel != nullptr) slotsPanel->refresh();
+    const auto sf = GmSynth::findSoundfont (engine.getGmSoundfont());
+    showStatus ("Added " + g.name.fromFirstOccurrenceOf ("GM ", false, false) + " on the General MIDI player"
+                + (sf != File() ? " (" + sf.getFileNameWithoutExtension() + ")" : String())
+                + (g.isKit() ? ": the keyboard plays the kit, as channel 10." : "."));
+}
+
 void MainComponent::addFoundSound (int input, int program, const FoundSound& s)
 {
     const auto& inputs = engine.getSetup().inputs;
     if (input < 0 || input >= (int) inputs.size() || program < 0 || program >= InputDef::numPrograms) return;
     if (inputs[(size_t) input].isAudio()) { showStatus ("Choose a keyboard's sound first: " + s.name + " is an instrument."); return; }
     if (s.type == FoundSound::Type::ready) { openSound (input, program, s.file); return; }
+    if (s.choice.from == SoundChoice::From::gm) { addGmSound (input, program, { s.name, s.kind, s.choice.program }); return; }
     const auto& pd = inputs[(size_t) input].programs[(size_t) program];
     const bool fresh = pd.isEmpty() && pd.name.isEmpty();
     const auto desc = s.type == FoundSound::Type::sampled ? SamplerPluginFormat::describe (s.file) : s.desc;
@@ -8390,8 +8426,9 @@ void MainComponent::refreshTablets()
     if (auto* p = dynamic_cast<TabletsPanel*> (tabletsPanel.getComponent())) p->refresh();
 }
 
-/** The soundfont backing-track MIDI files play through. FluidR3_GM is found
-    by itself where distributions put it; this is for a better one. */
+/** The soundfont backing-track MIDI files play through. GeneralUser GS from the
+    Plugins pack, else FluidR3_GM where distributions put it, is found by itself;
+    this is for another one. */
 void MainComponent::chooseGmSoundfont()
 {
     const auto current = GmSynth::findSoundfont (engine.getGmSoundfont());

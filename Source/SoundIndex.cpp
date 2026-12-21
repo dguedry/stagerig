@@ -4,6 +4,8 @@
 #include "SamplerPluginFormat.h"
 #include "SfzSynth.h"
 #include "SoundFiles.h"
+#include "GmSynth.h"
+#include "GmMixer.h"
 #include "RemotePlugin.h"
 #include <algorithm>
 #include <cstring>
@@ -82,7 +84,7 @@ std::vector<PluginDescription> pluginsToIndex (const Array<PluginDescription>& k
     return out;
 }
 
-std::vector<FoundSound> readyAndSampled (const File& settingsFolder, PluginHost& host)
+std::vector<FoundSound> readyAndSampled (const File& settingsFolder, PluginHost& host, const File& gmSoundfont)
 {
     std::vector<FoundSound> out;
     for (const auto& r : SoundFiles::installed (settingsFolder, host))
@@ -112,6 +114,27 @@ std::vector<FoundSound> readyAndSampled (const File& settingsFolder, PluginHost&
         s.file = i.file;
         finish (s);
         out.push_back (std::move (s));
+    }
+    // The built-in General MIDI player's instruments and kits, where it can play
+    if (GmSynth::isAvailable())
+    {
+        const auto sf = GmSynth::findSoundfont (gmSoundfont).getFileNameWithoutExtension();
+        for (const auto& g : gmSounds())
+        {
+            FoundSound s;
+            s.type = FoundSound::Type::preset;
+            s.name = g.name;
+            s.plugin = "General MIDI player";
+            s.kind = g.kind;
+            s.where = g.isKit() ? String ("Drum kits") : gmFamilyName (g.program);
+            if (sf.isNotEmpty()) s.where << ", " << sf;
+            s.choice.from = SoundChoice::From::gm;
+            s.choice.name = g.name;
+            s.choice.program = g.program;
+            s.also = "general midi gm built in";
+            finish (s);
+            out.push_back (std::move (s));
+        }
     }
     return out;
 }
