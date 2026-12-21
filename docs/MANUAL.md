@@ -933,9 +933,13 @@ chosen per sound).
 - **MIDI device (hardware synth, module, lights)** -- the MIDI ports of the
   interfaces plugged in. With none connected it says so; plug one in and use
   **Options ▸ Inputs ▸ Rescan MIDI devices**.
-- **General MIDI player (built in)** -- the standard 128 sounds and drum kits.
-  **Presets...** on the instrument picks the one it plays -- a piano, strings, a
-  kit on channel 10 -- or leaves it *as the notes say*, which lets sound
+- **General MIDI player (built in)** -- the standard 128 sounds and drum kits,
+  and whatever more its soundfont has: GeneralUser GS adds 133 variations (a
+  coupled harpsichord, a 12-string guitar, a mandolin, a full orchestra, organs
+  that ignore how hard you play...) and 13 kits. **Presets...** on the
+  instrument picks the one it plays -- a piano, strings, a variation listed
+  under the instrument it varies, a kit on channel 10 -- or leaves it *as the
+  notes say*, which lets sound
   changes in the notes choose: what a MIDI file's parts do (see *Backing
   tracks*). A quick sound with nothing to install. **Presets... ▸ Soundfont**
   chooses the file those sounds come from, for this player alone: the rig's
@@ -4364,7 +4368,10 @@ The General MIDI player is FluidSynth (*libfluidsynth3*, Fedora's
 StageRig Plugins pack (its `Soundfonts` folder); without the pack, the soundfont
 your distribution installs (*fluid-soundfont-gm*).
 **Options ▸ Sounds and plugins ▸ Choose a soundfont...** chooses another, and
-that choice stays.
+that choice stays. The names in its menus are the soundfont's own. Its reverb
+and chorus are set as GeneralUser's maker recommends (the notes' CC 91 and 93
+send to them), and the GS and GM messages MIDI files begin with (reset, a part
+made a drum part) reach it.
 
 To make a look of your own, put a text file in the `Looks` folder, named as
 it should appear under **Options ▸ StageRig ▸ Colours** (`Dusk.txt`), with a line for

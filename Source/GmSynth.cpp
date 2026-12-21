@@ -1,6 +1,7 @@
 #include "GmSynth.h"
 #include <dlfcn.h>
 #include <mutex>
+#include <map>
 
 using namespace juce;
 
@@ -32,6 +33,8 @@ namespace
         int   (*systemReset) (void*) = nullptr;
         int   (*writeFloat) (void*, int, void*, int, int, void*, int, int) = nullptr;
         void* (*setLogFunction) (int, void*, void*) = nullptr;
+        // Optional: GS and GM system exclusive (resets, a part made a drum part)
+        int   (*sysex) (void*, const char*, int, char*, int*, int*, int) = nullptr;
         bool ok = false;
     };
 
@@ -55,6 +58,7 @@ namespace
                 && get (r.allSoundsOff, "fluid_synth_all_sounds_off") && get (r.allNotesOff, "fluid_synth_all_notes_off")
                 && get (r.writeFloat, "fluid_synth_write_float") && get (r.systemReset, "fluid_synth_system_reset");
             // Its own messages go nowhere: a missing preset is not worth a line on stderr per note.
+            if (r.ok) get (r.sysex, "fluid_synth_sysex");
             if (r.ok && get (r.setLogFunction, "fluid_set_log_function"))
                 for (int level = 0; level <= 4; ++level) r.setLogFunction (level, nullptr, nullptr);
             return r;
@@ -138,6 +142,17 @@ std::unique_ptr<GmSynth> GmSynth::create (double sampleRate, const File& soundfo
     f.setInt (s->settings, "synth.cpu-cores", 1);
     f.setInt (s->settings, "synth.threadsafe-api", 0);        // only the audio thread plays it
     f.setInt (s->settings, "synth.dynamic-sample-loading", 0);
+    /* The reverb and chorus GeneralUser GS's maker recommends: FluidSynth 2.4's
+       own, near enough, where 2.3 (Ubuntu 24.04's) sounds like a small room
+       through too much chorus. Good for any soundfont; CC 91 and 93 send to them. */
+    f.setNum (s->settings, "synth.reverb.damp", 0.3);
+    f.setNum (s->settings, "synth.reverb.level", 0.7);
+    f.setNum (s->settings, "synth.reverb.room-size", 0.5);
+    f.setNum (s->settings, "synth.reverb.width", 0.8);
+    f.setNum (s->settings, "synth.chorus.depth", 3.6);
+    f.setNum (s->settings, "synth.chorus.level", 0.55);
+    f.setInt (s->settings, "synth.chorus.nr", 4);
+    f.setNum (s->settings, "synth.chorus.speed", 0.36);
     s->synth = f.newSynth (s->settings);
     if (s->synth == nullptr) { error = "FluidSynth could not start"; return nullptr; }
 
@@ -187,6 +202,14 @@ void GmSynth::handle (const MidiMessage& m)
     else if (m.isAftertouch())        f.keyPressure (synth, ch, m.getNoteNumber(), m.getAfterTouchValue());
 }
 
+void GmSynth::handleSysEx (const MidiMessage& m)
+{
+    // GS reset, GM on, a part made a drum part, master volume...: FluidSynth knows them (F0 and F7 left off)
+    const auto& f = fluid();
+    if (f.sysex != nullptr && m.getSysExDataSize() > 0)
+        f.sysex (synth, reinterpret_cast<const char*> (m.getSysExData()), m.getSysExDataSize(), nullptr, nullptr, nullptr, 0);
+}
+
 void GmSynth::silence()
 {
     const auto& f = fluid();
@@ -216,7 +239,12 @@ void GmSynth::renderAdding (const MidiBuffer& midi, float* left, float* right, i
     while (done < numSamples)
     {
         // Every event due by here, then audio up to the next one: notes land on their sample.
-        while (it != midi.cend() && (*it).samplePosition <= done) { handle ((*it).getMessage()); ++it; }
+        while (it != midi.cend() && (*it).samplePosition <= done)
+        {
+            const auto m = (*it).getMessage();
+            if (m.isSysEx()) handleSysEx (m); else handle (m);
+            ++it;
+        }
         int upTo = numSamples;
         if (it != midi.cend()) upTo = jmin (upTo, (*it).samplePosition);
         const int len = jmin (upTo - done, cap);
@@ -234,6 +262,79 @@ void GmSynth::renderAdding (const MidiBuffer& midi, float* left, float* right, i
         done += len;
     }
 }
+
+namespace
+{
+    std::map<String, std::pair<String, std::vector<GmSynth::Preset>>> presetCache;   // path -> (size and time, presets)
+    File namingChoice;
+    std::mutex presetMutex;
+
+    /* The soundfont's preset headers (the pdta list's phdr chunk): 38 bytes
+       each, a 20-character name, the program and the bank; the last is the
+       end marker. The samples are stepped over, not read. */
+    std::vector<GmSynth::Preset> readPresets (const File& file)
+    {
+        std::vector<GmSynth::Preset> out;
+        FileInputStream in (file);
+        if (! in.openedOk()) return out;
+        char id[4];
+        auto readId = [&] { return in.read (id, 4) == 4; };
+        if (! readId() || memcmp (id, "RIFF", 4) != 0) return out;
+        in.readInt();
+        if (! readId() || memcmp (id, "sfbk", 4) != 0) return out;
+        while (! in.isExhausted())
+        {
+            if (! readId()) break;
+            const auto size = (int64) (uint32) in.readInt();
+            const auto next = in.getPosition() + size + (size & 1);
+            char type[4];
+            if (memcmp (id, "LIST", 4) == 0 && in.read (type, 4) == 4 && memcmp (type, "pdta", 4) == 0)
+            {
+                const auto end = in.getPosition() - 4 + size;
+                while (in.getPosition() + 8 <= end)
+                {
+                    if (! readId()) break;
+                    const auto sub = (int64) (uint32) in.readInt();
+                    const auto after = in.getPosition() + sub + (sub & 1);
+                    if (memcmp (id, "phdr", 4) == 0)
+                    {
+                        const int n = (int) (sub / 38);
+                        for (int i = 0; i < n - 1; ++i)     // the last is "EOP"
+                        {
+                            char rec[38];
+                            if (in.read (rec, 38) != 38) break;
+                            GmSynth::Preset p;
+                            p.name = String (CharPointer_UTF8 (rec), (size_t) strnlen (rec, 20)).trim();
+                            p.program = (uint8) rec[20] | ((uint8) rec[21] << 8);
+                            p.bank = (uint8) rec[22] | ((uint8) rec[23] << 8);
+                            if (p.program < 128 && p.bank <= 128) out.push_back (p);
+                        }
+                        std::sort (out.begin(), out.end(), [] (const auto& a, const auto& b)
+                                   { return a.bank != b.bank ? a.bank < b.bank : a.program < b.program; });
+                        return out;
+                    }
+                    in.setPosition (after);
+                }
+                return out;
+            }
+            if (! in.setPosition (next)) break;
+        }
+        return out;
+    }
+}
+
+std::vector<GmSynth::Preset> GmSynth::presets (const File& soundfont)
+{
+    if (! soundfont.existsAsFile()) return {};
+    const auto stamp = String (soundfont.getSize()) + "/" + String (soundfont.getLastModificationTime().toMilliseconds());
+    const std::lock_guard<std::mutex> l (presetMutex);
+    auto& entry = presetCache[soundfont.getFullPathName()];
+    if (entry.first != stamp) entry = { stamp, readPresets (soundfont) };
+    return entry.second;
+}
+
+void GmSynth::setNamingSoundfont (const File& rigChoice) { const std::lock_guard<std::mutex> l (presetMutex); namingChoice = rigChoice; }
+File GmSynth::namingSoundfont() { File c; { const std::lock_guard<std::mutex> l (presetMutex); c = namingChoice; } return findSoundfont (c); }
 
 const char* GmSynth::programName (int p)
 {

@@ -118,8 +118,9 @@ std::vector<FoundSound> readyAndSampled (const File& settingsFolder, PluginHost&
     // The built-in General MIDI player's instruments and kits, where it can play
     if (GmSynth::isAvailable())
     {
-        const auto sf = GmSynth::findSoundfont (gmSoundfont).getFileNameWithoutExtension();
-        for (const auto& g : gmSounds())
+        const auto font = GmSynth::findSoundfont (gmSoundfont);
+        const auto sf = font.getFileNameWithoutExtension();
+        for (const auto& g : gmSounds (font))
         {
             FoundSound s;
             s.type = FoundSound::Type::preset;

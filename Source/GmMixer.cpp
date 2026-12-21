@@ -18,18 +18,45 @@ namespace
                          { 32, "Jazz kit" }, { 40, "Brush kit" }, { 48, "Orchestra kit" }, { 56, "Sound FX kit" } };
 }
 
-String gmKitName (int p)
+namespace
 {
+    /* The soundfont's own presets, when it has a table we can read: bank 0's
+       128 instruments, the variations in banks 1-119 (GS: 120 and up are drum
+       kits and special banks), and bank 128's kits. */
+    std::vector<GmSynth::Preset> table (const File& sf) { return GmSynth::presets (sf != File() ? sf : GmSynth::namingSoundfont()); }
+    bool isVariationBank (int bank) { return bank > 0 && bank < 120; }
+}
+
+String gmKitName (int p, const File& sf)
+{
+    for (const auto& pr : table (sf)) if (pr.bank == 128 && pr.program == p && pr.name.isNotEmpty()) return pr.name;
     for (auto& k : kits) if (k.program == p) return k.name;
     return "Kit " + String (p + 1);
 }
 
-String gmFamilyName (int program) { return familyNames[jlimit (0, 15, program / 8)]; }
+String gmInstrumentName (int code, const File& sf)
+{
+    const int bank = GmSynth::bankOf (code), program = GmSynth::programOf (code);
+    for (const auto& pr : table (sf)) if (pr.bank == bank && pr.program == program && pr.name.isNotEmpty()) return pr.name;
+    const String gm (GmSynth::programName (program));
+    return bank == 0 ? gm : gm + " (bank " + String (bank) + ")";
+}
 
-std::vector<int> gmKitPrograms()
+String gmFamilyName (int program) { return familyNames[jlimit (0, 15, GmSynth::programOf (program) / 8)]; }
+
+std::vector<int> gmKitPrograms (const File& sf)
 {
     std::vector<int> all;
-    for (auto& k : kits) all.push_back (k.program);
+    for (const auto& pr : table (sf)) if (pr.bank == 128) all.push_back (pr.program);
+    if (all.empty()) for (auto& k : kits) all.push_back (k.program);
+    return all;
+}
+
+std::vector<int> gmVariations (int program, const File& sf)
+{
+    std::vector<int> all;
+    for (const auto& pr : table (sf))
+        if (pr.program == program && isVariationBank (pr.bank)) all.push_back (GmSynth::instrumentCode (pr.bank, pr.program));
     return all;
 }
 
@@ -60,11 +87,16 @@ static String gmKind (int p)
     return "Other";                                     // sound effects
 }
 
-std::vector<GmSound> gmSounds()
+std::vector<GmSound> gmSounds (const File& sf)
 {
+    // Each instrument with its variations beside it, then the kits
     std::vector<GmSound> all;
-    for (int p = 0; p < 128; ++p) all.push_back ({ "GM " + String (GmSynth::programName (p)), gmKind (p), p });
-    for (int k : gmKitPrograms()) all.push_back ({ "GM " + gmKitName (k), "Drums & Percussion", 1000 + k });
+    for (int p = 0; p < 128; ++p)
+    {
+        all.push_back ({ "GM " + gmInstrumentName (p, sf), gmKind (p), p });
+        for (int v : gmVariations (p, sf)) all.push_back ({ "GM " + gmInstrumentName (v, sf), gmKind (p), v });
+    }
+    for (int k : gmKitPrograms (sf)) all.push_back ({ "GM " + gmKitName (k, sf), "Drums & Percussion", GmSynth::kitBase + k });
     return all;
 }
 
@@ -85,23 +117,29 @@ String gmSlotSoundName (const SlotDef& def)
     }
     if (program == -2) return "no channel";
     if (program < 0)   return "as the notes say";
-    return drums ? gmKitName (program) : String (GmSynth::programName (program));
+    const File sf = def.gmSoundfont.isNotEmpty() && File::isAbsolutePath (def.gmSoundfont) && File (def.gmSoundfont).existsAsFile() ? File (def.gmSoundfont) : File();
+    return drums ? gmKitName (program, sf) : gmInstrumentName (program, sf);
 }
 
-void addGmInstrumentsToMenu (PopupMenu& menu, int idBase, int selected)
+void addGmInstrumentsToMenu (PopupMenu& menu, int idBase, int selected, const File& sf)
 {
+    const int selectedProgram = selected >= 0 ? GmSynth::programOf (selected) : -1;
     for (int f = 0; f < 16; ++f)
     {
         PopupMenu fam;
         for (int p = f * 8; p < f * 8 + 8; ++p)
-            fam.addItem (idBase + p, String (p + 1) + "  " + GmSynth::programName (p), true, p == selected);
-        menu.addSubMenu (familyNames[f], fam, true, nullptr, selected >= f * 8 && selected < f * 8 + 8);
+        {
+            fam.addItem (idBase + p, String (p + 1) + "  " + gmInstrumentName (p, sf), true, p == selected);
+            for (int v : gmVariations (p, sf))       // a GS soundfont's variations, under the instrument they vary
+                fam.addItem (idBase + v, "      " + gmInstrumentName (v, sf), true, v == selected);
+        }
+        menu.addSubMenu (familyNames[f], fam, true, nullptr, selectedProgram >= f * 8 && selectedProgram < f * 8 + 8);
     }
 }
 
-void addGmKitsToMenu (PopupMenu& menu, int idBase, int selected)
+void addGmKitsToMenu (PopupMenu& menu, int idBase, int selected, const File& sf)
 {
-    for (auto& k : kits) menu.addItem (idBase + k.program, k.name, true, k.program == selected);
+    for (int k : gmKitPrograms (sf)) menu.addItem (idBase + k, gmKitName (k, sf), true, k == selected);
 }
 
 String partInstrumentName (const Engine& engine, int track, int program, int channel, int fileProgram)
@@ -116,7 +154,8 @@ String partInstrumentName (const Engine& engine, int track, int program, int cha
         {
             const int p = sd.gmChannels[(size_t) channel - 1].program;
             const int shown = p >= 0 ? p : fileProgram;
-            return (channel == 10 ? gmKitName (shown) : String (GmSynth::programName (shown))) + "   \xc2\xb7  General MIDI";
+            const File sf = sd.gmSoundfont.isNotEmpty() && File::isAbsolutePath (sd.gmSoundfont) && File (sd.gmSoundfont).existsAsFile() ? File (sd.gmSoundfont) : File();
+            return (channel == 10 ? gmKitName (shown, sf) : gmInstrumentName (shown, sf)) + "   \xc2\xb7  General MIDI";
         }
         return sd.displayName();
     }

@@ -549,6 +549,7 @@ struct Engine::SendRuntime
 Engine::Engine (PluginHost& h, PropertiesFile& s, bool startAudioDevice) : host (h), settings (s)
 {
     std::fill (std::begin (guardGain), std::end (guardGain), 1.0f);
+    GmSynth::setNamingSoundfont (getGmSoundfont());      // the General MIDI player's sounds are named from it
     tapMix.setSize (2, blockSize);
     trackSide.setSize (2, blockSize);
 
@@ -5035,6 +5036,7 @@ void Engine::setGmSoundfont (const File& f)
 {
     settings.setValue ("gmSoundfont", f.getFullPathName());
     settings.saveIfNeeded();
+    GmSynth::setNamingSoundfont (f);
     // Every GM player reads the new soundfont.
     for (auto& in : runtimes)
         for (auto& [p, rt] : in->loaded)
@@ -6349,13 +6351,13 @@ bool Engine::addGmSound (int inputIndex, int program, int gmProgram)
 {
     if (! addGmSlot (inputIndex, program)) return false;
     const int slot = (int) setup.inputs[(size_t) inputIndex].programs[(size_t) program].slots.size() - 1;
-    const bool kit = gmProgram >= 1000;
+    const bool kit = GmSynth::isKitChoice (gmProgram);
     if (kit) setSlotOutChannel (inputIndex, program, slot, 10);
     for (int c = 1; c <= 16; ++c)
     {
         if (kit != (c == 10)) continue;
         SlotDef::GmChannel gc;
-        gc.program = kit ? gmProgram - 1000 : gmProgram;
+        gc.program = kit ? gmProgram - GmSynth::kitBase : gmProgram;
         setGmChannel (inputIndex, program, slot, c, gc);
     }
     return true;
@@ -6383,7 +6385,7 @@ void Engine::setGmChannel (int inputIndex, int program, int slotIndex, int chann
     auto& def = setup.inputs[(size_t) inputIndex].programs[(size_t) program];
     if (slotIndex < 0 || slotIndex >= (int) def.slots.size() || ! def.slots[(size_t) slotIndex].isGm()) return;
     auto& gc = def.slots[(size_t) slotIndex].gmChannels[(size_t) channel - 1];
-    gc.program = jlimit (-1, 127, c.program);
+    gc.program = GmSynth::validCode (c.program);
     gc.volume = jlimit (-1, 127, c.volume);
     gc.pan = jlimit (-1, 127, c.pan);
     gc.muted = c.muted;
@@ -10212,8 +10214,9 @@ void Engine::prepareGmMidi (SlotRuntime& slot, int numSamples)
         {
             if (const int p = slot.gmProgram[c].load (std::memory_order_relaxed); p >= 0)
             {
-                if (c != 9) { out.addEvent (MidiMessage::controllerEvent (c + 1, 0, 0), 0); out.addEvent (MidiMessage::controllerEvent (c + 1, 32, 0), 0); }
-                out.addEvent (MidiMessage::programChange (c + 1, p), 0);
+                // The bank first (a GS variation's, else 0), then the program: FluidSynth takes CC 0 as the bank
+                if (c != 9) { out.addEvent (MidiMessage::controllerEvent (c + 1, 0, GmSynth::bankOf (p)), 0); out.addEvent (MidiMessage::controllerEvent (c + 1, 32, 0), 0); }
+                out.addEvent (MidiMessage::programChange (c + 1, GmSynth::programOf (p)), 0);
             }
             if (const int v = slot.gmVolume[c].load (std::memory_order_relaxed); v >= 0) out.addEvent (MidiMessage::controllerEvent (c + 1, 7, v), 0);
             if (const int p = slot.gmPan[c].load (std::memory_order_relaxed); p >= 0)    out.addEvent (MidiMessage::controllerEvent (c + 1, 10, p), 0);

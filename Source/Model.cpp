@@ -1,4 +1,5 @@
 #include "Model.h"
+#include "GmSynth.h"
 #include <map>
 
 using namespace juce;
@@ -385,7 +386,7 @@ SlotDef SlotDef::fromVar (const var& v)
                 const int ch = prop<int> (cv, "ch", 0);
                 if (ch < 1 || ch > 16) continue;
                 auto& c = s.gmChannels[(size_t) ch - 1];
-                c.program = juce::jlimit (-1, 127, prop<int> (cv, "program", -1));
+                c.program = GmSynth::validCode (prop<int> (cv, "program", -1));   // a GS variation keeps its bank
                 c.volume  = juce::jlimit (-1, 127, prop<int> (cv, "volume", -1));
                 c.pan     = juce::jlimit (-1, 127, prop<int> (cv, "pan", -1));
                 c.muted   = prop<bool> (cv, "muted", false);

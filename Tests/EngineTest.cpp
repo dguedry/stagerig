@@ -4811,9 +4811,18 @@ static void testControlSwaps (PluginHost& host, PropertiesFile& settings)
 static void testGmSounds (PluginHost& host, PropertiesFile& settings)
 {
     std::printf ("--- General MIDI sounds as ready sounds, GeneralUser GS first\n");
-    // Every instrument and kit, once each, under a kind the Ready sound menu has
+    // An instrument as one number: bank 0 as ever, a variation above variationBase, kits apart
+    CHECK (GmSynth::instrumentCode (0, 33) == 33 && GmSynth::bankOf (33) == 0 && GmSynth::programOf (33) == 33);
+    const int coupled = GmSynth::instrumentCode (8, 6);
+    CHECK (coupled >= GmSynth::variationBase && GmSynth::bankOf (coupled) == 8 && GmSynth::programOf (coupled) == 6);
+    CHECK (GmSynth::validCode (coupled) == coupled && GmSynth::validCode (200) == 127 && GmSynth::validCode (-5) == -1);
+    CHECK (GmSynth::isKitChoice (1025) && ! GmSynth::isKitChoice (coupled) && ! GmSynth::isKitChoice (25));
+
+    // Every instrument, variation and kit, once each, under a kind the Ready sound menu has
     const auto all = gmSounds();
-    CHECK (all.size() == 128 + gmKitPrograms().size());
+    size_t variations = 0;
+    for (int p = 0; p < 128; ++p) variations += gmVariations (p).size();
+    CHECK (all.size() == 128 + variations + gmKitPrograms().size());
     std::set<String> names;
     for (const auto& g : all) { names.insert (g.name); CHECK (SfzSynth::categories().contains (g.kind)); }
     CHECK (names.size() == all.size());
@@ -4839,6 +4848,27 @@ static void testGmSounds (PluginHost& host, PropertiesFile& settings)
         packFile.copyFileTo (chosen);
         CHECK (GmSynth::findSoundfont (chosen) == chosen);
         chosen.deleteFile();
+
+        // GeneralUser GS's own table: 261 instruments in GS banks and its kits, named as its maker names them
+        const auto presets = GmSynth::presets (packFile);
+        int melodic = 0, kits = 0;
+        for (const auto& pr : presets) { if (pr.bank == 128) ++kits; else if (pr.bank < 120) ++melodic; }
+        const auto gu = gmSounds (packFile);
+        std::printf ("     GeneralUser GS: %d presets, %d instruments, %d kits; %d sounds offered\n", (int) presets.size(), melodic, kits, (int) gu.size());
+        CHECK (melodic == 261 && kits >= 12);
+        CHECK ((int) gu.size() == melodic + kits);
+        CHECK (gmInstrumentName (coupled, packFile) == "Coupled Harpsichord" && gmInstrumentName (0, packFile) == "Grand Piano");
+        CHECK (gmKitName (26, packFile).containsIgnoreCase ("Dance") && gmKitName (25, packFile).contains ("808"));
+        const auto harps = gmVariations (6, packFile);
+        CHECK (std::find (harps.begin(), harps.end(), coupled) != harps.end());
+        std::set<String> guNames;
+        for (const auto& g : gu) guNames.insert (g.name);
+        CHECK (guNames.size() == gu.size());
+        // A soundfont without a readable table: the General MIDI names, and no variations
+        const auto notSf = File::getSpecialLocation (File::tempDirectory).getChildFile ("not-a-soundfont.sf2");
+        notSf.replaceWithText ("hello");
+        CHECK (GmSynth::presets (notSf).empty() && gmInstrumentName (33, notSf) == "Fingered Bass" && gmVariations (6, notSf).empty());
+        notSf.deleteFile();
     }
     if (! GmSynth::unavailableReason().isEmpty()) { std::printf ("     SKIP playing: %s\n", GmSynth::unavailableReason().toRawUTF8()); return; }
     std::printf ("     soundfont: %s\n", GmSynth::findSoundfont().getFileName().toRawUTF8());
@@ -4872,6 +4902,33 @@ static void testGmSounds (PluginHost& host, PropertiesFile& settings)
     const double bassLevel = level (bass, 40), kitLevel = level (drums, 36);
     std::printf ("     GM Electric Bass (finger) %.4f, GM TR-808 kit %.4f\n", bassLevel, kitLevel);
     CHECK (bassLevel > 0.005 && kitLevel > 0.005);
+
+    // A variation: kept as its code, played from its bank (12-String Guitar, bank 8 of program 25)
+    const int twelve = GmSynth::instrumentCode (8, 25);
+    const int guitar = engine.addInput ("Guitar keys");
+    CHECK (engine.addGmSound (guitar, 0, twelve));
+    settle();
+    const auto& gd = engine.getSetup().inputs[(size_t) guitar].programs[0].slots.back();
+    CHECK (gd.isGm() && gd.gmChannels[0].program == twelve);
+    const double twelveLevel = level (guitar, 64);
+    std::printf ("     variation %s %.4f\n", gmSlotSoundName (gd).toRawUTF8(), twelveLevel);
+    CHECK (twelveLevel > 0.005);
+
+    // System exclusive reaches FluidSynth: a GS reset, then it still plays
+    String err;
+    if (auto synth = GmSynth::create (48000.0, GmSynth::findSoundfont(), err))
+    {
+        const uint8 gsReset[] = { 0x41, 0x10, 0x42, 0x12, 0x40, 0x00, 0x7f, 0x00, 0x41 };
+        MidiBuffer mb;
+        mb.addEvent (MidiMessage::createSysExMessage (gsReset, (int) sizeof (gsReset)), 0);
+        mb.addEvent (MidiMessage::noteOn (1, 60, (uint8) 100), 10);
+        AudioBuffer<float> out (2, 4800);
+        out.clear();
+        synth->renderAdding (mb, out.getWritePointer (0), out.getWritePointer (1), 4800, 1.0f, 1.0f);
+        std::printf ("     after a GS reset: %.4f\n", out.getRMSLevel (0, 0, 4800));
+        CHECK (out.getRMSLevel (0, 0, 4800) > 0.001f);
+    }
+    else CHECK (err.isEmpty());
 }
 
 static void testOsc (PluginHost& host, PropertiesFile& settings)

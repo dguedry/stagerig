@@ -2099,7 +2099,7 @@ private:
             {
                 PopupMenu gm;
                 if (ch == 10) { addGmKitsToMenu (gm, 1000, gmChoice); gm.addSeparator(); }
-                addGmInstrumentsToMenu (gm, 1000, gmChoice);
+                addGmInstrumentsToMenu (gm, 200000, gmChoice);      // above every other id here
                 m.addSubMenu (ch == 10 ? "Another General MIDI kit or instrument" : "Another General MIDI instrument", gm, GmSynth::isAvailable(), nullptr, gmChoice >= 0);
             }
             m.addSeparator();
@@ -2169,12 +2169,12 @@ private:
                     return slotsNow() - 1;
                 };
                 if (r == 1) e.assignPart (t, p, ch, -1);
-                else if (r == 2 || (r >= 1000 && r < 1128))
+                else if (r == 2 || (r >= 1000 && r < 1128) || r >= 200000)
                 {
                     const int g = gmSlot();
                     e.assignPart (t, p, ch, g);
                     auto gc = e.getSetup().inputs[(size_t) t].programs[(size_t) p].slots[(size_t) g].gmChannels[(size_t) ch - 1];
-                    gc.program = r == 2 ? -1 : r - 1000;
+                    gc.program = r == 2 ? -1 : r >= 200000 ? r - 200000 : r - 1000;
                     e.setGmChannel (t, p, g, ch, gc);
                 }
                 else if (r >= 100 && r < 1000) e.assignPart (t, p, ch, r - 100);

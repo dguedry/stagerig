@@ -3126,6 +3126,9 @@ public:
             notes from: one name when they agree, as a keyboard's do. */
         static String gmSoundName (const SlotDef& def) { return gmSlotSoundName (def); }
 
+        /** Menu ids of the instruments: a code (GmSynth::instrumentCode) above this. */
+        static constexpr int instrumentIds = 200000;
+
         /** Sound...: the General MIDI instrument for the channels this slot hears
             (a kit for channel 10), or back to the program changes in the notes. */
         void showGmSoundMenu()
@@ -3137,11 +3140,13 @@ public:
             PopupMenu m;
             m.addItem (1, "As the notes say  (program changes choose, as a MIDI file's do)", true, current == -1);
             m.addSeparator();
-            addGmInstrumentsToMenu (m, 1000, current);
+            // This player's own soundfont names them, when it has one
+            const File ownFont = def.gmSoundfont.isNotEmpty() && File::isAbsolutePath (def.gmSoundfont) && File (def.gmSoundfont).existsAsFile() ? File (def.gmSoundfont) : File();
+            addGmInstrumentsToMenu (m, instrumentIds, current, ownFont);
             if (def.hears (10))
             {
                 PopupMenu kits;
-                addGmKitsToMenu (kits, 2000, def.gmChannels[9].program);
+                addGmKitsToMenu (kits, 2000, def.gmChannels[9].program, ownFont);
                 m.addSubMenu ("Drum kit (channel 10)", kits);
             }
             auto& e = panel.engine;
@@ -3174,7 +3179,7 @@ public:
             {
                 if (r < 1) return;
                 if (r == 2999) { o.chooseSlotSoundfont (in, prog, slot); return; }
-                if (r >= 3000)
+                if (r >= 3000 && r < instrumentIds)
                 {
                     const File f = r == 3000 ? File() : fonts[r - 3001];
                     e.setGmSlotSoundfont (in, prog, slot, f);
@@ -3187,10 +3192,11 @@ public:
                 for (int c = 1; c <= 16; ++c)
                 {
                     if (! def.hears (c)) continue;
-                    if (r >= 2000 && c != 10) continue;            // a kit is channel 10's
-                    if (r >= 1000 && r < 2000 && c == 10) continue; // an instrument is the others'
+                    const bool kit = r >= 2000 && r < 2128;
+                    if (kit && c != 10) continue;                     // a kit is channel 10's
+                    if (r >= instrumentIds && c == 10) continue;      // an instrument is the others'
                     auto gc = def.gmChannels[(size_t) c - 1];
-                    gc.program = r == 1 ? -1 : r >= 2000 ? r - 2000 : r - 1000;
+                    gc.program = r == 1 ? -1 : kit ? r - 2000 : r - instrumentIds;
                     e.setGmChannel (in, prog, slot, c, gc);
                 }
                 o.markDirty();
@@ -5509,12 +5515,17 @@ std::vector<SoundChoice> MainComponent::soundChoicesFor (int input, int program,
         all.push_back ({ SoundChoice::From::gm, "As the notes say", "Program changes choose, as a MIDI file's do", {}, -1, {} });
         bool pitched = false;
         for (int c = 1; c <= 16; ++c) pitched = pitched || (c != 10 && def.hears (c));
+        const File font = def.gmSoundfont.isNotEmpty() && File::isAbsolutePath (def.gmSoundfont) && File (def.gmSoundfont).existsAsFile() ? File (def.gmSoundfont) : File();
         if (pitched)
             for (int p = 0; p < 128; ++p)
-                all.push_back ({ SoundChoice::From::gm, GmSynth::programName (p), {}, {}, p, { gmFamilyName (p) } });
+            {
+                all.push_back ({ SoundChoice::From::gm, gmInstrumentName (p, font), {}, {}, p, { gmFamilyName (p) } });
+                for (int v : gmVariations (p, font))
+                    all.push_back ({ SoundChoice::From::gm, gmInstrumentName (v, font), {}, {}, v, { gmFamilyName (p) } });
+            }
         if (def.hears (10))
-            for (int k : gmKitPrograms())
-                all.push_back ({ SoundChoice::From::gm, gmKitName (k), {}, {}, 1000 + k, { "Drum kits" } });
+            for (int k : gmKitPrograms (font))
+                all.push_back ({ SoundChoice::From::gm, gmKitName (k, font), {}, {}, GmSynth::kitBase + k, { "Drum kits" } });
         return all;
     }
     if (! slots[(size_t) slot].isPlugin()) return all;
@@ -5639,13 +5650,13 @@ String MainComponent::giveSound (int input, int program, int slot, const SoundCh
         {
             // An instrument is for every channel but 10, a kit for channel 10, "as the notes say" for all of them.
             const auto def = slots[(size_t) slot];
-            const bool kit = s.program >= 1000;
+            const bool kit = GmSynth::isKitChoice (s.program);
             for (int c = 1; c <= 16; ++c)
             {
                 if (! def.hears (c)) continue;
                 if (s.program >= 0 && kit != (c == 10)) continue;
                 auto gc = def.gmChannels[(size_t) c - 1];
-                gc.program = kit ? s.program - 1000 : s.program;
+                gc.program = kit ? s.program - GmSynth::kitBase : s.program;
                 e.setGmChannel (input, program, slot, c, gc);
             }
             break;
