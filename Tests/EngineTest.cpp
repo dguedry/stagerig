@@ -993,13 +993,16 @@ static int probeLevels (const String& path)
         }
         const char* vel = std::getenv ("STAGERIG_TEST_LEVELS_VEL");      // how hard, in place of 90
         /* STAGERIG_TEST_LEVELS_PHRASE="0 72 450, 400 75 450": a phrase instead, each note as when it
-           starts, its key and how long it is held, in milliseconds (kept with LEVELS_AUDIO). */
+           starts, its key and how long it is held, in milliseconds (kept with LEVELS_AUDIO).
+           "1200 cc 1 127" among them moves a controller: when, cc, its number, its value. */
         if (const char* phrase = std::getenv ("STAGERIG_TEST_LEVELS_PHRASE"); phrase != nullptr && *phrase != 0)
         {
-            struct Move { double ms; bool on; int key; int vel; };
+            struct Move { double ms; bool on; int key; int vel; bool cc = false; };
             std::vector<Move> moves;
             for (const auto& n : StringArray::fromTokens (String (phrase), ",", {}))
-                if (const auto w = StringArray::fromTokens (n.trim(), " ", {}); w.size() == 3 || w.size() == 4)      // a fourth: how hard
+                if (const auto w = StringArray::fromTokens (n.trim(), " ", {}); w.size() == 4 && w[1] == "cc")
+                    moves.push_back ({ w[0].getDoubleValue(), true, jlimit (0, 127, w[2].getIntValue()), jlimit (0, 127, w[3].getIntValue()), true });
+                else if (w.size() == 3 || w.size() == 4)      // a fourth: how hard
                 {
                     moves.push_back ({ w[0].getDoubleValue(), true, jlimit (0, 127, w[1].getIntValue()), w.size() == 4 ? jlimit (1, 127, w[3].getIntValue()) : 0 });
                     moves.push_back ({ w[0].getDoubleValue() + w[2].getDoubleValue(), false, jlimit (0, 127, w[1].getIntValue()), 0 });
@@ -1009,6 +1012,7 @@ static int probeLevels (const String& path)
             for (const auto& m : moves)
             {
                 if (const int wait = (int) std::lround ((m.ms - now) / blockMs); wait > 0) { play (wait); now += wait * blockMs; }
+                if (m.cc) { engine.injectMidi (0, MidiMessage::controllerEvent (1, m.key, m.vel)); continue; }
                 engine.injectMidi (0, m.on ? MidiMessage::noteOn (1, m.key, (uint8) (m.vel > 0 ? m.vel : vel != nullptr && *vel != 0 ? jlimit (1, 127, String (vel).getIntValue()) : 90)) : MidiMessage::noteOff (1, m.key));
             }
             play ((int) (1500.0 / blockMs));
@@ -2997,6 +3001,18 @@ static void testVoice()
         CHECK (notesOn (playWith (lip, change, 1300)) == (std::vector<int> { before[v - 1], after[v - 1] }));
         CHECK (notesOn (playWith (lip, chord, 800)) == std::vector<int> { expect[v - 1] });
     }
+    // One key held, a higher one tapped: every horn is on that note, so every horn trills -- not the top alone, a second against the rest.
+    {
+        std::vector<Ev> taps { { 0, true, 72 } };
+        for (int i = 0; i < 4; ++i) { taps.push_back ({ 500 + i * 180.0, true, 74 }); taps.push_back ({ 500 + i * 180.0 + 90, false, 74 }); }
+        taps.push_back ({ 1500, false, 72 });
+        for (int v = 1; v <= 4; ++v)
+        {
+            lip.voicePick = v;
+            const auto got = playWith (lip, taps, 1900);
+            CHECK (notesOn (got) == (std::vector<int> { 72, 74, 72, 74, 72, 74, 72, 74, 72 }) && letGo (got));
+        }
+    }
     lip.voicePick = 1;
     // Two keys tapped in turn over one held, and the whole hand off at once: no blip of the lower note.
     CHECK (notesOn (playWith (lip, { { 0, true, 60 }, { 300, true, 62 }, { 400, true, 64 }, { 450, false, 64 }, { 600, false, 62 }, { 900, false, 60 } }, 1200)) == (std::vector<int> { 60, 62, 64, 62, 60 }));
@@ -3089,6 +3105,40 @@ static void testVoice()
             }
         }
         CHECK (ons == 1 && pedals == 2);      // the pedal itself goes through to the instrument
+    }
+
+    // Controller: the mod wheel arrives as CC 70, 0..127 as 1..100; the wheel itself does not go on; everything else does.
+    {
+        EffectDef d; d.kind = EffectDef::Kind::controller; d.ctrlFrom = 1; d.ctrlTo = 70; d.ctrlLow = 1; d.ctrlHigh = 100;
+        auto fx = MidiFx::create (d);
+        CHECK (fx != nullptr);
+        MidiBuffer in, out;
+        in.addEvent (MidiMessage::noteOn (2, 60, (uint8) 90), 0);
+        in.addEvent (MidiMessage::controllerEvent (2, 1, 0), 3);
+        in.addEvent (MidiMessage::controllerEvent (2, 1, 127), 7);
+        in.addEvent (MidiMessage::controllerEvent (2, 64, 127), 9);
+        in.addEvent (MidiMessage::pitchWheel (2, 9000), 11);
+        if (fx != nullptr) fx->process (in, out, 256, 48000.0, 120.0);
+        int notes = 0, wheels = 0, pedals = 0, bends = 0, atRest = -1, up = -1;
+        for (const auto meta : out)
+        {
+            const auto m = meta.getMessage();
+            if (m.isNoteOn() && m.getChannel() == 2) ++notes;
+            if (m.isPitchWheel()) ++bends;
+            if (m.isController() && m.getControllerNumber() == 1) ++wheels;
+            if (m.isController() && m.getControllerNumber() == 64) ++pedals;
+            if (m.isController() && m.getControllerNumber() == 70 && m.getChannel() == 2) (meta.samplePosition == 3 ? atRest : up) = m.getControllerValue();
+        }
+        CHECK (notes == 1 && bends == 1 && pedals == 1 && wheels == 0 && atRest == 1 && up == 100);
+        CHECK (MidiFx::describe (d) == "The mod wheel plays CC 70  (sound variation; vibrato on the modelled brass), 1 to 100");
+        // turned round: up is less
+        d.ctrlLow = 127; d.ctrlHigh = 0;
+        fx->configure (d);
+        MidiBuffer back;
+        fx->process (in, back, 256, 48000.0, 120.0);
+        int first = -1;
+        for (const auto meta : back) if (meta.getMessage().isController() && meta.getMessage().getControllerNumber() == 70 && first < 0) first = meta.getMessage().getControllerValue();
+        CHECK (first == 127);
     }
 
     // The trill as one note, bent: no second note starts; the wheel goes to the other note and back, quickly but not at a jump.

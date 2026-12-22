@@ -1451,6 +1451,7 @@ private:
                                : def.kind == EffectDef::Kind::run      ? "Each key you press starts a run up (or down) the scale from it, in time; the last note holds while the key does. A chord is a run in each voice."
                                : def.kind == EffectDef::Kind::bigBand  ? "Each key plays the chord on that step of the key, as a big band section voices it: C6 on the tonic, Dm7 on the 2nd, G7 on the 5th. Chords... sets the notes of each."
                                : def.kind == EffectDef::Kind::humanize ? "Each note lands a little late and a little louder or softer, by a different amount every time: a player's unevenness on keyed or quantised notes"
+                               : def.kind == EffectDef::Kind::controller ? "One controller plays another: the mod wheel becomes the instrument's vibrato control, a pedal its filter. The one it listens for no longer arrives as itself."
                                : def.kind == EffectDef::Kind::voice    ? "This instrument plays one note of what you hold. Give each horn its own -- the top, the 2nd, the 3rd, the 4th -- and a chord is shared out, a note apiece."
                                : def.kind == EffectDef::Kind::phrase   ? "Each key plays a short MIDI file -- a lick, a fill, a riff -- moved to begin on the key pressed, at the rig's tempo and the key's velocity"
                                                                         : "Notes off the scale are moved down to the nearest note on it");
@@ -1589,6 +1590,35 @@ private:
             for (int i = 0; i < 5; ++i) vel.addItem (1700 + vels[i], vels[i] == 0 ? String ("As played") : String (CharPointer_UTF8 ("\xc2\xb1")) + String (vels[i]), true, def.humanVelocity == vels[i]);
             m.addSubMenu ("Timing", timing);
             m.addSubMenu ("Velocity", vel);
+        }
+        else if (def.kind == EffectDef::Kind::controller)
+        {
+            /* The ones with names first, then every number */
+            auto ccMenu = [] (int base, int now)
+            {
+                PopupMenu menu, all;
+                for (int cc : { 1, 2, 4, 7, 11, 64, 70, 71, 74 }) menu.addItem (base + cc, MidiFx::controllerName (cc), true, now == cc);
+                for (int from = 0; from < 120; from += 20)
+                {
+                    PopupMenu part;
+                    for (int cc = jmax (1, from); cc < from + 20; ++cc) part.addItem (base + cc, "CC " + String (cc), true, now == cc);
+                    all.addSubMenu (String (jmax (1, from)) + " to " + String (from + 19), part, true, nullptr, now >= from && now < from + 20);
+                }
+                menu.addSeparator();
+                menu.addSubMenu ("By number", all);
+                return menu;
+            };
+            auto valueMenu = [] (int base, int now)
+            {
+                PopupMenu menu;
+                for (int v : { 0, 1, 16, 32, 48, 64, 80, 96, 112, 127 })
+                    menu.addItem (base + v, v == 0 ? String ("0  (off)") : v == 1 ? String ("1  (the least there is)") : v == 127 ? String ("127  (all of it)") : String (v), true, now == v);
+                return menu;
+            };
+            m.addSubMenu ("Listens for", ccMenu (4000, def.ctrlFrom));
+            m.addSubMenu ("The instrument gets", ccMenu (4200, def.ctrlTo));
+            m.addSubMenu ("At rest it sends", valueMenu (4400, def.ctrlLow));
+            m.addSubMenu ("All the way up it sends", valueMenu (4600, def.ctrlHigh));
         }
         else if (def.kind == EffectDef::Kind::voice)
         {
@@ -1748,6 +1778,10 @@ private:
             else if (r > 2500 && r <= 2500 + (int) MidiFx::hornRanges().size()) { const auto& h = MidiFx::hornRanges()[(size_t) (r - 2501)]; d.voiceLow = h.low; d.voiceHigh = h.high; }
             else if (r >= 2600 && r < 2728) { d.voiceLow = r - 2600; if (d.voiceHigh < d.voiceLow + 11) d.voiceHigh = jmin (127, d.voiceLow + 11); }       // an octave at least, or some notes have no place in it
             else if (r >= 2800 && r < 2928) { d.voiceHigh = r - 2800; if (d.voiceLow > d.voiceHigh - 11) d.voiceLow = jmax (0, d.voiceHigh - 11); }
+            else if (r >= 4000 && r < 4128) d.ctrlFrom = r - 4000;
+            else if (r >= 4200 && r < 4328) d.ctrlTo = r - 4200;
+            else if (r >= 4400 && r < 4528) d.ctrlLow = r - 4400;
+            else if (r >= 4600 && r < 4728) d.ctrlHigh = r - 4600;
             else if (r >= 3000 && r <= 3004) d.voiceTrill = r - 3000;
             else if (r >= 3020 && r <= 3025) { const int bends[] = { 0, 2, 12, 24, 48, 100 }; d.voiceBend = bends[r - 3020]; }
             else if (r >= 3010 && r <= 3013) { const float rates[] = { 4.5f, 6.0f, 7.5f, 9.0f }; d.voiceTrillRate = rates[r - 3010]; }
@@ -1929,6 +1963,7 @@ private:
             procMenu.addItem (300007, "Phrase  (each key plays a short MIDI file, moved to the key pressed)");
             procMenu.addItem (300008, "Voice  (this instrument plays one note of the chord: four horns, a note apiece)");
             procMenu.addItem (300009, "Lip trill  (a trumpet's: hold a key and tap a higher one)");
+            procMenu.addItem (300010, "Controller  (one controller plays another: the mod wheel as vibrato)");
             procMenu.addSectionHeader ("Plugins");
             addPluginsToMenu (procMenu, all, engine.getPluginHost().getIcons(), midiBase, starredPlugins);
             if (all.isEmpty()) procMenu.addItem (99998, "No plugins known yet: scan under Plugins...", false);
@@ -1971,11 +2006,12 @@ private:
                 return;
             }
             if (result >= readyBase && result < readyBase + ready.size()) { owner.addReadyEffects (a.first, a.second, slot, ready[result - readyBase].file); return; }
-            if (result >= 300001 && result <= 300009)
+            if (result >= 300001 && result <= 300010)
             {
                 const auto kind = result == 300001 ? EffectDef::Kind::arpeggio : result == 300002 ? EffectDef::Kind::chord
                                 : result == 300003 ? EffectDef::Kind::scale : result == 300005 ? EffectDef::Kind::bigBand
                                 : result == 300006 ? EffectDef::Kind::humanize : result == 300007 ? EffectDef::Kind::phrase
+                                : result == 300010 ? EffectDef::Kind::controller
                                 : result >= 300008 ? EffectDef::Kind::voice : EffectDef::Kind::run;
                 /* A Voice takes the next note down from those the sound's other
                    instruments already have: added to four horns in turn, they are
@@ -2008,6 +2044,7 @@ private:
                     engine.setBuiltInMidiEffect (a.first, a.second, s, (int) chain.size() - 1, d);
                 }
                 owner.showStatus (kind == EffectDef::Kind::phrase ? String ("Added. Settings... on its row loads the MIDI file it plays.")
+                                : kind == EffectDef::Kind::controller ? String ("Added. Settings... on its row picks the controller it listens for and the one the instrument gets.")
                                 : kind == EffectDef::Kind::voice  ? "Added: this instrument plays " + MidiFx::voiceName (nextVoice) + ". Add Voice to the next instrument and it takes the note below."
                                                                   : String ("Added. Settings... on its row sets it up; it works at the rig's tempo."));
                 owner.markDirty();

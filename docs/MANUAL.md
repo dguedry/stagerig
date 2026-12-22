@@ -1062,8 +1062,15 @@ chosen per sound).
   one note of what you hold: the top note, the 2nd from the top, the 3rd,
   and so on down to the 8th, or the lowest. See *A section from one chord*
   below. **Lip trill** makes it slur to a key tapped and back, as a trumpet
-  player's lips do; see *Lip trills* below. Each shows its settings in words
-  on its row.
+  player's lips do; see *Lip trills* below. **Controller** turns one
+  controller into another on its way to the instrument: **Listens for** the
+  mod wheel, say, and **The instrument gets** the controller the instrument
+  plays its vibrato from, so the wheel shakes the note. **At rest it sends**
+  and **All the way up it sends** set the values it gives at the two ends
+  (the first above the second turns it round). The controller it listens for
+  no longer reaches the instrument as itself; everything else passes. The
+  Modelled brass sounds use it: their mod wheel is the vibrato. Each shows
+  its settings in words on its row.
 - **Send to a MIDI device too** -- the instrument's notes go out of a MIDI port
   as well, so a hardware synth doubles the plugin, or a lighting controller
   follows the keys.
@@ -1144,7 +1151,8 @@ trill**.
 
 - **By hand: hold a key and tap a higher one** is the one above. In a
   section, hold the chord and tap a key above it: the top horn trills and
-  the others hold. Choosing it on one horn sets it on the rest of the sound's
+  the others hold. Hold a single key and every horn is on that note, so they
+  all trill together. Choosing it on one horn sets it on the rest of the sound's
   horns too.
 - **By itself, whenever two keys are held** shakes between them until you let
   go of one, and is for a solo instrument.

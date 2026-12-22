@@ -7255,6 +7255,7 @@ void Engine::setBuiltInMidiEffect (int inputIndex, int program, int slotIndex, i
     ed.phraseRoot = settings.phraseRoot; ed.phraseStop = settings.phraseStop; ed.phraseLoop = settings.phraseLoop;
     ed.voicePick = settings.voicePick; ed.voiceShort = settings.voiceShort; ed.voiceGatherMs = settings.voiceGatherMs;
     ed.voiceLow = settings.voiceLow; ed.voiceHigh = settings.voiceHigh; ed.voiceTrill = settings.voiceTrill; ed.voiceTrillRate = settings.voiceTrillRate; ed.voiceBend = settings.voiceBend;
+    ed.ctrlFrom = settings.ctrlFrom; ed.ctrlTo = settings.ctrlTo; ed.ctrlLow = settings.ctrlLow; ed.ctrlHigh = settings.ctrlHigh;
     if (auto* fx = static_cast<EffectRuntime*> (getNode (inputIndex, program, ProgramDef::midiChainOf (slotIndex), effect)))
         if (fx->builtIn != nullptr) fx->builtIn->configure (effectiveEffectDef (ed));
     notifyContent (inputIndex, program);

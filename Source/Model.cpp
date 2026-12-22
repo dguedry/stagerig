@@ -97,7 +97,7 @@ var EffectDef::toVar() const
     if (isBuiltIn())
     {
         o->setProperty ("kind", kind == Kind::arpeggio ? "arpeggio" : kind == Kind::chord ? "chord" : kind == Kind::scale ? "scale" : kind == Kind::bigBand ? "bigBand"
-                              : kind == Kind::humanize ? "humanize" : kind == Kind::phrase ? "phrase" : kind == Kind::voice ? "voice" : "run");
+                              : kind == Kind::humanize ? "humanize" : kind == Kind::phrase ? "phrase" : kind == Kind::voice ? "voice" : kind == Kind::controller ? "controller" : "run");
         if (kind == Kind::arpeggio)
         {
             o->setProperty ("rate", arpRate);
@@ -111,6 +111,13 @@ var EffectDef::toVar() const
         {
             o->setProperty ("timing", humanTimingMs);
             o->setProperty ("velocity", humanVelocity);
+        }
+        else if (kind == Kind::controller)
+        {
+            o->setProperty ("from", ctrlFrom);
+            o->setProperty ("to", ctrlTo);
+            o->setProperty ("low", ctrlLow);
+            o->setProperty ("high", ctrlHigh);
         }
         else if (kind == Kind::voice)
         {
@@ -182,10 +189,17 @@ EffectDef EffectDef::fromVar (const var& v)
         e.bypassed = prop<bool> (v, "bypassed", false);
         return e;
     }
-    if (const auto kind = propStr (v, "kind"); kind == "arpeggio" || kind == "chord" || kind == "scale" || kind == "run" || kind == "bigBand" || kind == "humanize" || kind == "phrase" || kind == "voice")
+    if (const auto kind = propStr (v, "kind"); kind == "arpeggio" || kind == "chord" || kind == "scale" || kind == "run" || kind == "bigBand" || kind == "humanize" || kind == "phrase" || kind == "voice" || kind == "controller")
     {
         e.kind = kind == "arpeggio" ? Kind::arpeggio : kind == "chord" ? Kind::chord : kind == "scale" ? Kind::scale : kind == "bigBand" ? Kind::bigBand
-               : kind == "humanize" ? Kind::humanize : kind == "phrase" ? Kind::phrase : kind == "voice" ? Kind::voice : Kind::run;
+               : kind == "humanize" ? Kind::humanize : kind == "phrase" ? Kind::phrase : kind == "voice" ? Kind::voice : kind == "controller" ? Kind::controller : Kind::run;
+        if (e.kind == Kind::controller)
+        {
+            e.ctrlFrom = jlimit (0, 127, prop<int> (v, "from", 1));
+            e.ctrlTo = jlimit (0, 127, prop<int> (v, "to", 11));
+            e.ctrlLow = jlimit (0, 127, prop<int> (v, "low", 0));
+            e.ctrlHigh = jlimit (0, 127, prop<int> (v, "high", 127));
+        }
         if (e.kind == Kind::voice)
         {
             e.voicePick = jlimit (0, 8, prop<int> (v, "voice", 1));
@@ -1249,11 +1263,14 @@ SetDef SetDef::fromVar (const var& v)
 //==============================================================================
 int Setup::neededFormatVersion() const
 {
-    auto hasVoice = [] (const std::vector<ProgramDef>& programs)
+    auto has = [] (const std::vector<ProgramDef>& programs, EffectDef::Kind kind)
     {
-        for (auto& pd : programs) for (auto& sl : pd.slots) for (auto& e : sl.midiEffects) if (e.kind == EffectDef::Kind::voice) return true;
+        for (auto& pd : programs) for (auto& sl : pd.slots) for (auto& e : sl.midiEffects) if (e.kind == kind) return true;
         return false;
     };
+    auto hasVoice = [&has] (const std::vector<ProgramDef>& programs) { return has (programs, EffectDef::Kind::voice); };
+    for (auto& in : inputs) if (has (in.programs, EffectDef::Kind::controller)) return 6;    // the Controller effect
+    if (has (shared, EffectDef::Kind::controller)) return 6;
     for (auto& in : inputs) if (hasVoice (in.programs)) return 5;                  // the Voice effect
     if (hasVoice (shared)) return 5;
     for (auto& in : inputs)

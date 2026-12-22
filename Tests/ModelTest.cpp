@@ -97,7 +97,8 @@ int main()
         EffectDef phr; phr.kind = EffectDef::Kind::phrase; phr.phraseName = "lick"; phr.phraseBeats = 2.0f; phr.phraseRoot = 60; phr.phraseStop = true; phr.phraseLoop = true;
         phr.phraseNotes = { { 0.0f, 0.5f, 60, 100 }, { 0.5f, 0.25f, 62, 90 }, { 1.0f, 1.0f, 64, 110 } };
         EffectDef vo; vo.kind = EffectDef::Kind::voice; vo.voicePick = 3; vo.voiceShort = 1; vo.voiceGatherMs = 25; vo.voiceLow = 52; vo.voiceHigh = 84; vo.voiceTrill = 2; vo.voiceTrillRate = 7.0f;
-        gm.midiEffects = { arpB, ch, sc, run, band, hum, phr, vo };
+        EffectDef ct; ct.kind = EffectDef::Kind::controller; ct.ctrlFrom = 1; ct.ctrlTo = 70; ct.ctrlLow = 1; ct.ctrlHigh = 100;
+        gm.midiEffects = { arpB, ch, sc, run, band, hum, phr, vo, ct };
         gm.panelParams = { "cutoff", "7" };
         upper.programs[9].slots.push_back (gm);
     }
@@ -391,16 +392,17 @@ int main()
     CHECK (loaded.clockOut.size() == 2 && loaded.clockOut[0].identifier == "alsa:20:0" && loaded.clockOut[1].name == "Minilogue");
     {
         const auto& fx = loaded.inputs[0].programs[9].slots[0].midiEffects;
-        CHECK (fx.size() == 8 && fx[0].kind == EffectDef::Kind::arpeggio && fx[0].arpRate == 3 && fx[0].arpMode == 2 && fx[0].arpOctaves == 2 && fx[0].arpGate == 50 && fx[0].arpLatch);
+        CHECK (fx.size() == 9 && fx[0].kind == EffectDef::Kind::arpeggio && fx[0].arpRate == 3 && fx[0].arpMode == 2 && fx[0].arpOctaves == 2 && fx[0].arpGate == 50 && fx[0].arpLatch);
         CHECK (fx[1].kind == EffectDef::Kind::chord && fx[1].chordType == 4 && fx[1].bypassed && fx[1].displayName() == "Chord");
         CHECK (fx[2].kind == EffectDef::Kind::scale && fx[2].scaleRoot == 9 && fx[2].scaleMode == 1 && fx[2].isBuiltIn() && ! fx[2].isSend());
         CHECK (! fx[2].followSongKey && fx[3].followSongKey && fx[0].followSongKey);
-        CHECK (fx.size() == 8 && fx[7].voiceLow == 52 && fx[7].voiceHigh == 84 && fx[7].voiceTrill == 2 && fx[7].voiceTrillRate > 6.9f && fx[7].kind == EffectDef::Kind::voice && fx[7].voicePick == 3 && fx[7].voiceShort == 1 && fx[7].voiceGatherMs == 25 && fx[7].isBuiltIn());
-        CHECK (fx.size() == 8 && fx[3].kind == EffectDef::Kind::run && fx[3].scaleRoot == 2 && fx[3].scaleMode == 3 && fx[3].runNotes == 7
+        CHECK (fx.size() == 9 && fx[7].voiceLow == 52 && fx[7].voiceHigh == 84 && fx[7].voiceTrill == 2 && fx[7].voiceTrillRate > 6.9f && fx[7].kind == EffectDef::Kind::voice && fx[7].voicePick == 3 && fx[7].voiceShort == 1 && fx[7].voiceGatherMs == 25 && fx[7].isBuiltIn());
+        CHECK (fx.size() == 9 && fx[3].kind == EffectDef::Kind::run && fx[3].scaleRoot == 2 && fx[3].scaleMode == 3 && fx[3].runNotes == 7
                && std::abs (fx[3].runBeats - 2.0f) < 1e-6f && fx[3].runDegree == 2 && fx[3].runDown == 1 && fx[3].runToKey == 1 && ! fx[3].runHoldLast && fx[3].displayName() == "Run");
         CHECK (fx[4].kind == EffectDef::Kind::bigBand && fx[4].scaleRoot == 5 && fx[4].followSongKey && fx[4].displayName() == "Big band" && fx[4].bandChords.size() == 12
                && fx[4].bandChords[1].empty() && fx[4].bandChords[7] == (std::vector<int> { -12, 0, 4, 10, 14 }) && fx[4].bandChords[0] == (std::vector<int> { 0, 4, 7, 9 }));
         CHECK (loaded.inputs[0].programs[9].slots[0].panelParams == (std::vector<juce::String> { "cutoff", "7" }));
+        CHECK (fx[8].kind == EffectDef::Kind::controller && fx[8].ctrlFrom == 1 && fx[8].ctrlTo == 70 && fx[8].ctrlLow == 1 && fx[8].ctrlHigh == 100 && fx[8].isBuiltIn() && fx[8].displayName() == "Controller");
         CHECK (fx[5].kind == EffectDef::Kind::humanize && fx[5].humanTimingMs == 25 && fx[5].humanVelocity == 0 && fx[5].displayName() == "Humanize");
         CHECK (fx[6].kind == EffectDef::Kind::phrase && fx[6].phraseName == "lick" && std::abs (fx[6].phraseBeats - 2.0f) < 1e-6f && fx[6].phraseRoot == 60 && fx[6].phraseStop && fx[6].phraseLoop
                && fx[6].phraseNotes.size() == 3 && std::abs (fx[6].phraseNotes[1].beat - 0.5f) < 1e-6f && std::abs (fx[6].phraseNotes[1].length - 0.25f) < 1e-6f

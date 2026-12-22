@@ -32,6 +32,8 @@ public:
 
     /** The words on the row for `def`'s settings: "1/16, up, 2 octaves". */
     static juce::String describe (const EffectDef& def);
+    /** Controller: "The mod wheel", "Expression (CC 11)", "CC 23". */
+    static juce::String controllerName (int cc);
     /** Voice: "the top note", "the 2nd note from the top" ... "the lowest note held" for 0. */
     static juce::String voiceName (int pick);
     /** The horns' ranges, as they sound and as a section uses them, for Voice's range menu. */

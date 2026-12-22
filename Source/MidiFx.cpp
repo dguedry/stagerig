@@ -225,6 +225,38 @@ namespace
     };
 
     //==========================================================================
+    /** One controller arrives as another: the mod wheel as the instrument's
+        vibrato control, an expression pedal as its filter. The one it listens
+        for does not go on as itself; its values 0..127 become low..high (low
+        above high turns it round). Everything else passes. */
+    class Controller : public MidiFx
+    {
+    public:
+        void configure (const EffectDef& d) override
+        {
+            from.store (jlimit (0, 127, d.ctrlFrom));
+            to.store (jlimit (0, 127, d.ctrlTo));
+            low.store (jlimit (0, 127, d.ctrlLow));
+            high.store (jlimit (0, 127, d.ctrlHigh));
+        }
+        void reset() override {}
+        void process (const MidiBuffer& in, MidiBuffer& out, int, double, double) override
+        {
+            const int f = from.load(), t = to.load(), lo = low.load(), hi = high.load();
+            for (const auto meta : in)
+            {
+                const auto m = meta.getMessage();
+                if (m.isController() && m.getControllerNumber() == f)
+                    out.addEvent (MidiMessage::controllerEvent (m.getChannel(), t, jlimit (0, 127, lo + roundToInt ((hi - lo) * m.getControllerValue() / 127.0))), meta.samplePosition);
+                else
+                    out.addEvent (m, meta.samplePosition);
+            }
+        }
+    private:
+        std::atomic<int> from { 1 }, to { 11 }, low { 0 }, high { 127 };
+    };
+
+    //==========================================================================
     class Scale : public MidiFx
     {
     public:
@@ -1238,12 +1270,15 @@ namespace
             if (trill.load() == 4 && c.settleDue < 0)
             {
                 /* One key played above those held is the top horn's alone: it slurs up to it, and
-                   back when the key is let go (tapLetGo). The rest of the section holds its notes. */
+                   back when the key is let go (tapLetGo). The rest of the section holds its notes --
+                   unless one key is all that is held: then every horn is on that note, and they
+                   all go up and back together. One horn leaving a unison is a second against the
+                   rest, not a trill. */
                 if (now == 1 && old > 0 && newTop > oldTop && newTop - oldTop <= 12)
                 {
                     if (c.tap < 0 || c.count[c.tap] == 0 || c.count[c.tapBase] == 0) { c.tapBase = oldTop; c.tapOverOne = old == 1; }
                     c.tap = newTop;
-                    if (pick.load() == 1)
+                    if (pick.load() == 1 || c.tapOverOne)
                     {
                         const int to = inRange (newTop);
                         if (canBend (c, to - c.sounding)) { bendTo (c, at, to - c.sounding); c.main = to; c.source = newTop; c.partner = -1; c.trillDue = -1; }
@@ -1494,7 +1529,7 @@ namespace
             int top = c.tapBase;
             for (int k = c.tapBase + 1; k < 128; ++k) if (c.count[k] > 0) top = k;
             c.tap = top > c.tapBase ? top : -1;
-            if (pick.load() != 1 || c.sounding < 0 || c.source != key) return;
+            if ((pick.load() != 1 && ! c.tapOverOne) || c.sounding < 0 || c.source != key) return;
             /* As long after the key as a note is after its own, so the trill is as even as the hand
                -- and a hand coming off everything at once does not leave a blip of the lower note. */
             c.main = inRange (top); c.source = top; c.partner = -1;
@@ -1536,11 +1571,29 @@ std::unique_ptr<MidiFx> MidiFx::create (const EffectDef& def)
         case EffectDef::Kind::humanize: fx = std::make_unique<Humanize>(); break;
         case EffectDef::Kind::phrase:   fx = std::make_unique<Phrase>(); break;
         case EffectDef::Kind::voice:    fx = std::make_unique<Voice>(); break;
+        case EffectDef::Kind::controller: fx = std::make_unique<Controller>(); break;
         default: return nullptr;
     }
     fx->configure (def);
     fx->reset();
     return fx;
+}
+
+String MidiFx::controllerName (int cc)
+{
+    switch (cc)
+    {
+        case 1:  return "The mod wheel";
+        case 2:  return "Breath (CC 2)";
+        case 4:  return "Foot pedal (CC 4)";
+        case 7:  return "Volume (CC 7)";
+        case 11: return "Expression (CC 11)";
+        case 64: return "The sustain pedal";
+        case 70: return "CC 70  (sound variation; vibrato on the modelled brass)";
+        case 71: return "Resonance (CC 71)";
+        case 74: return "Brightness (CC 74)";
+        default: return "CC " + String (cc);
+    }
 }
 
 String MidiFx::keyName (int root, int mode)
@@ -1593,6 +1646,11 @@ String MidiFx::describe (const EffectDef& d)
                 if ((size_t) step < d.bandChords.size() && ! d.bandChords[(size_t) step].empty())
                     chords.add (bandChordName ((major + step) % 12, d.bandChords[(size_t) step], flats));
             return keyName (d.scaleRoot, d.scaleMode) + ": " + (chords.isEmpty() ? String ("no chords") : chords.joinIntoString (" "));
+        }
+        case EffectDef::Kind::controller:
+        {
+            const int lo = jlimit (0, 127, d.ctrlLow), hi = jlimit (0, 127, d.ctrlHigh);
+            return controllerName (d.ctrlFrom) + " plays " + controllerName (d.ctrlTo).replace ("The ", "the ") + (lo == 0 && hi == 127 ? String() : ", " + String (lo) + " to " + String (hi));
         }
         case EffectDef::Kind::humanize:
         {

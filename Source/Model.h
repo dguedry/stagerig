@@ -18,7 +18,7 @@ struct EffectDef
     /** A plugin, or -- in a slot's MIDI chain only -- a send: the MIDI at
         that point also goes out of a port, to a hardware synth or another
         program, and carries on unchanged to the next block. */
-    enum class Kind { plugin, midiSend, arpeggio, chord, scale, run, bigBand, humanize, phrase, voice };
+    enum class Kind { plugin, midiSend, arpeggio, chord, scale, run, bigBand, humanize, phrase, voice, controller };
     Kind kind = Kind::plugin;
 
     juce::PluginDescription plugin;
@@ -83,9 +83,12 @@ struct EffectDef
     int voiceBend = 0;                // the trill is one note, bent: how many semitones the instrument's pitch wheel bends. 0: two slurred notes.
                                       // 100: bent by the instrument's own controls, CC 117 up and 118 down, ten steps a semitone (StageRig Sounds' Trumpet - Slurred)
     float voiceTrillRate = 6.0f;      // there and back, a second; the wheel and aftertouch go faster the further they are
+    // Controller: one controller arrives as another -- the mod wheel as an instrument's vibrato control.
+    int ctrlFrom = 1, ctrlTo = 11;    // CC numbers: what arrives, what the instrument gets in its place
+    int ctrlLow = 0, ctrlHigh = 127;  // the values it gets with the control at rest and all the way up (low above high: turned round)
 
     bool isSend() const               { return kind == Kind::midiSend; }
-    bool isBuiltIn() const            { return kind == Kind::arpeggio || kind == Kind::chord || kind == Kind::scale || kind == Kind::run || kind == Kind::bigBand || kind == Kind::humanize || kind == Kind::phrase || kind == Kind::voice; }
+    bool isBuiltIn() const            { return kind == Kind::arpeggio || kind == Kind::chord || kind == Kind::scale || kind == Kind::run || kind == Kind::bigBand || kind == Kind::humanize || kind == Kind::phrase || kind == Kind::voice || kind == Kind::controller; }
     bool isPlugin() const             { return kind == Kind::plugin; }
     juce::String displayName() const
     {
@@ -100,6 +103,7 @@ struct EffectDef
             case Kind::humanize: return "Humanize";
             case Kind::phrase:   return "Phrase";
             case Kind::voice:    return "Voice";
+            case Kind::controller: return "Controller";
             default:             return plugin.name;
         }
     }
@@ -899,10 +903,10 @@ struct Setup
 {
     /** The file format this StageRig writes. 2: built-in Big band, Humanize and
         Phrase effects, scenes, front-panel knobs. 3: shared instruments. 4: input
-        and send effects. 5: the built-in Voice effect. A
+        and send effects. 5: the built-in Voice effect. 6: the built-in Controller effect. A
         file with a higher number was made by a newer StageRig and may hold
         things this one drops. */
-    static constexpr int formatVersion = 5;
+    static constexpr int formatVersion = 6;
     /** The oldest format that holds what this setup uses: 2 for the basics,
         3 with shared instruments, 4 with input effects or send effects. */
     int neededFormatVersion() const;
