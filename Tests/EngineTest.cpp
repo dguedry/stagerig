@@ -3232,12 +3232,12 @@ namespace section
     struct Report { std::vector<int> sounding[5]; double silentMs[5] {}; int attacks[5] {}; bool stuck = false; };
 
     /** `at`: the times (ms) to note what each horn is on. */
-    static Report play (const std::vector<Ev>& evs, const std::vector<double>& at, double lengthMs, int gatherMs = 10, bool print = false)
+    static Report play (const std::vector<Ev>& evs, const std::vector<double>& at, double lengthMs, int gatherMs = 10, bool print = false, int trill = 0)
     {
         Report r;
         for (int v = 1; v <= 4; ++v)
         {
-            EffectDef d; d.kind = EffectDef::Kind::voice; d.voicePick = v; d.voiceGatherMs = gatherMs;
+            EffectDef d; d.kind = EffectDef::Kind::voice; d.voicePick = v; d.voiceGatherMs = gatherMs; d.voiceTrill = trill;
             auto fx = MidiFx::create (d);
             int held = 0, on[128] {}, count = 0; size_t next = 0;
             int quietFrom = -1;
@@ -3400,33 +3400,38 @@ static void testVoiceSection()
     /* Chord after chord at random, one to four fingers moving a step or two each time, legato or
        lifted, the fingers never quite together: once the hand has settled every horn is on its
        own note of the chord, and with the fingers overlapping none of them was ever silent. */
+    /* And with more keys than horns -- five or six under the hand, the horns on the top four --
+       and with the lip trill played by hand, as the five-piece section has it. */
+    auto atRandom = [] (int fingers, int trill)
+    {
     Random rnd (20261217);
     int wrong = 0, changes = 0, attacks = 0, moved = 0; double worstSilence = 0;
     for (int round = 0; round < 300; ++round)
     {
         std::vector<Ev> evs; std::vector<double> at; std::vector<std::vector<int>> want;
-        std::vector<int> hand { 60, 64, 67, 71 };
+        std::vector<int> hand { 60, 64, 67, 71, 74, 77 };
+        hand.resize ((size_t) fingers);
         double ms = 0; bool allLegato = true;
         for (int n : hand) evs.push_back ({ ms + rnd.nextInt (6), true, n });
-        at.push_back (350); want.push_back ({ 71, 67, 64, 60 });
+        { auto sorted = hand; std::sort (sorted.rbegin(), sorted.rend()); at.push_back (350); want.push_back (sorted); }
         for (int step = 0; step < 6; ++step)
         {
             ms += 450;
             auto next = hand;
-            const int movers = 1 + rnd.nextInt (4);
+            const int movers = 1 + rnd.nextInt (fingers);
             for (int tries = 0, done = 0; done < movers && tries < 40; ++tries)
             {
-                const int i = rnd.nextInt (4), to = next[(size_t) i] + (rnd.nextBool() ? 1 : -1) * (1 + rnd.nextInt (2));
+                const int i = rnd.nextInt (fingers), to = next[(size_t) i] + (rnd.nextBool() ? 1 : -1) * (1 + rnd.nextInt (2));
                 if (next[(size_t) i] != hand[(size_t) i]) continue;
                 bool clear = to >= 40 && to <= 90;
-                for (int j = 0; j < 4; ++j) clear = clear && std::abs (to - next[(size_t) j]) >= (j == i ? 1 : 2) && std::abs (to - hand[(size_t) j]) >= 1
+                for (int j = 0; j < fingers; ++j) clear = clear && std::abs (to - next[(size_t) j]) >= (j == i ? 1 : 2) && std::abs (to - hand[(size_t) j]) >= 1
                                                   && (j == i || (to > next[(size_t) j]) == (hand[(size_t) i] > hand[(size_t) j]));
                 if (clear) { next[(size_t) i] = to; ++done; }
             }
             const bool legato = rnd.nextInt (3) != 0;
             allLegato = allLegato && legato;
             const double overlap = legato ? 15 + rnd.nextInt (90) : -(20 + rnd.nextInt (60));
-            for (size_t i = 0; i < 4; ++i)
+            for (size_t i = 0; i < (size_t) fingers; ++i)
                 if (next[i] != hand[i])
                 {
                     const double down = ms + (legato ? 0 : -overlap) + rnd.nextInt (6);
@@ -3441,7 +3446,7 @@ static void testVoiceSection()
         ms += 450;
         for (int n : hand) evs.push_back ({ ms + rnd.nextInt (8), false, n });
         std::sort (evs.begin(), evs.end(), [] (const Ev& a, const Ev& b) { return a.ms < b.ms; });
-        const auto r = section::play (evs, at, ms + 400);
+        const auto r = section::play (evs, at, ms + 400, 10, false, trill);
         bool right = ! r.stuck;
         for (size_t i = 0; i < at.size(); ++i) for (int v = 1; v <= 4; ++v) right = right && r.sounding[v][i] == want[i][(size_t) v - 1];
         for (int v = 1; v <= 4; ++v) { attacks += r.attacks[v]; if (allLegato) worstSilence = jmax (worstSilence, r.silentMs[v]); }
@@ -3452,10 +3457,14 @@ static void testVoiceSection()
             for (size_t i = 0; i < at.size(); ++i) std::printf ("       at %5.0f  %d %d %d %d   want %d %d %d %d\n", at[i], r.sounding[1][i], r.sounding[2][i], r.sounding[3][i], r.sounding[4][i], want[i][0], want[i][1], want[i][2], want[i][3]);
         }
     }
-    std::printf ("     four horns, %d chord changes at random: %d rounds of 300 ended wrong; %d fingers moved, %d notes struck after the first chords; longest silence with the fingers overlapping %.0f ms\n",
-                 changes, wrong, moved, attacks - 300 * 4, worstSilence);
+    std::printf ("     four horns, %d keys%s, %d chord changes at random: %d rounds of 300 ended wrong; %d fingers moved, %d notes struck after the first chords; longest silence with the fingers overlapping %.0f ms\n",
+                 fingers, trill == 4 ? ", trill by hand" : "", changes, wrong, moved, attacks - 300 * 4, worstSilence);
     CHECK (wrong == 0);
     CHECK (worstSilence < 25.0);
+    };
+    for (int fingers = 4; fingers <= 6; ++fingers)
+        for (int trill : { 0, 4 })
+            atRandom (fingers, trill);
 }
 
 /* The built-in Harmony and Vocoder, on a sung "ah" made here: a pulse train at

@@ -1070,6 +1070,7 @@ namespace
                     --c.held;
                     const bool changing = c.settleDue >= 0 && c.held > 0;
                     const bool wasFresh = c.fresh[key], inDoubt = c.doubt[key];
+                    if (key != c.tap) c.liftAt = clock + at;
                     c.fresh[key] = c.alone[key] = c.doubt[key] = c.struck[key] = false;
                     if (c.held == 0) endChange (c);
                     if (changing)
@@ -1171,6 +1172,7 @@ namespace
             bool gone[128] {};          // let go a moment ago with others held: a finger on its way to another key, perhaps
             bool doubt[128] {};         // held through a change, and taken to have stayed: it may yet come up
             int64 downAt[128] {};       // when each key went down
+            int64 liftAt = -(int64) 1 << 40;   // when a key that was not a trill's tap was last let go
             bool resort = false;        // the rejoin moves every horn, not only a silent one
             int gatherCap = 0;          // the gather time is never stretched past this
             int held = 0;               // notes with a count
@@ -1274,7 +1276,10 @@ namespace
                    unless one key is all that is held: then every horn is on that note, and they
                    all go up and back together. One horn leaving a unison is a second against the
                    rest, not a trill. */
-                if (now == 1 && old > 0 && newTop > oldTop && newTop - oldTop <= 12)
+                /* Not a key of the chord let go a moment before: then the hand is moving to the next chord,
+                   and every horn goes to its note of it. (A trill lets go only the key above.) */
+                const bool handMoving = old > 1 && clock + at - c.liftAt < samples (250.0);
+                if (now == 1 && old > 0 && newTop > oldTop && newTop - oldTop <= 12 && ! handMoving)
                 {
                     if (c.tap < 0 || c.count[c.tap] == 0 || c.count[c.tapBase] == 0) { c.tapBase = oldTop; c.tapOverOne = old == 1; }
                     c.tap = newTop;
@@ -1284,6 +1289,9 @@ namespace
                         if (canBend (c, to - c.sounding)) { bendTo (c, at, to - c.sounding); c.main = to; c.source = newTop; c.partner = -1; c.trillDue = -1; }
                         else moveTo (out, ch, at, to, newTop, true);
                     }
+                    /* Nothing is changing: the keys let go a moment ago are not still on their way
+                       somewhere, or the next chord would be paired with keys long up. */
+                    endChange (c);
                     return;
                 }
                 if (now > 1) c.tap = c.tapBase = -1;
