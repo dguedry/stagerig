@@ -15,6 +15,9 @@ namespace perf
 
 using namespace juce;
 
+/* Defined after ClapEditor: a size the plugin asked for, applied without sending it back. */
+static void applyRequestedEditorSize (juce::Component* editor, int w, int h);
+
 class ClapInstance;
 
 namespace
@@ -463,14 +466,21 @@ private:
     {
         auto* inst = self (h);
         if (inst == nullptr) return false;
-        inst->requestedEditorSize.store (((uint64_t) width << 32) | (uint64_t) height);
+        const auto asked = ((uint64_t) width << 32) | (uint64_t) height;
+        inst->requestedEditorSize.store (asked);
         if (auto* ed = inst->getActiveEditor())
         {
             Component::SafePointer<Component> sp (ed);
-            MessageManager::callAsync ([sp, width, height]
+            MessageManager::callAsync ([sp, inst, asked, width, height]
             {
-                if (sp != nullptr && (sp->getWidth() != (int) width || sp->getHeight() != (int) height))
-                    sp->setSize ((int) jmax (1u, width), (int) jmax (1u, height));
+                /* Only the newest request. Two in flight used to undo each other: TAL
+                   Reverb 4 keeps its shape, so each size we gave it came back as a
+                   request one pixel off, and applying the older request after the
+                   newer one sent it a size it answered again -- the window changed
+                   size forever and could not be moved or closed (#14). */
+                if (sp == nullptr || inst->requestedEditorSize.load() != asked) return;
+                if (sp->getWidth() == (int) width && sp->getHeight() == (int) height) return;
+                applyRequestedEditorSize (sp.getComponent(), (int) width, (int) height);
             });
         }
         return true;
@@ -1288,7 +1298,8 @@ public:
            has it already, and a plugin that asks again from set_size would
            go round. */
         const auto asked = owner.requestedEditorSize.load();
-        const bool itsOwn = asked != 0 && (int) (asked >> 32) == getWidth() && (int) (asked & 0xffffffffu) == getHeight();
+        const bool itsOwn = applyingPluginSize
+                         || (asked != 0 && (int) (asked >> 32) == getWidth() && (int) (asked & 0xffffffffu) == getHeight());
         if (attached && ! itsOwn)
             sendSizeToPlugin ((uint32_t) jmax (1, getWidth()), (uint32_t) jmax (1, getHeight()));
     }
@@ -1302,7 +1313,17 @@ public:
                           getLocalBounds().reduced (10), Justification::centred, 2);
     }
 
+    /* The size the plugin asked for (request_resize): it has it already, so
+       it is not sent back to it, whatever the window does meanwhile. */
+    void applyPluginSize (int w, int h)
+    {
+        const ScopedValueSetter<bool> applying (applyingPluginSize, true);
+        setSize (jmax (1, w), jmax (1, h));
+    }
+
 private:
+    bool applyingPluginSize = false;
+
     /* set_size must only ever be given a size adjust_size has approved -- a
        plugin may reject anything else, and Surge XT does, by refusing the size
        and warning about it. Returns the size actually agreed. */
@@ -1402,6 +1423,12 @@ private:
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ClapEditor)
 };
+
+static void applyRequestedEditorSize (juce::Component* editor, int w, int h)
+{
+    if (auto* ce = dynamic_cast<ClapEditor*> (editor)) ce->applyPluginSize (w, h);
+    else if (editor != nullptr) editor->setSize (juce::jmax (1, w), juce::jmax (1, h));
+}
 
 AudioProcessorEditor* ClapInstance::createEditor()
 {
