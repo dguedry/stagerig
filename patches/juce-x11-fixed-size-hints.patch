@@ -1,0 +1,21 @@
+diff --git a/modules/juce_gui_basics/native/juce_XWindowSystem_linux.cpp b/modules/juce_gui_basics/native/juce_XWindowSystem_linux.cpp
+index f2e0feace7..cd705a93c8 100644
+--- a/modules/juce_gui_basics/native/juce_XWindowSystem_linux.cpp
++++ b/modules/juce_gui_basics/native/juce_XWindowSystem_linux.cpp
+@@ -1783,6 +1783,16 @@ std::optional<unsigned long> XWindowSystem::setBounds (::Window windowH, Rectang
+             hints->y      = newBounds.getY();
+             hints->width  = newBounds.getWidth();
+             hints->height = newBounds.getHeight();
++
++            // StageRig: these hints replace the ones updateConstraints has just set, so a
++            // window that is not resizable lost its fixed size and the window manager let
++            // the user drag it bigger than the plugin inside it. Keep the size fixed.
++            if ((peer->getStyleFlags() & ComponentPeer::windowIsResizable) == 0)
++            {
++                hints->min_width  = hints->max_width  = newBounds.getWidth();
++                hints->min_height = hints->max_height = newBounds.getHeight();
++                hints->flags |= PMinSize | PMaxSize;
++            }
+             X11Symbols::getInstance()->xSetWMNormalHints (display, windowH, hints.get());
+         }
+ 

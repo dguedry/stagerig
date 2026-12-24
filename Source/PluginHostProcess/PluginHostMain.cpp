@@ -81,6 +81,41 @@ namespace
         juce::X11Symbols::getInstance()->xFlush (display);
        #endif
     }
+
+    /* The window's size as the X server has it, in physical pixels. JUCE keeps
+       its own record, which can miss the window manager's last word: after a
+       corner drag it held the size JUCE had asked for, while the window stayed
+       at the size the user dragged to. */
+    juce::Rectangle<int> realWindowSize (juce::ComponentPeer* peer)
+    {
+       #if JUCE_LINUX
+        if (peer == nullptr) return {};
+        auto* display = juce::XWindowSystem::getInstance()->getDisplay();
+        if (display == nullptr) return {};
+        juce::XWindowSystemUtilities::ScopedXLock lock;
+        XWindowAttributes atts {};
+        if (! juce::X11Symbols::getInstance()->xGetWindowAttributes (display, (::Window) peer->getNativeHandle(), &atts))
+            return {};
+        return { atts.width, atts.height };
+       #else
+        return peer != nullptr ? peer->getBounds().withZeroOrigin() : juce::Rectangle<int>();
+       #endif
+    }
+
+    void resizeRealWindow (juce::ComponentPeer* peer, int physicalW, int physicalH)
+    {
+       #if JUCE_LINUX
+        if (peer == nullptr) return;
+        auto* display = juce::XWindowSystem::getInstance()->getDisplay();
+        if (display == nullptr) return;
+        juce::XWindowSystemUtilities::ScopedXLock lock;
+        juce::X11Symbols::getInstance()->xResizeWindow (display, (::Window) peer->getNativeHandle(),
+                                                        (unsigned int) physicalW, (unsigned int) physicalH);
+        juce::X11Symbols::getInstance()->xFlush (display);
+       #else
+        juce::ignoreUnused (peer, physicalW, physicalH);
+       #endif
+    }
 }
 #include <map>
 #include <algorithm>
@@ -711,7 +746,8 @@ private:
 
     //==============================================================================
     // Editor window
-    struct EditorWindow : public DocumentWindow
+    struct EditorWindow : public DocumentWindow,
+                          private Timer
     {
         EditorWindow (PluginServer& s, const String& title)
             : DocumentWindow (title, Colours::darkgrey, DocumentWindow::closeButton), server (s)
@@ -789,6 +825,39 @@ private:
                     sp->server.notify (ipc::Msg::notifyLog, log);
                 }
             });
+        }
+
+        /* A plugin that keeps its shape (Surge XT, TAL Reverb) takes the size
+           it accepts when the window is resized, and the window is asked to fit
+           it -- but while the user drags a corner the window manager owns the
+           size, so the request was overruled and the rest of the window stayed
+           black. Once the resize has settled, fit the window to the plugin. */
+        void resized() override
+        {
+            DocumentWindow::resized();
+            if (isShowing()) startTimer (250);
+        }
+
+        void timerCallback() override
+        {
+            stopTimer();
+            auto* content = getContentComponent();
+            if (content == nullptr || ! isShowing() || isFullScreen() || isMinimised()) return;
+
+            auto* peer = getPeer();
+            if (peer == nullptr || content->getWidth() <= 0 || content->getHeight() <= 0) return;
+
+            /* Compared with the real window, not with getWidth(): JUCE already
+               took the size it asked for, though the window manager kept the
+               one the user dragged to. */
+            const auto border = getContentComponentBorder();
+            const auto scale = peer->getPlatformScaleFactor();
+            const auto w = roundToInt ((content->getWidth() + border.getLeftAndRight()) * scale);
+            const auto h = roundToInt ((content->getHeight() + border.getTopAndBottom()) * scale);
+            const auto real = realWindowSize (peer);
+            if (real.isEmpty() || (real.getWidth() == w && real.getHeight() == h)) return;
+
+            resizeRealWindow (peer, w, h);
         }
 
         void closeButtonPressed() override
