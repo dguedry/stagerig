@@ -95,7 +95,7 @@ other plugin, and it plays sampled instruments itself.
   instrument recorded in several playing styles is listed once.
 
   To start with, [StageRig Sounds](https://github.com/dguedry/stagerig-sounds)
-  has 86 free instruments in seven packs -- pianos, electric pianos, bass,
+  has 103 free instruments in seven packs -- pianos, electric pianos, bass,
   guitar, drums, an orchestra and a choir, organs and mallets, world
   instruments and hand percussion -- each one tested in StageRig, and free
   to gig and record with, plus an eighth pack of free
@@ -354,9 +354,9 @@ sudo dnf install ./stagerig-*.x86_64.rpm
 ```
 
 StageRig ships no plugins but the General MIDI player. For sounds to play
-straight away, add **StageRig Sounds** from the same repository: 86 sampled
-instruments, 146 ready sounds (88 sampled, 58 made with the free plugins), and the reverbs they play
-through. Installing it downloads the instruments (about 5.6 GB, plus 0.6 GB for the plugins) and checks
+straight away, add **StageRig Sounds** from the same repository: 103 sampled
+instruments, 194 ready sounds (96 sampled, 98 made with the free plugins), and the reverbs they play
+through. Installing it downloads the instruments (about 6.1 GB, plus 0.65 GB for the plugins) and checks
 them, and brings the free plugins below.
 
 ```sh
