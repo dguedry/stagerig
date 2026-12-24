@@ -67,6 +67,20 @@ namespace
         juce::ignoreUnused (peer, above);
        #endif
     }
+
+    /* Send window requests now rather than when the X connection next flushes.
+       Hiding an editor of a plugin that draws nothing while idle (Dragonfly
+       Reverb) otherwise left the unmap in JUCE's buffer: the close button did
+       nothing until some later X traffic, such as the next click, carried it. */
+    void flushWindowRequests()
+    {
+       #if JUCE_LINUX
+        auto* display = juce::XWindowSystem::getInstance()->getDisplay();
+        if (display == nullptr) return;
+        juce::XWindowSystemUtilities::ScopedXLock lock;
+        juce::X11Symbols::getInstance()->xFlush (display);
+       #endif
+    }
 }
 #include <map>
 #include <algorithm>
@@ -418,8 +432,7 @@ private:
                    the same editor either way. */
                 if (editorWindow != nullptr)
                 {
-                    editorWindow->setVisible (true);
-                    editorWindow->toFront (true);
+                    editorWindow->showAgain();
                     return ok();
                 }
                 editorWindow = std::make_unique<EditorWindow> (*this, title);
@@ -458,7 +471,7 @@ private:
                 if (editorWindow != nullptr)
                 {
                     setWindowAbove (editorWindow->getPeer(), false);   // nothing is mirroring a hidden window
-                    editorWindow->setVisible (false);
+                    editorWindow->hide();
                 }
                 return ok();
 
@@ -731,6 +744,31 @@ private:
             // native title bar the window manager reparents us, so those events reach the
             // frame rather than the editor's parent and yabridge reads a zero size from
             // them. Resize the editor component itself, which is that parent.
+            nudgeContent();
+        }
+
+        /** Hidden rather than deleted (see closeButtonPressed), remembering where
+            it was: shown again, an X11 window has no position of its own, and
+            the window manager put it in the top-left corner of the screen. */
+        void hide()
+        {
+            if (isVisible()) lastBounds = getBounds();
+            setVisible (false);
+            flushWindowRequests();
+        }
+
+        void showAgain()
+        {
+            if (! lastBounds.isEmpty()) setBounds (lastBounds);   // before mapping: the window opens there
+            setVisible (true);
+            if (! lastBounds.isEmpty()) setBounds (lastBounds);   // and again, for a window manager that placed it anyway
+            toFront (true);
+            flushWindowRequests();
+            nudgeContent();   // the window moved: tell yabridge where it is now
+        }
+
+        void nudgeContent()
+        {
             MessageManager::callAsync ([sp = Component::SafePointer<EditorWindow> (this)]
             {
                 if (sp == nullptr) return;
@@ -761,7 +799,7 @@ private:
             server.notify (ipc::Msg::notifyEditorClosed, MemoryOutputStream());
             MessageManager::callAsync ([&s = server]
             {
-                if (s.editorWindow != nullptr) s.editorWindow->setVisible (false);
+                if (s.editorWindow != nullptr) s.editorWindow->hide();
             });
         }
 
@@ -772,6 +810,7 @@ private:
         }
 
         PluginServer& server;
+        Rectangle<int> lastBounds;
     };
 
     //==============================================================================
