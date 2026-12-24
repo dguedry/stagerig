@@ -55,6 +55,13 @@ other plugin, and it plays sampled instruments itself.
   in memory, and changing between them loads nothing. Any plugin that plays
   different sounds on different MIDI channels works this way: Kontakt,
   SampleTank, a General MIDI player. Separate copies still work as before.
+- **Find a plugin, and what other players think of it.** **Find a plugin...**
+  searches every instrument by name as you type. A star makes one a favorite,
+  and favorites head the Add menus. **Rate...** gives a plugin one to five
+  stars for other players. **Best rated** sorts by the ratings given in
+  StageRig and VST Environment, and the Add menus show them too ("4.3/5").
+  Which Windows plugins work on Linux, plugin by plugin, is on
+  [stagerig.org/works.html](https://stagerig.org/works.html).
 - **Effects that stay put.** Each input can have its own effects that no
   program change touches -- a gate before a guitar's amp, a compressor on a
   vocal mic, a rotary speaker on the organ manual -- switched and turned from
@@ -612,9 +619,11 @@ like any other -- its own window and all.
 
 [vstenv](https://github.com/dguedry/vstenv) is the easy way to get one: it
 provisions its own Wine, installs each vendor's manager application (Native
-Access, IK Product Manager, Steinberg Download Assistant, Audio Modeling
-Software Center) and the products they deliver, and bridges the result into the
-folders StageRig scans. A prefix it manages records which wine belongs to it,
+Access, IK Product Manager, Steinberg Download Assistant, Arturia Software
+Center, Waves Central, XLN Online Installer and more) and the products they
+deliver, or any plain installer, and bridges the result into the folders
+StageRig scans. Which Windows plugins work this way, plugin by plugin, is on
+**[stagerig.org/works.html](https://stagerig.org/works.html)**. A prefix it manages records which wine belongs to it,
 and vstenv teaches `yabridge-host.exe` to read that record -- so the right wine
 is used whatever starts the plugin, with nothing on `PATH` and nothing set in
 the session. StageRig needs to do nothing special for it.
