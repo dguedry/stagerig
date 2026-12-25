@@ -4038,7 +4038,7 @@ guitar, alto sax, four drum kits on the General MIDI keys, an orchestra
 mallets, harmonica and accordion, and world instruments and hand percussion
 (congas, bongos, cajon, a percussion kit on the General MIDI keys, ukulele,
 banjo, bagpipe, kalimba, folk harp and more). Each pack also has finished sounds made from its
-instruments, and the Plugins pack (28 free plugins) has more made with its synths -- 194 in all, under **+ Add instrument ▸ Ready sound**: see
+instruments, and the Plugins pack (28 free plugins) has more made with its synths -- 195 in all, under **+ Add instrument ▸ Ready sound**: see
 [Ready sounds](#ready-sounds). They are not part of StageRig; add them from
 the same repository StageRig came from:
 

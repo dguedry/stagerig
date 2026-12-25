@@ -358,7 +358,7 @@ sudo dnf install ./stagerig-*.x86_64.rpm
 
 StageRig ships no plugins but the General MIDI player. For sounds to play
 straight away, add **StageRig Sounds** from the same repository: 103 sampled
-instruments, 194 ready sounds (96 sampled, 98 made with the free plugins), and the reverbs they play
+instruments, 195 ready sounds (96 sampled, 99 made with the free plugins), and the reverbs they play
 through. Installing it downloads the instruments (about 6.1 GB, plus 0.65 GB for the plugins) and checks
 them, and brings the free plugins below.
 
