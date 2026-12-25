@@ -697,6 +697,31 @@ static void checkOrganControls()
             CHECK (engine.panelTextNow (0, 0, engine.getPanel (0, 0, -1)[1]) == places[i]);
         }
         CHECK (engine.panelTextNow (0, 0, engine.getPanel (0, 0, -1)[0]) == "On");
+        /* Learn: the next controller moved is told, once, and is given to the knob unless it is busy. */
+        {
+            struct Hear : public Engine::Listener
+            {
+                int input = -1, number = -1, times = 0;
+                void learnReceived (int i, MappingDef::Source, int n) override { input = i; number = n; ++times; }
+            } hear;
+            engine.addListener (&hear);
+            engine.setLearnArmed (true);
+            engine.injectMidi (0, MidiMessage::controllerEvent (1, 27, 40));
+            engine.injectMidi (0, MidiMessage::controllerEvent (1, 28, 40));
+            render (engine, 4); pump (120);
+            engine.removeListener (&hear);
+            CHECK (hear.times == 1 && hear.input == 0 && hear.number == 27 && ! engine.isLearnArmed());
+            CHECK (engine.givePanelController (0, 0, -1, 1, hear.number).isEmpty() && engine.getPanel (0, 0, -1)[1].cc == 27);
+            CHECK (engine.givePanelController (0, 0, -1, 1, 64).contains ("Leslie") && engine.getPanel (0, 0, -1)[1].cc == 27);   // the switch's: kept
+            CHECK (engine.givePanelController (0, 0, -1, 5, 30).isNotEmpty());
+            engine.injectMidi (0, MidiMessage::controllerEvent (1, 27, 127)); render (engine, 4);      // picked up at the top, where it stands
+            engine.injectMidi (0, MidiMessage::controllerEvent (1, 27, 0));   render (engine, 4); pump (120);
+            CHECK (engine.getPanel (0, 0, -1)[1].value < 0.05f);
+            // Forgotten, then a sustain pedal learned again: a switch each press switches
+            CHECK (engine.givePanelController (0, 0, -1, 0, 0).isEmpty() && engine.getPanel (0, 0, -1)[0].cc == 0);
+            auto plain = engine.getPanel (0, 0, -1); plain[0].latch = false; engine.setPanel (0, 0, -1, plain);
+            CHECK (engine.givePanelController (0, 0, -1, 0, 64).isEmpty() && engine.getPanel (0, 0, -1)[0].latch);
+        }
         engine.setPanel (0, 0, -1, { k });
     }
 
@@ -6024,7 +6049,12 @@ int main()
             else
             {
                 const auto before = engine.getSetup().inputs[0];
-                engine.setInputMidiDevice (0, MidiDeviceInfo ("StageRig MIDI 2 test keys", id));
+                /* As the system lists it, the way a player picks it: ALSA puts the block's name after the
+                   keyboard's, and a port whose name is not the one saved is another device's by now. */
+                MidiDeviceInfo listed;
+                for (const auto& d : MidiInput::getAvailableDevices()) if (d.identifier == id) listed = d;
+                CHECK (listed.name.startsWith ("StageRig MIDI 2 test keys"));
+                engine.setInputMidiDevice (0, listed);
                 std::printf ("     MIDI 2.0: test keyboard %s, MIDI 2.0 %d, heard as MIDI 2.0 %d\n", id.toRawUTF8(),
                              (int) Engine::isMidi2Device (id), (int) engine.isInputHeardAsMidi2 (0));
                 CHECK (Engine::isMidi2Device (id) && engine.isInputHeardAsMidi2 (0));
@@ -10593,7 +10623,8 @@ int main()
                        && found[at].library == "Moved Pack");
                 CHECK (at >= 0 && found[at].engine == "sampled" && found[at].title() == "Felt Room (sampled)");
 
-                // A sound whose file says "first" heads its kind, whatever its name; the rest stay by name.
+                /* A sound whose file says "first" heads its kind, whatever its name; the rest stay by name.
+                   The packs on this computer may have leaders of their own, which stand beside it. */
                 {
                     auto v = JSON::parse (movedFile.loadFileAsString());
                     v.getDynamicObject()->setProperty ("name", "Zed Room");
@@ -10601,14 +10632,14 @@ int main()
                     const auto leader = moved.getChildFile (String ("Zed Room") + SoundFiles::extension);
                     CHECK (leader.replaceWithText (JSON::toString (v)));
                     const auto now = SoundFiles::installed (settingsDir, engine.getPluginHost());
-                    int zed = -1, felt = -1, firstOfKind = -1;
+                    int zed = -1, felt = -1, firstOther = -1;
                     for (int i = 0; i < now.size(); ++i)
                     {
-                        if (now[i].kind == "Pianos & Keys" && firstOfKind < 0) firstOfKind = i;
+                        if (now[i].kind == "Pianos & Keys" && ! now[i].first && firstOther < 0) firstOther = i;
                         if (now[i].file == leader) zed = i;
                         if (now[i].file == movedFile) felt = i;
                     }
-                    CHECK (zed >= 0 && zed == firstOfKind && now[zed].first && felt > zed && ! now[felt].first);
+                    CHECK (zed >= 0 && now[zed].first && zed < firstOther && felt >= firstOther && ! now[felt].first);
                     leader.deleteFile();
                 }
 

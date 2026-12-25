@@ -7692,6 +7692,42 @@ void Engine::setPanel (int inputIndex, int program, int slot, const std::vector<
     notifyContent (inputIndex, program);
 }
 
+bool Engine::rigControllerInUse (int cc, int exceptAddress) const
+{
+    for (int o = 0; o < (int) setup.outputs.size(); ++o)
+    {
+        if (setup.outputs[(size_t) o].volumeCC == cc) return true;
+        if (outputAddress (o) != exceptAddress)
+            if (const auto* def = programAt (outputAddress (o), 0))
+                for (const auto& k : def->panel) if (k.cc == cc) return true;
+    }
+    for (int k2 = 0; k2 < (int) setup.sends.size(); ++k2)
+        if (sendAddress (k2) != exceptAddress)
+            if (const auto* def = programAt (sendAddress (k2), 0))
+                for (const auto& k : def->panel) if (k.cc == cc) return true;
+    return false;
+}
+
+String Engine::givePanelController (int inputIndex, int program, int slot, int knob, int cc)
+{
+    auto knobs = getPanel (inputIndex, program, slot);
+    if (! isPositiveAndBelow (knob, (int) knobs.size()) || cc < 0 || cc > 127) return "That knob is not there any more.";
+    auto& k = knobs[(size_t) knob];
+    if (cc > 0)
+    {
+        // On an output or a send it works from every keyboard: one already turning another of those, or an output's volume, is not taken from it
+        if ((isOutputAddress (inputIndex) || isSendAddress (inputIndex)) && cc != k.cc && rigControllerInUse (cc, inputIndex))
+            return "CC " + String (cc) + " already turns a knob on another output or send, or an output's volume.";
+        for (int i = 0; i < (int) knobs.size(); ++i)
+            if (i != knob && knobs[(size_t) i].cc == cc) return "CC " + String (cc) + " already turns " + knobs[(size_t) i].name + " here.";
+    }
+    // The sustain pedal and its kind come up again by themselves: a switch on one is switched by each press, unless told otherwise
+    if (k.isSwitch && k.cc == 0 && cc >= 64 && cc <= 69) k.latch = true;
+    k.cc = cc;
+    setPanel (inputIndex, program, slot, knobs);
+    return {};
+}
+
 std::vector<PanelKnob> Engine::getPanel (int inputIndex, int program, int slot) const
 {
     std::vector<PanelKnob> out;

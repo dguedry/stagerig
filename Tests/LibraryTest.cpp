@@ -91,6 +91,18 @@ int main()
             CHECK (t.getProperty ("name", "").toString() == "Listed Name" && t.getProperty ("kind", "").toString() == "Organs" && t.getProperty ("about", "").toString() == "Words"
                    && t.getProperty ("program", var()).getProperty ("name", "").toString() == "Listed Name");
             named.about = {};
+            // A knob's learned controller is the sharer's; the wheel and the pedals are everybody's
+            const String knobs = "\"panel\":[{\"name\":\"A\",\"cc\":21,\"latch\":true},{\"name\":\"B\",\"cc\":1},{\"name\":\"C\",\"cc\":64,\"latch\":true}],"
+                                 "\"mappings\":[{\"source\":0,\"number\":74},{\"source\":0,\"number\":64},{\"source\":1,\"number\":74},{\"source\":0,\"number\":21}]";
+            for (const auto& [text, where] : { std::pair<String, int> { "{\"program\":{" + knobs + "}}", 0 }, { "{" + knobs + "}", 1 }, { "{\"programs\":[{" + knobs + "}]}", 2 } })
+            {
+                const auto shared = JSON::parse (Library::fileTextFor (text, named));
+                const auto holder = where == 0 ? shared["program"] : where == 1 ? shared : shared["programs"][0];
+                const auto panel = holder["panel"], maps = holder["mappings"];
+                CHECK (maps.size() == 2 && (int) maps[0]["number"] == 64 && (int) maps[1]["source"] == 1);      // the pedal and the pitch bend
+                CHECK (panel.size() == 3 && ! panel[0].hasProperty ("cc") && ! panel[0].hasProperty ("latch") && panel[0]["name"] == var ("A"));
+                CHECK ((int) panel[1]["cc"] == 1 && (int) panel[2]["cc"] == 64 && (bool) panel[2]["latch"]);
+            }
             CHECK (! JSON::parse (Library::fileTextFor ("{\"stagerigSound\":1,\"about\":\"x\",\"program\":{}}", named)).hasProperty ("about"));
             CHECK (Library::fileTextFor ("not json", named) == "not json");
 

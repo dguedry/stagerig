@@ -158,7 +158,10 @@ other plugin, and it plays sampled instruments itself.
 - **Your own effects rack.** Give a set of effects a panel of knobs and
   switches you name, each turning one or more settings at once (one
   *Process* knob raising an EQ's highs and an exciter together), turned on
-  screen or from a keyboard knob, wheel or pedal. Keep the set as a **ready
+  screen or from a keyboard knob, wheel or pedal: right-click the knob or
+  switch, choose **Learn**, and move the control. What you taught is listed
+  with the sound's other controls, and all but the wheel and pedals is left
+  out when you share the sound, since the next player's keyboard is not yours. Keep the set as a **ready
   effect** and add it in one step to an instrument, a sound, an input, a
   send or the main output, or share it in the community library.
 - **Outputs on the interface's channels.** Each input lands on an output -- a

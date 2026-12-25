@@ -761,7 +761,9 @@ for which no account is needed (browsing needs no sign-in at all) -- then
 everything in the library is given to everyone, public domain (CC0), so
 anyone can use it, change it and pass it on. Your first name (and an initial, when you signed in by mailed code) goes
 with it, nothing else. The settings of its plugins go with it; the plugins themselves
-do not, so share sounds made with free plugins where you can. The same
+do not, so share sounds made with free plugins where you can. The controllers
+you taught it stay with you, all but the wheel and pedals, since another
+player's keyboard has others. The same
 goes for a sampled instrument: its recordings stay on your computer, and
 only the sound is shared. When it comes from a library of your own, not from
 StageRig Sounds, the form names the library and asks **Where to get** it:
@@ -1628,7 +1630,7 @@ plugin instrument, with or without effects:
    where an end should be and click **Low = now** or **High = now**. A high
    end below the low one turns that setting the other way.
 4. **Keyboard knob or pedal** gives it a controller, so a real knob turns it
-   too. On a sound's or an input's effects it is that input's controller; on
+   too: press **Learn** and move the control, or pick its number. On a sound's or an input's effects it is that input's controller; on
    an output's or a send's effects it works from any keyboard, as an output's
    volume does.
 5. For a switch, **Each press switches it** is for a footswitch or a button
@@ -1637,6 +1639,23 @@ plugin instrument, with or without effects:
    it the switch is on only while the controller is down, or past half way on a
    wheel. A pedal that turns one of these switches no longer sustains notes in
    that sound.
+
+You can also teach a knob without that window: **right-click** the knob or
+switch in its box under the effects, choose **Learn: move a keyboard knob or
+pedal...** and move the control. Its CC number then shows in the knob's
+corner, and **Forget** in the same menu takes it off. A control that already
+turns another knob there is not taken from it: StageRig says so and goes on
+waiting. Choose the menu's **Stop waiting** to give up.
+
+A knob with a controller is also listed under **CONTROLS ▸ This sound**, after
+the sound's mappings. Double-click its row to open the knob; **Remove** there
+takes the controller off and leaves the knob.
+
+Sharing a sound, a set of effects or a song in the community library leaves
+out the controllers you gave its knobs, and its MIDI mappings on them, since
+another player's keyboard has others. The mod wheel, breath, foot controller,
+expression, pitch bend, pressure and the pedals go with it. Your own setup and
+the sounds you keep have them all.
 
 A switch that turns an effect on and off always shows how the effect is, also
 when its own row or a pedal switched it. A knob on a setting with a few named
@@ -1770,6 +1789,9 @@ effect**, **Parameter**, **Min**, **Max** and **Pass through**.
    it goes back as soon as the pad is let go.
 6. Press **Add**.
 
+A knob or switch you made for the sound itself is taught where it is:
+right-click it and choose **Learn**. See [Knobs of your own](#knobs-of-your-own-for-a-sound-and-its-effects).
+
 **Use last moved** is often faster: open the plugin's own window, move the knob
 you care about, press the button, and StageRig selects that parameter.
 
@@ -1824,13 +1846,14 @@ sound, and two more step through the sounds. A keyboard with a screen
 shows the sound and what each knob is; one with lights shows which keys
 play what.
 
-**Three kinds of control, and what each is for:**
+**The kinds of control, and what each is for:**
 
 | Where | What it says | For |
 |---|---|---|
 | **CONTROLS ▸ Everywhere, and each keyboard** | A pedal or button's job; on a plain MIDI keyboard, which controller each knob is | The rig, or that keyboard, in every sound |
 | An instrument's **Knobs** button | What the eight knobs turn on the plugin, in pages | The plugin, in every sound that has it, on any keyboard -- and the Stage view and the tablet show the same page |
-| **CONTROLS ▸ This sound** | One pedal, wheel or slider to one parameter (a MIDI mapping) | This sound only |
+| **CONTROLS ▸ This sound** | One pedal, wheel or slider to one parameter (a MIDI mapping), and the controllers taught to the sound's own knobs | This sound only |
+| Right-click a knob in a sound's own box ▸ **Learn** | The controller that turns that knob or presses that switch (see [Knobs of your own](#knobs-of-your-own-for-a-sound-and-its-effects)) | This sound only |
 
 **What the knobs turn.** Each instrument has pages of eight knobs, worked
 out from one of three places, tried in this order; the first that gives
@@ -4267,6 +4290,7 @@ switching the plugin off; scan again once the install has finished.
 | *Audio: the input X keeps stopping the sound, so StageRig plays on without it.* | That input device is stuck and was holding up the output. | Check it, then press **Reopen audio** in **Audio...**. A reboot clears a stuck device. |
 | The keyboard is silent after plugging it in | The input is set to another device, often one shown as *(disconnected)*, or to the wrong channel. | Check the input's **MIDI device** and **Channel**. A keyboard can have several ports: play on the one for its keys (on a Studiologic SL, *SL CTRL*). **Options ▸ Inputs ▸ Rescan MIDI devices** is only a fallback. |
 | A pad box, knob box or footswitch does nothing, and Learn MIDI does not hear it | StageRig listens only to the devices your inputs are on: a second device is not heard until it belongs to one. | Select the keyboard's input and press **Add a controller...** under its MIDI device, then tick the device. Its knobs can then be learned like the keyboard's own. |
+| **Learn** on a sound's own knob goes on waiting | The control you moved already turns another knob, or is on a keyboard that does not play this sound; the status line says which. | Move another control, or take the first one off with **Forget** in the other knob's right-click menu. |
 | No sound at all, even from **Test** in **Audio...** | Linux's volume for that interface is down, or the sound system has stalled: a stuck input on the same device holds the output too. | Raise **Linux volume** in **Audio...**. If that is not it, press **Reopen audio**; if still silent, choose another input (or none) for StageRig. A reboot clears a stuck device. |
 | A keyboard with its own USB audio keeps disconnecting every few seconds | Its digital (IEC958) output was chosen, which some keyboards cannot play. | Choose its analog output instead (for example *SL Analog Stereo*), in **Audio...** and in the system's sound settings. |
 | Program changes from the keyboard do nothing | They arrive on a channel the input is not watching, or **Respond to Program Change** is off. | Set **Arrive on** to *Any channel*; tick **Respond to Program Change**. **Options ▸ Inputs ▸ MIDI monitor...** shows the channel each one came on and why it was ignored. |

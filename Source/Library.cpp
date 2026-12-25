@@ -179,11 +179,39 @@ bool Library::writeSongFile (const File& dest, const String& songJson, const Fil
     return tmp.overwriteTargetFileWithTemporary();
 }
 
+/** The controllers every keyboard has as the same thing: the wheel, breath, the foot
+    controller, expression, and the sustain pedal and its neighbours. */
+static bool everyonesController (int cc) { return cc == 1 || cc == 2 || cc == 4 || cc == 11 || (cc >= 64 && cc <= 67); }
+
+/** The sharer's own controllers out of a file, wherever it has them (a sound, a set
+    of effects, each of a song's sounds): the slider somebody taught is on their
+    keyboard, and on another's the same number does something else. A panel knob stays
+    without its controller; a mapping is nothing but one, and goes. Pitch bend, pressure
+    and everyonesController() stay. */
+static void withoutOwnControllers (const var& v)
+{
+    if (auto* list = v.getArray()) { for (const auto& x : *list) withoutOwnControllers (x); return; }
+    auto* o = v.getDynamicObject();
+    if (o == nullptr) return;
+    if (auto* knobs = o->getProperty ("panel").getArray())
+        for (const auto& k : *knobs)
+            if (auto* knob = k.getDynamicObject(); knob != nullptr && knob->hasProperty ("cc"))
+                if (! everyonesController ((int) knob->getProperty ("cc")))
+                {
+                    knob->removeProperty ("cc");
+                    knob->removeProperty ("latch");          // how that button behaves: the next one may not
+                }
+    if (auto* maps = o->getProperty ("mappings").getArray())
+        maps->removeIf ([] (const var& m) { return (int) m.getProperty ("source", 0) == (int) MappingDef::Source::CC && ! everyonesController ((int) m.getProperty ("number", 1)); });
+    for (const auto& p : o->getProperties()) withoutOwnControllers (p.value);
+}
+
 String Library::fileTextFor (const String& fileText, const Entry& e)
 {
     auto v = JSON::parse (fileText);
     auto* o = v.getDynamicObject();
     if (o == nullptr) return fileText;
+    withoutOwnControllers (v);
     o->setProperty ("name", e.name.substring (0, 60));
     o->setProperty ("kind", e.kind);
     if (e.song) o->setProperty ("artist", e.artist.substring (0, 80));

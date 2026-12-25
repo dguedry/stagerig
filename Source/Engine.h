@@ -899,6 +899,11 @@ public:
     std::vector<PanelKnob> getPanel (int inputIndex, int program, int slot) const;
     void setPanel (int inputIndex, int program, int slot, const std::vector<PanelKnob>& knobs);
     void setPanelKnob (int inputIndex, int program, int slot, int knob, float value);
+    /** Gives a panel knob the controller that turns it too (0: none). Empty when done;
+        otherwise what `cc` is busy with, and nothing is changed. */
+    juce::String givePanelController (int inputIndex, int program, int slot, int knob, int cc);
+    /** Whether a controller already turns another output's or send's panel knob, or an output's volume. */
+    bool rigControllerInUse (int cc, int exceptAddress) const;
     /** Whether a program's, an input's or a send's panel knobs are on the tablet
         (ProgramDef::panelOnTablet, with what its kind of chain does unasked:
         a send's stay off it, an output's always do). */

@@ -102,8 +102,18 @@ public:
         knobs on them, under a name (My effects); and adds a kept set to a chain.
         (address, program, slot) as the engine's effect calls take them. */
     void keepEffects (int address, int program, int slot);
-    /** The window where a chain's own knobs and switches are made (PanelKnob). */
-    void editPanel (int address, int program, int slot);
+    /** The window where a chain's own knobs and switches are made (PanelKnob), open at one of them. */
+    void editPanel (int address, int program, int slot, int knob = 0);
+    /** Learn for one of those knobs: the next controller moved on its input turns it
+        too. Asked again for the same knob, it stops waiting. `tell` hears what is
+        said about it as well as the status line. */
+    void learnPanelKnob (int address, int program, int slot, int knob, std::function<void (const juce::String&)> tell = {});
+    void cancelPanelLearn();
+    /** Whether that knob is the one waiting for a controller. */
+    bool isLearningPanelKnob (int address, int program, int slot, int knob) const
+    {
+        return panelLearn.knob >= 0 && panelLearn.knob == knob && panelLearn.address == address && panelLearn.program == program && panelLearn.slot == slot;
+    }
     /** Listens to an instrument as it is played and sets what brings it to the loudness of the others. Called again: stops. */
     void matchLevel (int input, int program, int slot);
     void followLevelMatch (const juce::String& name, int ticks);
@@ -357,6 +367,10 @@ private:
     std::unique_ptr<SlotsPanel> slotsPanel;
     std::unique_ptr<ControlsPanel> controlsPanel;     // the one table of what every control does
     MappingsPanel* mappingsPanel = nullptr;           // its This program tab, owned by it
+    struct PanelLearn { int address = 0, program = 0, slot = -1, knob = -1; juce::String name; std::function<void (const juce::String&)> tell; };
+    PanelLearn panelLearn;                // the panel knob waiting for a controller; knob < 0: none
+    bool panelLearned (int inputIndex, MappingDef::Source, int number);
+    void sayPanelLearn (const juce::String&);
     juce::Component::SafePointer<juce::Component> learner;   // the MappingsPanel learning, when it is not that one
 
     std::unique_ptr<juce::FileChooser> fileChooser;

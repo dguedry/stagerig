@@ -1272,6 +1272,12 @@ private:
             caption.setInterceptsMouseClicks (false, false);
             addAndMakeVisible (caption);
             addMouseListener (this, true);
+            ccTag.setJustificationType (Justification::topRight);
+            ccTag.setFont (FontOptions (10.0f));
+            ccTag.setColour (Label::textColourId, accent);
+            ccTag.setInterceptsMouseClicks (false, false);
+            ccTag.setBorderSize ({});
+            addAndMakeVisible (ccTag);
             if (isSwitch)
             {
                 addAndMakeVisible (toggle);
@@ -1306,7 +1312,13 @@ private:
                              : what.size() <= 2 ? what.joinIntoString ("\n")
                              : what[0] + "\nand " + String (what.size() - 1) + " more", dontSendNotification);
             const auto tip = k.name + (what.isEmpty() ? String (": turns nothing yet (Knobs... gives it something)") : " turns  " + what.joinIntoString (",  "))
-                             + (k.cc > 0 ? "   [CC " + String (k.cc) + "]" : String());
+                             + (k.cc > 0 ? "   [CC " + String (k.cc) + "]" : String()) + "   Right-click: learn a keyboard knob or pedal for it";
+            const auto a = chain.address();
+            const bool waiting = chain.owner.isLearningPanelKnob (a.first, a.second, chain.slot, index);
+            ccTag.setText (k.cc > 0 ? "CC " + String (k.cc) : String(), dontSendNotification);
+            if (waiting) label.setText ("Waiting...", dontSendNotification);
+            else if (isSwitch) label.setText (name, dontSendNotification);
+            label.setColour (Label::textColourId, waiting ? Colours::orangered : findColour (Label::textColourId));
             if (isSwitch) { toggle.setToggleState (k.value >= 0.5f, dontSendNotification); toggle.setTooltip (tip); }
             else          { if (! slider.isMouseButtonDown()) slider.setValue (k.value, dontSendNotification); slider.setTooltip (tip); }
         }
@@ -1331,10 +1343,37 @@ private:
         void resized() override
         {
             auto r = getLocalBounds();
+            ccTag.setBounds (r.withHeight (12).withTrimmedRight (3));
             caption.setBounds (r.removeFromBottom (26));
             label.setBounds (r.removeFromBottom (15));
             if (isSwitch) toggle.setBounds (r.withSizeKeepingCentre (24, 24));
             else          slider.setBounds (r);
+        }
+
+        /** Learn, and what goes with it, on a right click. */
+        void mouseDown (const MouseEvent& e) override
+        {
+            if (! e.mods.isPopupMenu() || e.eventTime == menuAt) return;      // its own listener as well: heard twice
+            menuAt = e.eventTime;
+            const auto a = chain.address();
+            const auto knobs = chain.engine.getPanel (a.first, a.second, chain.slot);
+            if (index >= (int) knobs.size()) return;
+            const int cc = knobs[(size_t) index].cc;
+            PopupMenu m;
+            m.addSectionHeader (name + (cc > 0 ? ": CC " + String (cc) + " turns it too" : String()));
+            if (chain.owner.isLearningPanelKnob (a.first, a.second, chain.slot, index)) m.addItem (1, "Stop waiting for a controller");
+            else m.addItem (1, "Learn: move a keyboard knob or pedal...");
+            if (cc > 0) m.addItem (2, "Forget CC " + String (cc));
+            m.addSeparator();
+            m.addItem (3, "Knobs...");
+            m.showMenuAsync (PopupMenu::Options().withTargetComponent (this), [self = SafePointer<PanelControl> (this), a] (int r)
+            {
+                if (self == nullptr || r <= 0) return;
+                auto& ch = self->chain;
+                if (r == 1) ch.owner.learnPanelKnob (a.first, a.second, ch.slot, self->index);
+                else if (r == 2) { ch.owner.markDirty(); ch.engine.givePanelController (a.first, a.second, ch.slot, self->index, 0); }     // last: it may draw the panel anew
+                else ch.owner.editPanel (a.first, a.second, ch.slot, self->index);
+            });
         }
 
         void mouseEnter (const MouseEvent&) override { chain.light (turns); }
@@ -1347,9 +1386,17 @@ private:
         int index;
         bool isSwitch;
         String name;
-        Label label;
-        Slider slider;
-        ToggleButton toggle;
+        Label label, ccTag;
+        Time menuAt;
+        /** A right click is for the menu: it neither turns the knob nor flips the switch. */
+        template <typename Base> struct LeftOnly : public Base
+        {
+            void mouseDown (const MouseEvent& e) override { if (! e.mods.isPopupMenu()) Base::mouseDown (e); }
+            void mouseDrag (const MouseEvent& e) override { if (! e.mods.isPopupMenu()) Base::mouseDrag (e); }
+            void mouseUp   (const MouseEvent& e) override { if (! e.mods.isPopupMenu()) Base::mouseUp (e); }
+        };
+        LeftOnly<Slider> slider;
+        LeftOnly<ToggleButton> toggle;
     };
 
     struct Row : public Component
@@ -4166,8 +4213,19 @@ public:
         suggestBtn.onClick  = [this] { showSuggestions(); };
         templateBtn.onClick = [this] { saveTemplate(); };
         addBtn.onClick    = [this] { if (auto m = makeMapping()) engine.addMapping (addrInput(), addrProgram(), *m); };
-        updateBtn.onClick = [this] { int r = table.getSelectedRow(); if (r >= 0) if (auto m = makeMapping()) engine.updateMapping (addrInput(), addrProgram(), r, *m); };
-        removeBtn.onClick = [this] { int r = table.getSelectedRow(); if (r >= 0) engine.removeMapping (addrInput(), addrProgram(), r); };
+        updateBtn.onClick = [this] { int r = table.getSelectedRow(); if (isMapping (r)) if (auto m = makeMapping()) engine.updateMapping (addrInput(), addrProgram(), r, *m); };
+        removeBtn.onClick = [this]
+        {
+            const int r = table.getSelectedRow();
+            if (isMapping (r)) engine.removeMapping (addrInput(), addrProgram(), r);
+            else if (const auto k = panelRow (r); k.knob != nullptr)       // the knob stays: its controller goes
+            {
+                const auto said = "CC " + String (k.knob->cc) + " no longer turns " + k.knob->name + ".";
+                engine.givePanelController (addrInput(), addrProgram(), k.knob->slot, k.index, 0);
+                owner.markDirty();
+                owner.showStatus (said);
+            }
+        };
 
         /* Min, max and pass-through apply to the selected mapping as they are
            changed. They used to take effect only on Update, and nothing said
@@ -4260,6 +4318,9 @@ public:
         knobsBtn.setEnabled (summary.isNotEmpty());
     }
 
+    /** Another Learn was pressed: this one is off. */
+    void stopLearning() { learnBtn.setToggleState (false, dontSendNotification); }
+
     void onKeyboardKnob (int knob)
     {
         learnBtn.setToggleState (false, dontSendNotification);
@@ -4345,7 +4406,62 @@ public:
     }
 
     // TableListBoxModel
-    int getNumRows() override { auto* d = currentProgram(); return d ? (int) d->mappings.size() : 0; }
+    int getNumRows() override
+    {
+        auto* d = currentProgram();
+        if (d == nullptr) return 0;
+        return (int) d->mappings.size() + (int) std::count_if (d->panel.begin(), d->panel.end(), [] (const PanelKnob& k) { return k.cc > 0; });
+    }
+
+    /** The rows after the mappings: the knobs and switches of its own the sound has
+        that a controller turns too (PanelKnob). Which one a row is, and its place among its chain's. */
+    struct PanelRow { const PanelKnob* knob = nullptr; int index = -1; };
+    PanelRow panelRow (int row) const
+    {
+        auto* d = currentProgram();
+        if (d == nullptr || row < (int) d->mappings.size()) return {};
+        int left = row - (int) d->mappings.size();
+        for (size_t i = 0; i < d->panel.size(); ++i)
+            if (d->panel[i].cc > 0 && left-- == 0)
+                return { &d->panel[i], (int) std::count_if (d->panel.begin(), d->panel.begin() + (ptrdiff_t) i, [&] (const PanelKnob& k) { return k.slot == d->panel[i].slot; }) };
+        return {};
+    }
+    bool isMapping (int row) const { auto* d = currentProgram(); return d != nullptr && isPositiveAndBelow (row, (int) d->mappings.size()); }
+
+    void cellDoubleClicked (int row, int, const MouseEvent&) override
+    {
+        if (const auto k = panelRow (row); k.knob != nullptr) owner.editPanel (addrInput(), addrProgram(), k.knob->slot, k.index);
+    }
+
+    String getCellTooltip (int row, int) override
+    {
+        return panelRow (row).knob != nullptr ? String ("One of the sound's own knobs, and the controller that turns it too. Double-click to change what it turns; Remove takes the controller off it")
+                                              : String();
+    }
+
+    String panelCell (const PanelKnob& k, int col) const
+    {
+        const bool one = k.targets.size() == 1 && ! k.targets[0].isOnOff();
+        switch (col)
+        {
+            case colSource:
+            {
+                const int taken = engine.keyboardKnobFor (realInput(), k.cc);
+                return "CC " + String (k.cc) + (taken >= 0 ? "  (taken by keyboard knob " + String (taken + 1) + ")" : String());
+            }
+            case colTarget: return String (k.isSwitch ? "Switch: " : "Knob: ") + k.name;
+            case colParam:
+            {
+                if (k.targets.empty()) return "turns nothing yet";
+                const auto& t = k.targets[0];
+                const auto what = t.isOnOff() ? String ("on / off") : t.paramName.isNotEmpty() ? t.paramName : t.paramId;
+                return what + (k.targets.size() > 1 ? "  and " + String ((int) k.targets.size() - 1) + " more" : String()) + (k.isSwitch && k.latch ? "   (each press flips it)" : "");
+            }
+            case colMin: return one ? String (k.targets[0].minValue, 2) : String ("-");
+            case colMax: return one ? String (k.targets[0].maxValue, 2) : String ("-");
+            default: return "-";
+        }
+    }
 
     void paintRowBackground (Graphics& g, int row, int, int, bool selected) override
     {
@@ -4355,7 +4471,15 @@ public:
     void paintCell (Graphics& g, int row, int col, int w, int h, bool) override
     {
         auto* def = currentProgram();
-        if (def == nullptr || row < 0 || row >= (int) def->mappings.size()) return;
+        if (def == nullptr || row < 0) return;
+        if (const auto k = panelRow (row); k.knob != nullptr)
+        {
+            g.setColour (Colours::white);
+            g.setFont (FontOptions (13.0f));
+            g.drawText (panelCell (*k.knob, col), 4, 0, w - 8, h, Justification::centredLeft, true);
+            return;
+        }
+        if (! isMapping (row)) return;
         const auto& m = def->mappings[(size_t) row];
         String text;
         switch (col)
@@ -4520,7 +4644,7 @@ private:
     {
         const bool canMake = haveSource && targetBox.getSelectedId() > 0 && paramBox.getSelectedId() > 0;
         addBtn.setEnabled (canMake);
-        updateBtn.setEnabled (canMake && table.getSelectedRow() >= 0);
+        updateBtn.setEnabled (canMake && isMapping (table.getSelectedRow()));
         removeBtn.setEnabled (table.getSelectedRow() >= 0);
         touchedBtn.setEnabled (touchedParam >= 0);
 
@@ -6623,10 +6747,81 @@ void MainComponent::slotLiveChanged (int inputIndex, int program, int)
     });
 }
 
-void MainComponent::setLearner (MappingsPanel* p) { learner = p; }
+void MainComponent::setLearner (MappingsPanel* p)
+{
+    learner = p;
+    // One learn at a time: a panel knob that was waiting stops, and this one keeps the engine listening
+    if (const auto was = std::exchange (panelLearn, {}); was.knob >= 0)
+    {
+        if (was.tell) was.tell ({});
+        engine.panelKnobsMoved (was.address, was.program);
+    }
+}
+
+void MainComponent::sayPanelLearn (const String& text)
+{
+    showStatus (text);
+    if (panelLearn.tell) panelLearn.tell (text);
+}
+
+void MainComponent::learnPanelKnob (int address, int program, int slot, int knob, std::function<void (const String&)> tell)
+{
+    const bool same = isLearningPanelKnob (address, program, slot, knob);
+    cancelPanelLearn();
+    if (same) return;
+    const auto knobs = engine.getPanel (address, program, slot);
+    if (! isPositiveAndBelow (knob, (int) knobs.size())) return;
+    for (auto* p : { mappingsPanel, dynamic_cast<MappingsPanel*> (learner.getComponent()) })
+        if (p != nullptr) p->stopLearning();
+    panelLearn = { address, program, slot, knob, knobs[(size_t) knob].name, std::move (tell) };
+    engine.setLearnArmed (true);
+    engine.panelKnobsMoved (address, program);          // its place on the screen says it is waiting
+    sayPanelLearn ("Move the knob, slider or pedal that should turn " + panelLearn.name + "...");
+}
+
+void MainComponent::cancelPanelLearn()
+{
+    if (panelLearn.knob < 0) return;
+    engine.setLearnArmed (false);
+    showStatus ("Stopped waiting for a controller.");
+    const auto was = std::exchange (panelLearn, {});
+    if (was.tell) was.tell ("Stopped waiting for a controller.");
+    engine.panelKnobsMoved (was.address, was.program);
+}
+
+/** A controller moved while a panel knob waits for one; false when none does. */
+bool MainComponent::panelLearned (int inputIndex, MappingDef::Source source, int number)
+{
+    if (panelLearn.knob < 0) return false;
+    const auto w = panelLearn;
+    const auto knobs = engine.getPanel (w.address, w.program, w.slot);
+    if (! isPositiveAndBelow (w.knob, (int) knobs.size()) || knobs[(size_t) w.knob].name != w.name)
+    {
+        cancelPanelLearn();                              // taken away or moved about meanwhile
+        return true;
+    }
+    auto wait = [this] (const String& why) { engine.setLearnArmed (true); if (why.isNotEmpty()) sayPanelLearn (why + " Still waiting..."); return true; };
+    if (source != MappingDef::Source::CC) return wait ("Pitch bend and pressure cannot turn a knob: move a knob, slider, pedal or the mod wheel.");
+    if (number == 0) return wait ({});                   // Bank Select, which comes with a program change
+    // An input's knobs hear that input alone; an output's and a send's (and a sound that is on no one input), any
+    const auto& inputs = engine.getSetup().inputs;
+    const int wanted = Engine::isInputRackAddress (w.address) ? Engine::inputFromRackAddress (w.address) : w.address;
+    if (isPositiveAndBelow (wanted, (int) inputs.size()) && inputIndex != wanted && isPositiveAndBelow (inputIndex, (int) inputs.size()))
+        return wait ("That came from " + inputs[(size_t) inputIndex].name + ", not " + inputs[(size_t) wanted].name + ".");
+    if (const auto busy = engine.givePanelController (w.address, w.program, w.slot, w.knob, number); busy.isNotEmpty())
+        return wait (busy + " Move another.");
+    markDirty();
+    const bool rig = Engine::isOutputAddress (w.address) || Engine::isSendAddress (w.address);
+    panelLearn.knob = -1;                                // done, before it is said: what is drawn asks
+    sayPanelLearn ("CC " + String (number) + " now turns " + w.name + (rig ? " from any keyboard, and still reaches the sounds too." : "."));
+    panelLearn = {};
+    engine.panelKnobsMoved (w.address, w.program);
+    return true;
+}
 
 void MainComponent::learnReceived (int inputIndex, MappingDef::Source source, int number)
 {
+    if (panelLearned (inputIndex, source, number)) return;
     // The panel whose Learn was pressed: this window's, or an input's effects window.
     auto* target = dynamic_cast<MappingsPanel*> (learner.getComponent());
     if (target == nullptr) target = mappingsPanel;
@@ -6650,6 +6845,12 @@ void MainComponent::learnReceived (int inputIndex, MappingDef::Source source, in
 
 void MainComponent::learnedKeyboardKnob (int, int knob)
 {
+    if (panelLearn.knob >= 0)
+    {
+        engine.setLearnArmed (true);
+        sayPanelLearn ("That is keyboard knob " + String (knob + 1) + ", which turns the instrument's own page of knobs. Move another control. Still waiting...");
+        return;
+    }
     mappingsPanel->onKeyboardKnob (knob);
 }
 
@@ -8904,9 +9105,9 @@ void MainComponent::saveProgramAsSound (int inputIndex, int program)
 class PanelEditor : public Component
 {
 public:
-    PanelEditor (Engine& e, MainComponent& o, int a, int p, int s) : engine (e), owner (o), address (a), program (p), slot (s)
+    PanelEditor (Engine& e, MainComponent& o, int a, int p, int s, int first) : engine (e), owner (o), address (a), program (p), slot (s)
     {
-        for (auto* c : std::initializer_list<Component*> { &knobBox, &newKnobBtn, &newSwitchBtn, &removeBtn, &nameLabel, &nameEd, &ccLabel, &ccBox, &latchBox, &turnsLabel, &view, &addBtn, &windowsBtn, &hint, &tryLabel, &trySlider })
+        for (auto* c : std::initializer_list<Component*> { &knobBox, &newKnobBtn, &newSwitchBtn, &removeBtn, &nameLabel, &nameEd, &ccLabel, &ccBox, &learnBtn, &latchBox, &turnsLabel, &view, &addBtn, &windowsBtn, &hint, &tryLabel, &trySlider })
             addAndMakeVisible (c);
         /* On the tablet or not: a sound's and an input's knobs are unless unticked, a send's only once ticked;
            an output's never (nobody turns the master limiter from a music stand by accident). */
@@ -8957,6 +9158,18 @@ public:
         trySlider.setRange (0.0, 1.0);
         ccBox.addItem ("None", 1);
         for (int i = 1; i <= 127; ++i) ccBox.addItem ("CC " + String (i), 1 + i);
+        learnBtn.setTooltip ("Press, then move the keyboard's knob, slider or pedal that should turn it");
+        learnBtn.setColour (TextButton::buttonOnColourId, Colours::orangered);
+        learnBtn.onClick = [this]
+        {
+            if (now() == nullptr) return;
+            owner.learnPanelKnob (address, program, slot, current, [self = SafePointer<PanelEditor> (this)] (const String& text)
+            {
+                if (self == nullptr) return;
+                if (text.isNotEmpty()) self->hint.setText (text, dontSendNotification);
+                self->showCurrent();
+            });
+        };
         ccBox.setTooltip ("A controller on this input that turns it too: a keyboard's knob, a fader, a pedal");
 
         knobBox.onChange      = [this] { current = knobBox.getSelectedItemIndex(); showCurrent(); };
@@ -8971,27 +9184,16 @@ public:
             auto* k = now();
             if (k == nullptr) return;
             const int cc = jmax (0, ccBox.getSelectedId() - 1);
-            const bool rig = Engine::isOutputAddress (address) || Engine::isSendAddress (address);
-            // On an output or a send it works from every keyboard: one already turning another of those, or an output's volume, is not taken from it
-            if (rig && cc > 0 && cc != k->cc && owner.rigControllerInUse (cc, address))
+            if (const auto busy = engine.givePanelController (address, program, slot, current, cc); busy.isNotEmpty())
             {
                 ccBox.setSelectedId (1 + k->cc, dontSendNotification);
-                hint.setText ("CC " + String (cc) + " already turns a knob on another output or send, or an output's volume. Pick another.", dontSendNotification);
+                hint.setText (busy + " Pick another, or take it off that one first.", dontSendNotification);
                 return;
             }
-            bool here = false;
-            for (int i = 0; i < (int) knobs.size(); ++i) here = here || (i != current && cc > 0 && knobs[(size_t) i].cc == cc);
-            if (here)
-            {
-                ccBox.setSelectedId (1 + k->cc, dontSendNotification);
-                hint.setText ("CC " + String (cc) + " already turns another knob here. Pick another, or take it off that one first.", dontSendNotification);
-                return;
-            }
-            // The sustain pedal and its kind come up again by themselves: a switch on one is switched by each press, unless told otherwise
-            if (k->isSwitch && k->cc == 0 && cc >= 64 && cc <= 69) { k->latch = true; latchBox.setToggleState (true, dontSendNotification); }
-            k->cc = cc;
-            if (rig && cc > 0) hint.setText ("CC " + String (cc) + " now turns it from any keyboard, and still reaches the sounds too.", dontSendNotification);
-            commit (false);
+            if (cc > 0 && (Engine::isOutputAddress (address) || Engine::isSendAddress (address)))
+                hint.setText ("CC " + String (cc) + " now turns it from any keyboard, and still reaches the sounds too.", dontSendNotification);
+            owner.markDirty();
+            showCurrent();
         };
         latchBox.setTooltip ("On: a footswitch or a button that comes up again by itself switches it on with one press and off with the next. "
                              "Off: it is on only while the controller is down, or past half way on a wheel");
@@ -9000,9 +9202,14 @@ public:
         addBtn.onClick        = [this] { showAddMenu(); };
 
         knobs = engine.getPanel (address, program, slot);
-        current = knobs.empty() ? -1 : 0;
+        current = knobs.empty() ? -1 : jlimit (0, (int) knobs.size() - 1, first);
         fillKnobBox();
         showCurrent();
+    }
+
+    ~PanelEditor() override
+    {
+        if (ownerAlive != nullptr && current >= 0 && ownerAlive->isLearningPanelKnob (address, program, slot, current)) ownerAlive->cancelPanelLearn();
     }
 
     void resized() override
@@ -9019,6 +9226,7 @@ public:
         r.removeFromTop (6);
         row = r.removeFromTop (24);
         ccLabel.setBounds (row.removeFromLeft (150)); ccBox.setBounds (row.removeFromLeft (120));
+        row.removeFromLeft (6); learnBtn.setBounds (row.removeFromLeft (70));
         row.removeFromLeft (12); latchBox.setBounds (row);
         r.removeFromTop (6);
         row = r.removeFromTop (24);
@@ -9135,13 +9343,13 @@ private:
 
     PanelKnob* now() { syncValues(); return current >= 0 && current < (int) knobs.size() ? &knobs[(size_t) current] : nullptr; }
 
-    /** Where each knob stands now: a controller may have turned one since the
+    /** Where each knob stands now, and its controller: one may have been turned, or learned, since the
         window opened, and a change made here must not put it back. */
     void syncValues()
     {
         const auto live = engine.getPanel (address, program, slot);
         if (live.size() != knobs.size()) return;
-        for (size_t i = 0; i < knobs.size(); ++i) knobs[i].value = live[i].value;
+        for (size_t i = 0; i < knobs.size(); ++i) { knobs[i].value = live[i].value; knobs[i].cc = live[i].cc; knobs[i].latch = live[i].latch; }
     }
 
     String effectName (int effect) const
@@ -9194,7 +9402,8 @@ private:
     void showCurrent()
     {
         auto* k = now();
-        for (auto* c : std::initializer_list<Component*> { &nameEd, &ccBox, &trySlider, &addBtn, &removeBtn }) c->setEnabled (k != nullptr);
+        for (auto* c : std::initializer_list<Component*> { &nameEd, &ccBox, &learnBtn, &trySlider, &addBtn, &removeBtn }) c->setEnabled (k != nullptr);
+        learnBtn.setToggleState (k != nullptr && owner.isLearningPanelKnob (address, program, slot, current), dontSendNotification);
         if (Engine::isOutputAddress (address) || Engine::isSendAddress (address))
             ccBox.setTooltip ("A controller that turns it too, from any keyboard: an output's and a send's knobs belong to the rig, as an output's volume does");
         targetRows.clear();
@@ -9354,10 +9563,12 @@ private:
 
     Engine& engine;
     MainComponent& owner;
+    SafePointer<MainComponent> ownerAlive { &owner };      // the window may outlast it as StageRig quits
     int address, program, slot;
     std::vector<PanelKnob> knobs;
     int current = -1;
     ComboBox knobBox, ccBox;
+    TextButton learnBtn { "Learn" };
     TextButton newKnobBtn { "New knob" }, newSwitchBtn { "New switch" }, removeBtn { "Remove" }, addBtn { "+ Add a setting it turns..." }, windowsBtn { "Open their windows" };
     Label nameLabel, ccLabel, turnsLabel, hint, tryLabel;
     TextEditor nameEd;
@@ -9397,14 +9608,14 @@ void MainComponent::followLevelMatch (const String& name, int ticks)
     Timer::callAfterDelay (250, [self = SafePointer<MainComponent> (this), name, ticks] { if (self != nullptr) self->followLevelMatch (name, ticks + 1); });
 }
 
-void MainComponent::editPanel (int address, int program, int slot)
+void MainComponent::editPanel (int address, int program, int slot, int knob)
 {
     const auto* def = engine.programAt (address, program);
     const auto* chain = def != nullptr ? def->chainFor (slot) : nullptr;
     if (chain == nullptr) return;
     const bool anyInstrument = std::any_of (def->slots.begin(), def->slots.end(), [] (const SlotDef& s) { return s.isPlugin(); });
     if (chain->empty() && ! anyInstrument) { showStatus ("Add an instrument or an effect first: the knobs turn their settings."); return; }
-    auto* content = new PanelEditor (engine, *this, address, program, slot);
+    auto* content = new PanelEditor (engine, *this, address, program, slot, knob);
     content->setSize (700, 430);
     perf::theme::launchDialog (content, "Knobs of your own", 0, 0);
 }
@@ -9626,22 +9837,7 @@ void MainComponent::addReadyEffects (int address, int program, int slot, const F
     showStatus (said);
 }
 
-bool MainComponent::rigControllerInUse (int cc, int exceptAddress) const
-{
-    const auto& setup = engine.getSetup();
-    for (int o = 0; o < (int) setup.outputs.size(); ++o)
-    {
-        if (setup.outputs[(size_t) o].volumeCC == cc) return true;
-        if (Engine::outputAddress (o) != exceptAddress)
-            if (const auto* def = engine.programAt (Engine::outputAddress (o), 0))
-                for (const auto& k : def->panel) if (k.cc == cc) return true;
-    }
-    for (int k2 = 0; k2 < (int) setup.sends.size(); ++k2)
-        if (Engine::sendAddress (k2) != exceptAddress)
-            if (const auto* def = engine.programAt (Engine::sendAddress (k2), 0))
-                for (const auto& k : def->panel) if (k.cc == cc) return true;
-    return false;
-}
+bool MainComponent::rigControllerInUse (int cc, int exceptAddress) const { return engine.rigControllerInUse (cc, exceptAddress); }
 
 void MainComponent::showLibrary (int inputIndex, int program)
 {
