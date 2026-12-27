@@ -5,6 +5,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <array>
 #include <vector>
+#include "I18n.h"
 
 namespace perf
 {
@@ -249,9 +250,9 @@ struct SlotDef
         switch (kind)
         {
             case Kind::external: return midiOutName + " (MIDI)";
-            case Kind::gm:       return "General MIDI player";
-            case Kind::input:    return targetProgram >= 0 || targetProgramName.isNotEmpty() ? targetInputName + ": " + targetProgramName : targetInputName + "'s sounds";
-            case Kind::shared:   return sharedName + " (shared), channel " + juce::String (juce::jmax (1, outChannel));
+            case Kind::gm:       return tr ("General MIDI player");
+            case Kind::input:    return targetProgram >= 0 || targetProgramName.isNotEmpty() ? targetInputName + ": " + targetProgramName : tr ("{name}'s sounds", { { "name", targetInputName } });
+            case Kind::shared:   return tr ("{name} (shared), channel {channel}", { { "name", sharedName }, { "channel", juce::String (juce::jmax (1, outChannel)) } });
             case Kind::plugin:   break;
         }
         return plugin.name;

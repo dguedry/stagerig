@@ -1,5 +1,6 @@
 #include "Model.h"
 #include "GmSynth.h"
+#include "I18n.h"
 #include <map>
 
 using namespace juce;
@@ -444,11 +445,11 @@ SlotDef SlotDef::fromVar (const var& v)
 
 String SlotDef::listensToText() const
 {
-    if (hearsAll()) return "All channels";
+    if (hearsAll()) return tr ("All channels");
     StringArray parts;
     for (int ch = 1; ch <= 16; ++ch) if (hears (ch)) parts.add (String (ch));
-    if (parts.isEmpty()) return "No channel";
-    return (parts.size() == 1 ? "Channel " : "Channels ") + parts.joinIntoString (", ");
+    if (parts.isEmpty()) return tr ("No channel");
+    return parts.size() == 1 ? tr ("Channel {c}", { { "c", parts[0] } }) : tr ("Channels {channels}", { { "channels", parts.joinIntoString (", ") } });
 }
 
 //==============================================================================

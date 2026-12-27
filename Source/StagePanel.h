@@ -2,6 +2,7 @@
 
 #include "Engine.h"
 #include "Theme.h"
+#include "I18n.h"
 #include "LevelMeter.h"
 #include "Surfaces.h"
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -75,7 +76,7 @@ public:
             g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
             g.setColour (chosen ? perf::theme::amber : perf::theme::textDim);
             auto nameRow = cell.removeFromTop (16);
-            g.drawText (def.name.toUpperCase() + (chosen ? "   -  THE ON-SCREEN KEYS PLAY THIS ONE" : ""), nameRow, juce::Justification::centredLeft, true);
+            g.drawText (def.name.toUpperCase() + (chosen ? "   -  " + tr ("THE ON-SCREEN KEYS PLAY THIS ONE") : juce::String()), nameRow, juce::Justification::centredLeft, true);
             if (chosen) g.fillRect (column.withHeight (3).reduced (6, 0));
 
             // The number's size: as tall as the cell allows, and no wider than two fifths of it, three digits and all.
@@ -89,8 +90,8 @@ public:
             if (def.isAudio())
                 perf::LevelMeterPainter::paint (g, cell.removeFromBottom (12).withTrimmedTop (2), engine.getInputLevel ((int) i));
 
-            juce::String name = prog.name.isNotEmpty() ? prog.name : empty ? (def.isAudio() ? "straight through" : "empty sound") : "(unnamed)";
-            if (loading) name += "  ...loading";
+            juce::String name = prog.name.isNotEmpty() ? prog.name : empty ? (def.isAudio() ? tr ("straight through") : tr ("empty sound")) : tr ("(unnamed)");
+            if (loading) name += "  ..." + tr ("loading");
             // "empty program" is a note, not a name: small, so it is never squeezed to fit like one.
             g.setFont (juce::FontOptions ((float) juce::jmin (empty ? big / 3 : big * 2 / 3, cell.getHeight() - 4), juce::Font::bold));
             g.setColour (empty ? perf::theme::textDim.darker (0.35f) : (loading ? perf::theme::gold : perf::theme::text));
@@ -172,7 +173,7 @@ private:
             if (isSwitch)
             {
                 sw.setToggleState (level >= 0.5f, juce::dontSendNotification);
-                sw.setButtonText (v.isNotEmpty() ? v : juce::String (level >= 0.5f ? "On" : "Off"));
+                sw.setButtonText (v.isNotEmpty() ? v : tr (level >= 0.5f ? "On" : "Off"));
                 return;
             }
             slider.setEnabled (level >= 0.0f);
@@ -234,11 +235,11 @@ private:
         const bool isSwitch = hub->viewFor (in).knobSwitches[(size_t) k];
         const bool byPlugin = hub->knobIsSwitchByPlugin (in, k);
         juce::PopupMenu m;
-        m.addItem (1, "Make it a button  (on or off: it joins this instrument's buttons)");
-        if (byPlugin) m.addItem (3, "The plugin says this one is on or off: it is shown as a switch here", false, false);
-        else if (isSwitch) m.addItem (5, "Back to a knob  (turns through a range)");
+        m.addItem (1, tr ("Make it a button  (on or off: it joins this instrument's buttons)"));
+        if (byPlugin) m.addItem (3, tr ("The plugin says this one is on or off: it is shown as a switch here"), false, false);
+        else if (isSwitch) m.addItem (5, tr ("Back to a knob  (turns through a range)"));
         m.addSeparator();
-        m.addItem (2, "Change what the knobs turn...  (the Knobs window)");
+        m.addItem (2, tr ("Change what the knobs turn...  (the Knobs window)"));
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target),
                          [sp = juce::Component::SafePointer<StagePanel> (this), in, program, sl, k] (int r)
         {
@@ -265,7 +266,7 @@ private:
 
     void said (const juce::String& wrong)
     {
-        if (wrong.isNotEmpty()) juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Knobs and buttons", wrong);
+        if (wrong.isNotEmpty()) juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, tr ("Knobs and buttons"), wrong);
         for (auto& p : panels) p->key.clear();
         if (wrong.isEmpty() && onEdited) onEdited();
     }
@@ -276,11 +277,11 @@ private:
         if (hub == nullptr) return;
         const int count = hub->viewFor (in).buttonNames.size();
         juce::PopupMenu m;
-        m.addItem (1, "Move earlier", b > 0);
-        m.addItem (2, "Move later", b < count - 1);
+        m.addItem (1, tr ("Move earlier"), b > 0);
+        m.addItem (2, tr ("Move later"), b < count - 1);
         m.addSeparator();
-        m.addItem (3, "Take it out of the buttons");
-        m.addItem (4, "Names, and adding buttons...  (the Knobs window)");
+        m.addItem (3, tr ("Take it out of the buttons"));
+        m.addItem (4, tr ("Names, and adding buttons...  (the Knobs window)"));
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target),
                          [sp = juce::Component::SafePointer<StagePanel> (this), in, b] (int r)
         {
@@ -303,7 +304,7 @@ private:
             for (auto* b : { &pagePrev, &pageNext })
             {
                 addChildComponent (*b);
-                b->setTooltip ("The keyboard's knobs go to the previous or next page of this instrument's layout");
+                b->setTooltip (tr ("The keyboard's knobs go to the previous or next page of this instrument's layout"));
             }
             addChildComponent (pageLabel);
             pageLabel.setFont (juce::FontOptions (11.0f, juce::Font::bold));
@@ -499,7 +500,7 @@ private:
                 // Green when on: not to be taken for the instrument buttons beside them, which are blue for "this one".
                 btn->setColour (juce::TextButton::buttonColourId, perf::theme::bgRaised);
                 btn->setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff2f7d4f));
-                btn->setTooltip (view.buttonNames[b] + ": on or off. Right-click to move it earlier or later, or take it out of the buttons");
+                btn->setTooltip (tr ("{name}: on or off. Right-click to move it earlier or later, or take it out of the buttons", { { "name", view.buttonNames[b] } }));
                 const int inB = p.input;
                 btn->onClick = [this, inB, b, raw = btn.get()] { if (hub != nullptr) hub->setButton (inB, b, ! raw->getToggleState()); if (onEdited) onEdited(); };
                 btn->onRightClick = [this, inB, b, raw = btn.get()] { buttonMenu (inB, b, raw); };
@@ -515,7 +516,7 @@ private:
                     b->setClickingTogglesState (false);
                     b->setToggleState (s == slot, juce::dontSendNotification);
                     b->setColour (juce::TextButton::buttonOnColourId, perf::theme::accentDim);
-                    b->setTooltip (prog.slots[(size_t) s].isPlugin() ? "Give the knobs -- here and on the keyboard -- to this instrument" : "This instrument has no knobs to give");
+                    b->setTooltip (prog.slots[(size_t) s].isPlugin() ? tr ("Give the knobs -- here and on the keyboard -- to this instrument") : tr ("This instrument has no knobs to give"));
                     b->setEnabled (prog.slots[(size_t) s].isPlugin());
                     /* Later, not now: rebuilding the panel deletes this button,
                        and with it the very function that is running. */
@@ -542,13 +543,13 @@ private:
             if (! sd.isShared())
             {
                 auto level = std::make_unique<Knob>();
-                level->name.setText ("Level", juce::dontSendNotification);
+                level->name.setText (tr ("Level"), juce::dontSendNotification);
                 level->format = dbText;
                 level->slider.setDoubleClickReturnValue (true, 60.0 / 72.0);
                 level->onMove = [this, in, program, sl] (double v) { engine.setSlotGainDb (in, program, sl, (float) (-60.0 + v * 72.0)); if (onEdited) onEdited(); };
                 p.knobs.push_back (std::move (level));
                 auto pan = std::make_unique<Knob>();
-                pan->name.setText ("Pan", juce::dontSendNotification);
+                pan->name.setText (tr ("Pan"), juce::dontSendNotification);
                 pan->format = panText;
                 pan->slider.setDoubleClickReturnValue (true, 0.5);
                 pan->onMove = [this, in, program, sl] (double v) { engine.setSlotPan (in, program, sl, (float) (v * 2.0 - 1.0)); if (onEdited) onEdited(); };
@@ -560,8 +561,7 @@ private:
                     auto knob = std::make_unique<Knob>();
                     knob->onMove = [this, in, k] (double v) { if (hub != nullptr) hub->setKnob (in, k, (float) v); if (onEdited) onEdited(); };
                     knob->onMenu = [this, in, program, sl, k, raw = knob.get()] { knobMenu (in, program, sl, k, raw); };
-                    const juce::String tip = "Knob " + juce::String (k + 1) + " on the keyboard. Right-click to make it a button (on or off) or a knob, "
-                                             "or to change what the knobs turn";
+                    const juce::String tip = tr ("Knob {n} on the keyboard. Right-click to make it a button (on or off) or a knob, or to change what the knobs turn", { { "n", juce::String (k + 1) } });
                     knob->slider.setTooltip (tip);
                     knob->sw.setTooltip (tip);
                     p.knobs.push_back (std::move (knob));
@@ -588,7 +588,7 @@ private:
                 p.knobs[(size_t) k + 2]->show (view.knobNames[(size_t) k], view.knobValues[(size_t) k], view.knobLevels[(size_t) k], view.knobSwitches[(size_t) k]);
                 p.knobs[(size_t) k + 2]->showHeld (view.knobHeld[(size_t) k]);
             }
-            p.pageLabel.setText (view.pageCount > 1 ? "Page " + juce::String (view.page + 1) + "/" + juce::String (view.pageCount) + ": " + view.pageName : view.pageName,
+            p.pageLabel.setText (view.pageCount > 1 ? tr ("Page {page}/{pages}", { { "page", juce::String (view.page + 1) }, { "pages", juce::String (view.pageCount) } }) + ": " + view.pageName : view.pageName,
                                  juce::dontSendNotification);
             for (auto* b : { &p.pagePrev, &p.pageNext }) b->setVisible (view.pageCount > 1);
         }
@@ -600,9 +600,9 @@ private:
         {
             case SlotDef::Kind::plugin:   return sd.plugin.name;
             case SlotDef::Kind::gm:       return "General MIDI";
-            case SlotDef::Kind::external: return "MIDI device";
+            case SlotDef::Kind::external: return tr ("MIDI device");
             case SlotDef::Kind::input:    return sd.targetInputName;
-            case SlotDef::Kind::shared:   return sd.sharedName + " (shared)";
+            case SlotDef::Kind::shared:   return tr ("{name} (shared)", { { "name", sd.sharedName } });
         }
         return {};
     }

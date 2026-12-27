@@ -348,8 +348,8 @@ private:
     std::vector<juce::Component::SafePointer<juce::Component>> controllerWindows;   // closed before the hub goes
     bool raiseWindow (const juce::String& title);                                   // brings an open one of these to the front
     void showControllers();
-    juce::Label tailLabel { {}, "Tail" };
-    juce::Label outLabel { {}, "Out" };
+    juce::Label tailLabel { {}, tr ("Tail") };
+    juce::Label outLabel { {}, tr ("Out") };
     std::unique_ptr<juce::Component> outMeter;       // the first output's level, in every view (LevelMeter)
     juce::Slider tailSlider;
 

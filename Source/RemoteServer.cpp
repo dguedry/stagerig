@@ -1139,7 +1139,7 @@ function showTransport(t) {
   /* One state, said once, in its colour. */
   const state = t.scenes ? "scenes" : !t.ready ? "loading" : t.countIn ? "counting" : t.vamping ? "vamping" : t.running ? "playing" : "stopped";
   ui.bar.className = "transport " + state;
-  ui.word.textContent = { scenes: "PARTS", loading: "LOADING", counting: "COUNT-IN", vamping: "REPEATING", playing: "PLAYING", stopped: "STOPPED" }[state];
+  ui.word.textContent = { scenes: T("PARTS"), loading: T("LOADING"), counting: T("COUNT-IN"), vamping: T("REPEATING"), playing: T("PLAYING"), stopped: T("STOPPED") }[state];
   ui.song.textContent = t.name || "";
 
   /* The big button says what a tap does. For a song played by hand it
@@ -1488,7 +1488,7 @@ function renderSets(s) {
     };
     const tt = document.createElement("div"); tt.className = "tt";
     const st = document.createElement("div"); st.className = "tstate";
-    const word = document.createElement("b"); word.textContent = s.scenes ? "PARTS" : "STOPPED";
+    const word = document.createElement("b"); word.textContent = s.scenes ? T("PARTS") : T("STOPPED");
     const song = document.createElement("span"); song.className = "tsong";
     st.appendChild(word); st.appendChild(song);
     const pos = document.createElement("div"); pos.className = "tpos";
@@ -3372,7 +3372,7 @@ String RemoteServer::stateJson() const
         // The names a song's key is picked from on the tablet, the same words as on the laptop.
         Array<var> roots, scales;
         for (int i = 0; i < 12; ++i) roots.add (MidiFx::noteNames[i]);
-        for (int i = 0; i < MidiFx::numScaleModes(); ++i) scales.add (MidiFx::scaleModes[i]);
+        for (int i = 0; i < MidiFx::numScaleModes(); ++i) scales.add (MidiFx::scaleName (i));
         root->setProperty ("roots", roots);
         root->setProperty ("scales", scales);
     }
@@ -4050,13 +4050,13 @@ String RemoteServer::mixerJson (int myMix)
         Array<var> strips;
         for (int k = 0; k < (int) setup.sends.size(); ++k)
             strips.add (var (strip ("s", k, 0, 0, setup.sends[(size_t) k].name, setup.sends[(size_t) k].returnDb, engine.takeSendPeak (k)).get()));
-        group ("Send effects", strips, -1, {}, true);
+        group (tr ("Send effects"), strips, -1, {}, true);
     }
     {
         Array<var> strips;
         for (int k = 0; k < (int) setup.outputs.size(); ++k)
             strips.add (var (strip ("o", k, 0, 0, setup.outputs[(size_t) k].name, setup.outputs[(size_t) k].gainDb, engine.takeOutputPeak (k)).get()));
-        group ("Outputs", strips, -1, {}, true);
+        group (tr ("Outputs"), strips, -1, {}, true);
     }
     root->setProperty ("groups", groups);
 

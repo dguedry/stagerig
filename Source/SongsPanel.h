@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Engine.h"
+#include "I18n.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -105,7 +106,7 @@ private:
     bool songMatches (const SongDef&, const juce::String& query) const;
     juce::TextEditor findBox;
     /** Songs as files of their own: Share this song..., Open a song file... */
-    juce::TextButton filesBtn { "Share..." };
+    juce::TextButton filesBtn { tr ("Share...") };
     void showFilesMenu();
     juce::File settingsFolder() const;
     /** A chart just put in the charts folder: its pages drawn now, ready for the stand. */
@@ -113,26 +114,26 @@ private:
 
     Engine& engine;
 
-    juce::Label songsHeader { {}, "SONGS" }, setHeader { {}, "SET LIST" };
+    juce::Label songsHeader { {}, tr ("SONGS") }, setHeader { {}, tr ("SET LIST") };
     juce::ListBox songsList, setList;
     ListProxy songsModel { *this, false }, setModel { *this, true };
 
     juce::TextButton addBtn { "+" }, removeBtn { "-" },
-                     captureBtn { "Capture" }, editBtn { "Edit..." }, chartBtn { "Chart..." }, keyBtn { "Key..." }, songBtn { "Parts and backing track..." };
-    juce::TextButton toSetBtn { "Add to set list >" }, fromSetBtn { "< Remove" },
+                     captureBtn { tr ("Capture") }, editBtn { tr ("Edit...") }, chartBtn { tr ("Chart...") }, keyBtn { tr ("Key...") }, songBtn { tr ("Parts and backing track...") };
+    juce::TextButton toSetBtn { tr ("Add to set list >") }, fromSetBtn { tr ("< Remove") },
                      upBtn { "^" }, downBtn { "v" };
     juce::TextButton songUpBtn { "^" }, songDownBtn { "v" };
-    juce::TextButton setBtn { "Set list..." }, footBtn { "Pedals..." };
+    juce::TextButton setBtn { tr ("Set list...") }, footBtn { tr ("Pedals...") };
 
     // The backing track of the song in play: start/stop, and where it is.
     /** The Loop button: a click is the pedal, a right-click offers Stop and Clear. */
     struct LoopButton : public juce::TextButton
     {
-        LoopButton (SongsPanel& p) : juce::TextButton ("Loop"), panel (p) {}
+        LoopButton (SongsPanel& p) : juce::TextButton (tr ("Loop")), panel (p) {}
         void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) panel.showLoopMenu(); else juce::TextButton::mouseDown (e); }
         SongsPanel& panel;
     };
-    juce::TextButton playBtn { "Play" }, nextBtn { "Next" };
+    juce::TextButton playBtn { tr ("Play") }, nextBtn { tr ("Next") };
     LoopButton loopBtn { *this };
     juce::Label trackLabel;
     /** The scenes of the song in play, a numbered button each, the one in play lit: a row under the transport, only when it has any. */

@@ -1,4 +1,5 @@
 #include "SongsPanel.h"
+#include "FitRow.h"
 #include "I18n.h"
 #include "OpenOutside.h"
 #include "TimeText.h"
@@ -189,10 +190,17 @@ void SongsPanel::resized()
     setBtn.setBounds (top.removeFromLeft (third + 10).reduced (1, 0));
     footBtn.setBounds (top.removeFromLeft (third + 24).reduced (1, 0));
     loopBtn.setBounds (top.reduced (1, 0));
+    fitRow ({ &setBtn, &footBtn, &loopBtn });
     r.removeFromTop (4);
     auto transport = r.removeFromTop (24);
-    playBtn.setBounds (transport.removeFromLeft (46).reduced (1, 0));
-    nextBtn.setBounds (transport.removeFromLeft (72).reduced (1, 0));       // room for "Next part" on one line
+    // Room for "Next part" on one line, and for longer words in another language.
+    const auto wide = [] (TextButton& b, int least) { return jmax (least, b.getBestWidthForHeight (24) - 24 + 14); };
+    playBtn.setBounds (transport.removeFromLeft (wide (playBtn, 46)).reduced (1, 0));
+    // Measured as "Next part", the longer of what it says, so the row stays put when that changes.
+    TextButton longest (tr ("Next part"));
+    longest.setLookAndFeel (&getLookAndFeel());
+    nextBtn.setBounds (transport.removeFromLeft (jmax (wide (nextBtn, 72), wide (longest, 72))).reduced (1, 0));
+    longest.setLookAndFeel (nullptr);
     transport.removeFromLeft (4);
     /* The row under Play is always there, so the songs and the set list stay put when a
        song with parts comes up: its numbered part buttons, or, without any, the line that
@@ -216,7 +224,7 @@ void SongsPanel::resized()
 
     songsHeader.setBounds (songsArea.removeFromTop (14));
     auto findRow = songsArea.removeFromTop (22);
-    filesBtn.setBounds (findRow.removeFromRight (64));
+    filesBtn.setBounds (findRow.removeFromRight (wide (filesBtn, 64)));
     findRow.removeFromRight (4);
     findBox.setBounds (findRow);
     songsArea.removeFromTop (3);
@@ -235,9 +243,11 @@ void SongsPanel::resized()
     removeBtn.setBounds (songButtons.removeFromLeft (28).reduced (1, 0));
     captureBtn.setBounds (songButtons.removeFromLeft (songButtons.getWidth() / 2).reduced (1, 0));
     editBtn.setBounds (songButtons.reduced (1, 0));
+    fitRow ({ &captureBtn, &editBtn });
     chartBtn.setBounds (songFiles.removeFromLeft (songFiles.getWidth() * 24 / 100).reduced (1, 0));
     keyBtn.setBounds (songFiles.removeFromLeft (songFiles.getWidth() * 34 / 100).reduced (1, 0));
     songBtn.setBounds (songFiles.reduced (1, 0));
+    if (i18n::current() != "en") fitRow ({ &chartBtn, &keyBtn, &songBtn });     // the English was measured by hand
 
     setHeader.setBounds (r.removeFromTop (14));
     auto setButtons = r.removeFromBottom (26);
@@ -251,6 +261,7 @@ void SongsPanel::resized()
 
     toSetBtn.setBounds (setButtons.removeFromLeft (setButtons.getWidth() * 60 / 100).reduced (1, 0));
     fromSetBtn.setBounds (setButtons.reduced (1, 0));
+    fitRow ({ &toSetBtn, &fromSetBtn });
     keepChosenInView();
 }
 
@@ -765,7 +776,7 @@ void SongsPanel::editSelectedSong()
     w->getTextEditor ("transpose")->setTextToShowWhenEmpty ("0", textDim);
     StringArray roots { tr ("None  (each Scale and Run keeps its own key)") }, scales;
     for (int i = 0; i < 12; ++i) roots.add (MidiFx::noteNames[i]);
-    for (int i = 0; i < MidiFx::numScaleModes(); ++i) scales.add (MidiFx::scaleModes[i]);
+    for (int i = 0; i < MidiFx::numScaleModes(); ++i) scales.add (MidiFx::scaleName (i));
     w->addComboBox ("key", roots, tr ("Written in (the chord chart's key; the Scale and Run effects follow it)"));
     w->addComboBox ("scale", scales, tr ("Scale (for the MIDI effects that follow the song's key: Scale, Run, Big band)"));
     w->addComboBox ("moves", { tr ("The keyboards (the chart stays as written)"), tr ("The chart (needs a key, and a chord chart with a {key:} line)") }, tr ("The transpose moves"));
@@ -832,7 +843,7 @@ struct SongKeyBox : public Component, private Engine::Listener
     {
         written.addItem (tr ("None"), 1);
         for (int i = 0; i < 12; ++i) written.addItem (MidiFx::noteNames[i], i + 2);
-        for (int i = 0; i < MidiFx::numScaleModes(); ++i) scale.addItem (MidiFx::scaleModes[i], i + 1);
+        for (int i = 0; i < MidiFx::numScaleModes(); ++i) scale.addItem (MidiFx::scaleName (i), i + 1);
         for (int i = 0; i < 12; ++i) play.addItem (MidiFx::noteNames[i], i + 1);
         moves.addItem (tr ("The keyboards (the chart stays as written)"), 1);
         moves.addItem (tr ("The chart (shown in the key played; the keyboards as they are)"), 2);
@@ -1007,7 +1018,7 @@ void SongsPanel::moveInSet (int delta)
 void SongsPanel::newSet()
 {
     auto* w = new AlertWindow (tr ("New set list"), tr ("Name for this set list:"), MessageBoxIconType::NoIcon);
-    w->addTextEditor ("name", "Set list " + String ((int) engine.getSets().size() + 1));
+    w->addTextEditor ("name", tr ("Set list {n}", { { "n", String ((int) engine.getSets().size() + 1) } }));
     perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
     w->addButton (tr ("Create"), 1, KeyPress (KeyPress::returnKey));
     w->addButton (tr ("Cancel"), 0, KeyPress (KeyPress::escapeKey));
@@ -1176,10 +1187,12 @@ void SongsPanel::newChordChart (int songIndex)
     const auto chord = [&] (int semitones, bool isMinor) { return noteNameFor ((root + semitones) % 12, flats) + (isMinor ? "m" : ""); };
     const String c1 = chord (0, minor), c2 = minor ? chord (8, false) : chord (7, false),
                  c3 = minor ? chord (3, false) : chord (9, true), c4 = minor ? chord (10, false) : chord (5, false);
-    const String text = "{title: " + sg.name + "}\n{key: " + key + "}\n{subtitle: tempo, who starts}\n\n"
-                        "{comment: Intro}\n[" + c1 + "]    [" + c2 + "]    [" + c3 + "]    [" + c4 + "]\n\n"
-                        "{comment: Verse}\n[" + c1 + "]Chords go in square [" + c2 + "]brackets,\n[" + c3 + "]before the syllable they [" + c4 + "]fall on.\n"
-                        "A line without brackets is just words.\n";
+    const auto in = [] (const String& c) { return "[" + c + "]"; };
+    const String text = "{title: " + sg.name + "}\n{key: " + key + "}\n{subtitle: " + tr ("tempo, who starts") + "}\n\n"
+                        "{comment: " + tr ("Intro") + "}\n[" + c1 + "]    [" + c2 + "]    [" + c3 + "]    [" + c4 + "]\n\n"
+                        "{comment: " + tr ("Verse") + "}\n"
+                        + tr ("{c1}Chords go in square {c2}brackets,\n{c3}before the syllable they {c4}fall on.\nA line without brackets is just words.",
+                              { { "c1", in (c1) }, { "c2", in (c2) }, { "c3", in (c3) }, { "c4", in (c4) } }) + "\n";
     if (! dest.replaceWithText (text)) return;
     engine.addSongChart (songIndex, { dest.getFileName(), {} });
     refresh();
@@ -2309,7 +2322,7 @@ private:
             learn.setBounds (r.removeFromRight (70));    r.removeFromRight (6);
             actions.setBounds (r.removeFromRight (96));  r.removeFromRight (6);
             capture.setBounds (r.removeFromRight (76));  r.removeFromRight (6);
-            fade.setBounds (r.removeFromRight (92));     r.removeFromRight (6);
+            fade.setBounds (r.removeFromRight (i18n::current() == "en" ? 92 : 112));     r.removeFromRight (6);
             if (byHand)
             {
                 up.setBounds (r.removeFromRight (28));       r.removeFromRight (6);

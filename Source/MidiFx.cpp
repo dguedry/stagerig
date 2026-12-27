@@ -1,5 +1,6 @@
 #include "MidiFx.h"
 #include "ExecutablePath.h"
+#include "I18n.h"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -1604,9 +1605,23 @@ String MidiFx::controllerName (int cc)
     }
 }
 
+String MidiFx::scaleName (int mode)
+{
+    // In scaleModes' order; the names themselves stay in English there, for what is not shown.
+    const String names[] = { tr ("Major"), tr ("Natural minor"), tr ("Harmonic minor"), tr ("Dorian"), tr ("Mixolydian"), tr ("Lydian"), tr ("Phrygian"),
+                             tr ("Major pentatonic"), tr ("Minor pentatonic"), tr ("Blues"), tr ("Whole tone"),
+                             tr ("Melodic minor"), tr ("Locrian"), tr ("Lydian dominant"), tr ("Phrygian dominant"),
+                             tr ("Double harmonic major (Byzantine)"), tr ("Double harmonic minor (gypsy)"),
+                             tr ("Diminished (whole-half)"), tr ("Diminished (half-whole)") };
+    static_assert (std::size (names) == 19, "a shown name for every scale");
+    return names[jlimit (0, numScaleModes() - 1, mode)];
+}
+
 String MidiFx::keyName (int root, int mode)
 {
-    return String (noteNames[jlimit (0, 11, root)]) + " " + String (scaleModes[jlimit (0, numScaleModes() - 1, mode)]).toLowerCase();
+    // German writes its scales with a capital in the middle of a line too: C Dur.
+    const auto scale = scaleName (mode);
+    return String (noteNames[jlimit (0, 11, root)]) + " " + (i18n::current() == "de" ? scale : scale.toLowerCase());
 }
 
 bool MidiFx::keyIsMinor (int mode)
@@ -1631,7 +1646,7 @@ String MidiFx::describe (const EffectDef& d)
         case EffectDef::Kind::chord:
             return String (chordTypes[jlimit (0, numChordTypes() - 1, d.chordType)]);
         case EffectDef::Kind::scale:
-            return String (noteNames[jlimit (0, 11, d.scaleRoot)]) + " " + String (scaleModes[jlimit (0, numScaleModes() - 1, d.scaleMode)]).toLowerCase();
+            return keyName (d.scaleRoot, d.scaleMode);
         case EffectDef::Kind::run:
         {
             static const char* ordinals[] = { "", "2nd", "3rd", "4th", "5th", "6th", "7th" };
@@ -1640,7 +1655,7 @@ String MidiFx::describe (const EffectDef& d)
             const float b = d.runBeats;
             const String takes = std::abs (b - 0.5f) < 0.01f ? "half a beat" : std::abs (b - 1.0f) < 0.01f ? "a beat" : std::abs (b - 2.0f) < 0.01f ? "two beats"
                                : std::abs (b - 4.0f) < 0.01f ? "a bar" : String (b, 2) + " beats";
-            return String (noteNames[jlimit (0, 11, d.scaleRoot)]) + " " + String (scaleModes[jlimit (0, numScaleModes() - 1, d.scaleMode)]).toLowerCase()
+            return keyName (d.scaleRoot, d.scaleMode)
                    + ", " + length + " " + (d.runDown ? "down" : "up") + (d.runToKey ? " to the key" : d.runDegree > 0 ? " from the " + String (ordinals[jlimit (1, 6, d.runDegree)]) + " above the key" : " from the key")
                    + " in " + takes;
         }

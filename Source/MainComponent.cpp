@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "FitRow.h"
 #include "OpenOutside.h"
 #include "VelocityCurveEditor.h"
 #include "OptionsWindow.h"
@@ -906,6 +907,7 @@ public:
         pasteBtn.setBounds (bottom.removeFromLeft (w).reduced (2, 0));
         moveBtn.setBounds (bottom.removeFromLeft (w).reduced (2, 0));
         clearBtn.setBounds (bottom.reduced (2, 0));
+        fitRow ({ &copyBtn, &pasteBtn, &moveBtn, &clearBtn });
     }
 
     int getNumRows() override { return InputDef::numPrograms; }
@@ -1751,7 +1753,7 @@ private:
             int kr, km;
             const bool songHasKey = engine.keyInPlay (kr, km);
             for (int i = 0; i < 12; ++i) root.addItem (700 + i, MidiFx::noteNames[i], true, ! def.followSongKey && def.scaleRoot == i);
-            for (int i = 0; i < MidiFx::numScaleModes(); ++i) mode.addItem (800 + i, MidiFx::scaleModes[i], true, ! def.followSongKey && def.scaleMode == i);
+            for (int i = 0; i < MidiFx::numScaleModes(); ++i) mode.addItem (800 + i, MidiFx::scaleName (i), true, ! def.followSongKey && def.scaleMode == i);
             m.addItem (1400, songHasKey ? tr ("Follow the song's key  ({key} now)", { { "key", MidiFx::keyName (kr, km) } }) : tr ("Follow the song's key  (this song has none, so its own key is used)"), true, def.followSongKey);
             m.addSubMenu (tr ("Key  (its own; picking one stops it following the song)"), root);
             m.addSubMenu (tr ("Scale  (its own)"), mode);
@@ -1936,7 +1938,7 @@ private:
         }
         constexpr int midiBase = 100000, sendBase = 200000, readyBase = 400000, keepId = 399999, knobsId = 399998, libraryId = 399997, openFileId = 399996, harmonyId = 399995, vocoderId = 399994, findId = 399993;
         const auto starredPlugins = favoriteSounds (owner.getSettings(), pluginFavorites);
-        const String findItem ("Find an effect...  (type to search every effect plugin, and star your favorites)");
+        const String findItem (tr ("Find an effect...  (type to search every effect plugin, and star your favorites)"));
         PopupMenu menu;
         const auto ports = midiOutputPorts();
         /* Ready effects: sets of effects kept from any chain, each plugin as it
@@ -4392,6 +4394,7 @@ public:
         removeBtn.setBounds (row3.removeFromLeft (100));
         templateBtn.setBounds (row3.removeFromRight (120)); row3.removeFromRight (4);
         suggestBtn.setBounds (row3.removeFromRight (110));
+        fitRow ({ &addBtn, &updateBtn, &removeBtn, &suggestBtn, &templateBtn });
     }
 
     // TableListBoxModel
@@ -4571,10 +4574,10 @@ private:
                 if (pid == prev) reselect = id;
                 ++id;
             };
-            builtIn ("#on",     instrument ? "On / off  (pedal down = on)" : "On / off  (pedal down = on, up = bypassed)");
-            builtIn ("#toggle", "On / off, toggled by each press");
+            builtIn ("#on",     instrument ? tr ("On / off  (pedal down = on)") : tr ("On / off  (pedal down = on, up = bypassed)"));
+            builtIn ("#toggle", tr ("On / off, toggled by each press"));
             // A shared instrument's level is its own, set in its window: no fader here to move.
-            if (instrument && ! sharedTarget) builtIn ("#level", "Level  (the fader: -60 dB to +12)");
+            if (instrument && ! sharedTarget) builtIn ("#level", tr ("Level  (the fader: -60 dB to +12)"));
         }
         if (plugin == nullptr)
         {
@@ -5521,7 +5524,7 @@ void MainComponent::updatePressed()
     auto openPage = [this]
     {
         auto url = settings.getValue ("updateUrl");
-        if (! url.startsWith ("https://") || ! OpenOutside::isWebAddress (url)) url = tr ("https://github.com/dguedry/stagerig/releases/latest");
+        if (! url.startsWith ("https://") || ! OpenOutside::isWebAddress (url)) url = "https://github.com/dguedry/stagerig/releases/latest";
         OpenOutside::web (url);
     };
     auto askRestart = [this, latest]
@@ -6254,8 +6257,11 @@ void MainComponent::resized()
     stageBtn.setBounds (toolbar.removeFromRight (60));      toolbar.removeFromRight (4);
     performBtn.setBounds (toolbar.removeFromRight (70));    toolbar.removeFromRight (4);
     songsBtn.setBounds (toolbar.removeFromRight (60));      toolbar.removeFromRight (4);
+    fitRow ({ &newBtn, &openBtn, &saveBtn, &saveAsBtn });
+    fitRow ({ &remoteBtn, &helpBtn, &audioBtn, &pluginsBtn, &optionsBtn });
+    fitRow ({ &songsBtn, &performBtn, &stageBtn, &keyboardBtn, &panicBtn });
     tailSlider.setBounds (toolbar.removeFromRight (60));    toolbar.removeFromRight (2);
-    tailLabel.setBounds (toolbar.removeFromRight (26));     toolbar.removeFromRight (8);
+    tailLabel.setBounds (toolbar.removeFromRight (i18n::current() == "en" ? 26 : 56));     toolbar.removeFromRight (8);
     tapButton.setBounds (toolbar.removeFromRight (42));     toolbar.removeFromRight (2);
     // Room for what it says: the tempo, a song's transpose, and Link with its peers.
     tempoLabel.setBounds (toolbar.removeFromRight (70 + (engine.getTranspose() != 0 ? 52 : 0) + (engine.isLinkEnabled() ? (engine.getLinkPeers() > 0 ? 66 : 46) : 0) + (shownClockTag == 1 ? 52 : shownClockTag == 2 ? 74 : 0)));    toolbar.removeFromRight (8);
@@ -8105,15 +8111,16 @@ struct TabletsPanel : public Component, private Engine::Listener
         marksHelp.onClick = [this]
         {
             auto text = std::make_unique<Label>();
-            text->setText (String::fromUTF8 (
+            text->setText (tr (
                 "A bookmark puts another web page one tap away on every tablet: usually the mixer's page, "
                 "where each player sets their own in-ear mix in the middle of a song.\n\n"
                 "On the tablet, each bookmark is a button beside the setup's name. A tap opens the page over "
-                "StageRig; \xe2\x97\x80 StageRig above it, or the tablet's back gesture, comes back to the same song "
+                "StageRig; {back} above it, or the tablet's back gesture, comes back to the same song "
                 "and the same place in the chart.\n\n"
                 "Type the address as the browser shows it, such as http://10.10.1.1. Tick \"Its own tab\" for a "
                 "page that stays blank over StageRig.\n\n"
-                "Bookmarks are saved with the setup, so every tablet has them."), dontSendNotification);
+                "Bookmarks are saved with the setup, so every tablet has them.",
+                { { "back", String::fromUTF8 ("\xe2\x97\x80 StageRig") } }), dontSendNotification);
             text->setJustificationType (Justification::topLeft);
             text->setColour (Label::textColourId, Colours::white);
             text->setBorderSize ({ 10, 12, 10, 12 });
@@ -8186,7 +8193,7 @@ private:
         r.name->setTextToShowWhenEmpty (tr ("My in-ears"), textDim);
         r.url = std::make_unique<TextEditor>();
         r.url->setText (b.url, false);
-        r.url->setTextToShowWhenEmpty (tr ("http://10.10.1.1"), textDim);
+        r.url->setTextToShowWhenEmpty ("http://10.10.1.1", textDim);
         for (auto* t : { r.name.get(), r.url.get() })
         {
             // Saved as it is typed: when the box is left, or Return pressed.
@@ -8893,7 +8900,7 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
         StringArray packages, formats, sites;
         for (const auto& d : missing)
         {
-            if (d.pluginFormatName == SamplerPluginFormat::getFormatName()) { sites.addIfNotAlreadyThere (tr ("https://github.com/dguedry/stagerig-sounds")); continue; }
+            if (d.pluginFormatName == SamplerPluginFormat::getFormatName()) { sites.addIfNotAlreadyThere ("https://github.com/dguedry/stagerig-sounds"); continue; }
             if (const auto pkg = PluginInstall::packageFor (d.name, d.manufacturerName); pkg.isNotEmpty()) { packages.addIfNotAlreadyThere (pkg); formats.addIfNotAlreadyThere (d.pluginFormatName); }
             else if (const auto site = PluginInstall::siteFor (d.name, d.manufacturerName); site.isNotEmpty()) sites.addIfNotAlreadyThere (site);
         }
@@ -10103,7 +10110,7 @@ void MainComponent::checkSystemVolume()
 {
     const auto sink = SystemVolume::forDevice (engine.getDeviceManager());
     if (sink.name.isEmpty() || sink.percent <= 0 || sink.percent >= 100) return;      // none, muted on purpose, or already full
-    const auto key = tr ("systemVolumeAsked.{name}", { { "name", sink.name } });
+    const auto key = "systemVolumeAsked." + sink.name;
     if (settings.containsKey (key)) return;
     settings.setValue (key, "1");
     settings.saveIfNeeded();
