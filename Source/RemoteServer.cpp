@@ -51,7 +51,7 @@ async function api(path, opts) {
   if (!r.ok) {
     let text = "";
     try { const j = await r.json(); text = j && j.error ? j.error : ""; } catch (e) {}
-    throw new Error(text || ("StageRig answered with an error (" + r.status + "). Try again."));
+    throw new Error(text || T("StageRig answered with an error ({status}). Try again.", { status: r.status }));
   }
   return r.json();
 }
@@ -85,6 +85,9 @@ function translatePage(root) {
     if (el.dataset.en === undefined) el.dataset.en = el.textContent;
     el.textContent = T(el.dataset.en);
   });
+  // A title or a placeholder: marked data-trtitle, data-trph, each once.
+  (root || document).querySelectorAll("[data-trtitle]").forEach(el => { el.title = T(el.title); el.removeAttribute("data-trtitle"); });
+  (root || document).querySelectorAll("[data-trph]").forEach(el => { el.placeholder = T(el.placeholder); el.removeAttribute("data-trph"); });
 }
 const stringsReady = fetch("/api/strings").then(r => r.ok ? r.json() : null).then(j => {
   if (j) { STR = j.strings || {}; PSEUDO = !!j.pseudo; document.documentElement.lang = j.language || "en"; }
@@ -129,8 +132,8 @@ const marks = (() => {
     const bar = document.createElement("div"); bar.className = "bar";
     const back = document.createElement("button"); back.textContent = "◀ StageRig"; back.onclick = close;
     label = document.createElement("span");
-    const ext = document.createElement("button"); ext.className = "ext"; ext.textContent = "Open in a tab";
-    ext.title = "For a page that stays blank here";
+    const ext = document.createElement("button"); ext.className = "ext"; ext.textContent = T("Open in a tab");
+    ext.title = T("For a page that stays blank here");
     ext.onclick = () => { if (current) window.open(current, "_blank"); };
     bar.append(back, label, ext); layer.appendChild(bar); document.body.appendChild(layer);
     window.addEventListener("popstate", () => { pushed = false; hide(); });
@@ -592,57 +595,57 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
 </style></head>
 <body>
 <header>
-  <h1><button id="setupBtn" title="Save this setup, or open another"><span id="setupName">STAGERIG</span></button></h1>
+  <h1><button id="setupBtn" title="Save this setup, or open another" data-trtitle><span id="setupName">STAGERIG</span></button></h1>
   <div class="bms" id="bmHost"></div>
   <div class="hdr">
     <span class="bpm" id="bpm">…<i>bpm</i></span>
-    <button id="tap">TAP<i style="font-style:normal"> TEMPO</i></button>
-    <button id="panic">PANIC</button>
+    <button id="tap"><span data-tr>TAP</span><i style="font-style:normal"> <span data-tr>TEMPO</span></i></button>
+    <button id="panic" data-tr>PANIC</button>
   </div>
   <div class="outlvl" id="outLvl"><i><span></span></i><i><span></span></i></div>
 </header>
 <div id="err"></div>
 <div id="sheet" class="dlg"><div class="box">
-  <h2>SETUP</h2>
+  <h2 data-tr>SETUP</h2>
   <p class="cur" id="sheetName"></p>
-  <div class="acts"><button class="go" id="sheetSave">Save</button><button id="sheetSaveAs">Save as...</button><button id="sheetClose">Close</button></div>
-  <h2>THIS TABLET</h2>
-  <label class="bmTab"><input type="checkbox" id="outLvlShow"> Show the output's level along the top bar</label>
+  <div class="acts"><button class="go" id="sheetSave" data-tr>Save</button><button id="sheetSaveAs" data-tr>Save as...</button><button id="sheetClose" data-tr>Close</button></div>
+  <h2 data-tr>THIS TABLET</h2>
+  <label class="bmTab"><input type="checkbox" id="outLvlShow"> <span data-tr>Show the output's level along the top bar</span></label>
   <div id="mineBox">
-    <p class="note">Whose tablet is this? Tick your inputs and it shows only those, under Sounds and in the mixer. None ticked: all of them.</p>
+    <p class="note" data-tr>Whose tablet is this? Tick your inputs and it shows only those, under Sounds and in the mixer. None ticked: all of them.</p>
     <div id="mineList" class="mine"></div>
   </div>
   <div id="myMixBox">
-    <p class="note">Your in-ear mix: the mixer then opens with your own level for every input, and the bar along the top shows what you hear.</p>
+    <p class="note" data-tr>Your in-ear mix: the mixer then opens with your own level for every input, and the bar along the top shows what you hear.</p>
     <select id="myMixSel" class="find"></select>
   </div>
-  <h2 id="sheetOpenHead">OPEN ANOTHER</h2>
+  <h2 id="sheetOpenHead" data-tr>OPEN ANOTHER</h2>
   <div id="sheetFiles" class="list"></div>
   <p class="note" id="sheetNote"></p>
-  <h2 class="bmHead">BOOKMARKS</h2>
-  <p class="note bmAbout">Pages a tap opens over StageRig, such as the mixer's for your in-ears. &#9664; StageRig comes back. Every tablet has them: they are saved with this setup.</p>
+  <h2 class="bmHead" data-tr>BOOKMARKS</h2>
+  <p class="note bmAbout" data-tr>Pages a tap opens over StageRig, such as the mixer's for your in-ears. ◀ StageRig comes back. Every tablet has them: they are saved with this setup.</p>
   <div id="bmList" class="list"></div>
   <div id="bmForm" class="bmForm">
-    <input class="find" id="bmName" placeholder="Name: My in-ears" autocomplete="off">
-    <input class="find" id="bmUrl" placeholder="Address: http://10.10.1.1" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false">
-    <label class="bmTab"><input type="checkbox" id="bmTab"> Opens in a tab of its own (for a page that stays blank over StageRig)</label>
-    <div class="acts"><button class="go" id="bmAdd">Add bookmark</button></div>
+    <input class="find" id="bmName" placeholder="Name: My in-ears" data-trph autocomplete="off">
+    <input class="find" id="bmUrl" placeholder="Address: http://10.10.1.1" data-trph inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false">
+    <label class="bmTab"><input type="checkbox" id="bmTab"> <span data-tr>Opens in a tab of its own (for a page that stays blank over StageRig)</span></label>
+    <div class="acts"><button class="go" id="bmAdd" data-tr>Add bookmark</button></div>
   </div>
   <p class="note" id="bmNote"></p>
 </div></div>
 <div id="snd" class="dlg"><div class="box">
-  <h2>SOUNDS</h2>
-  <div class="head"><p class="cur" id="sndName"></p><button id="sndClose">Close</button></div>
-  <div class="sndtop"><input class="find" id="sndFind" placeholder="Search every group (pad warm)" autocomplete="off" spellcheck="false"><button id="sndFav" title="Only your favorites, from every group">&#9733; Favorites</button></div>
+  <h2 data-tr>SOUNDS</h2>
+  <div class="head"><p class="cur" id="sndName"></p><button id="sndClose" data-tr>Close</button></div>
+  <div class="sndtop"><input class="find" id="sndFind" placeholder="Search every group (pad warm)" data-trph autocomplete="off" spellcheck="false"><button id="sndFav" title="Only your favorites, from every group" data-trtitle data-tr>★ Favorites</button></div>
   <p class="where" id="sndWhere"></p>
   <div id="sndList" class="list"></div>
   <p class="note" id="sndNote"></p>
 </div></div>
 <div id="gate">
   <form id="codeform">
-    <p>Enter the 6-character code from the <b>Tablets</b> window on the computer</p>
-    <input id="code" inputmode="latin" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="6" placeholder="6 characters">
-    <button type="submit">Connect to StageRig</button>
+    <p data-tr>Enter the 6-character code from the Tablets window on the computer</p>
+    <input id="code" inputmode="latin" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="6" placeholder="6 characters" data-trph>
+    <button type="submit" data-tr>Connect to StageRig</button>
     <p class="hint" id="gatemsg"></p>
   </form>
 </div>
@@ -657,12 +660,12 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
 <div id="controls"></div>
 <div id="mixer"></div>
 <div id="tun" class="dlg"><div class="box">
-  <h2>TUNER</h2>
-  <div class="head"><p class="cur" id="tunName"></p><button id="tunClose">Done</button></div>
+  <h2 data-tr>TUNER</h2>
+  <div class="head"><p class="cur" id="tunName"></p><button id="tunClose" data-tr>Done</button></div>
   <div id="tunNote">--</div>
   <div id="tunScale"><i></i><b id="tunNeedle"></b></div>
-  <p class="where" id="tunCents">Play one string</p>
-  <p class="note">This input is silent while the tuner is open.</p>
+  <p class="where" id="tunCents" data-tr>Play one string</p>
+  <p class="note" data-tr>This input is silent while the tuner is open.</p>
 </div></div>
 <script>
 /* Tapping is timed on the server, where the tempo lives: a few milliseconds of
@@ -720,12 +723,12 @@ function show(msg, ms) {
    it saves it, saves it under a new name, or opens another one from the same
    folder on the computer. */
 const sheet = document.getElementById("sheet");
-function setupTitle(name) { document.getElementById("setupName").textContent = name || "Unsaved setup"; }
+function setupTitle(name) { document.getElementById("setupName").textContent = name || T("Unsaved setup"); }
 async function openSheet() {
   let d;
   try { d = await api("/api/setup"); } catch (e) { if (!e.gate) show(e.message); return; }
   setupTitle(d.name);
-  document.getElementById("sheetName").textContent = d.name || "Unsaved setup";
+  document.getElementById("sheetName").textContent = d.name || T("Unsaved setup");
   drawMine();
   document.getElementById("sheetSave").disabled = false;
   const host = document.getElementById("sheetFiles"); host.innerHTML = "";
@@ -734,17 +737,17 @@ async function openSheet() {
   others.forEach(f => {
     const b = document.createElement("button"); b.className = "file" + (f.current ? " on" : "");
     const n = document.createElement("b"); n.textContent = f.name; b.appendChild(n);
-    const w = document.createElement("i"); w.textContent = f.current ? "open now" : f.when; b.appendChild(w);
+    const w = document.createElement("i"); w.textContent = f.current ? T("open now") : f.when; b.appendChild(w);
     b.onclick = async () => {
-      if (!confirm((f.current ? "Open \u201c" + f.name + "\u201d again, as it was last saved?" : "Open \u201c" + f.name + "\u201d?")
-                   + " The sound stops while its plugins load." + (d.name ? "" : " This setup has never been saved: save it first to keep it."))) return;
-      note("Opening " + f.name + "...");
-      try { await api("/api/setup?do=open&name=" + encodeURIComponent(f.name), { method: "POST" }); sheet.style.display = "none"; setupTitle(f.name); show("Opened " + f.name, 3000); refresh(true); }
+      if (!confirm((f.current ? T("Open “{name}” again, as it was last saved?", { name: f.name }) : T("Open “{name}”?", { name: f.name }))
+                   + " " + T("The sound stops while its plugins load.") + (d.name ? "" : " " + T("This setup has never been saved: save it first to keep it.")))) return;
+      note(T("Opening {name}...", { name: f.name }));
+      try { await api("/api/setup?do=open&name=" + encodeURIComponent(f.name), { method: "POST" }); sheet.style.display = "none"; setupTitle(f.name); show(T("Opened {name}", { name: f.name }), 3000); refresh(true); }
       catch (e) { if (!e.gate) note(e.message); }
     };
     host.appendChild(b);
   });
-  note(d.canOpen === false ? "Opening another setup from the tablet is off (Tablets window on the computer)." : others.length ? "" : "No other setups are saved beside this one.");
+  note(d.canOpen === false ? T("Opening another setup from the tablet is off (Tablets window on the computer).") : others.length ? "" : T("No other setups are saved beside this one."));
   host.style.display = d.canOpen === false ? "none" : "";
   if (d.canOpen === false) document.getElementById("sheetOpenHead").style.display = "none";
   drawMarks();
@@ -767,43 +770,43 @@ function drawMarks() {
     const row = document.createElement("div"); row.className = "bmRow";
     const who = document.createElement("button"); who.className = "who";
     const n = document.createElement("b"); n.textContent = b.name; who.appendChild(n);
-    const u = document.createElement("i"); u.textContent = b.url + (b.tab ? "  (its own tab)" : ""); who.appendChild(u);
+    const u = document.createElement("i"); u.textContent = b.url + (b.tab ? "  " + T("(its own tab)") : ""); who.appendChild(u);
     who.onclick = () => {
       if (!can) return;
-      const name = prompt("Name", b.name); if (name === null) return;
-      const url = prompt("Address", b.url); if (url === null) return;
+      const name = prompt(T("Name"), b.name); if (name === null) return;
+      const url = prompt(T("Address"), b.url); if (url === null) return;
       bmDo("do=edit&index=" + i + "&name=" + encodeURIComponent(name.trim()) + "&url=" + encodeURIComponent(url.trim()) + (b.tab ? "&tab=1" : ""));
     };
     row.appendChild(who);
     if (can) {
       const mk = (t, title, q) => { const x = document.createElement("button"); x.className = "mini"; x.textContent = t; x.title = title; x.onclick = () => bmDo(q); row.appendChild(x); };
-      if (i > 0) mk("\u2191", "Earlier in the header", "do=move&index=" + i + "&delta=-1");
-      mk("\u2715", "Remove", "do=remove&index=" + i);
+      if (i > 0) mk("\u2191", T("Earlier in the header"), "do=move&index=" + i + "&delta=-1");
+      mk("\u2715", T("Remove"), "do=remove&index=" + i);
     }
     host.appendChild(row);
   });
   document.getElementById("bmForm").style.display = can ? "" : "none";
-  bmNote(can ? "" : list.length ? "" : "No bookmarks yet. Editing from the tablet is off (Tablets window on the computer).");
+  bmNote(can ? "" : list.length ? "" : T("No bookmarks yet. Editing from the tablet is off (Tablets window on the computer)."));
 }
 document.getElementById("bmAdd").onclick = async () => {
   const name = document.getElementById("bmName"), url = document.getElementById("bmUrl"), tab = document.getElementById("bmTab");
-  if (!url.value.trim()) { bmNote("Type the page's address, as its browser shows it: such as http://10.10.1.1"); return; }
+  if (!url.value.trim()) { bmNote(T("Type the page's address, as its browser shows it: such as http://10.10.1.1")); return; }
   if (await bmDo("do=add&name=" + encodeURIComponent(name.value.trim()) + "&url=" + encodeURIComponent(url.value.trim()) + (tab.checked ? "&tab=1" : ""))) {
     name.value = ""; url.value = ""; tab.checked = false;
   }
 };
 async function saveSetup(name, over) {
-  note("Saving...");
+  note(T("Saving..."));
   try {
     const r = await api("/api/setup?do=save" + (name ? "&name=" + encodeURIComponent(name) : "") + (over ? "&over=1" : ""), { method: "POST" });
     if (r.need === "name") { note(""); return saveAs(); }
-    if (r.need === "over") { note(""); if (confirm("\u201c" + name + "\u201d is already there. Save over it?")) return saveSetup(name, true); return; }
-    sheet.style.display = "none"; setupTitle(r.name); show("Saved " + r.name, 3000);
+    if (r.need === "over") { note(""); if (confirm(T("“{name}” is already there. Save over it?", { name: name }))) return saveSetup(name, true); return; }
+    sheet.style.display = "none"; setupTitle(r.name); show(T("Saved {name}", { name: r.name }), 3000);
   } catch (e) { if (!e.gate) note(e.message); }
 }
 function saveAs() {
   const cur = document.getElementById("sheetName").textContent;
-  const name = prompt("A name for this setup", cur === "Unsaved setup" ? "My setup" : cur + " copy");
+  const name = prompt(T("A name for this setup"), cur === T("Unsaved setup") ? T("My setup") : T("{name} copy", { name: cur }));
   if (name !== null && name.trim()) saveSetup(name.trim(), false);
 }
 document.getElementById("setupBtn").onclick = openSheet;
@@ -858,7 +861,7 @@ function drawSounds() {
     if (at.length > floor.length) {
       let above = at.slice(0, -1);
       while (above.length > floor.length && sndThrough(above)) above = above.slice(0, -1);
-      row("out", "‹  " + (above.length > floor.length ? above[above.length - 1] : "All sounds"), "", "").onclick = () => sndGo(above);
+      row("out", "‹  " + (above.length > floor.length ? above[above.length - 1] : T("All sounds")), "", "").onclick = () => sndGo(above);
     }
     for (const name of sndGroups(at).names) {
       const path = at.concat(name);
@@ -885,7 +888,7 @@ function drawSounds() {
     const b = row(c.name === sndCtx.current ? "on" : "", c.name, c.detail, "");
     // The star: a tap on it makes the sound a favorite (or no longer), without choosing it.
     const star = document.createElement("i"); star.className = "star" + (c.favorite ? " lit" : "");
-    star.textContent = c.favorite ? "\u2605" : "\u2606"; star.title = c.favorite ? "Favorite: tap to take it out" : "Make it a favorite";
+    star.textContent = c.favorite ? "\u2605" : "\u2606"; star.title = c.favorite ? T("Favorite: tap to take it out") : T("Make it a favorite");
     b.insertBefore(star, b.querySelector("small"));
     star.onclick = async (ev) => {
       ev.stopPropagation();
@@ -896,7 +899,7 @@ function drawSounds() {
       } catch (e) { if (!e.gate) document.getElementById("sndNote").textContent = e.message; }
     };
     b.onclick = async () => {
-      const note = document.getElementById("sndNote"); note.textContent = "Loading " + c.name + "...";
+      const note = document.getElementById("sndNote"); note.textContent = T("Loading {name}...", { name: c.name });
       const input = sndCtx.input;
       try {
         await api("/api/sounds?input=" + sndCtx.input + "&program=" + sndCtx.program + "&slot=" + sndCtx.slot + "&index=" + idx + "&name=" + encodeURIComponent(c.name), { method: "POST" });
@@ -908,14 +911,14 @@ function drawSounds() {
     };
   });
   document.getElementById("sndWhere").textContent = browsing && at.length ? at.join(" › ") : "";
-  document.getElementById("sndNote").textContent = !sndCtx.sounds.length ? "No sounds were found to list for " + sndCtx.plugin + ". Choose one in its own window (GUI)."
-    : more ? more + " more: type to narrow the list." : browsing || shown ? ""
-    : favs && !words.length ? "No favorites yet: tap the \u2606 at the end of a sound to make it one." : "Nothing matches.";
+  document.getElementById("sndNote").textContent = !sndCtx.sounds.length ? T("No sounds were found to list for {name}. Choose one in its own window (GUI).", { name: sndCtx.plugin })
+    : more ? T("{n} more: type to narrow the list.", { n: more }) : browsing || shown ? ""
+    : favs && !words.length ? T("No favorites yet: tap the ☆ at the end of a sound to make it one.") : T("Nothing matches.");
 }
 async function openSounds(input, slot) {
   let d;
   try { d = await api("/api/sounds?input=" + input + "&slot=" + slot); } catch (e) { if (!e.gate) show(e.message); return; }
-  if (!d.plugin) { show("That instrument has no sounds to list."); return; }
+  if (!d.plugin) { show(T("That instrument has no sounds to list.")); return; }
   sndCtx = { input: input, slot: slot, program: d.program, plugin: d.plugin, current: d.current || "", sounds: (d.sounds || []).map(c => Object.assign(c, { group: c.group || [], favorite: !!c.favorite })), at: [], favs: false };
   const now = sndCtx.sounds.find(c => c.name === sndCtx.current); if (now) sndCtx.at = now.group;     // opens where the sound playing now is
   document.getElementById("sndName").textContent = d.plugin;
@@ -975,7 +978,7 @@ function syncMixerPolling() {
   if (!want && mixTimer) { clearInterval(mixTimer); mixTimer = null; }
 }
 document.addEventListener("visibilitychange", syncMixerPolling);
-function mixDb(v) { return v <= -59.9 ? "Off" : (v > 0 ? "+" : "") + v.toFixed(1) + " dB"; }
+function mixDb(v) { return v <= -59.9 ? T("Off") : (v > 0 ? "+" : "") + v.toFixed(1) + " dB"; }
 function mixSet(st, what) {
   api("/api/mixset?k=" + st.k + "&a=" + st.a + "&b=" + st.b + "&c=" + st.c + "&" + what, { method: "POST" }).catch(e => { if (!e.gate) show(e.message); });
 }
@@ -986,7 +989,7 @@ function buildMixer(d) {
     const box = document.createElement("div"); box.className = "grp";
     const h = document.createElement("h3"); const t = document.createElement("span"); t.textContent = g.title; h.appendChild(t);
     if (g.tuner !== undefined) {
-      const b = document.createElement("button"); b.textContent = "Tuner";
+      const b = document.createElement("button"); b.textContent = T("Tuner");
       b.onclick = () => openTuner(g.tuner);
       h.appendChild(b);
     }
@@ -1009,8 +1012,8 @@ function buildMixer(d) {
       sl.ondblclick = () => { sl.value = 0; db.textContent = mixDb(0); mixSet(st, "db=0"); };
       row.appendChild(nm); row.appendChild(fd); row.appendChild(db);
       if (st.k === "i") {
-        const on = document.createElement("button"); on.className = "on" + (st.on ? " lit" : ""); on.textContent = st.on ? "On" : "Off";
-        on.onclick = () => { const next = !on.classList.contains("lit"); on.classList.toggle("lit", next); on.textContent = next ? "On" : "Off"; mixSet(st, "on=" + (next ? 1 : 0)); };
+        const on = document.createElement("button"); on.className = "on" + (st.on ? " lit" : ""); on.textContent = st.on ? T("On") : T("Off");
+        on.onclick = () => { const next = !on.classList.contains("lit"); on.classList.toggle("lit", next); on.textContent = next ? T("On") : T("Off"); mixSet(st, "on=" + (next ? 1 : 0)); };
         el.on = on; row.appendChild(on);
       } else row.appendChild(document.createElement("span"));
       box.appendChild(row); mixEls.push(el);
@@ -1035,7 +1038,7 @@ async function pollMixer() {
     d.groups.forEach(g => g.strips.forEach(s => {
       const el = mixEls[n++]; if (!el) return;
       if (!el.held) { el.sl.value = s.db; el.db.textContent = mixDb(s.db); }
-      if (el.on) { el.on.classList.toggle("lit", !!s.on); el.on.textContent = s.on ? "On" : "Off"; }
+      if (el.on) { el.on.classList.toggle("lit", !!s.on); el.on.textContent = s.on ? T("On") : T("Off"); }
       const pct = meterPct(s.peak);
       el.shown = Math.max(pct, el.shown - 4);                    // falls back gently, like the computer's
       el.bar.style.width = el.shown + "%";
@@ -1063,12 +1066,12 @@ function showTuner(t) {
   const note = document.getElementById("tunNote"), needle = document.getElementById("tunNeedle"), cents = document.getElementById("tunCents");
   if (!t) return;                                  // not open yet: the next poll says
   document.getElementById("tunName").textContent = t.name;
-  if (!t.note) { note.textContent = "--"; note.className = ""; needle.style.display = "none"; cents.textContent = "Play one string"; return; }
+  if (!t.note) { note.textContent = "--"; note.className = ""; needle.style.display = "none"; cents.textContent = T("Play one string"); return; }
   const ok = Math.abs(t.cents) < 3;
   note.textContent = t.note; note.className = ok ? "ok" : "";
   needle.style.display = "block"; needle.className = ok ? "ok" : "";
   needle.style.left = (50 + Math.max(-50, Math.min(50, t.cents))) + "%";
-  cents.textContent = (ok ? "In tune" : t.cents < 0 ? (-t.cents) + " cents flat" : t.cents + " cents sharp") + "   " + t.hz.toFixed(1) + " Hz";
+  cents.textContent = (ok ? T("In tune") : t.cents < 0 ? T("{n} cents flat", { n: -t.cents }) : T("{n} cents sharp", { n: t.cents })) + "   " + t.hz.toFixed(1) + " Hz";
 }
 document.getElementById("tunClose").onclick = closeTuner;
 window.addEventListener("pagehide", closeTuner);
@@ -1101,7 +1104,7 @@ function drawControls() {
     const line = r => {
       const row = document.createElement("div"); row.className = "crow" + (taught(r) ? "" : " unset");
       const job = document.createElement("span"); job.textContent = r.job;
-      const what = document.createElement("span"); what.className = "what"; what.textContent = r.what === "-" ? "" : r.what || "not taught";
+      const what = document.createElement("span"); what.className = "what"; what.textContent = r.what === "-" ? "" : r.what || T("not taught");
       row.appendChild(job); row.appendChild(what); d.appendChild(row);
     };
     rows.filter(taught).forEach(line);
@@ -1109,7 +1112,7 @@ function drawControls() {
     if (unset.length > 1) {
       const t = document.createElement("button"); t.className = "crow";
       const job = document.createElement("span");
-      job.textContent = open ? "Hide the ones not taught" : unset.length + (unset.length === rows.length ? " jobs, none taught yet" : " more, not taught");
+      job.textContent = open ? T("Hide the ones not taught") : unset.length === rows.length ? T("{n} jobs, none taught yet", { n: unset.length }) : T("{n} more, not taught", { n: unset.length });
       const what = document.createElement("span"); what.className = "what"; what.textContent = open ? "\u2303" : "\u203A";
       t.appendChild(job); t.appendChild(what);
       t.onclick = () => { if (open) controlsOpen.delete(sec.name); else controlsOpen.add(sec.name); drawControls(); };
@@ -1117,7 +1120,7 @@ function drawControls() {
     }
     host.appendChild(d);
   });
-  const h = document.createElement("p"); h.className = "hint"; h.textContent = "To teach or change one: the Controls panel on the computer, under the instruments.";
+  const h = document.createElement("p"); h.className = "hint"; h.textContent = T("To teach or change one: the Controls panel on the computer, under the instruments.");
   host.appendChild(h);
 }
 
@@ -1142,27 +1145,27 @@ function showTransport(t) {
   /* The big button says what a tap does. For a song played by hand it
      steps to the next scene, as the laptop's Next scene does. */
   if (t.scenes) {
-    ui.button.textContent = "Next part ▸";
+    ui.button.textContent = T("Next part") + " ▸"; ui.button.dataset.next = "1";
     ui.button.classList.remove("running");
     ui.button.disabled = !(t.section + 1 < list.length);
   } else {
-    ui.button.textContent = t.running ? "■ Stop" : "▶ Play";
+    delete ui.button.dataset.next; ui.button.textContent = t.running ? "■ " + T("Stop") : "▶ " + T("Play");
     ui.button.classList.toggle("running", !!t.running);
     ui.button.disabled = !t.ready && !t.running;
   }
 
   /* Where it is. */
   let pos;
-  if (t.scenes) pos = sec ? sec.name + " — part " + (t.section + 1) + " of " + list.length : "No part chosen yet";
-  else if (!t.ready) pos = "Getting the track ready… " + Math.round((t.loading || 0) * 100) + "%";
-  else if (t.countIn) pos = "Counting in — the track starts after the count";
+  if (t.scenes) pos = sec ? T("{name} — part {part} of {parts}", { name: sec.name, part: t.section + 1, parts: list.length }) : T("No part chosen yet");
+  else if (!t.ready) pos = T("Getting the track ready… {percent}%", { percent: Math.round((t.loading || 0) * 100) });
+  else if (t.countIn) pos = T("Counting in — the track starts after the count");
   else {
     const where = list.length > 1 && sec ? sec.name + " · " : "";
-    pos = where + (t.metronome ? "click " + mmss(t.pos) : mmss(t.pos) + " / " + mmss(t.len));
+    pos = where + (t.metronome ? T("click {time}", { time: mmss(t.pos) }) : mmss(t.pos) + " / " + mmss(t.len));
   }
   ui.pos.textContent = pos;
   if (!t.scenes && t.running && t.queued >= 0 && list[t.queued] && t.queued !== t.section) {
-    const em = document.createElement("em"); em.textContent = "  then " + list[t.queued].name;
+    const em = document.createElement("em"); em.textContent = "  " + T("then {name}", { name: list[t.queued].name });
     ui.pos.appendChild(em);
   }
 
@@ -1193,19 +1196,19 @@ function showTransport(t) {
   if (ui.clickBtn) {
     ui.clickBtn.style.display = t.scenes ? "none" : "";
     ui.clickBtn.classList.toggle("on", !!t.click);
-    ui.clickBtn.textContent = t.click ? "Click: on" : "Click: off";
+    ui.clickBtn.textContent = t.click ? T("Click: on") : T("Click: off");
   }
   ui.parts = t.parts || [];
   ui.partsBtn.style.display = ui.parts.length ? "" : "none";
   if (partsSheet) partsSheet.refresh();
 
   /* What tapping a section will do, in words, for the state it is in. */
-  ui.caption.textContent = t.scenes ? "Tap a part and the keyboards change at once."
-    : !t.running ? (sec ? "Play starts from " + sec.name + ". Tap another part to start there instead." : "")
-    : t.vamping && t.jumpAt === "end" ? (sec ? sec.name + " repeats until you tap End vamp." : "")
-    : t.jumpAt === "bar" ? "Tap a part to go there on the next bar."
-    : t.jumpAt === "beat" ? "Tap a part to go there on the next beat."
-    : "Tap a part to go there when this one ends.";
+  ui.caption.textContent = t.scenes ? T("Tap a part and the keyboards change at once.")
+    : !t.running ? (sec ? T("Play starts from {name}. Tap another part to start there instead.", { name: sec.name }) : "")
+    : t.vamping && t.jumpAt === "end" ? (sec ? T("{name} repeats until you tap End vamp.", { name: sec.name }) : "")
+    : t.jumpAt === "bar" ? T("Tap a part to go there on the next bar.")
+    : t.jumpAt === "beat" ? T("Tap a part to go there on the next beat.")
+    : T("Tap a part to go there when this one ends.");
   ui.caption.style.display = list.length < (t.scenes ? 1 : 2) || !ui.caption.textContent ? "none" : "";
 
   /* Section buttons, in song order and never moved: redrawn only when
@@ -1218,12 +1221,12 @@ function showTransport(t) {
   if (t.scenes && editMode && lastState && lastState.canEdit !== false) {
     /* Building a song from the stand: set the sounds, add a scene; set them
        again, add another. Capture refreshes the scene in play. */
-    const add = document.createElement("button"); add.className = "go"; add.textContent = "+ Add part";
+    const add = document.createElement("button"); add.className = "go"; add.textContent = T("+ Add part");
     add.onclick = async () => { try { showTransport(await api("/api/scene?do=add", { method: "POST" })); await refresh(true); } catch (e) { if (!e.gate) show(e.message); } };
     host.appendChild(add);
     if (list.length) {
-      const cap = document.createElement("button"); cap.className = "go"; cap.textContent = "Capture this part";
-      cap.onclick = async () => { try { showTransport(await api("/api/scene?do=capture", { method: "POST" })); show("Part captured: it now holds what is playing.", 2000); } catch (e) { if (!e.gate) show(e.message); } };
+      const cap = document.createElement("button"); cap.className = "go"; cap.textContent = T("Capture this part");
+      cap.onclick = async () => { try { showTransport(await api("/api/scene?do=capture", { method: "POST" })); show(T("Part captured: it now holds what is playing."), 2000); } catch (e) { if (!e.gate) show(e.message); } };
       host.appendChild(cap);
     }
   }
@@ -1249,11 +1252,11 @@ function showParts() {
   if (!transportUi || !transportUi.parts.length) return;
   const back = document.createElement("div"); back.className = "sheet";
   const card = document.createElement("div"); card.className = "card";
-  const t = document.createElement("div"); t.className = "sheet-title"; t.textContent = "Backing track parts — mute one to play it yourself";
+  const t = document.createElement("div"); t.className = "sheet-title"; t.textContent = T("Backing track parts — mute one to play it yourself");
   card.appendChild(t);
   const rows = document.createElement("div"); rows.style.display = "flex"; rows.style.flexDirection = "column"; rows.style.gap = "8px";
   card.appendChild(rows);
-  const cancel = document.createElement("button"); cancel.className = "cancel"; cancel.textContent = "Done";
+  const cancel = document.createElement("button"); cancel.className = "cancel"; cancel.textContent = T("Done");
   cancel.onclick = () => { back.remove(); partsSheet = null; };
   card.appendChild(cancel);
   back.appendChild(card);
@@ -1267,14 +1270,14 @@ function showParts() {
       const who = document.createElement("div"); who.className = "who";
       who.innerHTML = "<b></b><span></span>";
       who.querySelector("b").textContent = p.name;
-      who.querySelector("span").textContent = "Plays on: " + (p.plays && p.plays !== "Nothing" ? p.plays : "nothing yet (choose it in the song's window (Parts and backing track...) on the computer)");
+      who.querySelector("span").textContent = p.plays && p.plays !== "Nothing" ? T("Plays on: {name}", { name: p.plays }) : T("Plays on: nothing yet (choose it in the song's window (Parts and backing track...) on the computer)");
       row.appendChild(who);
       if (p.slot >= 0) {
         const g = document.createElement("button"); g.textContent = "GUI";
         g.onclick = () => openPluginWindow(p.input, p.slot, -1, p.name, g, "GUI", -1);
         row.appendChild(g);
       }
-      const m = document.createElement("button"); m.textContent = p.muted ? "Unmute" : "Mute"; if (p.muted) m.className = "on";
+      const m = document.createElement("button"); m.textContent = p.muted ? T("Unmute") : T("Mute"); if (p.muted) m.className = "on";
       m.onclick = async () => {
         try { showTransport(await api("/api/part?ch=" + p.ch + "&muted=" + (p.muted ? 0 : 1), { method: "POST" })); }
         catch (e) { if (!e.gate) show(e.message); }
@@ -1296,7 +1299,7 @@ function showParts() {
    moved by semitones. Each tap is saved at once and the sheet redraws from
    the state that comes back. */
 let keySheet = null;
-function semis(n) { return (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n) + (Math.abs(n) === 1 ? " semitone" : " semitones"); }
+function semis(n) { return T(Math.abs(n) === 1 ? "{n} semitone" : "{n} semitones", { n: (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n) }); }
 function showKeyPicker(songIndex) {
   if (keySheet) { keySheet.back.remove(); keySheet = null; }
   const back = document.createElement("div"); back.className = "sheet";
@@ -1305,7 +1308,7 @@ function showKeyPicker(songIndex) {
   card.appendChild(t);
   const body = document.createElement("div");
   card.appendChild(body);
-  const cancel = document.createElement("button"); cancel.className = "cancel"; cancel.textContent = "Done";
+  const cancel = document.createElement("button"); cancel.className = "cancel"; cancel.textContent = T("Done");
   const close = () => { back.remove(); keySheet = null; };
   cancel.onclick = close;
   card.appendChild(cancel);
@@ -1326,19 +1329,19 @@ function showKeyPicker(songIndex) {
     if (!sg) { close(); return; }
     const root = sg.key ? sg.keyRoot : -1, mode = sg.key ? sg.keyMode : 0;
     const shift = sg.shift || 0, chart = !!sg.movesChart;
-    t.textContent = (sg.name || "This song") + (sg.key ? " — " + (shift ? "plays in " + sg.playKey : sg.key) : "");
+    t.textContent = (sg.name || T("This song")) + (sg.key ? " — " + (shift ? T("plays in {key}", { key: sg.playKey }) : sg.key) : "");
     const oldList = body.querySelector(".scalelist"), keepTop = oldList ? oldList.scrollTop : 0;
     body.innerHTML = "";
 
-    head(sg.key ? "WRITTEN IN" : "WRITTEN IN — NOT SET");
+    head(sg.key ? T("WRITTEN IN") : T("WRITTEN IN — NOT SET"));
     const roots = document.createElement("div"); roots.className = "keys";
     (s.roots || []).forEach((name, i) => {
       const b = document.createElement("button"); b.textContent = name; if (i === root) b.className = "on";
       b.onclick = () => setKey(i, mode);
       roots.appendChild(b);
     });
-    const none = document.createElement("button"); none.textContent = "None"; none.className = "none" + (root < 0 ? " on" : "");
-    none.title = "Each Scale and Run keeps its own key; a chart is shown as written";
+    const none = document.createElement("button"); none.textContent = T("None"); none.className = "none" + (root < 0 ? " on" : "");
+    none.title = T("Each Scale and Run keeps its own key; a chart is shown as written");
     none.onclick = () => setKey(-1, mode);
     roots.appendChild(none);
     body.appendChild(roots);
@@ -1348,7 +1351,7 @@ function showKeyPicker(songIndex) {
          state moves, which shuts a native list under the player's finger.
          This one stays open across a redraw, scrolled where it was. */
       const pick = document.createElement("button"); pick.className = "scalepick" + (scalesOpen ? " open" : "");
-      pick.textContent = (s.scales || [])[mode] || "Scale";
+      pick.textContent = (s.scales || [])[mode] || T("Scale");
       pick.onclick = () => { scalesOpen = !scalesOpen; draw(); };
       body.appendChild(pick);
       if (scalesOpen) {
@@ -1362,11 +1365,11 @@ function showKeyPicker(songIndex) {
         list.scrollTop = keepTop;
       }
       const note = document.createElement("div"); note.className = "keyhint"; note.style.marginTop = "4px";
-      note.textContent = "The scale is for the MIDI effects that follow the song's key: Scale, Run and Big band.";
+      note.textContent = T("The scale is for the MIDI effects that follow the song's key: Scale, Run and Big band.");
       body.appendChild(note);
     }
 
-    head("PLAY IN");
+    head(T("PLAY IN"));
     if (root >= 0) {
       const play = document.createElement("div"); play.className = "keys";
       const playRoot = ((root + shift) % 12 + 12) % 12;
@@ -1381,16 +1384,16 @@ function showKeyPicker(songIndex) {
     }
     const row = document.createElement("div"); row.className = "shiftrow";
     const down = document.createElement("button"); down.textContent = "−"; down.onclick = () => setShift(shift - 1, chart);
-    const amt = document.createElement("div"); amt.className = "amt"; amt.textContent = shift ? semis(shift) : "As written";
+    const amt = document.createElement("div"); amt.className = "amt"; amt.textContent = shift ? semis(shift) : T("As written");
     const up = document.createElement("button"); up.textContent = "+"; up.onclick = () => setShift(shift + 1, chart);
     row.appendChild(down); row.appendChild(amt); row.appendChild(up);
-    if (shift) { const bk = document.createElement("button"); bk.className = "back"; bk.textContent = root >= 0 ? "Back to written" : "No shift"; bk.onclick = () => setShift(0, chart); row.appendChild(bk); }
+    if (shift) { const bk = document.createElement("button"); bk.className = "back"; bk.textContent = root >= 0 ? T("Back to written") : T("No shift"); bk.onclick = () => setShift(0, chart); row.appendChild(bk); }
     body.appendChild(row);
 
     if (root >= 0 && (sg.chartCanMove || chart)) {
-      head("THE SHIFT MOVES");
+      head(T("THE SHIFT MOVES"));
       const mv = document.createElement("div"); mv.className = "moves";
-      [["The keyboards", false], ["The chart", true]].forEach(([label, c]) => {
+      [[T("The keyboards"), false], [T("The chart"), true]].forEach(([label, c]) => {
         const b = document.createElement("button"); b.textContent = label; if (c === chart) b.className = "on";
         b.onclick = () => setShift(shift, c);
         mv.appendChild(b);
@@ -1399,10 +1402,10 @@ function showKeyPicker(songIndex) {
     }
     const hint = document.createElement("div"); hint.className = "keyhint";
     hint.textContent = root < 0
-      ? "The keyboards sound this many semitones away from what is played. Set the written key to pick the key to play in by name."
-      : chart ? "The chart is shown in the key played; the keyboards play as they are."
-      : sg.chartCanMove ? "The chart stays as written; the keyboards sound in the key played."
-      : "The keyboards sound in the key played. A chord chart with a {key:} line can move instead.";
+      ? T("The keyboards sound this many semitones away from what is played. Set the written key to pick the key to play in by name.")
+      : chart ? T("The chart is shown in the key played; the keyboards play as they are.")
+      : sg.chartCanMove ? T("The chart stays as written; the keyboards sound in the key played.")
+      : T("The keyboards sound in the key played. A chord chart with a {key:} line can move instead.");
     body.appendChild(hint);
   };
   keySheet = { back, draw };
@@ -1452,7 +1455,7 @@ function renderSets(s) {
   if (!sets.length) {
     host.innerHTML = "";
     const e = document.createElement("div"); e.className = "empty";
-    e.textContent = "No set list yet. On the computer: capture each song (its sounds and tempo) with the + button under SONGS, then put the songs in order in a set list. They appear here.";
+    e.textContent = T("No set list yet. On the computer: capture each song (its sounds and tempo) with the + button under SONGS, then put the songs in order in a set list. They appear here.");
     host.appendChild(e);
     return;
   }
@@ -1478,9 +1481,9 @@ function renderSets(s) {
   } else if (s.track || s.scenes) {
     const bar = document.createElement("div"); bar.className = "transport stopped";
     const row = document.createElement("div"); row.className = "trow";
-    const b = document.createElement("button"); b.className = "play"; b.textContent = s.scenes ? "Next part ▸" : "▶ Play";
+    const b = document.createElement("button"); b.className = "play"; b.textContent = s.scenes ? T("Next part") + " ▸" : "▶ " + T("Play");
     b.onclick = async () => {
-      try { showTransport(await api(transportUi && transportUi.button.textContent.startsWith("Next") ? "/api/transport?do=next" : "/api/transport?do=toggle", { method: "POST" })); }
+      try { showTransport(await api(transportUi && transportUi.button.dataset.next ? "/api/transport?do=next" : "/api/transport?do=toggle", { method: "POST" })); }
       catch (e) { if (!e.gate) show(e.message); }
     };
     const tt = document.createElement("div"); tt.className = "tt";
@@ -1490,18 +1493,18 @@ function renderSets(s) {
     st.appendChild(word); st.appendChild(song);
     const pos = document.createElement("div"); pos.className = "tpos";
     tt.appendChild(st); tt.appendChild(pos);
-    const vampGo = document.createElement("button"); vampGo.className = "vampgo"; vampGo.textContent = "End vamp ▸";
+    const vampGo = document.createElement("button"); vampGo.className = "vampgo"; vampGo.textContent = T("End vamp") + " ▸";
     vampGo.style.display = "none";
     vampGo.onclick = async () => { try { showTransport(await api("/api/transport?do=next", { method: "POST" })); } catch (e) { if (!e.gate) show(e.message); } };
-    const click = document.createElement("button"); click.className = "click"; click.textContent = "Click: off";
-    click.title = "The metronome in the in-ears, through the song";
+    const click = document.createElement("button"); click.className = "click"; click.textContent = T("Click: off");
+    click.title = T("The metronome in the in-ears, through the song");
     click.onclick = async () => {
       try { showTransport(await api("/api/transport?do=click", { method: "POST" })); }
       catch (e) { if (!e.gate) show(e.message); }
     };
     if (s.scenes) click.style.display = "none";
-    const parts = document.createElement("button"); parts.className = "parts"; parts.textContent = "Parts";
-    parts.title = "The backing track's MIDI parts: mute one to play it yourself";
+    const parts = document.createElement("button"); parts.className = "parts"; parts.textContent = T("Parts");
+    parts.title = T("The backing track's MIDI parts: mute one to play it yourself");
     parts.style.display = "none";
     parts.onclick = showParts;
     row.appendChild(b); row.appendChild(tt); row.appendChild(vampGo); row.appendChild(click); row.appendChild(parts);
@@ -1531,7 +1534,7 @@ function renderSets(s) {
     if (songs.length > 1) {
       const box = document.createElement("input");
       box.className = "find"; box.type = "search";
-      box.placeholder = editMode ? "Find a song to add" : "Find a song";
+      box.placeholder = editMode ? T("Find a song to add") : T("Find a song");
       box.value = songFilter;
       box.oninput = () => { songFilter = box.value; renderSets(lastState); };
       row.appendChild(box);
@@ -1541,8 +1544,8 @@ function renderSets(s) {
        the heat of a gig only ever starts a song. */
     if (s.canEdit === false) editMode = false;                 // the computer keeps the stand from editing
     const ed = document.createElement("button"); ed.className = "editmode" + (editMode ? " on" : "");
-    ed.textContent = editMode ? "Done" : "Edit";
-    ed.title = editMode ? "Back to playing" : "Build or change set lists and parts";
+    ed.textContent = editMode ? T("Done") : T("Edit");
+    ed.title = editMode ? T("Back to playing") : T("Build or change set lists and parts");
     ed.onclick = () => { editMode = !editMode; renderSets(lastState); if (transportUi) pollTransport(); };
     if (s.canEdit === false) ed.style.display = "none";
     row.appendChild(ed);
@@ -1575,29 +1578,29 @@ function renderSets(s) {
     pick.dataset.k = String(sets.length);
     sets.forEach((st, i) => {
       const b = document.createElement("button");
-      b.textContent = st.name || ("Set list " + (i + 1));
+      b.textContent = st.name || T("Set list {n}", { n: i + 1 });
       if (i === s.currentSet) b.className = "on";
       b.onclick = () => post("/api/setlist?index=" + i);
       pick.appendChild(b);
     });
     if (editMode) {
-      const nb = document.createElement("button"); nb.className = "new"; nb.textContent = "+ New set list";
-      nb.onclick = () => { const name = prompt("Name for the new set list", "Set list " + (sets.length + 1)); if (name !== null) setEdit("do=new&name=" + encodeURIComponent(name.trim())); };
+      const nb = document.createElement("button"); nb.className = "new"; nb.textContent = T("+ New set list");
+      nb.onclick = () => { const name = prompt(T("Name for the new set list"), T("Set list {n}", { n: sets.length + 1 })); if (name !== null) setEdit("do=new&name=" + encodeURIComponent(name.trim())); };
       pick.appendChild(nb);
     }
     wrap.appendChild(pick);
   }
   if (editMode && sets[s.currentSet]) {
-    const cur = sets[s.currentSet], i = s.currentSet, curName = cur.name || ("Set list " + (i + 1));
+    const cur = sets[s.currentSet], i = s.currentSet, curName = cur.name || T("Set list {n}", { n: i + 1 });
     const bar = document.createElement("div"); bar.className = "editbar";
     bar.dataset.k = i + ":" + curName + ":" + sets.length;       // what its buttons act on: a row is only kept when that is the same
     const mk = (label, fn) => { const b = document.createElement("button"); b.textContent = label; b.onclick = fn; bar.appendChild(b); };
-    mk("Rename", () => { const name = prompt("Name for this set list", curName); if (name !== null && name.trim()) setEdit("do=rename&index=" + i + "&name=" + encodeURIComponent(name.trim())); });
-    mk("Duplicate", () => { const name = prompt("Name for the copy", curName + " copy"); if (name !== null) setEdit("do=duplicate&index=" + i + "&name=" + encodeURIComponent(name.trim())); });
-    mk("Delete", () => { if (confirm("Delete the set list \u201c" + curName + "\u201d? The songs themselves are kept.")) setEdit("do=delete&index=" + i); });
+    mk(T("Rename"), () => { const name = prompt(T("Name for this set list"), curName); if (name !== null && name.trim()) setEdit("do=rename&index=" + i + "&name=" + encodeURIComponent(name.trim())); });
+    mk(T("Duplicate"), () => { const name = prompt(T("Name for the copy"), T("{name} copy", { name: curName })); if (name !== null) setEdit("do=duplicate&index=" + i + "&name=" + encodeURIComponent(name.trim())); });
+    mk(T("Delete"), () => { if (confirm(T("Delete the set list “{name}”? The songs themselves are kept.", { name: curName }))) setEdit("do=delete&index=" + i); });
     if (s.canAddScene && !s.scenes)
-      mk("+ First part", async () => {           // a hand-played song with none yet: its first scene, holding what is loaded now
-        try { await api("/api/scene?do=add", { method: "POST" }); await refresh(true); show("Part 1 added: it holds what is playing now.", 2000); }
+      mk(T("+ First part"), async () => {           // a hand-played song with none yet: its first scene, holding what is loaded now
+        try { await api("/api/scene?do=add", { method: "POST" }); await refresh(true); show(T("Part 1 added: it holds what is playing now."), 2000); }
         catch (e) { if (!e.gate) show(e.message); }
       });
     wrap.appendChild(bar);
@@ -1623,7 +1626,7 @@ function renderSets(s) {
 
     const body = document.createElement("div"); body.className = "songbody";
     const t = document.createElement("div"); t.className = "t";
-    t.textContent = sg.name || "Untitled";
+    t.textContent = sg.name || T("Untitled");
     body.appendChild(t);
 
     /* What each keyboard plays: on the song being played, and on any song not
@@ -1647,8 +1650,8 @@ function renderSets(s) {
       const nt = document.createElement("div"); nt.className = "notes";
       const k = document.createElement("span"); k.className = "key";
       k.textContent = sg.key ? (sg.shift ? sg.playKey + " (" + sg.key + " " + (sg.shift > 0 ? "+" : "\u2212") + Math.abs(sg.shift) + ")" : sg.key)
-                             : sg.shift ? semis(sg.shift) : "Set the key";
-      k.title = "The song's key, and the key it is played in: the Scale and Run effects play in it, a chord chart is shown in it";
+                             : sg.shift ? semis(sg.shift) : T("Set the key");
+      k.title = T("The song's key, and the key it is played in: the Scale and Run effects play in it, a chord chart is shown in it");
       k.onclick = (ev) => { ev.stopPropagation(); showKeyPicker(songIndex); };
       nt.appendChild(k);
       if (sg.notes) nt.appendChild(document.createTextNode("  \u00b7  " + sg.notes));
@@ -1667,11 +1670,11 @@ function renderSets(s) {
       };
       const i = s.currentSet;
       if (pos >= 0) {
-        mk("\u25b2", "Earlier", "do=move&index=" + i + "&pos=" + pos + "&delta=-1", pos === 0);
-        mk("\u25bc", "Later", "do=move&index=" + i + "&pos=" + pos + "&delta=1", pos >= cur.songs.length - 1);
-        mk("\u2715", "Take out of the set list (the song is kept)", "do=remove&index=" + i + "&pos=" + pos, false);
+        mk("\u25b2", T("Earlier"), "do=move&index=" + i + "&pos=" + pos + "&delta=-1", pos === 0);
+        mk("\u25bc", T("Later"), "do=move&index=" + i + "&pos=" + pos + "&delta=1", pos >= cur.songs.length - 1);
+        mk("\u2715", T("Take out of the set list (the song is kept)"), "do=remove&index=" + i + "&pos=" + pos, false);
       } else {
-        mk("+ Add", "Put it on the end of the set list", "do=add&index=" + i + "&song=" + songIndex, !sets[i]);
+        mk(T("+ Add"), T("Put it on the end of the set list"), "do=add&index=" + i + "&song=" + songIndex, !sets[i]);
       }
       b.appendChild(ctl);
       b.onclick = null;
@@ -1686,7 +1689,7 @@ function renderSets(s) {
        here must not also pick the song: that is the row's job. */
     if (sg.charts && sg.charts.length) {
       const ch = document.createElement("span"); ch.className = "chart";
-      ch.textContent = "Chart";
+      ch.textContent = T("Chart");
       ch.onclick = (ev) => {
         ev.stopPropagation();
         const w = window.open("/chart.html?song=" + songIndex + "&t=" + encodeURIComponent(token), "stagerig-chart");
@@ -1707,7 +1710,7 @@ function renderSets(s) {
 
   if (!cur) {
     const e = document.createElement("div"); e.className = "empty";
-    e.textContent = editMode ? "Make a set list above, or choose one." : "Choose a set list above.";
+    e.textContent = editMode ? T("Make a set list above, or choose one.") : T("Choose a set list above.");
     wrap.appendChild(e); commit(); return;
   }
 
@@ -1721,7 +1724,7 @@ function renderSets(s) {
   });
   if (!shownInSet && songFilter.trim()) {
     const e = document.createElement("div"); e.className = "empty";
-    e.textContent = "No song in this set list matches “" + songFilter.trim() + "”.";
+    e.textContent = T("No song in this set list matches “{text}”.", { text: songFilter.trim() });
     wrap.appendChild(e);
   }
 
@@ -1737,8 +1740,8 @@ function renderSets(s) {
     return b;
   };
   const last = cur.songs.length - 1;
-  step.appendChild(mk("← PREV SONG", -1, s.currentSong <= 0));
-  step.appendChild(mk("NEXT SONG →", 1, s.currentSong >= last));
+  step.appendChild(mk("← " + T("PREV SONG"), -1, s.currentSong <= 0));
+  step.appendChild(mk(T("NEXT SONG") + " →", 1, s.currentSong >= last));
   if (!editMode) wrap.appendChild(step);
 
   /* Everything not in this set, underneath. A song you have captured but not
@@ -1750,7 +1753,7 @@ function renderSets(s) {
                       .sort((a, b) => (a[0].name || "").localeCompare(b[0].name || "", undefined, { sensitivity: "base" }));
   if (others.length) {
     const h = document.createElement("div"); h.className = "otherhead";
-    h.textContent = editMode ? "SONGS TO ADD  (" + others.length + ", A TO Z)" : "SONGS NOT IN THIS SET LIST";
+    h.textContent = editMode ? T("SONGS TO ADD  ({n}, A TO Z)", { n: others.length }) : T("SONGS NOT IN THIS SET LIST");
     wrap.appendChild(h);
     others.forEach(([sg, i]) => wrap.appendChild(songRow(sg, i, -1)));
   }
@@ -1759,11 +1762,11 @@ function renderSets(s) {
   where.style.padding = "12px 4px 0";
   const outside = s.playingSong >= 0 && !inSet.has(s.playingSong) && songs[s.playingSong];
   where.textContent = outside
-      ? "Playing \u201c" + (songs[s.playingSong].name || "Untitled") + "\u201d, outside the set list"
-        + (s.currentSong >= 0 ? " \u2014 Next goes on from song " + (s.currentSong + 2) : "")
+      ? T("Playing “{name}”, outside the set list", { name: songs[s.playingSong].name || T("Untitled") })
+        + (s.currentSong >= 0 ? " — " + T("Next goes on from song {n}", { n: s.currentSong + 2 }) : "")
       : s.currentSong >= 0
-      ? "Song " + (s.currentSong + 1) + " of " + cur.songs.length
-      : cur.songs.length + (cur.songs.length === 1 ? " song" : " songs") + " in this set list — tap one to start";
+      ? T("Song {n} of {songs}", { n: s.currentSong + 1, songs: cur.songs.length })
+      : T(cur.songs.length === 1 ? "{n} song in this set list — tap one to start" : "{n} songs in this set list — tap one to start", { n: cur.songs.length });
   wrap.appendChild(where);
 
   commit();
@@ -1829,7 +1832,7 @@ function drawMine() {
   const sel = document.getElementById("myMixSel"), mixes = s.mixes || [];
   document.getElementById("myMixBox").style.display = mixes.length ? "" : "none";
   sel.textContent = "";
-  [{ name: "" }].concat(mixes).forEach(m => { const o = document.createElement("option"); o.value = m.name; o.textContent = m.name || "No mix of my own"; sel.appendChild(o); });
+  [{ name: "" }].concat(mixes).forEach(m => { const o = document.createElement("option"); o.value = m.name; o.textContent = m.name || T("No mix of my own"); sel.appendChild(o); });
   sel.value = mixes.some(m => m.name === myMixName) ? myMixName : "";
   sel.onchange = () => { myMixName = sel.value; try { localStorage.setItem("myMix", myMixName); } catch (e) {} mixKey = ""; if (mixTimer) pollMixer(); };
 }
@@ -1880,7 +1883,7 @@ function drawLayers(host, i, inp) {
     const b = document.createElement("button");
     b.textContent = l.name;
     b.className = l.on ? "" : "off";
-    b.title = l.on ? "Playing: tap to switch it off" : "Off: tap to switch it on";
+    b.title = l.on ? T("Playing: tap to switch it off") : T("Off: tap to switch it on");
     b.onclick = async () => {
       b.disabled = true;
       try {
@@ -1907,7 +1910,7 @@ function render(s) {
       const e = progEls[i];
       if (!e) return;
       e.num.textContent = String(inp.current).padStart(3, "0");
-      e.title.textContent = inp.currentName || inp.currentWhat || (inp.audio ? "Audio passes straight through (no effects)" : "Empty sound \u2014 nothing loaded");
+      e.title.textContent = inp.currentName || inp.currentWhat || (inp.audio ? T("Audio passes straight through (no effects)") : T("Empty sound — nothing loaded"));
       e.loading.style.display = inp.loading ? "" : "none";
       if (e.mute) e.mute.show(!!inp.muted);
       e.buttons.forEach((b, index) => b.classList.toggle("on", index === inp.current));
@@ -1928,12 +1931,12 @@ function render(s) {
   root.innerHTML = "";
   {
     const cap = document.createElement("div"); cap.className = "empty"; cap.style.padding = "10px 16px 0"; cap.style.fontSize = "13px";
-    cap.textContent = "Each keyboard's current sound is highlighted. Tap another to switch to it now; the number is its program change. A sound with several instruments shows each under its name: lit plays, dim is off, and a tap switches it for now (the saved sound stays as it is). GUI opens the plugin's own window on this tablet.";
+    cap.textContent = T("Each keyboard's current sound is highlighted. Tap another to switch to it now; the number is its program change. A sound with several instruments shows each under its name: lit plays, dim is off, and a tap switches it for now (the saved sound stays as it is). GUI opens the plugin's own window on this tablet.");
     root.appendChild(cap);
   }
   if (!s.inputs.some(inp => !inp.track && !inp.hidden)) {
     const e = document.createElement("div"); e.className = "empty";
-    e.textContent = "No keyboards or audio inputs are set up on the computer yet.";
+    e.textContent = T("No keyboards or audio inputs are set up on the computer yet.");
     root.appendChild(e);
   }
   s.inputs.forEach((inp, i) => {
@@ -1945,7 +1948,7 @@ function render(s) {
     now.querySelector(".name").textContent = inp.name.toUpperCase();
     now.querySelector(".num").textContent = String(inp.current).padStart(3, "0");
     /* An audio input with nothing in the program is not empty: the signal goes straight through. */
-    now.querySelector(".title").textContent = inp.currentName || inp.currentWhat || (inp.audio ? "Audio passes straight through (no effects)" : "Empty sound — nothing loaded");
+    now.querySelector(".title").textContent = inp.currentName || inp.currentWhat || (inp.audio ? T("Audio passes straight through (no effects)") : T("Empty sound — nothing loaded"));
 
     /* Straight to the plugin's interface from the input's own header. This is
        the thing you reach for mid-set -- the slot rows below are further down
@@ -1968,8 +1971,8 @@ function render(s) {
        for this keyboard. Folded, every keyboard fits on one screen. */
     const fold = document.createElement("button");
     fold.className = "gui fold";
-    fold.textContent = "Panel";
-    fold.title = "Show or hide this keyboard's front panel";
+    fold.textContent = T("Panel");
+    fold.title = T("Show or hide this keyboard's front panel");
     const syncFold = () => {
       const shown = !panelFolded(inp.name);
       fold.classList.toggle("on", shown);
@@ -1990,8 +1993,8 @@ function render(s) {
     if (!inp.audio && !inp.track) {
       mute = document.createElement("button");
       mute.className = "gui mute";
-      mute.show = on => { mute.classList.toggle("on", on); mute.textContent = on ? "Muted" : "Mute";
-                          mute.title = on ? "This keyboard's notes are not played: tap to play them again" : "Stop playing this keyboard's notes (its pedals, knobs and program changes go on working)"; };
+      mute.show = on => { mute.classList.toggle("on", on); mute.textContent = on ? T("Muted") : T("Mute");
+                          mute.title = on ? T("This keyboard's notes are not played: tap to play them again") : T("Stop playing this keyboard's notes (its pedals, knobs and program changes go on working)"); };
       mute.show(!!inp.muted);
       mute.onclick = async () => {
         mute.disabled = true;
@@ -2006,7 +2009,7 @@ function render(s) {
     guiButtons[i] = gui;
     syncGuiButton(i);
 
-    const loadingEl = document.createElement("div"); loadingEl.className = "loading"; loadingEl.textContent = "Loading plugins…";
+    const loadingEl = document.createElement("div"); loadingEl.className = "loading"; loadingEl.textContent = T("Loading plugins…");
     loadingEl.style.display = inp.loading ? "" : "none"; now.appendChild(loadingEl);
     const layersEl = document.createElement("div"); layersEl.className = "layers"; now.appendChild(layersEl);
     drawLayers(layersEl, i, inp);
@@ -2032,9 +2035,9 @@ function render(s) {
         b.onclick = () => { filters[i] = value; render(lastState); };
         bar.appendChild(b);
       };
-      mk("All", "");
+      mk(T("All"), "");
       groups.forEach(gname => mk(gname, gname));
-      if (inp.programs.some(p => !p.group)) mk("Ungrouped", "\u0000other");
+      if (inp.programs.some(p => !p.group)) mk(T("Ungrouped"), "\u0000other");
       wrap.appendChild(bar);
     }
 
@@ -2047,7 +2050,7 @@ function render(s) {
       b.className = "p" + (p.index === inp.current ? " on" : "");
       b.innerHTML = '<span class="n"></span><span class="t"></span>';
       b.querySelector(".n").textContent = String(p.index).padStart(3, "0");
-      b.querySelector(".t").textContent = p.name || p.what || "Untitled";
+      b.querySelector(".t").textContent = p.name || p.what || T("Untitled");
       progEls[i].buttons.set(p.index, b);
       b.onclick = async () => {
         try { await api("/api/select?input=" + i + "&program=" + p.index, { method: "POST" }); await refresh(true); show(""); }
@@ -2112,8 +2115,8 @@ async function loadPanel(i) {
     if (data.sounds) {
       const sb = document.createElement("button"); sb.className = "kinst snd";
       // The button says which sound is on, so it shows without opening the list.
-      sb.textContent = "\u266A " + (data.sound || "Sounds\u2026");
-      sb.title = "Choose one of this instrument's sounds";
+      sb.textContent = "\u266A " + (data.sound || T("Sounds…"));
+      sb.title = T("Choose one of this instrument's sounds");
       sb.onclick = () => openSounds(i, data.slot);
       title.appendChild(sb);
     }
@@ -2122,7 +2125,7 @@ async function loadPanel(i) {
       const mk = (txt, dir) => { const b = document.createElement("button"); b.textContent = txt; b.disabled = data.pageCount < 2;
         b.onclick = () => api("/api/page?input=" + i + "&dir=" + dir, { method: "POST" }).then(() => { host.dataset.key = ""; loadPanel(i); }).catch(e => { if (!e.gate) show(e.message); }); return b; };
       pg.appendChild(mk("‹", -1));
-      const lbl = document.createElement("span"); lbl.textContent = (data.pageCount > 1 ? "Page " + (data.page + 1) + "/" + data.pageCount + ": " : "") + data.pageName; pg.appendChild(lbl);
+      const lbl = document.createElement("span"); lbl.textContent = (data.pageCount > 1 ? T("Page {page}/{pages}", { page: data.page + 1, pages: data.pageCount }) + ": " : "") + data.pageName; pg.appendChild(lbl);
       pg.appendChild(mk("›", 1));
       title.appendChild(pg);
     }
@@ -2165,7 +2168,7 @@ async function loadPanel(i) {
         const b = row.querySelector(".ksw"); b.dataset.id = k.id;
         b.onclick = (e) => { e.preventDefault(); const on = b.classList.contains("on");
           api("/api/knob?input=" + i + "&program=" + data.program + "&slot=" + data.slot + "&id=" + encodeURIComponent(k.id) + "&value=" + (on ? "0" : "1"), { method: "POST" })
-            .then(() => { b.classList.toggle("on", !on); b.textContent = on ? "Off" : "On"; }).catch(e => { if (!e.gate) show(e.message); }); };
+            .then(() => { b.classList.toggle("on", !on); b.textContent = on ? T("Off") : T("On"); }).catch(e => { if (!e.gate) show(e.message); }); };
         grid.appendChild(row); return;
       }
       row.innerHTML = '<span class="kn"></span><input type="range" min="0" max="1000"><span class="kv"></span>';
@@ -2195,7 +2198,7 @@ async function loadPanel(i) {
   host.querySelectorAll("button.kgroup").forEach(h => {
     const g = h.dataset.group, folded = groupFolded(i, g);
     const off = knobs.filter(k => k.group === g && k.switch && k.value >= 0 && k.value < 0.5).length;
-    h.textContent = (folded ? "\u25B8 " : "\u25BE ") + g + (folded && off ? " \u00B7 " + off + " off" : "");
+    h.textContent = (folded ? "\u25B8 " : "\u25BE ") + g + (folded && off ? " · " + T("{n} off", { n: off }) : "");
     h.classList.toggle("warn", folded && off > 0);
   });
   btns.forEach((bt, n) => {
@@ -2207,7 +2210,7 @@ async function loadPanel(i) {
     if (knobTouch[tkey] || k.value < 0) return;
     if (k.switch) {
       const b = host.querySelector('button[data-id="' + k.id + '"]');
-      if (b) { b.classList.toggle("on", k.value >= 0.5); b.textContent = k.text || (k.value >= 0.5 ? "On" : "Off"); }
+      if (b) { b.classList.toggle("on", k.value >= 0.5); b.textContent = k.text || (k.value >= 0.5 ? T("On") : T("Off")); }
       return;
     }
     const r = host.querySelector('input[data-id="' + k.id + '"]');
@@ -2234,7 +2237,7 @@ function groupKey(i, g) {
 function groupFolded(i, g) {
   let v = null;
   try { v = localStorage.getItem(groupKey(i, g)); } catch (e) {}
-  return v === null || v === "" ? (g === "Input effects" || i === "sends") : v === "1";
+  return v === null || v === "" ? (g === T("Input effects") || i === "sends") : v === "1";
 }
 function pollPanels() {
   if (tab !== "programs" || document.visibilityState !== "visible" || !lastState) return;
@@ -2265,7 +2268,7 @@ function pickSlot(i, list, btn) {
   const back = document.createElement("div"); back.className = "sheet";
   const card = document.createElement("div"); card.className = "card";
   const t = document.createElement("div"); t.className = "sheet-title";
-  t.textContent = "Open which plugin's window?";
+  t.textContent = T("Open which plugin's window?");
   card.appendChild(t);
 
   list.forEach(sl => {
@@ -2276,7 +2279,7 @@ function pickSlot(i, list, btn) {
   });
 
   const cancel = document.createElement("button");
-  cancel.className = "cancel"; cancel.textContent = "Cancel";
+  cancel.className = "cancel"; cancel.textContent = T("Cancel");
   cancel.onclick = () => back.remove();
   card.appendChild(cancel);
 
@@ -2302,7 +2305,7 @@ async function openPluginWindow(i, slot, effect, fallbackName, btn, restore, bus
     if (r.error) { show(r.error); return; }
     /* This browser is on the computer itself: the plugin's real window has
        just come up on this screen, above the browser. No tab to open. */
-    if (r.local) { show("Opened on this screen. Close its window when you are done.", 4000); return; }
+    if (r.local) { show(T("Opened on this screen. Close its window when you are done."), 4000); return; }
     /* Through this same port: a stream on a port of its own would need its own
        hole in the firewall, which is precisely what left the tab loading
        forever the first time. */
@@ -2314,7 +2317,7 @@ async function openPluginWindow(i, slot, effect, fallbackName, btn, restore, bus
        slot brings that tab forward instead of opening another one. Browsers key
        window targets by name, so this costs nothing. */
     const state = lastState && lastState.inputs && lastState.inputs[i];
-    const label = state ? (state.currentName || state.currentWhat || ("Sound " + state.current)) : fallbackName;
+    const label = state ? (state.currentName || state.currentWhat || T("Sound {n}", { n: state.current })) : fallbackName;
     const target = bus >= 0 ? "stagerig-output-" + bus + "-fx" + effect
                             : "stagerig-plugin-" + i + "-" + slot + (effect >= 0 ? "-fx" + effect : "");
 
@@ -2359,12 +2362,12 @@ async function refresh(force) {
     pollPanels();
     if (tab === "controls") loadControls();
   } catch (e) {
-    if (e.gate) askForCode("That code did not match the one in the Tablets window on the computer. Try again.");
+    if (e.gate) askForCode(T("That code did not match the one in the Tablets window on the computer. Try again."));
     else show(e.message);
   }
 }
 document.getElementById("panic").onclick = async () => {
-  try { await api("/api/panic", { method: "POST" }); show("PANIC sent: every note stopped, and the backing track.", 2000); }
+  try { await api("/api/panic", { method: "POST" }); show(T("PANIC sent: every note stopped, and the backing track."), 2000); }
   catch (e) { if (!e.gate) show(e.message); }
 };
 stringsReady.then(() => { if (token) refresh(true); else askForCode(""); });
@@ -2492,14 +2495,14 @@ static const char* kChartHtml = R"HTML(<!DOCTYPE html>
   <a id="back" href="/">&#8592; StageRig</a>
   <div id="title"></div>
   <span class="bms" id="bmHost"></span>
-  <select id="stand" title="Which stand this tablet is: its charts open by themselves, song after song"></select>
-  <button id="zoomOut" class="zoom" title="Smaller">&#8722;</button>
-  <button id="zoomIn" class="zoom" title="Larger">+</button>
-  <button id="follow" class="on" title="Move to each song's chart as the set moves">Follow</button>
+  <select id="stand" title="Which stand this tablet is: its charts open by themselves, song after song" data-trtitle></select>
+  <button id="zoomOut" class="zoom" title="Smaller" data-trtitle>&#8722;</button>
+  <button id="zoomIn" class="zoom" title="Larger" data-trtitle>+</button>
+  <button id="follow" class="on" title="Move to each song's chart as the set moves" data-trtitle data-tr>Follow</button>
 </div>
 <div id="tabs"></div>
 <div id="page"></div>
-<div id="nav" style="display:none"><button id="prev">&#8249; Prev</button><span id="where"></span><button id="next">Next &#8250;</button></div>
+<div id="nav" style="display:none"><button id="prev">&#8249; <span data-tr>Prev</span></button><span id="where"></span><button id="next"><span data-tr>Next</span> &#8250;</button></div>
 <script>
 )HTML" STAGERIG_REMOTE_API_JS STAGERIG_BOOKMARKS_JS R"HTML(
 document.getElementById("back").href = "/?t=" + encodeURIComponent(token);
@@ -2606,10 +2609,10 @@ async function showChart() {
   const s = state; if (!s) return;
   const sg = (s.songs || [])[song];
   const page = document.getElementById("page"), tabs = document.getElementById("tabs"), nav = document.getElementById("nav");
-  document.getElementById("title").textContent = sg ? (sg.name || "Untitled") : "";
+  document.getElementById("title").textContent = sg ? (sg.name || T("Untitled")) : "";
   if (!sg || !sg.charts || !sg.charts.length) {
     tabs.innerHTML = ""; nav.style.display = "none";
-    page.innerHTML = '<div id="empty">' + (sg ? "No chart for this song" : "No song is playing") + "</div>";
+    page.innerHTML = '<div id="empty">' + esc(sg ? T("No chart for this song") : T("No song is playing")) + "</div>";
     shownKey = ""; return;
   }
   let mine = standChart(sg);
@@ -2621,7 +2624,7 @@ async function showChart() {
     pick = !!myStand && waiting;
   }
   if (chart < 0 || chart >= sg.charts.length) chart = 0;
-  if (myStand && mine < 0) document.getElementById("title").textContent = (sg.name || "Untitled") + " \u2013 no chart for " + myStand;
+  if (myStand && mine < 0) document.getElementById("title").textContent = T("{name} – no chart for {stand}", { name: sg.name || T("Untitled"), stand: myStand });
   const c = sg.charts[chart];
   const key = song + "/" + chart + "/" + (c.pages || 0) + "/" + pageNo + "/" + (c["in"] || "") + "/" + (c.error || "") + "/" + (c.from === undefined ? "" : c.from)
               + "/" + (c.pagesBy || []).join(",") + "/" + (c.parts ? gpPart(c) + (c.frets ? "m" : "") : "") + "/" + (c.errorBy || []).join(",");
@@ -2658,21 +2661,21 @@ async function showChart() {
       if (pageNo < c.pages) new Image().src = at(pageNo + 1);
     }
   } else if (c.kind === "musicxml") {
-    page.innerHTML = '<div id="empty">' + (c.error ? "This chart could not be drawn: " + esc(c.error) : "Drawing the pages\u2026") + "</div>";
+    page.innerHTML = '<div id="empty">' + esc(c.error ? T("This chart could not be drawn: {error}", { error: c.error }) : T("Drawing the pages…")) + "</div>";
   } else if (c.kind === "guitarpro" && c.parts && c.parts.length) {
     showTab(c);
   } else if (c.kind === "guitarpro") {
-    page.innerHTML = '<div id="empty">' + (c.error ? "This tab could not be drawn: " + esc(c.error) : "Drawing the tab\u2026") + "</div>";
+    page.innerHTML = '<div id="empty">' + esc(c.error ? T("This tab could not be drawn: {error}", { error: c.error }) : T("Drawing the tab…")) + "</div>";
   } else if (c.kind === "pdf") {
     page.innerHTML = '<iframe src="' + withToken(c.url) + '"></iframe>'
-                   + '<div id="empty"><a style="color:#0087fc" href="' + withToken(c.url) + '" target="_blank">Open the PDF</a></div>';
+                   + '<div id="empty"><a style="color:#0087fc" href="' + withToken(c.url) + '" target="_blank">' + esc(T("Open the PDF")) + '</a></div>';
   } else if (c.kind === "image") {
     page.innerHTML = '<img src="' + withToken(c.url) + '" alt="' + esc(c.title) + '">';
   } else {
     try {
       const r = await fetch(withToken(c.url)); const text = await r.text();
       page.innerHTML = "<pre>" + (c.kind === "chordpro" ? renderChordPro(text) : esc(text)) + "</pre>";
-    } catch (e) { page.innerHTML = '<div id="empty">Could not load the chart</div>'; }
+    } catch (e) { page.innerHTML = '<div id="empty">' + esc(T("Could not load the chart")) + '</div>'; }
   }
 }
 
@@ -2698,7 +2701,7 @@ function showScore(c) {
   const at = (n) => withToken(c.url + "/page/" + n) + "&part=" + part + "&in=" + encodeURIComponent(c["in"] || "");
   page.innerHTML = '<div id="gpParts"></div>'
                  + (pages > 0 ? '<img src="' + at(pageNo) + '" alt="page ' + pageNo + '">'
-                              : '<div id="empty">' + (why ? "This part could not be drawn: " + esc(why) : "Drawing the pages\u2026") + "</div>");
+                              : '<div id="empty">' + esc(why ? T("This part could not be drawn: {error}", { error: why }) : T("Drawing the pages…")) + "</div>");
   if (!(pages > 0) && !why) fetch(at(1)).catch(() => {});          // asking is what has it drawn
   const host = document.getElementById("gpParts");
   c.parts.forEach((name, i) => {
@@ -2718,16 +2721,16 @@ function showTab(c) {
   if (pageNo > pages) pageNo = Math.max(1, pages);
   // What it was drawn from is in the address, so a page the browser kept is never another key's or another part's.
   const at = (n) => withToken(c.url + "/page/" + n) + "&part=" + part + "&in=" + encodeURIComponent(c["in"] || "") + "&from=" + from + "&frets=" + (c.frets ? 1 : 0);
-  page.innerHTML = '<div id="gpParts"></div>' + (pages > 0 ? '<img src="' + at(pageNo) + '" alt="page ' + pageNo + '">' : '<div id="empty">This part has nothing to show</div>');
+  page.innerHTML = '<div id="gpParts"></div>' + (pages > 0 ? '<img src="' + at(pageNo) + '" alt="page ' + pageNo + '">' : '<div id="empty">' + esc(T("This part has nothing to show")) + '</div>');
   const host = document.getElementById("gpParts");
   if (c.parts.length > 1) c.parts.forEach((name, i) => {
     const b = document.createElement("button"); b.textContent = name; b.className = i === part ? "on" : "";
     b.onclick = (ev) => { ev.stopPropagation(); localStorage.setItem(gpRemembered(c), String(i)); pageNo = 1; shownKey = ""; showChart(); };
     host.appendChild(b);
   });
-  const lab = document.createElement("label"); lab.textContent = "Written in ";
+  const lab = document.createElement("label"); lab.textContent = T("Written in") + " ";
   const sel = document.createElement("select");
-  ["What the file says", ...gpKeys].forEach((name, i) => { const o = document.createElement("option"); o.value = String(i - 1); o.textContent = name; sel.appendChild(o); });
+  [T("What the file says"), ...gpKeys].forEach((name, i) => { const o = document.createElement("option"); o.value = String(i - 1); o.textContent = name; sel.appendChild(o); });
   sel.value = String(from);
   lab.onclick = (ev) => ev.stopPropagation();
   sel.onchange = async () => {
@@ -2736,9 +2739,9 @@ function showTab(c) {
   };
   lab.appendChild(sel); host.appendChild(lab);
   /* Going up to the song's key: a capo and the frets as written, or the fret numbers themselves. For everyone, too. */
-  const upLab = document.createElement("label"); upLab.textContent = "Going up "; upLab.style.marginLeft = "0";
+  const upLab = document.createElement("label"); upLab.textContent = T("Going up") + " "; upLab.style.marginLeft = "0";
   const up = document.createElement("select");
-  [["0", "Capo"], ["1", "Move the frets"]].forEach(([v, name]) => { const o = document.createElement("option"); o.value = v; o.textContent = name; up.appendChild(o); });
+  [["0", T("Capo")], ["1", T("Move the frets")]].forEach(([v, name]) => { const o = document.createElement("option"); o.value = v; o.textContent = name; up.appendChild(o); });
   up.value = c.frets ? "1" : "0";
   upLab.onclick = (ev) => ev.stopPropagation();
   up.onchange = async () => {
@@ -2867,8 +2870,20 @@ static const char* kPluginViewHtml = R"HTML(<!DOCTYPE html>
   #bar button.on { background:#0087fc; color:#000712; border-color:#0087fc; }
 </style>
 </head><body>
-<div id="msg">Connecting to the plugin window on the computer…</div>
+<div id="msg" data-tr>Connecting to the plugin window on the computer…</div>
 <script>
+  /* Words in the rig's language, as on the main page (I18n.h). This page is served
+     by the plugin window's relay, so it asks StageRig for them itself. */
+  let STR = {};
+  function T(s) { return Object.prototype.hasOwnProperty.call(STR, s) ? STR[s] : s; }
+  function translatePage() {
+    document.querySelectorAll('[data-tr]').forEach(el => {
+      if (el.dataset.en === undefined) el.dataset.en = el.textContent;
+      if (el.textContent === el.dataset.en) el.textContent = T(el.dataset.en);      // one that has said something else since is left
+    });
+    if (window.relabel) window.relabel();
+  }
+  fetch('/api/strings', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (j) { STR = j.strings || {}; translatePage(); } }).catch(() => {});
   /* Is this window still being mirrored? The relay answers 404 for a mirror
      StageRig no longer has (the window was closed on the computer, or its
      program swapped out). Asked before anything else, from this plain script:
@@ -2876,16 +2891,16 @@ static const char* kPluginViewHtml = R"HTML(<!DOCTYPE html>
      has gone the import 404s and the module never runs. Asked again by the
      module before each connection, so a reconnect into nothing says so instead
      of retrying for two minutes. */
-  const closedMessage = 'The plugin window was closed. Go back to the StageRig tab and press GUI again.';
+  const closedMessage = () => T("The plugin window was closed. Go back to the StageRig tab and press GUI again.");
   async function windowClosed() {
     try { return (await fetch(location.pathname.replace(/plugin\.html$/, 'vnc.html'), { cache: 'no-store' })).status === 404; }
     catch (e) { return false; }           // no answer at all: let the connection find out
   }
-  function sayClosed() { const m = document.getElementById('msg'); m.style.display = 'block'; m.textContent = closedMessage; }
+  function sayClosed() { const m = document.getElementById('msg'); m.style.display = 'block'; m.textContent = closedMessage(); }
   windowClosed().then(gone => { if (gone) sayClosed(); });
 </script>
 <div id="screen"></div>
-<div id="bar"><button id="move">Move view</button><button id="zoomout">-</button><button id="zoomin">+</button><button id="full">Full screen</button><button id="fit">Fit to screen</button></div>
+<div id="bar"><button id="move" data-tr>Move view</button><button id="zoomout">-</button><button id="zoomin">+</button><button id="full" data-tr>Full screen</button><button id="fit" data-tr>Fit to screen</button></div>
 <script type="module">
   import RFB from './core/rfb.js';
 
@@ -2913,7 +2928,7 @@ static const char* kPluginViewHtml = R"HTML(<!DOCTYPE html>
 
   function syncFit() {
     fit.className = fitting ? 'on' : '';
-    fit.textContent = fitting ? 'Actual size' : 'Fit to screen';
+    fit.textContent = fitting ? T("Actual size") : T("Fit to screen");
   }
 
   const canvasOf = () => screen.querySelector('canvas');
@@ -2964,13 +2979,14 @@ static const char* kPluginViewHtml = R"HTML(<!DOCTYPE html>
   function syncMode() {
     document.body.classList.toggle('playing', playing);
     move.className = playing ? '' : 'on';
-    move.textContent = playing ? 'Move view' : 'Done moving';
-    move.title = playing ? 'Drag to pan the plugin instead of operating it'
-                         : 'Back to operating the plugin';
+    move.textContent = playing ? T("Move view") : T("Done moving");
+    move.title = playing ? T("Drag to pan the plugin instead of operating it")
+                         : T("Back to operating the plugin");
     try { rfb.dragViewport = !playing; } catch (e) {}
   }
   move.onclick = () => { playing = !playing; syncMode(); };
   syncMode();
+  window.relabel = () => { syncFit(); syncMode(); };
 
   /* Fullscreen: the address bar is a real cost on a small screen, and a plugin
      window is exactly the thing you want the whole screen for. Only offered
@@ -2985,7 +3001,7 @@ static const char* kPluginViewHtml = R"HTML(<!DOCTYPE html>
     document.addEventListener('fullscreenchange', () => {
       const on = !!document.fullscreenElement;
       full.className = on ? 'on' : '';
-      full.textContent = on ? 'Exit full screen' : 'Full screen';
+      full.textContent = on ? T("Exit full screen") : T("Full screen");
     });
   } else {
     full.style.display = 'none';
@@ -3031,12 +3047,12 @@ static const char* kPluginViewHtml = R"HTML(<!DOCTYPE html>
       msg.style.display = 'block';
       if (retries < 30) {
         retries++;
-        msg.textContent = 'Connection dropped, reconnecting…';
+        msg.textContent = T("Connection dropped, reconnecting…");
         setTimeout(connect, Math.min(5000, 1000 * retries));
       } else {
         msg.textContent = (e.detail && e.detail.clean)
-          ? closedMessage
-          : 'Lost the connection to the plugin window. Go back to the StageRig tab and press GUI again.';
+          ? closedMessage()
+          : T("Lost the connection to the plugin window. Go back to the StageRig tab and press GUI again.");
       }
     });
   }
@@ -3515,7 +3531,7 @@ String RemoteServer::stateJson() const
                         if (const auto scoreParts = notationParts (file); ! scoreParts.isEmpty())
                         {
                             Array<var> names, counts, whose, errors;
-                            names.add ("Score"); counts.add (pages); whose.add (String()); errors.add (String());
+                            names.add (tr ("Score")); counts.add (pages); whose.add (String()); errors.add (String());
                             bool anyError = false;
                             for (int p = 0; p < scoreParts.size(); ++p)
                             {
@@ -3604,7 +3620,7 @@ const std::vector<RemoteServer::FilePart>& RemoteServer::partsOf (const File& f)
             if (doc.channelUsed (ch))
             {
                 const auto name = doc.partName (ch);
-                parts.push_back ({ ch, name.isNotEmpty() ? name : (ch == 10 ? String ("Drums") : String (GmSynth::programName (doc.firstProgram (ch)))), doc.firstProgram (ch) });
+                parts.push_back ({ ch, name.isNotEmpty() ? name : (ch == 10 ? tr ("Drums") : String (GmSynth::programName (doc.firstProgram (ch)))), doc.firstProgram (ch) });
             }
     if (partCache.size() > 64) partCache.clear();
     return partCache[key] = std::move (parts);
@@ -3635,14 +3651,14 @@ String RemoteServer::controlsJson() const
     Array<var> sections;
     {
         // The rig's pedals and each output's volume: from any keyboard, in every program.
-        auto sec = section ("Everywhere");
+        auto sec = section (tr ("Everywhere"));
         for (int p = 0; p < Engine::numPedals; ++p)
         {
             const int cc = engine.getPedalCC ((Engine::Pedal) p);
             row (sec, Engine::pedalName ((Engine::Pedal) p), cc > 0 ? "CC " + String (cc) : String());
         }
         for (const auto& out : setup.outputs)
-            row (sec, out.name + " volume", out.volumeCC > 0 ? "CC " + String (out.volumeCC) : String());
+            row (sec, tr ("{name} volume", { { "name", out.name } }), out.volumeCC > 0 ? "CC " + String (out.volumeCC) : String());
         sections.add (var (sec.get()));
     }
     for (int i = 0; i < (int) setup.inputs.size(); ++i)
@@ -3650,9 +3666,9 @@ String RemoteServer::controlsJson() const
         const auto& in = setup.inputs[(size_t) i];
         if (in.kind != InputDef::Kind::midi) continue;
         // Its own jobs and taught knobs, then this program's mappings.
-        auto sec = section ("On " + in.name + (in.midiDeviceName.isNotEmpty() ? "  (" + in.midiDeviceName + ")" : String()));
+        auto sec = section (tr ("On {name}", { { "name", in.name } }) + (in.midiDeviceName.isNotEmpty() ? "  (" + in.midiDeviceName + ")" : String()));
         for (int k = 0; k < SurfaceControls::numKnobs; ++k)
-            if (in.controls.knobCC[(size_t) k] > 0) row (sec, "Knob " + String (k + 1), "CC " + String (in.controls.knobCC[(size_t) k]));
+            if (in.controls.knobCC[(size_t) k] > 0) row (sec, tr ("Knob {n}", { { "n", String (k + 1) } }), "CC " + String (in.controls.knobCC[(size_t) k]));
         for (int a = 0; a < SurfaceControls::numActions; ++a)
         {
             const auto& id = in.controls.buttons[(size_t) a];
@@ -3660,19 +3676,19 @@ String RemoteServer::controlsJson() const
         }
         sections.add (var (sec.get()));
         const auto& prog = in.programs[(size_t) in.currentProgram];
-        auto mapped = section ("In " + in.name + "'s sound " + String (in.currentProgram).paddedLeft ('0', 3) + (prog.name.isNotEmpty() ? "  " + prog.name : String()));
+        auto mapped = section (tr ("In {name}'s sound {sound}", { { "name", in.name }, { "sound", String (in.currentProgram).paddedLeft ('0', 3) } }) + (prog.name.isNotEmpty() ? "  " + prog.name : String()));
         for (const auto& m : prog.mappings)
         {
             String target;
-            if (m.slot < 0) target = "effect " + String (m.effect + 1) + " on the whole sound";
+            if (m.slot < 0) target = tr ("effect {n} on the whole sound", { { "n", String (m.effect + 1) } });
             else if (m.slot < (int) prog.slots.size())
             {
                 target = prog.slots[(size_t) m.slot].displayName();
-                if (m.effect >= 0) target << " > effect " << (m.effect + 1);
+                if (m.effect >= 0) target << " > " << tr ("effect {n}", { { "n", String (m.effect + 1) } });
             }
-            row (mapped, m.sourceDescription(), (m.paramName.isNotEmpty() ? m.paramName : m.paramId) + (target.isNotEmpty() ? "  on " + target : String()));
+            row (mapped, m.sourceDescription(), (m.paramName.isNotEmpty() ? m.paramName : m.paramId) + (target.isNotEmpty() ? "  " + tr ("on {target}", { { "target", target } }) : String()));
         }
-        if (prog.mappings.empty()) row (mapped, "No mappings in this sound", "-");
+        if (prog.mappings.empty()) row (mapped, tr ("No mappings in this sound"), "-");
         sections.add (var (mapped.get()));
     }
     o->setProperty ("sections", sections);
@@ -3704,8 +3720,8 @@ String RemoteServer::panelJson (int input) const
     const auto& sd = hasSlot ? prog.slots[(size_t) slot] : noSlot;
     const auto view = hub != nullptr ? hub->viewFor (input) : SurfaceView();
     auto slotName = [] (const SlotDef& s) { return s.kind == SlotDef::Kind::plugin ? s.plugin.name : s.kind == SlotDef::Kind::gm ? String ("General MIDI")
-                                                 : s.kind == SlotDef::Kind::shared ? s.sharedName + " (shared)"
-                                                 : s.kind == SlotDef::Kind::external ? String ("MIDI device") : s.targetInputName; };
+                                                 : s.kind == SlotDef::Kind::shared ? tr ("{name} (shared)", { { "name", s.sharedName } })
+                                                 : s.kind == SlotDef::Kind::external ? tr ("MIDI device") : s.targetInputName; };
     o->setProperty ("slot", slot);
     o->setProperty ("instrument", hasSlot ? slotName (sd) : String());
     Array<var> instruments;
@@ -3738,9 +3754,9 @@ String RemoteServer::panelJson (int input) const
     if (hasSlot && ! sd.isShared())    // a shared instrument's level and pan are its own, set in its window
     {
         const float levelDb = engine.slotGainDbNow (input, program, slot);        // as it is now: a scene may have it for itself
-        knob ("level", "Level", (levelDb + 60.0) / 72.0, levelDb <= -59.9f ? String ("off") : (levelDb >= 0.0f ? "+" : "") + String (levelDb, 1) + " dB");
+        knob ("level", tr ("Level"), (levelDb + 60.0) / 72.0, levelDb <= -59.9f ? tr ("off") : (levelDb >= 0.0f ? "+" : "") + String (levelDb, 1) + " dB");
         const int pan = roundToInt (sd.pan * 50.0f);
-        knob ("pan", "Pan", (sd.pan + 1.0) / 2.0, pan == 0 ? String ("C") : pan < 0 ? "L " + String (-pan) : "R " + String (pan));
+        knob ("pan", tr ("Pan"), (sd.pan + 1.0) / 2.0, pan == 0 ? String ("C") : pan < 0 ? "L " + String (-pan) : "R " + String (pan));
     }
     /* How much of this sound goes to each send effect (the singer's "more
        reverb"): one slider a send, id s:<send>, the same scale as a level. */
@@ -3748,8 +3764,8 @@ String RemoteServer::panelJson (int input) const
     for (int k = 0; sounds && k < (int) engine.getSetup().sends.size(); ++k)
     {
         const auto sl = prog.sendLevel (k);
-        knob ("s:" + String (k), engine.getSetup().sends[(size_t) k].name + " send", (sl.gainDb + 60.0) / 72.0,
-              sl.gainDb <= -59.9f ? String ("off") : (sl.gainDb >= 0.0f ? "+" : "") + String (sl.gainDb, 1) + " dB");
+        knob ("s:" + String (k), tr ("{name} send", { { "name", engine.getSetup().sends[(size_t) k].name } }), (sl.gainDb + 60.0) / 72.0,
+              sl.gainDb <= -59.9f ? tr ("off") : (sl.gainDb >= 0.0f ? "+" : "") + String (sl.gainDb, 1) + " dB");
     }
     if (hasPage)
         for (int k = 0; k < SurfaceView::numKnobs; ++k)
@@ -3765,7 +3781,7 @@ String RemoteServer::panelJson (int input) const
             const int n = placeInChain[pk.slot]++;
             if (! prog.panelShownOnTablet (true)) continue;      // "Show these knobs on the tablet", unticked
             if (ProgramDef::isMidiChain (pk.slot) || prog.chainFor (pk.slot) == nullptr) continue;
-            const String group = pk.slot < 0 ? String ("Effects") : slotName (prog.slots[(size_t) pk.slot]) + " effects";
+            const String group = pk.slot < 0 ? tr ("Effects") : tr ("{name} effects", { { "name", slotName (prog.slots[(size_t) pk.slot]) } });
             auto text = engine.panelTextNow (input, program, pk);
             if (text.isEmpty()) text = String (roundToInt (pk.value * 100.0f)) + "%";
             knob ("c:" + String (pk.slot) + ":" + String (n), pk.name, engine.panelValueNow (input, program, pk), text, pk.isSwitch, group);
@@ -3784,7 +3800,7 @@ String RemoteServer::panelJson (int input) const
             const int at = n++;                                 // its place among the chain's own
             auto text = engine.panelTextNow (rackAt, 0, pk);
             if (text.isEmpty()) text = String (roundToInt (pk.value * 100.0f)) + "%";
-            knob ("r:" + String (at), pk.name, engine.panelValueNow (rackAt, 0, pk), text, pk.isSwitch, "Input effects");
+            knob ("r:" + String (at), pk.name, engine.panelValueNow (rackAt, 0, pk), text, pk.isSwitch, tr ("Input effects"));
         }
     }
     o->setProperty ("knobs", knobs);
@@ -3827,7 +3843,7 @@ String RemoteServer::sendPanelsJson() const
             ko->setProperty ("id", "x:" + String (k) + ":" + String (place)); ko->setProperty ("name", pk.name);
             ko->setProperty ("value", engine.panelValueNow (at, 0, pk)); ko->setProperty ("text", text);
             if (pk.isSwitch) ko->setProperty ("switch", true);
-            ko->setProperty ("group", sends[(size_t) k].name + " effects");
+            ko->setProperty ("group", tr ("{name} effects", { { "name", sends[(size_t) k].name } }));
             knobs.add (var (ko.get()));
         }
     }
@@ -3992,7 +4008,7 @@ String RemoteServer::mixerJson (int myMix)
            there. Nothing here changes what the house hears. */
         const auto& out = setup.outputs[(size_t) myMix];
         Array<var> strips;
-        strips.add (var (strip ("o", myMix, 0, 0, "My level", out.gainDb, engine.takeOutputPeak (myMix)).get()));
+        strips.add (var (strip ("o", myMix, 0, 0, tr ("My level"), out.gainDb, engine.takeOutputPeak (myMix)).get()));
         bool anyTrack = false;
         for (int i = 0; i < (int) setup.inputs.size(); ++i)
         {
@@ -4003,10 +4019,10 @@ String RemoteServer::mixerJson (int myMix)
             strips.add (var (o.get()));
         }
         if (anyTrack || ! setup.shared.empty() || engine.hasTrack())
-            strips.add (var (strip ("m", myMix, Engine::monitorTrack, 0, "Backing track", out.monitorTrackDb, 0.0f).get()));
+            strips.add (var (strip ("m", myMix, Engine::monitorTrack, 0, tr ("Backing track"), out.monitorTrackDb, 0.0f).get()));
         if (! setup.sends.empty())
-            strips.add (var (strip ("m", myMix, Engine::monitorEffects, 0, "Send effects", out.monitorEffectsDb, 0.0f).get()));
-        group ("My mix: " + out.name, strips, -1);
+            strips.add (var (strip ("m", myMix, Engine::monitorEffects, 0, tr ("Send effects"), out.monitorEffectsDb, 0.0f).get()));
+        group (tr ("My mix: {name}", { { "name", out.name } }), strips, -1);
     }
     for (int i = 0; i < (int) setup.inputs.size(); ++i)
     {
@@ -4018,7 +4034,7 @@ String RemoteServer::mixerJson (int myMix)
         if (in.isAudio())
         {
             const auto l = engine.getInputLevel (i);
-            strips.add (var (strip ("t", i, p, 0, "Input level", prog.inputGainDb, jmax (l.left, l.right)).get()));
+            strips.add (var (strip ("t", i, p, 0, tr ("Input level"), prog.inputGainDb, jmax (l.left, l.right)).get()));
         }
         for (int k = 0; k < (int) prog.slots.size(); ++k)
         {
@@ -4076,6 +4092,7 @@ void RemoteServer::watchTabletTuner()
 
 String RemoteServer::slotsJson (int inputIndex) const
 {
+    const auto dash = String::fromUTF8 (" \xe2\x80\x94 ");
     DynamicObject::Ptr root (new DynamicObject());
     Array<var> out;
 
@@ -4121,18 +4138,18 @@ String RemoteServer::slotsJson (int inputIndex) const
                 // In the slot's signal order: its MIDI processors (a send has no window), the sound, its effects.
                 for (int e = 0; e < (int) slot.midiEffects.size(); ++e)
                     if (const auto& md = slot.midiEffects[(size_t) e]; ! md.isSend() && md.plugin.name.isNotEmpty())
-                        add (ProgramDef::midiChainOf (sIdx), e, md.plugin.name + " \xe2\x80\x94 MIDI chain of " + slot.displayName(), ! engine.effectBypassedNow (inputIndex, prog, ProgramDef::midiChainOf (sIdx), e));
+                        add (ProgramDef::midiChainOf (sIdx), e, md.plugin.name + dash + tr ("MIDI chain of {name}", { { "name", slot.displayName() } }), ! engine.effectBypassedNow (inputIndex, prog, ProgramDef::midiChainOf (sIdx), e));
                 // An external instrument has no window of its own; its effects still do.
                 if (slot.plugin.name.isNotEmpty() && slot.isPlugin())
-                    add (sIdx, -1, slot.plugin.name + " (instrument " + String (sIdx + 1) + ")", engine.slotEnabledNow (inputIndex, prog, sIdx));
+                    add (sIdx, -1, slot.plugin.name + " (" + tr ("instrument {n}", { { "n", String (sIdx + 1) } }) + ")", engine.slotEnabledNow (inputIndex, prog, sIdx));
                 for (int e = 0; e < (int) slot.effects.size(); ++e)
                     if (slot.effects[(size_t) e].plugin.name.isNotEmpty())
-                        add (sIdx, e, slot.effects[(size_t) e].plugin.name + " \xe2\x80\x94 effect on " + slot.displayName(),
+                        add (sIdx, e, slot.effects[(size_t) e].plugin.name + dash + tr ("effect on {name}", { { "name", slot.displayName() } }),
                              ! engine.effectBypassedNow (inputIndex, prog, sIdx, e));
             }
             for (int e = 0; e < (int) def.effects.size(); ++e)
                 if (def.effects[(size_t) e].plugin.name.isNotEmpty())
-                    add (-1, e, def.effects[(size_t) e].plugin.name + " \xe2\x80\x94 effect on the whole sound", ! engine.effectBypassedNow (inputIndex, prog, -1, e));
+                    add (-1, e, def.effects[(size_t) e].plugin.name + dash + tr ("effect on the whole sound"), ! engine.effectBypassedNow (inputIndex, prog, -1, e));
         }
         /* The input's own effects, and the send effects its sound sends to:
            addressed, like an output's, by a "bus" number (1000 + the input,
@@ -4144,16 +4161,16 @@ String RemoteServer::slotsJson (int inputIndex) const
             so->setProperty ("slot", -1);
             so->setProperty ("effect", e);
             so->setProperty ("bus", bus);
-            so->setProperty ("name", fx.plugin.name + " \xe2\x80\x94 " + what);
+            so->setProperty ("name", fx.plugin.name + String::fromUTF8 (" \xe2\x80\x94 ") + what);
             so->setProperty ("enabled", ! fx.bypassed);
             out.add (var (so.get()));
         };
         for (int e = 0; e < (int) in.rack.effects.size(); ++e)
-            addChain (1000 + inputIndex, e, in.rack.effects[(size_t) e], "effect on " + in.name + ", whatever the sound");
+            addChain (1000 + inputIndex, e, in.rack.effects[(size_t) e], tr ("effect on {name}, whatever the sound", { { "name", in.name } }));
         for (int k = 0; k < (int) setup.sends.size(); ++k)
             if (const auto sl = def.sendLevel (k); sl.isUsed() && sl.on)
                 for (int e = 0; e < (int) setup.sends[(size_t) k].chain.effects.size(); ++e)
-                    addChain (2000 + k, e, setup.sends[(size_t) k].chain.effects[(size_t) e], "send effect " + setup.sends[(size_t) k].name);
+                    addChain (2000 + k, e, setup.sends[(size_t) k].chain.effects[(size_t) e], tr ("send effect {name}", { { "name", setup.sends[(size_t) k].name } }));
         // And the master chain of the output this input lands on.
         if (in.output >= 0 && in.output < (int) setup.outputs.size())
         {
@@ -4165,7 +4182,7 @@ String RemoteServer::slotsJson (int inputIndex) const
                     so->setProperty ("slot", -1);
                     so->setProperty ("effect", e);
                     so->setProperty ("bus", in.output);
-                    so->setProperty ("name", od.chain.effects[(size_t) e].plugin.name + " \xe2\x80\x94 effect on output " + od.name);
+                    so->setProperty ("name", od.chain.effects[(size_t) e].plugin.name + dash + tr ("effect on output {name}", { { "name", od.name } }));
                     so->setProperty ("enabled", ! od.chain.effects[(size_t) e].bypassed);
                     out.add (var (so.get()));
                 }
@@ -4201,6 +4218,14 @@ static void sendText (StreamingSocket& s, const String& status, const String& co
     send (s, status, contentType, utf8, (int) strlen (utf8));
 }
 
+/** {"error": what went wrong}, as the tablet's page reads it. */
+static String errorJson (const String& what)
+{
+    auto* o = new DynamicObject();
+    o->setProperty ("error", what);
+    return JSON::toString (var (o), true);
+}
+
 static void sendJson (StreamingSocket& s, const String& status, const String& body)
 {
     sendText (s, status, "application/json", body);
@@ -4210,7 +4235,7 @@ static void sendJson (StreamingSocket& s, const String& status, const String& bo
    loading. The page shows this and asks again on its next poll. */
 static void sendBusy (StreamingSocket& s)
 {
-    sendJson (s, "503 Service Unavailable", "{\"error\":\"StageRig is busy; try again.\"}");
+    sendJson (s, "503 Service Unavailable", errorJson (tr ("StageRig is busy; try again.")));
 }
 
 /** The request's query, decoded: /api/x?do=rename&name=Set+1 gives do and name.
@@ -4295,7 +4320,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
     // The editing lock, in one place for every route that edits (isEditingRoute).
     if (isEditingRoute (path) && authorised (path) && ! settings.getBoolValue ("remoteEditing", true))
     {
-        sendJson (sock, "409 Conflict", "{\"error\":\"Editing from the tablet is off (Tablets window on the computer).\"}"); return;
+        sendJson (sock, "409 Conflict", errorJson (tr ("Editing from the tablet is off (Tablets window on the computer)."))); return;
     }
 
     if (path.startsWith ("/manifest.webmanifest")) { send (sock, "200 OK", "application/manifest+json", kManifest, (int) strlen (kManifest)); return; }
@@ -4352,7 +4377,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
     if (! authorised (path))
     {
         // The page itself is harmless without a token; the API is not.
-        if (path.startsWith ("/api/")) { sendJson (sock, "403 Forbidden", "{\"error\":\"That code is not valid.\"}"); return; }
+        if (path.startsWith ("/api/")) { sendJson (sock, "403 Forbidden", errorJson (tr ("That code is not valid."))); return; }
     }
 
     /* A plugin window's stream, relayed so it uses this port rather than one of
@@ -4387,7 +4412,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         }
         if (! hasCode)
         {
-            sendText (sock, "403 Forbidden", "text/plain", "Open this plugin window from the StageRig page: press GUI there again.");
+            sendText (sock, "403 Forbidden", "text/plain; charset=utf-8", tr ("Open this plugin window from the StageRig page: press GUI there again."));
             return;
         }
 
@@ -4397,7 +4422,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
 
         if (! known)
         {
-            sendText (sock, "404 Not Found", "text/plain", "This plugin window is no longer being shown. Go back to the StageRig tab and press GUI again.");
+            sendText (sock, "404 Not Found", "text/plain; charset=utf-8", tr ("This plugin window is no longer being shown. Go back to the StageRig tab and press GUI again."));
             return;
         }
 
@@ -4501,9 +4526,9 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         if (produceOnMessageThread ([this, input, slot]() -> String
             {
                 const auto& inputs = engine.getSetup().inputs;
-                if (input < 0 || input >= (int) inputs.size()) return "{\"error\":\"No such keyboard.\"}";
+                if (input < 0 || input >= (int) inputs.size()) return errorJson (tr ("No such keyboard."));
                 const int prog = inputs[(size_t) input].currentProgram;
-                if (slot < 0 || slot >= (int) inputs[(size_t) input].programs[(size_t) prog].slots.size()) return "{\"error\":\"No such instrument.\"}";
+                if (slot < 0 || slot >= (int) inputs[(size_t) input].programs[(size_t) prog].slots.size()) return errorJson (tr ("No such instrument."));
                 const bool on = ! engine.slotEnabledNow (input, prog, slot);
                 engine.setSlotLive (input, prog, slot, on, engine.slotGainDbNow (input, prog, slot));
                 ++revision;
@@ -4524,7 +4549,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
             {
                 const auto& inputs = engine.getSetup().inputs;
                 if (input < 0 || input >= (int) inputs.size() || inputs[(size_t) input].isAudio() || inputs[(size_t) input].isTrack())
-                    return "{\"error\":\"No such keyboard.\"}";
+                    return errorJson (tr ("No such keyboard."));
                 const bool muted = ! inputs[(size_t) input].notesMuted;
                 engine.setInputNotesMuted (input, muted);
                 if (onEdited) onEdited();
@@ -4566,7 +4591,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
                 if (auto* d = v.getDynamicObject()) d->setProperty ("canOpen", settings.getBoolValue ("remoteEditing", true));
                 return JSON::toString (v, true);
             }
-            String wrong = "The computer cannot do that.";
+            String wrong = tr ("The computer cannot do that.");
             /* With editing off, the stand may save the open setup and save it
                under a new name -- never over another setup's file, which is
                somebody's work gone. */
@@ -4574,7 +4599,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
             if (what == "save" && onSetupSave)
             {
                 wrong = onSetupSave (name, over && ! locked);
-                if (locked && wrong == "exists") wrong = "There is a setup of that name already, and editing from the tablet is off: choose another name.";
+                if (locked && wrong == "exists") wrong = tr ("There is a setup of that name already, and editing from the tablet is off: choose another name.");
             }
             else if (what == "open" && onSetupOpen) wrong = onSetupOpen (name);
             if (wrong == "name")        o->setProperty ("need", "name");
@@ -4633,7 +4658,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         const auto url = Setup::cleanBookmarkUrl (query["url"]);
         if ((what == "add" || what == "edit") && url.isEmpty())
         {
-            sendJson (sock, "400 Bad Request", "{\"error\":\"That is not a web page's address. Type it as the browser shows it, such as http://10.10.1.1\"}");
+            sendJson (sock, "400 Bad Request", errorJson (tr ("That is not a web page's address. Type it as the browser shows it, such as http://10.10.1.1")));
             return;
         }
         String wrong;
@@ -4644,7 +4669,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
             if (what == "add")
             {
                 if ((int) list.size() >= Setup::maxBookmarks)
-                    return "There can be " + String (Setup::maxBookmarks) + " bookmarks at most. Remove one first.";
+                    return tr ("There can be {n} bookmarks at most. Remove one first.", { { "n", String (Setup::maxBookmarks) } });
                 list.push_back ({ name, url, tab });
             }
             else if (what == "edit" && at)    list[(size_t) index] = { name, url, tab };
@@ -4656,7 +4681,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
                 list.erase (list.begin() + index);
                 list.insert (list.begin() + to, b);
             }
-            else return "That bookmark is not there any more.";
+            else return tr ("That bookmark is not there any more.");
             engine.setBookmarks (std::move (list));
             return {};
         }, wrong, 2000);
@@ -4734,7 +4759,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         const bool answered = produceOnMessageThread ([this, input, program, slot, index, name, on]() -> String
         {
             DynamicObject::Ptr o (new DynamicObject());
-            const auto wrong = onSoundFavorite ? onSoundFavorite (input, program, slot, index, name, on) : String ("The computer cannot do that.");
+            const auto wrong = onSoundFavorite ? onSoundFavorite (input, program, slot, index, name, on) : String (tr ("The computer cannot do that."));
             if (wrong.isNotEmpty()) o->setProperty ("error", wrong); else o->setProperty ("ok", true);
             return JSON::toString (var (o.get()), true);
         }, out, 20000);
@@ -4754,7 +4779,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         {
             if (! choose) return onSoundList ? JSON::toString (onSoundList (input, slot), true) : String ("{}");
             DynamicObject::Ptr o (new DynamicObject());
-            const auto wrong = onSoundChoose ? onSoundChoose (input, program, slot, index, name) : String ("The computer cannot do that.");
+            const auto wrong = onSoundChoose ? onSoundChoose (input, program, slot, index, name) : String (tr ("The computer cannot do that."));
             if (wrong.isNotEmpty()) o->setProperty ("error", wrong); else o->setProperty ("ok", true);
             return JSON::toString (var (o.get()), true);
         }, out, 20000);
@@ -5017,7 +5042,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
                 const int address = bus >= 2000 ? Engine::sendAddress (bus - 2000) : Engine::inputRackAddress (bus - 1000);
                 const auto* chainDef = engine.findDef (address, 0);
                 if (chainDef == nullptr || effect < 0 || effect >= (int) chainDef->effects.size())
-                    *error = "That plugin is not loaded on the computer.";
+                    *error = tr ("That plugin is not loaded on the computer.");
                 else if (const auto problem = engine.openPluginWindow (address, 0, -1, effect, title.get()); problem.isNotEmpty())
                     *error = problem;
                 else if (auto* plugin = engine.getPlugin (address, 0, -1, effect))
@@ -5028,7 +5053,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
                 // An output's master chain, reached from any input that lands on it.
                 const auto& od = setup.outputs[(size_t) bus];
                 if (effect < 0 || effect >= (int) od.chain.effects.size())
-                    *error = "That plugin is not loaded on the computer.";
+                    *error = tr ("That plugin is not loaded on the computer.");
                 else if (const auto problem = engine.openPluginWindow (Engine::outputAddress (bus), 0, -1, effect, title.get()); problem.isNotEmpty())
                     *error = problem;
                 else if (auto* shown = engine.getPlugin (Engine::outputAddress (bus), 0, -1, effect))
@@ -5067,7 +5092,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         }
         else if (error->isNotEmpty() || title->isEmpty())
         {
-            o->setProperty ("error", error->isNotEmpty() ? *error : String ("That instrument has no plugin window."));
+            o->setProperty ("error", error->isNotEmpty() ? *error : tr ("That instrument has no plugin window."));
         }
         else if (isThisComputer (sock.getHostName()))
         {
@@ -5162,7 +5187,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         }
         if (file == File() || ! file.existsAsFile())
         {
-            sendText (sock, "404 Not Found", "text/plain", "No such chart.");
+            sendText (sock, "404 Not Found", "text/plain; charset=utf-8", tr ("No such chart."));
             return;
         }
         // A chord chart that names its key is shown in the song's -- the key played, when the transpose moves the chart.
@@ -5173,7 +5198,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
             return;
         }
         MemoryBlock data;
-        if (! file.loadFileAsData (data)) { sendText (sock, "500 Internal Server Error", "text/plain", "Could not read the chart."); return; }
+        if (! file.loadFileAsData (data)) { sendText (sock, "500 Internal Server Error", "text/plain; charset=utf-8", tr ("Could not read the chart.")); return; }
         send (sock, "200 OK", chartContentTypeFor (file), static_cast<const char*> (data.getData()), (int) data.getSize());
         return;
     }
