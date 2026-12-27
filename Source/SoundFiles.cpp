@@ -400,6 +400,7 @@ Array<SoundFiles::Info> SoundFiles::installed (const File& settingsFolder, Plugi
 
     std::function<void (const File&, int, const String&)> look = [&] (const File& d, int depth, const String& library)
     {
+        if (SoundsPacks::shadowed (d)) return;      // the user's own copy of this pack is the one listed
         for (const auto& f : d.findChildFiles (File::findFiles, false, String ("*") + extension))
         {
             if (! seenPaths.insert (f.getFullPathName()).second) continue;

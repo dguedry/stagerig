@@ -80,7 +80,16 @@ File systemFolder (const Pack& p)
 
 Array<File> pluginRoots()
 {
-    return { home().getChildFile (".local/share/stagerig/StageRig Plugins"), File ("/usr/lib/stagerig/StageRig Plugins") };
+    const auto mine = home().getChildFile (".local/share/stagerig/StageRig Plugins");
+    if (mine.isDirectory()) return { mine };
+    return { File ("/usr/lib/stagerig/StageRig Plugins") };
+}
+
+bool shadowed (const File& folder)
+{
+    for (const auto& p : packs())
+        if (folder == systemFolder (p)) return userFolder (p).isDirectory();
+    return false;
 }
 
 String installedStamp (const Pack& p, File* where)

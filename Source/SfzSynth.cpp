@@ -188,6 +188,17 @@ File SfzSynth::unpackDownload (const File& zipFile, String& error)
     return into;
 }
 
+/** A sound pack's folder installed for everyone while this user has a copy of
+    their own (SoundsPacks::shadowed says the same of any pack; this file is
+    also built into the plugin host, which has no SoundsPacks). The user's copy
+    is the one StageRig updates, and listing both showed every instrument twice. */
+static bool shadowedPack (const File& d)
+{
+    static const File shared ("/usr/share/stagerig/instruments");
+    return d.getParentDirectory() == shared
+        && File::getSpecialLocation (File::userHomeDirectory).getChildFile (".local/share/sounds/sfz").getChildFile (d.getFileName()).isDirectory();
+}
+
 std::vector<SfzSynth::Root> SfzSynth::searchRoots (const File& settingsFolder)
 {
     const auto home = File::getSpecialLocation (File::userHomeDirectory);
@@ -211,6 +222,7 @@ Array<SfzSynth::Instrument> SfzSynth::installedInstruments (const File& settings
         // A few folders deep, not the whole tree: an instrument's samples sit in folders below its .sfz.
         std::function<void (const File&, int, const String&)> look = [&] (const File& d, int depth, const String& library)
         {
+            if (shadowedPack (d)) return;      // the user's own copy of this pack is the one listed
             /* SFZ files and Decent Sampler presets. A library that comes in
                both lists each instrument once, as its SFZ file. */
             auto files = d.findChildFiles (File::findFiles, false, "*.sfz;*.dspreset");

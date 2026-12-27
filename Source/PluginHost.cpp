@@ -62,6 +62,10 @@ PluginHost::PluginHost (PropertiesFile& s) : settings (s)
 
     if (auto xml = settings.getXmlValue ("pluginList"))
         knownPlugins.recreateFromXml (*xml);
+    /* A remembered list can still name a plugin in a pack's other copy (the one
+       installed for everyone, when this user has their own): the copy in use wins
+       from the start, not only after the next scan. */
+    preferPackPlugins();
 
     // Anything that crashed during a previous scan gets blacklisted.
     for (auto& line : StringArray::fromLines (deadMansPedal.loadFileAsString()))

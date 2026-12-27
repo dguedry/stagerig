@@ -55,8 +55,15 @@ namespace SoundsPacks
     /** Where a pack is, or would be, for this user and for everyone. */
     juce::File userFolder (const Pack&);
     juce::File systemFolder (const Pack&);
-    /** The two places a pack's plugins may be: "<base>/StageRig Plugins". */
+    /** Where the free-plugins pack is read from, "<base>/StageRig Plugins": this
+        user's copy when there is one, else the one installed for everyone.
+        Never both: the two can be of different versions, and both at once
+        listed every ready sound twice and could load the older plugins. */
     juce::Array<juce::File> pluginRoots();
+    /** A pack's folder installed for everyone while this user has a copy of
+        their own: the user's is the one in use (it is the one StageRig
+        updates), so this one is passed over wherever packs are listed. */
+    bool shadowed (const juce::File& folder);
 
     /** The stamp of the installed copy -- the sha256 of the zip it came from --
         or empty when it is not installed. `where` is set to its folder. */
