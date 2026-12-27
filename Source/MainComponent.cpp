@@ -64,7 +64,7 @@ namespace
 
     String araWarning (const String& name)
     {
-        return name + " looks like an ARA-only plugin. ARA plugins need a DAW that supports ARA (Reaper, Logic...); here the window may be empty and can freeze StageRig. Prefer the non-ARA version.";
+        return tr ("{name} looks like an ARA-only plugin. ARA plugins need a DAW that supports ARA (Reaper, Logic...); here the window may be empty and can freeze StageRig. Prefer the non-ARA version.", { { "name", name } });
     }
 
     void styleHeader (Label& l)
@@ -94,18 +94,18 @@ public:
 
         addAndMakeVisible (addBtn);
         addAndMakeVisible (removeBtn);
-        addBtn.setTooltip ("Add a keyboard or an audio input");
-        removeBtn.setTooltip ("Remove this input and all its sounds");
+        addBtn.setTooltip (tr ("Add a keyboard or an audio input"));
+        removeBtn.setTooltip (tr ("Remove this input and all its sounds"));
         addBtn.onClick = [this]
         {
             PopupMenu m;
-            m.addItem (1, "Keyboard (MIDI)");
-            m.addItem (2, "Audio input (microphone, guitar, hardware synth)");
+            m.addItem (1, tr ("Keyboard (MIDI)"));
+            m.addItem (2, tr ("Audio input (microphone, guitar, hardware synth)"));
             // The songs' MIDI files play through an input of their own, set from each song's Backing track window: only shown when asked for.
             if (engine.getTrackInput() >= 0)
             {
                 m.addSeparator();
-                m.addItem (3, "Show the backing track's instruments here", true, showsTrack());
+                m.addItem (3, tr ("Show the backing track's instruments here"), true, showsTrack());
             }
             m.showMenuAsync (PopupMenu::Options().withTargetComponent (&addBtn), [this] (int r)
             {
@@ -116,16 +116,16 @@ public:
                     owner.getSettings().setValue ("showTrackInput", show);
                     refresh();
                     lastNotified = -1; setSelected (show ? engine.getTrackInput() : 0);
-                    if (show) owner.showStatus ("The backing track's instruments for the song in play: what plays each part is chosen in the song's window (Parts and backing track...)");
+                    if (show) owner.showStatus (tr ("The backing track's instruments for the song in play: what plays each part is chosen in the song's window (Parts and backing track...)"));
                     return;
                 }
                 const bool audio = r == 2;
                 const auto n = String (engine.getSetup().inputs.size() + 1);
-                auto idx = engine.addInput (audio ? "Audio " + n : "Input " + n,
+                auto idx = engine.addInput (audio ? tr ("Audio {n}", { { "n", n } }) : tr ("Input {n}", { { "n", n } }),
                                             audio ? InputDef::Kind::audio : InputDef::Kind::midi);
                 lastNotified = -1; setSelected (idx);
                 if (audio && engine.getAudioInputChannelNames().isEmpty())
-                    owner.showStatus ("No audio input is open. Open Audio... and choose an input device and channels.");
+                    owner.showStatus (tr ("No audio input is open. Open Audio... and choose an input device and channels."));
             });
         };
         removeBtn.onClick = [this]
@@ -135,15 +135,15 @@ public:
             const auto& in = engine.getSetup().inputs[(size_t) sel];
             // The backing track's row is put away, not thrown away with what plays every song's parts.
             if (in.isTrack()) { owner.getSettings().setValue ("showTrackInput", false); refresh(); lastNotified = -1; setSelected (0); return; }
-            confirm ("Remove input", "Remove \"" + in.name + "\"" + (in.isAudio() || in.isTrack() ? String (" and its sounds?") : String (" and all of its sounds?"))
-                       + "\n\nThe songs that used it forget it. There is no undo.", "Remove", [this, sel]
+            confirm (tr ("Remove input"), tr (in.isAudio() || in.isTrack() ? "Remove \"{name}\" and its sounds?" : "Remove \"{name}\" and all of its sounds?", { { "name", in.name } })
+                       + "\n\n" + tr ("The songs that used it forget it. There is no undo."), tr ("Remove"), [this, sel]
             {
                 engine.removeInput (sel); lastNotified = -1; setSelected (jmax (0, sel - 1));
             });
         };
 
         addAndMakeVisible (nameEditor);
-        nameEditor.setTextToShowWhenEmpty ("Name", textDim);
+        nameEditor.setTextToShowWhenEmpty (tr ("Name"), textDim);
         nameEditor.onTextChange = [this]
         {
             int sel = selectedInput();
@@ -151,7 +151,7 @@ public:
         };
 
         addAndMakeVisible (deviceBox);
-        deviceBox.setTooltip ("The MIDI device this keyboard is plugged in as. Missing? Plug it in, then Options > Inputs > Rescan MIDI devices.");
+        deviceBox.setTooltip (tr ("The MIDI device this keyboard is plugged in as. Missing? Plug it in, then Options > Inputs > Rescan MIDI devices."));
         deviceBox.onChange = [this]
         {
             int sel = selectedInput();
@@ -164,8 +164,8 @@ public:
         };
 
         addAndMakeVisible (findBtn);
-        findBtn.setTooltip ("Finds this keyboard for you: press this, then play any key on it. A keyboard often shows up as "
-                            "several MIDI devices (SL CTRL, SL DAW, SL LINK...) and only one of them carries the keys.");
+        findBtn.setTooltip (tr ("Finds this keyboard for you: press this, then play any key on it. A keyboard often shows up as "
+                            "several MIDI devices (SL CTRL, SL DAW, SL LINK...) and only one of them carries the keys."));
         findBtn.onClick = [this]
         {
             if (finder != nullptr) { stopFinding ({}); return; }
@@ -180,29 +180,29 @@ public:
                     in->start();
                     finder->inputs.push_back (std::move (in));
                 }
-            if (finder->inputs.empty()) { stopFinding ("No MIDI device is connected: plug the keyboard in first."); return; }
-            findBtn.setButtonText ("Listening: play a key (click to stop)");
-            owner.showStatus ("Play a key on the keyboard for this input...");
+            if (finder->inputs.empty()) { stopFinding (tr ("No MIDI device is connected: plug the keyboard in first.")); return; }
+            findBtn.setButtonText (tr ("Listening: play a key (click to stop)"));
+            owner.showStatus (tr ("Play a key on the keyboard for this input..."));
         };
 
         addAndMakeVisible (extrasBtn);
-        extrasBtn.setTooltip ("Other MIDI devices that belong with this keyboard: a pad or knob box (an Akai LPD8), a footswitch. "
+        extrasBtn.setTooltip (tr ("Other MIDI devices that belong with this keyboard: a pad or knob box (an Akai LPD8), a footswitch. "
                               "What they send arrives as if this keyboard sent it, on its channel, so MIDI learn, mappings, "
-                              "the knobs and the pedal jobs work from them.");
+                              "the knobs and the pedal jobs work from them."));
         extrasBtn.onClick = [this] { showExtrasMenu(); };
         addAndMakeVisible (controlsBtn);
-        controlsBtn.setTooltip ("The pedals, knobs and buttons the setup uses on this keyboard, with names. "
-                                "Another keyboard whose pedal or knob sends another number: teach it here once, and every sound works as before.");
+        controlsBtn.setTooltip (tr ("The pedals, knobs and buttons the setup uses on this keyboard, with names. "
+                                "Another keyboard whose pedal or knob sends another number: teach it here once, and every sound works as before."));
         controlsBtn.onClick = [this] { owner.showKeyboardControls (selectedInput()); };
 
         addAndMakeVisible (pcChannelBox);
         // Ids: 1 = same as notes, 2 = any, 3.. = channel 1..16
-        pcChannelBox.addItem ("Same as notes", 1);
-        pcChannelBox.addItem ("Any channel", 2);
-        for (int c = 1; c <= 16; ++c) pcChannelBox.addItem ("Ch " + String (c), c + 2);
-        pcChannelBox.setTooltip ("Which channel this input's Program Change messages arrive on. Most keyboards use the channel they play on (Same as notes). "
+        pcChannelBox.addItem (tr ("Same as notes"), 1);
+        pcChannelBox.addItem (tr ("Any channel"), 2);
+        for (int c = 1; c <= 16; ++c) pcChannelBox.addItem (tr ("Ch {c}", { { "c", String (c) } }), c + 2);
+        pcChannelBox.setTooltip (tr ("Which channel this input's Program Change messages arrive on. Most keyboards use the channel they play on (Same as notes). "
                                  "Some workstations send them on a fixed channel instead: a Roland Jupiter-50 sends registrations on channel 16 while playing on 1, 3 and 4. "
-                                 "Any channel accepts them from anywhere on this MIDI port, which is the setting to try if program changes are not getting through.");
+                                 "Any channel accepts them from anywhere on this MIDI port, which is the setting to try if program changes are not getting through."));
         pcChannelBox.onChange = [this]
         {
             int sel = selectedInput();
@@ -214,9 +214,9 @@ public:
         };
 
         addAndMakeVisible (channelBox);
-        channelBox.setTooltip ("Only notes on this channel reach this input. All channels takes everything the device sends; use that for a keyboard whose zones send on several channels.");
-        channelBox.addItem ("All channels", 1);
-        for (int c = 1; c <= 16; ++c) channelBox.addItem ("Ch " + String (c), c + 1);
+        channelBox.setTooltip (tr ("Only notes on this channel reach this input. All channels takes everything the device sends; use that for a keyboard whose zones send on several channels."));
+        channelBox.addItem (tr ("All channels"), 1);
+        for (int c = 1; c <= 16; ++c) channelBox.addItem (tr ("Ch {c}", { { "c", String (c) } }), c + 1);
         channelBox.onChange = [this]
         {
             int sel = selectedInput();
@@ -224,7 +224,7 @@ public:
         };
 
         addAndMakeVisible (pcToggle);
-        pcToggle.setTooltip ("When your keyboard sends a program change, switch this input to that sound");
+        pcToggle.setTooltip (tr ("When your keyboard sends a program change, switch this input to that sound"));
         pcToggle.onClick = [this]
         {
             int sel = selectedInput();
@@ -233,16 +233,16 @@ public:
         };
 
         addAndMakeVisible (muteToggle);
-        muteToggle.setTooltip ("This keyboard's notes are not played, for when you are using the keyboard's own sounds. "
-                               "Its pedals, knobs and program changes go on working.");
+        muteToggle.setTooltip (tr ("This keyboard's notes are not played, for when you are using the keyboard's own sounds. "
+                               "Its pedals, knobs and program changes go on working."));
         muteToggle.onClick = [this]
         {
             int sel = selectedInput();
             if (sel >= 0) { engine.setInputNotesMuted (sel, muteToggle.getToggleState()); owner.markDirty(); list.repaint(); }
         };
         addAndMakeVisible (hideToggle);
-        hideToggle.setTooltip ("Leave this input out of the Stage and Perform views and the tablet: for one that only passes "
-                               "something on, such as program changes to a pedal board. It keeps working.");
+        hideToggle.setTooltip (tr ("Leave this input out of the Stage and Perform views and the tablet: for one that only passes "
+                               "something on, such as program changes to a pedal board. It keeps working."));
         hideToggle.onClick = [this]
         {
             int sel = selectedInput();
@@ -250,7 +250,7 @@ public:
         };
 
         addAndMakeVisible (outputBox);
-        outputBox.setTooltip ("Which output this input's sound goes to. An output is a pair of interface channels with its own master effects and volume. Set them up under Options > Audio and sync > Outputs and master effects.");
+        outputBox.setTooltip (tr ("Which output this input's sound goes to. An output is a pair of interface channels with its own master effects and volume. Set them up under Options > Audio and sync > Outputs and master effects."));
         outputBox.onChange = [this]
         {
             int sel = selectedInput();
@@ -258,8 +258,8 @@ public:
         };
 
         addAndMakeVisible (audioBox);
-        audioBox.setTooltip ("Which interface channels this audio input takes its sound from: one channel (mono, heard left and right) "
-                             "or a pair. Only channels ticked in Audio... are offered.");
+        audioBox.setTooltip (tr ("Which interface channels this audio input takes its sound from: one channel (mono, heard left and right) "
+                             "or a pair. Only channels ticked in Audio... are offered."));
         audioBox.onChange = [this]
         {
             int sel = selectedInput();
@@ -272,9 +272,9 @@ public:
         };
 
         addAndMakeVisible (notesBox);
-        notesBox.setTooltip ("The keyboard whose keys this audio input hears, or another audio input -- a guitar -- whose chords it hears. "
+        notesBox.setTooltip (tr ("The keyboard whose keys this audio input hears, or another audio input -- a guitar -- whose chords it hears. "
                              "Its Harmony and Vocoder play those notes, so a singer's voice follows the chords. "
-                             "The keyboard or guitar still plays its own sound as well. A guitar's chord is heard 0.1 to 0.3 s after the strum.");
+                             "The keyboard or guitar still plays its own sound as well. A guitar's chord is heard 0.1 to 0.3 s after the strum."));
         notesBox.onChange = [this]
         {
             const int sel = selectedInput();
@@ -286,9 +286,9 @@ public:
         };
 
         addAndMakeVisible (effectsBtn);
-        effectsBtn.setTooltip ("Effects that belong to this input, not to a sound: they stay the same whatever sound it is on, "
+        effectsBtn.setTooltip (tr ("Effects that belong to this input, not to a sound: they stay the same whatever sound it is on, "
                                "and a pedal can switch them. On an audio input they come first (a gate before the amp); "
-                               "on a keyboard, after its sounds.");
+                               "on a keyboard, after its sounds."));
         effectsBtn.onClick = [this] { owner.showInputEffects (selectedInput()); };
 
         for (auto* l : { &deviceLabel, &channelLabel, &pcChannelLabel, &audioLabel, &outputLabel, &notesLabel })
@@ -346,14 +346,14 @@ public:
         if (def.isAudio())
         {
             notesBox.clear (dontSendNotification);
-            notesBox.addItem ("(none)", 1);
+            notesBox.addItem (tr ("(none)"), 1);
             for (int k = 0; k < (int) inputs.size(); ++k)
                 if (k != sel && ! inputs[(size_t) k].isTrack())
-                    notesBox.addItem (inputs[(size_t) k].isAudio() ? inputs[(size_t) k].name + "  (the chords it plays)" : inputs[(size_t) k].name, k + 2);
+                    notesBox.addItem (inputs[(size_t) k].isAudio() ? tr ("{name}  (the chords it plays)", { { "name", inputs[(size_t) k].name } }) : inputs[(size_t) k].name, k + 2);
             int want = 1;
             for (int k = 0; k < (int) inputs.size() && def.notesFromName.isNotEmpty(); ++k)
                 if (k != sel && ! inputs[(size_t) k].isTrack() && inputs[(size_t) k].name == def.notesFromName) { want = k + 2; break; }
-            if (want == 1 && def.notesFromName.isNotEmpty()) notesBox.setText (def.notesFromName + " (not here)", dontSendNotification);
+            if (want == 1 && def.notesFromName.isNotEmpty()) notesBox.setText (tr ("{notesFromName} (not here)", { { "notesFromName", def.notesFromName } }), dontSendNotification);
             else notesBox.setSelectedId (want, dontSendNotification);
         }
         for (auto* c : std::initializer_list<Component*> { &deviceLabel, &deviceBox, &channelLabel, &channelBox, &pcToggle, &pcChannelLabel, &pcChannelBox })
@@ -362,38 +362,38 @@ public:
         extrasBtn.setVisible (! def.isTrack());
         controlsBtn.setVisible (! def.isTrack());
         effectsBtn.setVisible (! def.isTrack());
-        effectsBtn.setButtonText (def.rack.effects.empty() ? String ("Input effects...")
-                                  : "Input effects (" + String ((int) def.rack.effects.size()) + ")...");
+        effectsBtn.setButtonText (def.rack.effects.empty() ? String (tr ("Input effects..."))
+                                  : tr ("Input effects ({effects})...", { { "effects", String ((int) def.rack.effects.size()) } }));
         {
             // The controllers, the ones not plugged in marked so.
             const auto heard = engine.getInputExtraDevicesHeard (sel);
             StringArray shownNames;
-            for (const auto& n : def.extraDeviceNames) shownNames.add (heard.contains (n) ? n : n + " (unplugged)");
-            extrasBtn.setButtonText (shownNames.isEmpty() ? String ("Add a controller...")
-                                                          : "Also: " + shownNames.joinIntoString (", "));
+            for (const auto& n : def.extraDeviceNames) shownNames.add (heard.contains (n) ? n : tr ("{n} (unplugged)", { { "n", n } }));
+            extrasBtn.setButtonText (shownNames.isEmpty() ? String (tr ("Add a controller..."))
+                                                          : tr ("Also: {joinIntoString}", { { "joinIntoString", shownNames.joinIntoString (", ") } }));
         }
-        deviceLabel.setText (def.isAudio() ? "Control MIDI device (program changes, pedals)" : "MIDI device", dontSendNotification);
+        deviceLabel.setText (def.isAudio() ? tr ("Control MIDI device (program changes, pedals)") : tr ("MIDI device"), dontSendNotification);
         if (def.isAudio())
         {
             const auto names = engine.getAudioInputChannelNames();
             audioBox.clear (dontSendNotification);
             if (names.isEmpty())
-                audioBox.addItem ("(no audio input open: see Audio...)", 1);
+                audioBox.addItem (tr ("(no audio input open: see Audio...)"), 1);
             for (int c = 0; c < names.size(); ++c)
                 audioBox.addItem (String (c + 1) + ": " + names[c], 1000 + c);
             for (int c = 0; c + 1 < names.size(); ++c)
                 audioBox.addItem (String (c + 1) + "+" + String (c + 2) + ": " + names[c] + " / " + names[c + 1], 2000 + c);
             const int want = def.audioRight >= 0 ? 2000 + def.audioLeft : 1000 + def.audioLeft;
             if (audioBox.indexOfItemId (want) >= 0) audioBox.setSelectedId (want, dontSendNotification);
-            else audioBox.setText (def.audioRight >= 0 ? String (def.audioLeft + 1) + "+" + String (def.audioRight + 1) + " (not open)"
-                                                      : String (def.audioLeft + 1) + " (not open)", dontSendNotification);
+            else audioBox.setText (def.audioRight >= 0 ? tr ("{audioLeft}+{audioRight} (not open)", { { "audioLeft", String (def.audioLeft + 1) }, { "audioRight", String (def.audioRight + 1) } })
+                                                      : tr ("{audioLeft} (not open)", { { "audioLeft", String (def.audioLeft + 1) } }), dontSendNotification);
         }
 
         deviceBox.clear (dontSendNotification);
-        deviceBox.addItem ("(no MIDI device)", 1);
+        deviceBox.addItem (tr ("(no MIDI device)"), 1);
         if (devices.isEmpty())
         {
-            deviceBox.addItem ("No MIDI device connected: plug one in, then Options > Inputs > Rescan MIDI devices", 999);
+            deviceBox.addItem (tr ("No MIDI device connected: plug one in, then Options > Inputs > Rescan MIDI devices"), 999);
             deviceBox.setItemEnabled (999, false);
         }
         /* Shown the way the engine opens it (Engine::openMidiDevices): the name says
@@ -412,7 +412,7 @@ public:
                 if (devices[i].name == def.midiDeviceName) { selectedId = i + 2; break; }
         if (selectedId == 1 && def.midiDeviceName.isNotEmpty())
         {
-            deviceBox.addItem (def.midiDeviceName + " (disconnected)", 1000);
+            deviceBox.addItem (tr ("{midiDeviceName} (disconnected)", { { "midiDeviceName", def.midiDeviceName } }), 1000);
             selectedId = 1000;
         }
         deviceBox.setSelectedId (selectedId, dontSendNotification);
@@ -520,21 +520,20 @@ public:
             if (song >= 0 && song < (int) songs.size())
                 if (const int p = songs[(size_t) song].programFor (row); p >= 0 && p < InputDef::numPrograms)
                     parts = (int) def.programs[(size_t) p].slots.size();
-            info = song < 0 || song >= (int) songs.size() ? String ("plays the MIDI files of the song in play")
-                 : parts == 0 ? songs[(size_t) song].name + ": no MIDI parts"
-                              : songs[(size_t) song].name + ": " + String (parts) + (parts == 1 ? " instrument" : " instruments");
+            info = song < 0 || song >= (int) songs.size() ? String (tr ("plays the MIDI files of the song in play"))
+                 : parts == 0 ? tr ("{name}: no MIDI parts", { { "name", songs[(size_t) song].name } })
+                              : songs[(size_t) song].name + ": " + trn (parts, "{n} instrument", "{n} instruments");
         }
         else if (def.isAudio())
         {
-            info << "audio in " << (def.audioLeft + 1);
-            if (def.audioRight >= 0) info << "+" << (def.audioRight + 1);
+            info << tr ("audio in {channels}", { { "channels", String (def.audioLeft + 1) + (def.audioRight >= 0 ? "+" + String (def.audioRight + 1) : String()) } });
             if (def.midiDeviceName.isNotEmpty()) info << "  \xc2\xb7  " << def.midiDeviceName;
         }
         else
-            info = def.midiDeviceName.isNotEmpty() ? def.midiDeviceName : "no MIDI device";
-        if (def.channel > 0 && ! def.isTrack()) info << "  ch " << def.channel;
-        if (def.hiddenOnStage) info << "  \xc2\xb7  not on stage";
-        if (def.notesMuted) info << "  \xc2\xb7  muted";
+            info = def.midiDeviceName.isNotEmpty() ? def.midiDeviceName : tr ("no MIDI device");
+        if (def.channel > 0 && ! def.isTrack()) info << "  " << tr ("ch {channel}", { { "channel", String (def.channel) } });
+        if (def.hiddenOnStage) info << "  \xc2\xb7  " << tr ("not on stage");
+        if (def.notesMuted) info << "  \xc2\xb7  " << tr ("muted");
         g.drawText (info, 8, 22, def.isTrack() ? w - 16 : w - 80, 16, Justification::centredLeft, true);
 
         if (! def.isTrack())      // its program follows the song, not a number anyone sends
@@ -631,22 +630,22 @@ private:
 
     Engine& engine;
     MainComponent& owner;
-    Label header { {}, "INPUTS" };
+    Label header { {}, tr ("INPUTS") };
     ListBox list;
-    TextButton addBtn { "+ Add" }, removeBtn { "- Remove" };
+    TextButton addBtn { tr ("+ Add") }, removeBtn { tr ("- Remove") };
     TextEditor nameEditor;
-    Label deviceLabel { {}, "MIDI device" }, channelLabel { {}, "Channel" };
+    Label deviceLabel { {}, tr ("MIDI device") }, channelLabel { {}, tr ("Channel") };
     ComboBox deviceBox, channelBox;
-    ToggleButton pcToggle { "Respond to Program Change" };
-    ToggleButton hideToggle { "Hide on Stage, Perform and tablet" };
-    ToggleButton muteToggle { "Mute its notes" };
-    Label pcChannelLabel { {}, "Arrive on" };
+    ToggleButton pcToggle { tr ("Respond to Program Change") };
+    ToggleButton hideToggle { tr ("Hide on Stage, Perform and tablet") };
+    ToggleButton muteToggle { tr ("Mute its notes") };
+    Label pcChannelLabel { {}, tr ("Arrive on") };
     ComboBox pcChannelBox;
-    Label audioLabel { {}, "Audio channels" };
+    Label audioLabel { {}, tr ("Audio channels") };
     ComboBox audioBox;
-    Label notesLabel { {}, "Follows (for Harmony, Vocoder)" };
+    Label notesLabel { {}, tr ("Follows (for Harmony, Vocoder)") };
     ComboBox notesBox;
-    Label outputLabel { {}, "Output" };
+    Label outputLabel { {}, tr ("Output") };
     ComboBox outputBox;
     Array<MidiDeviceInfo> devices;
     int lastNotified = -1;
@@ -673,9 +672,9 @@ private:
         uint32 until = 0;
     };
     std::unique_ptr<KeyFinder> finder;
-    TextButton findBtn { "Find it: play a key..." };
-    TextButton effectsBtn { "Input effects..." };
-    TextButton extrasBtn, controlsBtn { "Controls..." };
+    TextButton findBtn { tr ("Find it: play a key...") };
+    TextButton effectsBtn { tr ("Input effects...") };
+    TextButton extrasBtn, controlsBtn { tr ("Controls...") };
 
     /* The devices that could be this keyboard's controllers, each ticked if it
        is one; a choice ticks or unticks it. Ones saved but not plugged in stay
@@ -691,13 +690,13 @@ private:
                 names.addIfNotAlreadyThere (d.name);
         for (const auto& n : def.extraDeviceNames) names.addIfNotAlreadyThere (n);
         PopupMenu m;
-        m.addSectionHeader ("Also listen to these, as part of " + def.name);
+        m.addSectionHeader (tr ("Also listen to these, as part of {name}", { { "name", def.name } }));
         if (names.isEmpty())
-            m.addItem (-1, "No other MIDI device is plugged in", false);
+            m.addItem (-1, tr ("No other MIDI device is plugged in"), false);
         for (int i = 0; i < names.size(); ++i)
         {
             const bool plugged = engine.getInputExtraDevicesHeard (sel).contains (names[i]) || ! def.extraDeviceNames.contains (names[i]);
-            m.addItem (i + 1, names[i] + (plugged ? String() : String ("  (unplugged)")), true, def.extraDeviceNames.contains (names[i]));
+            m.addItem (i + 1, names[i] + (plugged ? String() : String (tr ("  (unplugged)"))), true, def.extraDeviceNames.contains (names[i]));
         }
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (&extrasBtn), [this, sel, names] (int r)
         {
@@ -707,9 +706,8 @@ private:
             if (now.contains (name)) now.removeString (name); else now.add (name);
             engine.setInputExtraDevices (sel, now);
             owner.markDirty();
-            owner.showStatus (now.contains (name) ? name + " now counts as part of " + engine.getSetup().inputs[(size_t) sel].name
-                                                     + ": what it sends arrives there, on its channel."
-                                                  : name + " is no longer part of " + engine.getSetup().inputs[(size_t) sel].name + ".");
+            owner.showStatus (now.contains (name) ? tr ("{name} now counts as part of {name2}: what it sends arrives there, on its channel.", { { "name", name }, { "name2", engine.getSetup().inputs[(size_t) sel].name } })
+                                                  : tr ("{name} is no longer part of {name2}.", { { "name", name }, { "name2", engine.getSetup().inputs[(size_t) sel].name } }));
             refreshEditor();
         });
     }
@@ -721,7 +719,7 @@ private:
             for (auto& in : finder->inputs) in->stop();
             finder.reset();
         }
-        findBtn.setButtonText ("Find it: play a key...");
+        findBtn.setButtonText (tr ("Find it: play a key..."));
         if (say.isNotEmpty()) owner.showStatus (say);
     }
 
@@ -741,11 +739,11 @@ private:
                 engine.setInputMidiDevice (input, found);
                 owner.markDirty();
                 refresh();
-                owner.showStatus (engine.getSetup().inputs[(size_t) input].name + " is the keyboard on " + found.name + ".");
+                owner.showStatus (tr ("{name} is the keyboard on {name2}.", { { "name", engine.getSetup().inputs[(size_t) input].name }, { "name2", found.name } }));
             }
         }
         else if ((int32) (Time::getMillisecondCounter() - finder->until) > 0)
-            stopFinding ("No key was heard. Is the keyboard switched on and plugged in?");
+            stopFinding (tr ("No key was heard. Is the keyboard switched on and plugged in?"));
     }
 };
 
@@ -766,7 +764,7 @@ public:
         list.setColour (ListBox::backgroundColourId, bgPanel);
 
         addAndMakeVisible (nameEditor);
-        nameEditor.setTextToShowWhenEmpty ("Sound name", textDim);
+        nameEditor.setTextToShowWhenEmpty (tr ("Sound name"), textDim);
         nameEditor.onTextChange = [this]
         {
             engine.setProgramName (owner.getSelectedInput(), owner.getEditedProgram(), nameEditor.getText());
@@ -777,9 +775,9 @@ public:
            MIDI Program Change, so a group cannot move or renumber anything. It
            exists to make 128 rows findable. */
         addAndMakeVisible (groupEditor);
-        groupEditor.setTextToShowWhenEmpty ("Group", textDim);
-        groupEditor.setTooltip ("Optional category -- Organs, Strings, Brass. Used to group this list "
-                                "and the tablet app; it never changes a sound's number.");
+        groupEditor.setTextToShowWhenEmpty (tr ("Group"), textDim);
+        groupEditor.setTooltip (tr ("Optional category -- Organs, Strings, Brass. Used to group this list "
+                                "and the tablet app; it never changes a sound's number."));
         groupEditor.onTextChange = [this]
         {
             engine.setProgramGroup (owner.getSelectedInput(), owner.getEditedProgram(), groupEditor.getText());
@@ -789,16 +787,16 @@ public:
         // not become three different groups through typing alone.
         groupEditor.onFocusLost = [this] { groupEditor.setText (groupEditor.getText().trim(), false); };
         addAndMakeVisible (groupBtn);
-        groupBtn.setTooltip ("Pick a group already used on this input");
+        groupBtn.setTooltip (tr ("Pick a group already used on this input"));
         groupBtn.onClick = [this]
         {
             PopupMenu m;
             const auto used = engine.getProgramGroups (owner.getSelectedInput());
             const auto current = groupEditor.getText().trim();
-            m.addItem (1, "(no group)", true, current.isEmpty());
+            m.addItem (1, tr ("(no group)"), true, current.isEmpty());
             int id = 2;
             for (const auto& gname : used) m.addItem (id++, gname, true, gname == current);
-            if (used.isEmpty()) m.addItem (-1, "No groups yet -- type one", false);
+            if (used.isEmpty()) m.addItem (-1, tr ("No groups yet -- type one"), false);
 
             m.showMenuAsync (PopupMenu::Options().withTargetComponent (groupBtn),
                              [this, used] (int choice)
@@ -812,10 +810,10 @@ public:
         addAndMakeVisible (copyBtn);
         addAndMakeVisible (pasteBtn);
         addAndMakeVisible (clearBtn);
-        copyBtn.setTooltip ("Copy this sound (instruments, effects, mappings)");
-        pasteBtn.setTooltip ("Paste the copied sound here, replacing this one");
-        clearBtn.setTooltip ("Empty this sound");
-        copyBtn.onClick  = [this] { clipboard = owner.getEditedProgram(); pasteBtn.setEnabled (true); owner.showStatus ("Copied sound " + String (clipboard)); };
+        copyBtn.setTooltip (tr ("Copy this sound (instruments, effects, mappings)"));
+        pasteBtn.setTooltip (tr ("Paste the copied sound here, replacing this one"));
+        clearBtn.setTooltip (tr ("Empty this sound"));
+        copyBtn.onClick  = [this] { clipboard = owner.getEditedProgram(); pasteBtn.setEnabled (true); owner.showStatus (tr ("Copied sound {clipboard}", { { "clipboard", String (clipboard) } })); };
         pasteBtn.onClick = [this] { if (clipboard >= 0) engine.copyProgram (owner.getSelectedInput(), clipboard, owner.getEditedProgram()); };
         clearBtn.onClick = [this]
         {
@@ -824,13 +822,12 @@ public:
             if (in < 0 || in >= (int) inputs.size()) return;
             const auto& pd = inputs[(size_t) in].programs[(size_t) p];
             if (pd.isEmpty() && pd.name.isEmpty()) return;
-            confirm ("Empty sound", "Empty sound " + String (p).paddedLeft ('0', 3) + (pd.name.isNotEmpty() ? " " + pd.name : String())
-                       + "?\n\nIts instruments, effects and mappings go. There is no undo.", "Empty", [this, in, p] { engine.clearProgram (in, p); });
+            confirm (tr ("Empty sound"), tr ("Empty sound {paddedLeft}{name}?\n\nIts instruments, effects and mappings go. There is no undo.", { { "paddedLeft", String (p).paddedLeft ('0', 3) }, { "name", (pd.name.isNotEmpty() ? " " + pd.name : String()) } }), tr ("Empty"), [this, in, p] { engine.clearProgram (in, p); });
         };
         pasteBtn.setEnabled (false);
 
         addAndMakeVisible (moveBtn);
-        moveBtn.setTooltip ("Move this sound to another number; a sound already there takes this one's place. Songs and their parts follow it.");
+        moveBtn.setTooltip (tr ("Move this sound to another number; a sound already there takes this one's place. Songs and their parts follow it."));
         moveBtn.onClick = [this] { askMove(); };
     }
 
@@ -841,11 +838,8 @@ public:
         const auto& inputs = engine.getSetup().inputs;
         if (in < 0 || in >= (int) inputs.size() || from < 0 || from >= InputDef::numPrograms) return;
         const auto& progs = inputs[(size_t) in].programs;
-        auto* w = new AlertWindow ("Move sound",
-                                   "Move " + programTitle (from, progs[(size_t) from]) + " to number:\n\n"
-                                   "A sound already there swaps places with it. Songs and their parts follow both, "
-                                   "but a program change from a keyboard or a sheet-music app picks by number: "
-                                   "send the new number to get it.",
+        auto* w = new AlertWindow (tr ("Move sound"),
+                                   tr ("Move {from} to number:\n\nA sound already there swaps places with it. Songs and their parts follow both, but a program change from a keyboard or a sheet-music app picks by number: send the new number to get it.", { { "from", programTitle (from, progs[(size_t) from]) } }),
                                    MessageBoxIconType::NoIcon);
         StringArray choices;
         int firstEmpty = -1;
@@ -853,12 +847,12 @@ public:
         {
             const bool empty = progs[(size_t) p].isEmpty() && progs[(size_t) p].name.isEmpty();
             if (empty && firstEmpty < 0 && p > from) firstEmpty = p;
-            choices.add (String (p).paddedLeft ('0', 3) + (p == from ? "  (this one)" : empty ? "  (empty)" : "  " + progs[(size_t) p].name + "  (swaps)"));
+            choices.add (String (p).paddedLeft ('0', 3) + (p == from ? tr ("  (this one)") : empty ? tr ("  (empty)") : tr ("  {name}  (swaps)", { { "name", progs[(size_t) p].name } })));
         }
-        w->addComboBox ("to", choices, "Number");
+        w->addComboBox ("to", choices, tr ("Number"));
         if (auto* box = w->getComboBoxComponent ("to")) box->setSelectedItemIndex (firstEmpty >= 0 ? firstEmpty : from);
-        w->addButton ("Move", 1, KeyPress (KeyPress::returnKey));
-        w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+        w->addButton (tr ("Move"), 1, KeyPress (KeyPress::returnKey));
+        w->addButton (tr ("Cancel"), 0, KeyPress (KeyPress::escapeKey));
         w->enterModalState (true, ModalCallbackFunction::create ([&engine = engine, &owner = owner, w, in, from] (int r)
         {
             std::unique_ptr<AlertWindow> owned (w);
@@ -867,7 +861,7 @@ public:
             if (to < 0 || to == from || in >= (int) engine.getSetup().inputs.size()) return;
             engine.moveProgram (in, from, to);
             owner.markDirty();
-            owner.showStatus ("Sound " + String (from).paddedLeft ('0', 3) + " is now " + String (to).paddedLeft ('0', 3) + ".");
+            owner.showStatus (tr ("Sound {paddedLeft} is now {paddedLeft2}.", { { "paddedLeft", String (from).paddedLeft ('0', 3) }, { "paddedLeft2", String (to).paddedLeft ('0', 3) } }));
         }));
     }
 
@@ -879,7 +873,7 @@ public:
         list.setEnabled (valid);
         moveBtn.setEnabled (valid && ! inputs[(size_t) in].isTrack());
         nameEditor.setEnabled (valid);
-        header.setText (valid && inputs[(size_t) in].isTrack() ? "SOUNDS  (the backing track gets one per song; the song chooses it)" : "SOUNDS  (click one to switch)", dontSendNotification);
+        header.setText (valid && inputs[(size_t) in].isTrack() ? tr ("SOUNDS  (the backing track gets one per song; the song chooses it)") : tr ("SOUNDS  (click one to switch)"), dontSendNotification);
         if (valid)
         {
             const int p = inputs[(size_t) in].currentProgram;
@@ -943,9 +937,9 @@ public:
                     if (engine.isPluginLoading (in, row, -1, e)) { g.setColour (Colours::orange); break; }
             }
             g.setFont (FontOptions (11.0f));
-            const auto count = audio ? (prog.effects.empty() ? String ("straight through")
-                                                             : String (prog.effects.size()) + (prog.effects.size() == 1 ? " effect" : " effects"))
-                                     : String (prog.slots.size()) + (prog.slots.size() == 1 ? " instrument" : " instruments");
+            const auto count = audio ? (prog.effects.empty() ? String (tr ("straight through"))
+                                                             : trn ((int) prog.effects.size(), "{n} effect", "{n} effects"))
+                                     : trn ((int) prog.slots.size(), "{n} instrument", "{n} instruments");
             g.drawText (count, w - 100, 0, 94, h, Justification::centredRight, true);
         }
 
@@ -978,11 +972,11 @@ public:
 private:
     Engine& engine;
     MainComponent& owner;
-    Label header { {}, "SOUNDS" };
+    Label header { {}, tr ("SOUNDS") };
     ListBox list;
     TextEditor nameEditor, groupEditor;
     TextButton groupBtn { "v" };
-    TextButton copyBtn { "Copy" }, pasteBtn { "Paste" }, moveBtn { "Move..." }, clearBtn { "Clear" };
+    TextButton copyBtn { tr ("Copy") }, pasteBtn { tr ("Paste") }, moveBtn { tr ("Move...") }, clearBtn { tr ("Clear") };
     int clipboard = -1;
 };
 
@@ -1012,7 +1006,7 @@ static void addPluginsToMenu (PopupMenu& menu, const Array<PluginDescription>& t
         std::sort (favorites.begin(), favorites.end(), [&] (int a, int b) { return types[a].name.compareNatural (types[b].name) < 0; });
         if (! favorites.isEmpty())
         {
-            menu.addSectionHeader ("Favorites");
+            menu.addSectionHeader (tr ("Favorites"));
             for (int i : favorites)
                 menu.addItem (idBase + i, pluginMenuText (types[i]), true, false, icons.get (types[i], 32));
             menu.addSeparator();
@@ -1023,7 +1017,7 @@ static void addPluginsToMenu (PopupMenu& menu, const Array<PluginDescription>& t
     if (menuRatings != nullptr && types.size() > 12)
         if (const auto best = menuRatings->bestRated (types); ! best.empty())
         {
-            menu.addSectionHeader ("Best rated by players");
+            menu.addSectionHeader (tr ("Best rated by players"));
             for (int i : best)
                 menu.addItem (idBase + i, pluginMenuText (types[i]), true, false, icons.get (types[i], 32));
             menu.addSeparator();
@@ -1101,11 +1095,11 @@ static void addPortItems (PopupMenu& m, const Array<MidiDeviceInfo>& ports, int 
         m.addItem (idBase + i, ports[i].name, true, ports[i].identifier == currentId);
         currentListed = currentListed || ports[i].identifier == currentId;
     }
-    if (! currentListed) m.addItem (idBase - 1, currentName + "  (not connected)", false, true);
+    if (! currentListed) m.addItem (idBase - 1, tr ("{currentName}  (not connected)", { { "currentName", currentName } }), false, true);
     if (ports.isEmpty())
     {
-        m.addItem (idBase - 2, "No MIDI interface connected", false);
-        m.addItem (idBase - 3, "Plug one in, then Options > Inputs > Rescan MIDI devices", false);
+        m.addItem (idBase - 2, tr ("No MIDI interface connected"), false);
+        m.addItem (idBase - 3, tr ("Plug one in, then Options > Inputs > Rescan MIDI devices"), false);
     }
 }
 
@@ -1131,16 +1125,16 @@ public:
         addChildComponent (knobsBtn);
         addChildComponent (keepBtn);
         addChildComponent (shareBtn);
-        knobsBtn.setTooltip (slot < 0 ? "Make knobs and switches of your own: each turns settings of these effects, or of the sound's instruments"
-                                      : "Make knobs and switches of your own: each turns settings of this instrument or of its effects");
+        knobsBtn.setTooltip (slot < 0 ? tr ("Make knobs and switches of your own: each turns settings of these effects, or of the sound's instruments")
+                                      : tr ("Make knobs and switches of your own: each turns settings of this instrument or of its effects"));
         knobsBtn.onClick = [this] { const auto a = address(); owner.editPanel (a.first, a.second, slot); };
-        keepBtn.setTooltip ("Keep these effects as they are set, with their knobs, under a name: Add effect > Ready effects then puts them anywhere");
-        shareBtn.setTooltip ("Share these effects, as they are set and with their knobs, with other players in the community library");
+        keepBtn.setTooltip (tr ("Keep these effects as they are set, with their knobs, under a name: Add effect > Ready effects then puts them anywhere"));
+        shareBtn.setTooltip (tr ("Share these effects, as they are set and with their knobs, with other players in the community library"));
         keepBtn.onClick  = [this] { const auto a = address(); owner.keepEffects (a.first, a.second, slot); };
         shareBtn.onClick = [this] { const auto a = address(); owner.showEffectsLibrary (a.first, a.second, slot, true); };
-        if (slot >= 0) addBtn.setButtonText ("+ Add...");
-        addBtn.setTooltip (slot < 0 ? "Add an effect on everything in this sound, after the instruments"
-                                    : "Add to this instrument: an effect on its sound, or a MIDI effect or a send to a MIDI device for its notes before the sound");
+        if (slot >= 0) addBtn.setButtonText (tr ("+ Add..."));
+        addBtn.setTooltip (slot < 0 ? tr ("Add an effect on everything in this sound, after the instruments")
+                                    : tr ("Add to this instrument: an effect on its sound, or a MIDI effect or a send to a MIDI device for its notes before the sound"));
     }
 
     /** Whose chain this is: (input, program), or an output's master chain
@@ -1305,18 +1299,19 @@ private:
                 const auto* def = t.instrument() >= 0 ? chain.engine.programAt (a.first, a.second) : nullptr;
                 const auto effect = def != nullptr && t.instrument() < (int) def->slots.size() ? def->slots[(size_t) t.instrument()].displayName()
                                   : isPositiveAndBelow (t.effect, (int) effects.size()) ? effects[(size_t) t.effect].displayName() : String ("?");
-                what.add (effect + ": " + (t.isOnOff() ? String ("on / off") : t.paramName));
+                what.add (effect + ": " + (t.isOnOff() ? String (tr ("on / off")) : t.paramName));
                 if (std::find (turns.begin(), turns.end(), t.effect) == turns.end()) turns.push_back (t.effect);
             }
-            caption.setText (what.isEmpty() ? String ("turns nothing yet")
+            caption.setText (what.isEmpty() ? String (tr ("turns nothing yet"))
                              : what.size() <= 2 ? what.joinIntoString ("\n")
-                             : what[0] + "\nand " + String (what.size() - 1) + " more", dontSendNotification);
-            const auto tip = k.name + (what.isEmpty() ? String (": turns nothing yet (Knobs... gives it something)") : " turns  " + what.joinIntoString (",  "))
-                             + (k.cc > 0 ? "   [CC " + String (k.cc) + "]" : String()) + "   Right-click: learn a keyboard knob or pedal for it";
+                             : what[0] + "\n" + tr ("and {n} more", { { "n", String (what.size() - 1) } }), dontSendNotification);
+            const auto tip = (what.isEmpty() ? tr ("{name}: turns nothing yet (Knobs... gives it something)", { { "name", k.name } })
+                                              : tr ("{name} turns  {what}", { { "name", k.name }, { "what", what.joinIntoString (",  ") } }))
+                             + (k.cc > 0 ? tr ("   [CC {cc}]", { { "cc", String (k.cc) } }) : String()) + "   " + tr ("Right-click: learn a keyboard knob or pedal for it");
             const auto a = chain.address();
             const bool waiting = chain.owner.isLearningPanelKnob (a.first, a.second, chain.slot, index);
-            ccTag.setText (k.cc > 0 ? "CC " + String (k.cc) : String(), dontSendNotification);
-            if (waiting) label.setText ("Waiting...", dontSendNotification);
+            ccTag.setText (k.cc > 0 ? tr ("CC {cc}", { { "cc", String (k.cc) } }) : String(), dontSendNotification);
+            if (waiting) label.setText (tr ("Waiting..."), dontSendNotification);
             else if (isSwitch) label.setText (name, dontSendNotification);
             label.setColour (Label::textColourId, waiting ? Colours::orangered : findColour (Label::textColourId));
             if (isSwitch) { toggle.setToggleState (k.value >= 0.5f, dontSendNotification); toggle.setTooltip (tip); }
@@ -1360,12 +1355,12 @@ private:
             if (index >= (int) knobs.size()) return;
             const int cc = knobs[(size_t) index].cc;
             PopupMenu m;
-            m.addSectionHeader (name + (cc > 0 ? ": CC " + String (cc) + " turns it too" : String()));
-            if (chain.owner.isLearningPanelKnob (a.first, a.second, chain.slot, index)) m.addItem (1, "Stop waiting for a controller");
-            else m.addItem (1, "Learn: move a keyboard knob or pedal...");
-            if (cc > 0) m.addItem (2, "Forget CC " + String (cc));
+            m.addSectionHeader (cc > 0 ? tr ("{name}: CC {cc} turns it too", { { "name", name }, { "cc", String (cc) } }) : name);
+            if (chain.owner.isLearningPanelKnob (a.first, a.second, chain.slot, index)) m.addItem (1, tr ("Stop waiting for a controller"));
+            else m.addItem (1, tr ("Learn: move a keyboard knob or pedal..."));
+            if (cc > 0) m.addItem (2, tr ("Forget CC {cc}", { { "cc", String (cc) } }));
             m.addSeparator();
-            m.addItem (3, "Knobs...");
+            m.addItem (3, tr ("Knobs..."));
             m.showMenuAsync (PopupMenu::Options().withTargetComponent (this), [self = SafePointer<PanelControl> (this), a] (int r)
             {
                 if (self == nullptr || r <= 0) return;
@@ -1412,10 +1407,10 @@ private:
             addAndMakeVisible (downBtn);
             addAndMakeVisible (removeBtn);
             name.setFont (FontOptions (13.0f));
-            on.setTooltip (chain.isMidi() ? "Active (off = bypassed: the notes go past it)" : "Effect active (off = bypassed)");
-            upBtn.setTooltip ("Move up: the signal reaches it sooner");
-            downBtn.setTooltip ("Move down: the signal reaches it later");
-            removeBtn.setTooltip ("Remove this effect");
+            on.setTooltip (chain.isMidi() ? tr ("Active (off = bypassed: the notes go past it)") : tr ("Effect active (off = bypassed)"));
+            upBtn.setTooltip (tr ("Move up: the signal reaches it sooner"));
+            downBtn.setTooltip (tr ("Move down: the signal reaches it later"));
+            removeBtn.setTooltip (tr ("Remove this effect"));
 
             auto& e = chain.engine;
             auto& o = chain.owner;
@@ -1428,8 +1423,8 @@ private:
             upBtn.onClick     = [this, &e, &o] { const auto a = chain.address(); e.moveEffect (a.first, a.second, chain.slot, index, index - 1); o.markDirty(); };
             downBtn.onClick   = [this, &e, &o] { const auto a = chain.address(); e.moveEffect (a.first, a.second, chain.slot, index, index + 1); o.markDirty(); };
             removeBtn.onClick = [this, &e, &o] { const auto a = chain.address(); e.removeEffect (a.first, a.second, chain.slot, index); o.markDirty(); };
-            sideBtn.setTooltip ("Sidechain: what this plugin listens to besides the sound going through it -- "
-                                "the backing track, or another input (a compressor ducking the pads under the kick, a gate opened by the drums)");
+            sideBtn.setTooltip (tr ("Sidechain: what this plugin listens to besides the sound going through it -- "
+                                "the backing track, or another input (a compressor ducking the pads under the kick, a gate opened by the drums)"));
             sideBtn.onClick   = [this] { showSidechainMenu(); };
         }
 
@@ -1440,9 +1435,9 @@ private:
             const auto a = chain.address();
             const auto& inputs = e.getSetup().inputs;
             PopupMenu m;
-            m.addSectionHeader ("Its sidechain hears");
-            m.addItem (1, "Nothing", true, def.sidechain == EffectDef::sidechainNone);
-            m.addItem (2, "The backing track's audio files", true, def.sidechain == EffectDef::sidechainTrack);
+            m.addSectionHeader (tr ("Its sidechain hears"));
+            m.addItem (1, tr ("Nothing"), true, def.sidechain == EffectDef::sidechainNone);
+            m.addItem (2, tr ("The backing track's audio files"), true, def.sidechain == EffectDef::sidechainTrack);
             for (int i = 0; i < (int) inputs.size(); ++i)
                 if (i != a.first)          // its own input is already what goes through it
                     m.addItem (10 + i, inputs[(size_t) i].name, true, def.sidechain == i);
@@ -1455,10 +1450,9 @@ private:
                 def.sidechain = source;
                 showSidechain();
                 const auto& ins = chain.engine.getSetup().inputs;
-                chain.owner.showStatus (source == EffectDef::sidechainNone ? def.plugin.name + "'s sidechain hears nothing now."
-                                       : def.plugin.name + "'s sidechain hears " + (source == EffectDef::sidechainTrack ? String ("the backing track")
-                                                                                     : source < (int) ins.size() ? ins[(size_t) source].name : String ("that input"))
-                                         + ". Some plugins also need their own Sidechain switch turned on, in their window.");
+                chain.owner.showStatus (source == EffectDef::sidechainNone ? tr ("{name}'s sidechain hears nothing now.", { { "name", def.plugin.name } })
+                                       : tr ("{name}'s sidechain hears {name2}. Some plugins also need their own Sidechain switch turned on, in their window.", { { "name", def.plugin.name }, { "name2", (source == EffectDef::sidechainTrack ? String (tr ("the backing track"))
+                                                                                     : source < (int) ins.size() ? ins[(size_t) source].name : String (tr ("that input"))) } }));
             });
         }
 
@@ -1469,8 +1463,8 @@ private:
                              && (def.sidechain != EffectDef::sidechainNone || chain.engine.effectHasSidechain (a.first, a.second, chain.slot, index));
             sideBtn.setVisible (has);
             const auto& ins = chain.engine.getSetup().inputs;
-            sideBtn.setButtonText (def.sidechain == EffectDef::sidechainNone ? String ("Side")
-                                   : def.sidechain == EffectDef::sidechainTrack ? String ("< Track")
+            sideBtn.setButtonText (def.sidechain == EffectDef::sidechainNone ? String (tr ("Side"))
+                                   : def.sidechain == EffectDef::sidechainTrack ? String (tr ("< Track"))
                                    : def.sidechain < (int) ins.size() ? "< " + ins[(size_t) def.sidechain].name : String ("< ?"));
             sideBtn.setColour (TextButton::buttonColourId, def.sidechain != EffectDef::sidechainNone ? accentDim : getLookAndFeel().findColour (TextButton::buttonColourId));
             resized();
@@ -1492,40 +1486,40 @@ private:
             {
                 int kr, km;
                 const bool inSongKey = def.followSongKey && (def.kind == EffectDef::Kind::scale || def.kind == EffectDef::Kind::run || def.kind == EffectDef::Kind::bigBand) && chain.engine.keyInPlay (kr, km);
-                name.setText (def.displayName() + "  [" + MidiFx::describe (chain.engine.effectiveEffectDef (def)) + (inSongKey ? ", the song's key" : "") + "]", dontSendNotification);
-                name.setTooltip (def.kind == EffectDef::Kind::arpeggio ? "Plays the notes you hold one at a time, in time with the rig's tempo"
-                               : def.kind == EffectDef::Kind::chord    ? "Every note you play becomes this chord"
-                               : def.kind == EffectDef::Kind::run      ? "Each key you press starts a run up (or down) the scale from it, in time; the last note holds while the key does. A chord is a run in each voice."
-                               : def.kind == EffectDef::Kind::bigBand  ? "Each key plays the chord on that step of the key, as a big band section voices it: C6 on the tonic, Dm7 on the 2nd, G7 on the 5th. Chords... sets the notes of each."
-                               : def.kind == EffectDef::Kind::humanize ? "Each note lands a little late and a little louder or softer, by a different amount every time: a player's unevenness on keyed or quantised notes"
-                               : def.kind == EffectDef::Kind::controller ? "One controller plays another: the mod wheel becomes the instrument's vibrato control, a pedal its filter. The one it listens for no longer arrives as itself."
-                               : def.kind == EffectDef::Kind::voice    ? "This instrument plays one note of what you hold. Give each horn its own -- the top, the 2nd, the 3rd, the 4th -- and a chord is shared out, a note apiece."
-                               : def.kind == EffectDef::Kind::phrase   ? "Each key plays a short MIDI file -- a lick, a fill, a riff -- moved to begin on the key pressed, at the rig's tempo and the key's velocity"
-                                                                        : "Notes off the scale are moved down to the nearest note on it");
-                guiBtn.setButtonText ("Settings...");
-                guiBtn.setTooltip ("Its settings");
+                name.setText (def.displayName() + "  [" + MidiFx::describe (chain.engine.effectiveEffectDef (def)) + (inSongKey ? tr (", the song's key") : "") + "]", dontSendNotification);
+                name.setTooltip (def.kind == EffectDef::Kind::arpeggio ? tr ("Plays the notes you hold one at a time, in time with the rig's tempo")
+                               : def.kind == EffectDef::Kind::chord    ? tr ("Every note you play becomes this chord")
+                               : def.kind == EffectDef::Kind::run      ? tr ("Each key you press starts a run up (or down) the scale from it, in time; the last note holds while the key does. A chord is a run in each voice.")
+                               : def.kind == EffectDef::Kind::bigBand  ? tr ("Each key plays the chord on that step of the key, as a big band section voices it: C6 on the tonic, Dm7 on the 2nd, G7 on the 5th. Chords... sets the notes of each.")
+                               : def.kind == EffectDef::Kind::humanize ? tr ("Each note lands a little late and a little louder or softer, by a different amount every time: a player's unevenness on keyed or quantised notes")
+                               : def.kind == EffectDef::Kind::controller ? tr ("One controller plays another: the mod wheel becomes the instrument's vibrato control, a pedal its filter. The one it listens for no longer arrives as itself.")
+                               : def.kind == EffectDef::Kind::voice    ? tr ("This instrument plays one note of what you hold. Give each horn its own -- the top, the 2nd, the 3rd, the 4th -- and a chord is shared out, a note apiece.")
+                               : def.kind == EffectDef::Kind::phrase   ? tr ("Each key plays a short MIDI file -- a lick, a fill, a riff -- moved to begin on the key pressed, at the rig's tempo and the key's velocity")
+                                                                        : tr ("Notes off the scale are moved down to the nearest note on it"));
+                guiBtn.setButtonText (tr ("Settings..."));
+                guiBtn.setTooltip (tr ("Its settings"));
                 guiBtn.setEnabled (true);
                 guiBtn.setColour (TextButton::buttonColourId, getLookAndFeel().findColour (TextButton::buttonColourId));
             }
             else if (def.isSend())
             {
-                String what = "Also plays " + def.portName + "  [" + (def.channel > 0 ? "channel " + String (def.channel) : String ("same channel"));
-                if (def.patch >= 0) what << ", patch " << (def.patch + 1);
-                name.setText (what + "]", dontSendNotification);
-                name.setTooltip (loaded ? "A copy of the notes at this point also goes to this MIDI device; the notes carry on to what follows, unchanged"
+                String what = def.channel > 0 ? tr ("channel {channel}", { { "channel", String (def.channel) } }) : tr ("same channel");
+                if (def.patch >= 0) what << ", " << tr ("patch {patch}", { { "patch", String (def.patch + 1) } });
+                name.setText (tr ("Also plays {name}", { { "name", def.portName } }) + "  [" + what + "]", dontSendNotification);
+                name.setTooltip (loaded ? tr ("A copy of the notes at this point also goes to this MIDI device; the notes carry on to what follows, unchanged")
                                         : error);
-                guiBtn.setButtonText ("Device...");
-                guiBtn.setTooltip ("MIDI port, channel and patch recall");
+                guiBtn.setButtonText (tr ("Device..."));
+                guiBtn.setTooltip (tr ("MIDI port, channel and patch recall"));
                 guiBtn.setEnabled (true);
                 guiBtn.setColour (TextButton::buttonColourId, getLookAndFeel().findColour (TextButton::buttonColourId));
             }
             else
             {
-                name.setText (def.plugin.name + "  [" + def.plugin.pluginFormatName + (chain.isMidi() ? ", MIDI" : "") + "]"
-                                + (loading ? "   loading..." : String()), dontSendNotification);
-                name.setTooltip (error.isNotEmpty() ? error : "File: " + def.plugin.fileOrIdentifier);
-                guiBtn.setButtonText (loading ? "Loading" : loaded ? "Window" : "Reload");
-                guiBtn.setTooltip (loaded ? "Open the plugin's own window" : "The plugin stopped: load it again");
+                name.setText (def.plugin.name + "  [" + def.plugin.pluginFormatName + (chain.isMidi() ? tr (", MIDI") : "") + "]"
+                                + (loading ? "   " + tr ("loading...") : String()), dontSendNotification);
+                name.setTooltip (error.isNotEmpty() ? error : tr ("File: {fileOrIdentifier}", { { "fileOrIdentifier", def.plugin.fileOrIdentifier } }));
+                guiBtn.setButtonText (loading ? tr ("Loading") : loaded ? tr ("Window") : tr ("Reload"));
+                guiBtn.setTooltip (loaded ? tr ("Open the plugin's own window") : tr ("The plugin stopped: load it again"));
                 guiBtn.setEnabled (! loading);
                 guiBtn.setColour (TextButton::buttonColourId, loaded || loading ? getLookAndFeel().findColour (TextButton::buttonColourId) : Colours::darkred);
             }
@@ -1564,7 +1558,7 @@ private:
         ToggleButton on;
         ImageComponent icon;
         Label name;
-        TextButton guiBtn { "Window" }, upBtn { "^" }, downBtn { "v" }, removeBtn { "X" }, sideBtn { "Side" };
+        TextButton guiBtn { tr ("Window") }, upBtn { "^" }, downBtn { "v" }, removeBtn { "X" }, sideBtn { tr ("Side") };
     };
 
     /** A send's port, channel and patch recall. */
@@ -1574,13 +1568,13 @@ private:
         PopupMenu portMenu;
         addPortItems (portMenu, ports, 100, def.portIdentifier, def.portName);
         PopupMenu chMenu;
-        chMenu.addItem (300, "Same channel as it arrives", true, def.channel == 0);
-        for (int c = 1; c <= 16; ++c) chMenu.addItem (300 + c, "Channel " + String (c), true, def.channel == c);
+        chMenu.addItem (300, tr ("Same channel as it arrives"), true, def.channel == 0);
+        for (int c = 1; c <= 16; ++c) chMenu.addItem (300 + c, tr ("Channel {c}", { { "c", String (c) } }), true, def.channel == c);
 
         PopupMenu m;
-        m.addSubMenu ("MIDI port", portMenu);
-        m.addSubMenu ("On channel", chMenu);
-        m.addItem (200, "Patch recall...");
+        m.addSubMenu (tr ("MIDI port"), portMenu);
+        m.addSubMenu (tr ("On channel"), chMenu);
+        m.addItem (200, tr ("Patch recall..."));
         const auto a = address();
         const int s = ProgramDef::slotOfChain (slot);
         /* Engine and owner outlive this row; the row itself may not outlive the menu or the
@@ -1615,13 +1609,13 @@ private:
             PopupMenu rate, mode, oct, gate;
             for (int i = 0; i < MidiFx::numArpRates(); ++i) rate.addItem (100 + i, MidiFx::arpRates[i], true, def.arpRate == i);
             for (int i = 0; i < MidiFx::numArpModes(); ++i) mode.addItem (200 + i, MidiFx::arpModes[i], true, def.arpMode == i);
-            for (int i = 1; i <= 4; ++i) oct.addItem (300 + i, String (i) + (i == 1 ? " octave" : " octaves"), true, def.arpOctaves == i);
-            for (int g : { 25, 50, 80, 100 }) gate.addItem (400 + g, String (g) + "%" + (g == 100 ? "  (legato)" : g == 25 ? "  (staccato)" : ""), true, def.arpGate == g);
-            m.addSubMenu ("Rate", rate);
-            m.addSubMenu ("Pattern", mode);
-            m.addSubMenu ("Octaves", oct);
-            m.addSubMenu ("Note length", gate);
-            m.addItem (500, "Latch  (keeps going after you let go)", true, def.arpLatch);
+            for (int i = 1; i <= 4; ++i) oct.addItem (300 + i, trn (i, "{n} octave", "{n} octaves"), true, def.arpOctaves == i);
+            for (int g : { 25, 50, 80, 100 }) gate.addItem (400 + g, String (g) + "%" + (g == 100 ? tr ("  (legato)") : g == 25 ? tr ("  (staccato)") : ""), true, def.arpGate == g);
+            m.addSubMenu (tr ("Rate"), rate);
+            m.addSubMenu (tr ("Pattern"), mode);
+            m.addSubMenu (tr ("Octaves"), oct);
+            m.addSubMenu (tr ("Note length"), gate);
+            m.addItem (500, tr ("Latch  (keeps going after you let go)"), true, def.arpLatch);
         }
         else if (def.kind == EffectDef::Kind::chord)
         {
@@ -1631,12 +1625,12 @@ private:
         {
             PopupMenu timing, vel;
             const int times[] = { 0, 5, 12, 25, 50 };
-            const char* timeNames[] = { "On time", "Tight  (up to 5 ms late)", "Relaxed  (up to 12 ms)", "Lazy  (up to 25 ms)", "Sloppy  (up to 50 ms)" };
+            const String timeNames[] = { tr ("On time"), tr ("Tight  (up to 5 ms late)"), tr ("Relaxed  (up to 12 ms)"), tr ("Lazy  (up to 25 ms)"), tr ("Sloppy  (up to 50 ms)") };
             for (int i = 0; i < 5; ++i) timing.addItem (1600 + times[i], timeNames[i], true, def.humanTimingMs == times[i]);
             const int vels[] = { 0, 5, 10, 20, 40 };
-            for (int i = 0; i < 5; ++i) vel.addItem (1700 + vels[i], vels[i] == 0 ? String ("As played") : String (CharPointer_UTF8 ("\xc2\xb1")) + String (vels[i]), true, def.humanVelocity == vels[i]);
-            m.addSubMenu ("Timing", timing);
-            m.addSubMenu ("Velocity", vel);
+            for (int i = 0; i < 5; ++i) vel.addItem (1700 + vels[i], vels[i] == 0 ? String (tr ("As played")) : String (CharPointer_UTF8 ("\xc2\xb1")) + String (vels[i]), true, def.humanVelocity == vels[i]);
+            m.addSubMenu (tr ("Timing"), timing);
+            m.addSubMenu (tr ("Velocity"), vel);
         }
         else if (def.kind == EffectDef::Kind::controller)
         {
@@ -1648,78 +1642,78 @@ private:
                 for (int from = 0; from < 120; from += 20)
                 {
                     PopupMenu part;
-                    for (int cc = jmax (1, from); cc < from + 20; ++cc) part.addItem (base + cc, "CC " + String (cc), true, now == cc);
-                    all.addSubMenu (String (jmax (1, from)) + " to " + String (from + 19), part, true, nullptr, now >= from && now < from + 20);
+                    for (int cc = jmax (1, from); cc < from + 20; ++cc) part.addItem (base + cc, tr ("CC {cc}", { { "cc", String (cc) } }), true, now == cc);
+                    all.addSubMenu (tr ("{low} to {high}", { { "low", String (jmax (1, from)) }, { "high", String (from + 19) } }), part, true, nullptr, now >= from && now < from + 20);
                 }
                 menu.addSeparator();
-                menu.addSubMenu ("By number", all);
+                menu.addSubMenu (tr ("By number"), all);
                 return menu;
             };
             auto valueMenu = [] (int base, int now)
             {
                 PopupMenu menu;
                 for (int v : { 0, 1, 16, 32, 48, 64, 80, 96, 112, 127 })
-                    menu.addItem (base + v, v == 0 ? String ("0  (off)") : v == 1 ? String ("1  (the least there is)") : v == 127 ? String ("127  (all of it)") : String (v), true, now == v);
+                    menu.addItem (base + v, v == 0 ? String (tr ("0  (off)")) : v == 1 ? String (tr ("1  (the least there is)")) : v == 127 ? String (tr ("127  (all of it)")) : String (v), true, now == v);
                 return menu;
             };
-            m.addSubMenu ("Listens for", ccMenu (4000, def.ctrlFrom));
-            m.addSubMenu ("The instrument gets", ccMenu (4200, def.ctrlTo));
-            m.addSubMenu ("At rest it sends", valueMenu (4400, def.ctrlLow));
-            m.addSubMenu ("All the way up it sends", valueMenu (4600, def.ctrlHigh));
+            m.addSubMenu (tr ("Listens for"), ccMenu (4000, def.ctrlFrom));
+            m.addSubMenu (tr ("The instrument gets"), ccMenu (4200, def.ctrlTo));
+            m.addSubMenu (tr ("At rest it sends"), valueMenu (4400, def.ctrlLow));
+            m.addSubMenu (tr ("All the way up it sends"), valueMenu (4600, def.ctrlHigh));
         }
         else if (def.kind == EffectDef::Kind::voice)
         {
             PopupMenu which, fewer, gather;
-            for (int i = 1; i <= 8; ++i) which.addItem (2200 + i, MidiFx::voiceName (i).replaceFirstOccurrenceOf ("the ", "The "), true, def.voicePick == i);
+            for (int i = 1; i <= 8; ++i) which.addItem (2200 + i, MidiFx::voiceName (i).substring (0, 1).toUpperCase() + MidiFx::voiceName (i).substring (1), true, def.voicePick == i);
             which.addSeparator();
-            which.addItem (2200, "The lowest note held  (a bass part, however many notes there are)", true, def.voicePick == 0);
-            fewer.addItem (2300, "Plays the lowest note held  (one note: every horn plays it)", true, def.voiceShort == 0);
-            fewer.addItem (2301, "Plays the top note an octave down  (as a baritone doubles the lead)", true, def.voiceShort == 1);
-            fewer.addItem (2302, "Stays silent", true, def.voiceShort == 2);
-            gather.addItem (2400 + 10, "Tight  (10 ms: keys pressed together)", true, def.voiceGatherMs == 10);
-            gather.addItem (2400 + 25, "Loose  (25 ms: a chord not pressed quite together)", true, def.voiceGatherMs == 25);
-            gather.addItem (2400, "No wait  (after Big band or a Chord, or on a MIDI file's part)", true, def.voiceGatherMs == 0);
-            m.addSubMenu ("Plays", which);
-            m.addSubMenu ("With fewer notes held than that", fewer, def.voicePick >= 2);
-            m.addSubMenu ("Takes keys as one chord when they are within", gather);
+            which.addItem (2200, tr ("The lowest note held  (a bass part, however many notes there are)"), true, def.voicePick == 0);
+            fewer.addItem (2300, tr ("Plays the lowest note held  (one note: every horn plays it)"), true, def.voiceShort == 0);
+            fewer.addItem (2301, tr ("Plays the top note an octave down  (as a baritone doubles the lead)"), true, def.voiceShort == 1);
+            fewer.addItem (2302, tr ("Stays silent"), true, def.voiceShort == 2);
+            gather.addItem (2400 + 10, tr ("Tight  (10 ms: keys pressed together)"), true, def.voiceGatherMs == 10);
+            gather.addItem (2400 + 25, tr ("Loose  (25 ms: a chord not pressed quite together)"), true, def.voiceGatherMs == 25);
+            gather.addItem (2400, tr ("No wait  (after Big band or a Chord, or on a MIDI file's part)"), true, def.voiceGatherMs == 0);
+            m.addSubMenu (tr ("Plays"), which);
+            m.addSubMenu (tr ("With fewer notes held than that"), fewer, def.voicePick >= 2);
+            m.addSubMenu (tr ("Takes keys as one chord when they are within"), gather);
             /* Its range: a note outside it moves by octaves, where a sampled horn would be silent */
             auto noteName = [] (int n) { return MidiMessage::getMidiNoteName (n, true, true, 4); };
             PopupMenu range, low, high, trill, speed;
-            range.addItem (2500, "Any note, as played", true, def.voiceLow == 0 && def.voiceHigh == 127);
+            range.addItem (2500, tr ("Any note, as played"), true, def.voiceLow == 0 && def.voiceHigh == 127);
             const auto& horns = MidiFx::hornRanges();
             for (int i = 0; i < (int) horns.size(); ++i)
-                range.addItem (2501 + i, String (horns[(size_t) i].name) + "  (" + noteName (horns[(size_t) i].low) + " to " + noteName (horns[(size_t) i].high) + ")", true,
+                range.addItem (2501 + i, tr ("{name}  ({low} to {high})", { { "name", String (horns[(size_t) i].name) }, { "low", noteName (horns[(size_t) i].low) }, { "high", noteName (horns[(size_t) i].high) } }), true,
                                def.voiceLow == horns[(size_t) i].low && def.voiceHigh == horns[(size_t) i].high);
             for (int n = 21; n <= 96; ++n) low.addItem (2600 + n, noteName (n), true, def.voiceLow == n, nullptr);
             for (int n = 33; n <= 108; ++n) high.addItem (2800 + n, noteName (n), true, def.voiceHigh == n, nullptr);
             range.addSeparator();
-            range.addSubMenu ("Its lowest note", low);
-            range.addSubMenu ("Its highest note", high);
-            m.addSubMenu ("Its range  (a note outside it is played an octave nearer)", range);
-            const char* trills[] = { "Never", "By itself, whenever two keys are held", "While the mod wheel is up  (further up, faster)", "While a key is pressed harder  (aftertouch)" };
+            range.addSubMenu (tr ("Its lowest note"), low);
+            range.addSubMenu (tr ("Its highest note"), high);
+            m.addSubMenu (tr ("Its range  (a note outside it is played an octave nearer)"), range);
+            const String trills[] = { tr ("Never"), tr ("By itself, whenever two keys are held"), tr ("While the mod wheel is up  (further up, faster)"), tr ("While a key is pressed harder  (aftertouch)") };
             trill.addItem (3000, trills[0], true, def.voiceTrill == 0);
-            trill.addItem (3004, "By hand: hold a key and tap a higher one", true, def.voiceTrill == 4);
+            trill.addItem (3004, tr ("By hand: hold a key and tap a higher one"), true, def.voiceTrill == 4);
             for (int i = 1; i < 4; ++i) trill.addItem (3000 + i, trills[i], true, def.voiceTrill == i);
             trill.addSeparator();
             const float rates[] = { 4.5f, 6.0f, 7.5f, 9.0f };
-            const char* rateNames[] = { "Slow", "Medium", "Fast", "As fast as lips go" };
+            const String rateNames[] = { tr ("Slow"), tr ("Medium"), tr ("Fast"), tr ("As fast as lips go") };
             for (int i = 0; i < 4; ++i) speed.addItem (3010 + i, rateNames[i], true, std::abs (def.voiceTrillRate - rates[i]) < 0.1f);
-            trill.addSubMenu ("How fast", speed, def.voiceTrill > 0 && def.voiceTrill < 4);      // by hand it is as fast as the finger
+            trill.addSubMenu (tr ("How fast"), speed, def.voiceTrill > 0 && def.voiceTrill < 4);      // by hand it is as fast as the finger
             PopupMenu how;
-            how.addItem (3020, "Two notes, slurred  (an instrument that slurs by itself)", true, def.voiceBend == 0);
+            how.addItem (3020, tr ("Two notes, slurred  (an instrument that slurs by itself)"), true, def.voiceBend == 0);
             how.addSeparator();
-            how.addSectionHeader ("One note, its pitch flipped as lips do");
-            how.addItem (3025, "StageRig Sounds' Trumpet - Slurred  (Sounds 1.16 or later)", true, def.voiceBend == 100);
+            how.addSectionHeader (tr ("One note, its pitch flipped as lips do"));
+            how.addItem (3025, tr ("StageRig Sounds' Trumpet - Slurred  (Sounds 1.16 or later)"), true, def.voiceBend == 100);
             const int bends[] = { 2, 12, 24, 48 };
-            const char* bendNames[] = { "With the pitch wheel, which bends 2 semitones  (most instruments; trills of a whole step)", "With the pitch wheel, which bends 12 semitones", "With the pitch wheel, which bends 24 semitones", "With the pitch wheel, which bends 48 semitones" };
+            const String bendNames[] = { tr ("With the pitch wheel, which bends 2 semitones  (most instruments; trills of a whole step)"), tr ("With the pitch wheel, which bends 12 semitones"), tr ("With the pitch wheel, which bends 24 semitones"), tr ("With the pitch wheel, which bends 48 semitones") };
             for (int i = 0; i < 4; ++i) how.addItem (3021 + i, bendNames[i], true, def.voiceBend == bends[i]);
-            trill.addSubMenu ("How it is played", how, def.voiceTrill > 0);
-            m.addSubMenu ("Lip trill", trill);
+            trill.addSubMenu (tr ("How it is played"), how, def.voiceTrill > 0);
+            m.addSubMenu (tr ("Lip trill"), trill);
         }
         else if (def.kind == EffectDef::Kind::phrase)
         {
             PopupMenu root, library;
-            m.addItem (1800, def.phraseNotes.empty() ? "Load a MIDI file..." : "Load another MIDI file...  (now " + def.phraseName + ")");
+            m.addItem (1800, def.phraseNotes.empty() ? tr ("Load a MIDI file...") : tr ("Load another MIDI file...  (now {phraseName})", { { "phraseName", def.phraseName } }));
             /* The built-in ones, a submenu per folder: licks and comping written
                in C, drums with the pitch fixed. The list is read when the menu
                opens, so a file dropped into the folder is there next time. */
@@ -1741,15 +1735,15 @@ private:
                     library.addSubMenu (g.getFileName(), one);
                 }
             }
-            m.addSubMenu ("Built-in phrases", library, ! libraryFiles.empty());
-            root.addItem (1900, "Begins on the key pressed  (the file's first note moves to it)", true, def.phraseRoot == -1);
-            root.addItem (1901, "As written  (the key C4 plays it as it is; others move it)", true, def.phraseRoot == 60);
-            root.addItem (1902, "As written from C3", true, def.phraseRoot == 48);
-            root.addItem (1903, "As written from C5", true, def.phraseRoot == 72);
-            root.addItem (1904, "Fixed  (drums: every key plays it as written)", true, def.phraseRoot == -2);
-            m.addSubMenu ("Pitch", root, ! def.phraseNotes.empty());
-            m.addItem (2000, "Stop when the key is let go  (else a tap plays the whole phrase)", ! def.phraseNotes.empty(), def.phraseStop);
-            m.addItem (2001, "Repeat while the key is held", ! def.phraseNotes.empty(), def.phraseLoop);
+            m.addSubMenu (tr ("Built-in phrases"), library, ! libraryFiles.empty());
+            root.addItem (1900, tr ("Begins on the key pressed  (the file's first note moves to it)"), true, def.phraseRoot == -1);
+            root.addItem (1901, tr ("As written  (the key C4 plays it as it is; others move it)"), true, def.phraseRoot == 60);
+            root.addItem (1902, tr ("As written from C3"), true, def.phraseRoot == 48);
+            root.addItem (1903, tr ("As written from C5"), true, def.phraseRoot == 72);
+            root.addItem (1904, tr ("Fixed  (drums: every key plays it as written)"), true, def.phraseRoot == -2);
+            m.addSubMenu (tr ("Pitch"), root, ! def.phraseNotes.empty());
+            m.addItem (2000, tr ("Stop when the key is let go  (else a tap plays the whole phrase)"), ! def.phraseNotes.empty(), def.phraseStop);
+            m.addItem (2001, tr ("Repeat while the key is held"), ! def.phraseNotes.empty(), def.phraseLoop);
         }
         else
         {
@@ -1758,33 +1752,33 @@ private:
             const bool songHasKey = engine.keyInPlay (kr, km);
             for (int i = 0; i < 12; ++i) root.addItem (700 + i, MidiFx::noteNames[i], true, ! def.followSongKey && def.scaleRoot == i);
             for (int i = 0; i < MidiFx::numScaleModes(); ++i) mode.addItem (800 + i, MidiFx::scaleModes[i], true, ! def.followSongKey && def.scaleMode == i);
-            m.addItem (1400, "Follow the song's key" + (songHasKey ? "  (" + MidiFx::keyName (kr, km) + " now)" : String ("  (this song has none, so its own key is used)")), true, def.followSongKey);
-            m.addSubMenu ("Key  (its own; picking one stops it following the song)", root);
-            m.addSubMenu ("Scale  (its own)", mode);
+            m.addItem (1400, songHasKey ? tr ("Follow the song's key  ({key} now)", { { "key", MidiFx::keyName (kr, km) } }) : tr ("Follow the song's key  (this song has none, so its own key is used)"), true, def.followSongKey);
+            m.addSubMenu (tr ("Key  (its own; picking one stops it following the song)"), root);
+            m.addSubMenu (tr ("Scale  (its own)"), mode);
             if (def.kind == EffectDef::Kind::run)
             {
                 PopupMenu notes, takes, starts;
-                notes.addItem (900 + 8, "An octave  (8 notes)", true, def.runNotes == 8);
-                notes.addItem (900 + 15, "Two octaves  (15 notes)", true, def.runNotes == 15);
-                notes.addItem (900 + 5, "A fifth  (5 notes)", true, def.runNotes == 5);
+                notes.addItem (900 + 8, tr ("An octave  (8 notes)"), true, def.runNotes == 8);
+                notes.addItem (900 + 15, tr ("Two octaves  (15 notes)"), true, def.runNotes == 15);
+                notes.addItem (900 + 5, tr ("A fifth  (5 notes)"), true, def.runNotes == 5);
                 notes.addSeparator();
-                for (int n = 3; n <= 16; ++n) if (n != 5 && n != 8 && n != 15) notes.addItem (900 + n, String (n) + " notes", true, def.runNotes == n);
+                for (int n = 3; n <= 16; ++n) if (n != 5 && n != 8 && n != 15) notes.addItem (900 + n, tr ("{n} notes", { { "n", String (n) } }), true, def.runNotes == n);
                 const float options[] = { 0.25f, 0.5f, 1.0f, 2.0f, 4.0f };
-                const char* names[] = { "A quarter of a beat", "Half a beat", "A beat", "Two beats", "A bar  (four beats)" };
+                const String names[] = { tr ("A quarter of a beat"), tr ("Half a beat"), tr ("A beat"), tr ("Two beats"), tr ("A bar  (four beats)") };
                 for (int i = 0; i < 5; ++i) takes.addItem (1000 + i, names[i], true, std::abs (def.runBeats - options[i]) < 0.01f);
-                static const char* ordinals[] = { "The key pressed", "The 2nd above it", "The 3rd above it", "The 4th above it", "The 5th above it", "The 6th above it", "The 7th above it" };
+                const String ordinals[] = { tr ("The key pressed"), tr ("The 2nd above it"), tr ("The 3rd above it"), tr ("The 4th above it"), tr ("The 5th above it"), tr ("The 6th above it"), tr ("The 7th above it") };
                 for (int i = 0; i < 7; ++i) starts.addItem (1300 + i, ordinals[i], true, def.runDegree == i);
-                m.addSubMenu ("Length", notes);
-                m.addSubMenu ("Takes  (the last note lands at the end)", takes);
-                m.addSubMenu ("Starts on", starts, def.runToKey == 0);
-                m.addItem (1100, "Up from where it starts", true, def.runDown == 0 && def.runToKey == 0);
-                m.addItem (1101, "Down from where it starts", true, def.runDown == 1 && def.runToKey == 0);
-                m.addItem (1102, "Up to the key  (begins below it, lands on it)", true, def.runDown == 0 && def.runToKey == 1);
-                m.addItem (1103, "Down to the key  (begins above it, lands on it)", true, def.runDown == 1 && def.runToKey == 1);
-                m.addItem (1200, "Hold the last note while the key is held", true, def.runHoldLast);
+                m.addSubMenu (tr ("Length"), notes);
+                m.addSubMenu (tr ("Takes  (the last note lands at the end)"), takes);
+                m.addSubMenu (tr ("Starts on"), starts, def.runToKey == 0);
+                m.addItem (1100, tr ("Up from where it starts"), true, def.runDown == 0 && def.runToKey == 0);
+                m.addItem (1101, tr ("Down from where it starts"), true, def.runDown == 1 && def.runToKey == 0);
+                m.addItem (1102, tr ("Up to the key  (begins below it, lands on it)"), true, def.runDown == 0 && def.runToKey == 1);
+                m.addItem (1103, tr ("Down to the key  (begins above it, lands on it)"), true, def.runDown == 1 && def.runToKey == 1);
+                m.addItem (1200, tr ("Hold the last note while the key is held"), true, def.runHoldLast);
             }
             if (def.kind == EffectDef::Kind::bigBand)
-                m.addItem (1500, "Chords...  (the chord each key plays, step by step)");
+                m.addItem (1500, tr ("Chords...  (the chord each key plays, step by step)"));
         }
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (target), [self = SafePointer<EffectChainComponent> (this), &engine = engine, &owner = owner, a, s, index, def] (int r)
         {
@@ -1863,11 +1857,12 @@ private:
         const bool flats = MidiFx::keyPrefersFlats (eff.scaleRoot, eff.scaleMode);
         const String key = MidiFx::keyName (eff.scaleRoot, eff.scaleMode);
         const bool relative = major != eff.scaleRoot;
-        auto* w = new AlertWindow ("Big band chords",
-                                   "The chord each key plays, in " + key + (relative ? " (its chords are " + String (MidiFx::noteNames[major]) + " major's)" : String())
-                                     + ". Write each chord as notes with their octaves, the key pressed being octave 4 -- G3 C4 E4 A4 puts the G under the key, "
+        auto* w = new AlertWindow (tr ("Big band chords"),
+                                   (relative ? tr ("The chord each key plays, in {key} (its chords are {major} major's).", { { "key", key }, { "major", String (MidiFx::noteNames[major]) } })
+                                             : tr ("The chord each key plays, in {key}.", { { "key", key } }))
+                                     + " " + tr ("Write each chord as notes with their octaves, the key pressed being octave 4 -- G3 C4 E4 A4 puts the G under the key, "
                                        "E3 G3 A3 C4 puts the key on top -- or as bare notes that climb from the key (C E G A), or as a name (C6, Dm7, G7, Bm7b5, C6/E). "
-                                       "A blank step plays the key alone. The same chords serve every key: change the song's key and they move with it.",
+                                       "A blank step plays the key alone. The same chords serve every key: change the song's key and they move with it."),
                                    MessageBoxIconType::NoIcon);
         for (int r = 0; r < 12; ++r)
         {
@@ -1877,12 +1872,12 @@ private:
             const String notes = MidiFx::bandChordNotes (rowRoot, row, flats);
             w->addTextEditor ("c" + String (r), notes, String (MidiFx::bandDegrees[r]) + "  (" + MidiFx::bandChordNotes (rowRoot, { 0 }, flats, false) + ")"
                                                             + (name.isNotEmpty() && name != notes ? "   " + name : String()));
-            w->getTextEditor ("c" + String (r))->setTextToShowWhenEmpty ("the key alone", textDim);
+            w->getTextEditor ("c" + String (r))->setTextToShowWhenEmpty (tr ("the key alone"), textDim);
             w->getTextEditor ("c" + String (r))->getProperties().set ("shown", notes);
         }
         perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
-        w->addButton ("Save", 1, KeyPress (KeyPress::returnKey));
-        w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+        w->addButton (tr ("Save"), 1, KeyPress (KeyPress::returnKey));
+        w->addButton (tr ("Cancel"), 0, KeyPress (KeyPress::escapeKey));
         /* The engine and the window, not this row: a program change while the
            dialog is open rebuilds the rows and deletes this one. */
         w->enterModalState (true, ModalCallbackFunction::create ([&engine = engine, &owner = owner, w, a, s, index, def, major] (int r)
@@ -1903,7 +1898,7 @@ private:
             }
             engine.setBuiltInMidiEffect (a.first, a.second, s, index, d);
             owner.markDirty();
-            if (! bad.isEmpty()) owner.showStatus ("Could not read the chord on " + bad.joinIntoString (", ") + ": kept as it was. Write notes (D F A C) or a name (Dm7).");
+            if (! bad.isEmpty()) owner.showStatus (tr ("Could not read the chord on {joinIntoString}: kept as it was. Write notes (D F A C) or a name (Dm7).", { { "joinIntoString", bad.joinIntoString (", ") } }));
         }), false);
     }
 
@@ -1911,7 +1906,7 @@ private:
     {
         const auto a = address();
         const int s = ProgramDef::slotOfChain (slot);
-        chooser = std::make_unique<FileChooser> ("A MIDI file for the phrase", File::getSpecialLocation (File::userHomeDirectory), "*.mid;*.midi;*.MID");
+        chooser = std::make_unique<FileChooser> (tr ("A MIDI file for the phrase"), File::getSpecialLocation (File::userHomeDirectory), "*.mid;*.midi;*.MID");
         chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [&engine = engine, &owner = owner, a, s, index, def] (const FileChooser& fc)
         {
             const auto f = fc.getResult();
@@ -1921,7 +1916,7 @@ private:
             if (! MidiFx::importPhrase (f, d, error)) { owner.showStatus (error); return; }
             engine.setBuiltInMidiEffect (a.first, a.second, s, index, d);
             owner.markDirty();
-            owner.showStatus ("Phrase: " + MidiFx::describe (d) + ". Each key plays it, moved to the key pressed.");
+            owner.showStatus (tr ("Phrase: {d}. Each key plays it, moved to the key pressed.", { { "d", MidiFx::describe (d) } }));
         });
     }
 
@@ -1936,7 +1931,7 @@ private:
         const bool slotChain = slot >= 0;      // a slot's "+": its MIDI chain's blocks too
         if (effects.isEmpty() && ! slotChain)
         {
-            owner.showStatus ("No effect plugins known yet. Use Plugins... to scan for VST3, LV2 or CLAP plugins.");
+            owner.showStatus (tr ("No effect plugins known yet. Use Plugins... to scan for VST3, LV2 or CLAP plugins."));
             return;
         }
         constexpr int midiBase = 100000, sendBase = 200000, readyBase = 400000, keepId = 399999, knobsId = 399998, libraryId = 399997, openFileId = 399996, harmonyId = 399995, vocoderId = 399994, findId = 399993;
@@ -1956,32 +1951,32 @@ private:
                 PopupMenu sub;
                 for (int i = 0; i < ready.size(); ++i)
                     if (ready[i].kind == kind)
-                        sub.addItem (readyBase + i, ready[i].needs.isEmpty() ? ready[i].name : ready[i].name + "  (needs " + ready[i].needs.joinIntoString (", ") + ")",
+                        sub.addItem (readyBase + i, ready[i].needs.isEmpty() ? ready[i].name : tr ("{name}  (needs {joinIntoString})", { { "name", ready[i].name }, { "joinIntoString", ready[i].needs.joinIntoString (", ") } }),
                                      ready[i].needs.isEmpty());
                 if (sub.getNumItems() > 0) readyMenu.addSubMenu (kind, sub);
             }
-            if (ready.isEmpty()) readyMenu.addItem (-1, "None yet: set some effects up, then Keep these effects... below", false);
+            if (ready.isEmpty()) readyMenu.addItem (-1, tr ("None yet: set some effects up, then Keep these effects... below"), false);
             bool any = false;
             if (const auto* def = engine.programAt (a0.first, a0.second))
                 if (const auto* chain = def->chainFor (slot))
                     for (const auto& e : *chain) any = any || e.kind == EffectDef::Kind::plugin;
             readyMenu.addSeparator();
-            readyMenu.addItem (keepId, slotChain ? "Keep this instrument's effects..." : "Keep these effects...", any);
-            readyMenu.addItem (openFileId, "Open an effects file...");
-            readyMenu.addItem (libraryId, "Community library...  (effects other players shared, and sharing yours)");
+            readyMenu.addItem (keepId, slotChain ? tr ("Keep this instrument's effects...") : tr ("Keep these effects..."), any);
+            readyMenu.addItem (openFileId, tr ("Open an effects file..."));
+            readyMenu.addItem (libraryId, tr ("Community library...  (effects other players shared, and sharing yours)"));
             anyHere = any;
             if (const auto* def = engine.programAt (a0.first, a0.second); def != nullptr && slot < 0)
                 for (const auto& sd : def->slots) anyHere = anyHere || sd.isPlugin();
         }
-        const String knobsItem ("Knobs of your own...  (one knob or switch turning several settings)");
+        const String knobsItem (tr ("Knobs of your own...  (one knob or switch turning several settings)"));
         // Built in, for a singer: they play the keys of the keyboard the microphone hears
         PopupMenu voiceMenu;
-        voiceMenu.addItem (harmonyId, "Harmony  (" + BuiltInEffectsFormat::whatItDoes ("stagerig:harmony") + ")");
-        voiceMenu.addItem (vocoderId, "Vocoder  (" + BuiltInEffectsFormat::whatItDoes ("stagerig:vocoder") + ")");
+        voiceMenu.addItem (harmonyId, tr ("Harmony  ({whatItDoes})", { { "whatItDoes", BuiltInEffectsFormat::whatItDoes ("stagerig:harmony") } }));
+        voiceMenu.addItem (vocoderId, tr ("Vocoder  ({whatItDoes})", { { "whatItDoes", BuiltInEffectsFormat::whatItDoes ("stagerig:vocoder") } }));
         if (! slotChain)
         {
-            menu.addSubMenu ("For a voice: Harmony, Vocoder", voiceMenu);
-            menu.addSubMenu ("Ready effects", readyMenu);
+            menu.addSubMenu (tr ("For a voice: Harmony, Vocoder"), voiceMenu);
+            menu.addSubMenu (tr ("Ready effects"), readyMenu);
             menu.addItem (knobsId, knobsItem, anyHere);
             menu.addSeparator();
             menu.addItem (findId, findItem);
@@ -1992,36 +1987,36 @@ private:
         {
             /* Three things, said plainly: what they do, not what they are. */
             PopupMenu fxMenu, procMenu, sendMenu;
-            fxMenu.addSubMenu ("For a voice: Harmony, Vocoder", voiceMenu);
+            fxMenu.addSubMenu (tr ("For a voice: Harmony, Vocoder"), voiceMenu);
             fxMenu.addItem (findId, findItem, ! effects.isEmpty());
             fxMenu.addSeparator();
             addPluginsToMenu (fxMenu, effects, engine.getPluginHost().getIcons(), 1, starredPlugins);
-            if (effects.isEmpty()) fxMenu.addItem (99999, "No effect plugins known yet: scan under Plugins...", false);
+            if (effects.isEmpty()) fxMenu.addItem (99999, tr ("No effect plugins known yet: scan under Plugins..."), false);
             /* Any plugin can be a MIDI effect: arpeggiators and chord
                generators are filed as instruments as often as effects, and a
                plugin that plays no MIDI simply hands nothing on. */
-            procMenu.addSectionHeader ("Built in");
-            procMenu.addItem (300001, "Arpeggiator  (held notes played one at a time, in time)");
-            procMenu.addItem (300002, "Chord  (every note becomes a chord)");
-            procMenu.addItem (300003, "Scale  (wrong notes bent to a scale)");
-            procMenu.addItem (300004, "Run  (a scale run from each key, as a string section plays one)");
-            procMenu.addItem (300005, "Big band  (each key plays the chord on that step of the key: C6, Dm7, G7)");
-            procMenu.addItem (300006, "Humanize  (notes land a little late, a little louder or softer, as a player's do)");
-            procMenu.addItem (300007, "Phrase  (each key plays a short MIDI file, moved to the key pressed)");
-            procMenu.addItem (300008, "Voice  (this instrument plays one note of the chord: four horns, a note apiece)");
-            procMenu.addItem (300009, "Lip trill  (a trumpet's: hold a key and tap a higher one)");
-            procMenu.addItem (300010, "Controller  (one controller plays another: the mod wheel as vibrato)");
-            procMenu.addSectionHeader ("Plugins");
+            procMenu.addSectionHeader (tr ("Built in"));
+            procMenu.addItem (300001, tr ("Arpeggiator  (held notes played one at a time, in time)"));
+            procMenu.addItem (300002, tr ("Chord  (every note becomes a chord)"));
+            procMenu.addItem (300003, tr ("Scale  (wrong notes bent to a scale)"));
+            procMenu.addItem (300004, tr ("Run  (a scale run from each key, as a string section plays one)"));
+            procMenu.addItem (300005, tr ("Big band  (each key plays the chord on that step of the key: C6, Dm7, G7)"));
+            procMenu.addItem (300006, tr ("Humanize  (notes land a little late, a little louder or softer, as a player's do)"));
+            procMenu.addItem (300007, tr ("Phrase  (each key plays a short MIDI file, moved to the key pressed)"));
+            procMenu.addItem (300008, tr ("Voice  (this instrument plays one note of the chord: four horns, a note apiece)"));
+            procMenu.addItem (300009, tr ("Lip trill  (a trumpet's: hold a key and tap a higher one)"));
+            procMenu.addItem (300010, tr ("Controller  (one controller plays another: the mod wheel as vibrato)"));
+            procMenu.addSectionHeader (tr ("Plugins"));
             addPluginsToMenu (procMenu, all, engine.getPluginHost().getIcons(), midiBase, starredPlugins);
-            if (all.isEmpty()) procMenu.addItem (99998, "No plugins known yet: scan under Plugins...", false);
+            if (all.isEmpty()) procMenu.addItem (99998, tr ("No plugins known yet: scan under Plugins..."), false);
             addPortItems (sendMenu, ports, sendBase);
-            if (! notesOnly) menu.addSubMenu ("Effect on the sound (reverb, EQ, amp...)", fxMenu);
-            menu.addSubMenu ("MIDI effect on the notes (arpeggiator, chords...)", procMenu);
-            menu.addSubMenu ("Send to a MIDI device too (hardware synth, lights)", sendMenu);
+            if (! notesOnly) menu.addSubMenu (tr ("Effect on the sound (reverb, EQ, amp...)"), fxMenu);
+            menu.addSubMenu (tr ("MIDI effect on the notes (arpeggiator, chords...)"), procMenu);
+            menu.addSubMenu (tr ("Send to a MIDI device too (hardware synth, lights)"), sendMenu);
             if (! notesOnly)
             {
                 menu.addSeparator();
-                menu.addSubMenu ("Ready effects (a set of effects, kept as it was set)", readyMenu);
+                menu.addSubMenu (tr ("Ready effects (a set of effects, kept as it was set)"), readyMenu);
                 menu.addItem (knobsId, knobsItem, anyHere);
             }
         }
@@ -2042,13 +2037,13 @@ private:
             {
                 const auto d = BuiltInEffectsFormat::describe (result == harmonyId ? "stagerig:harmony" : "stagerig:vocoder");
                 String error;
-                if (! engine.addEffect (a.first, a.second, slot, d, error)) { owner.showStatus ("Could not add " + d.name + ": " + error); return; }
+                if (! engine.addEffect (a.first, a.second, slot, d, error)) { owner.showStatus (tr ("Could not add {name}: {error}", { { "name", d.name }, { "error", error } })); return; }
                 const auto& inputs = engine.getSetup().inputs;
                 const bool onAudio = a.first >= 0 && a.first < (int) inputs.size() && inputs[(size_t) a.first].isAudio();
                 const bool hears = onAudio && inputs[(size_t) a.first].notesFromName.isNotEmpty();
-                owner.showStatus (! onAudio ? "Added: it plays the notes this input's own keys play. On a microphone's input it follows a keyboard or a guitar: set Follows under Inputs."
-                                : hears ? "Added: it plays the keys held on " + inputs[(size_t) a.first].notesFromName + "."
-                                        : String ("Added. Now pick the keyboard or guitar it follows: Follows, under Inputs, for this input."));
+                owner.showStatus (! onAudio ? tr ("Added: it plays the notes this input's own keys play. On a microphone's input it follows a keyboard or a guitar: set Follows under Inputs.")
+                                : hears ? tr ("Added: it plays the keys held on {notesFromName}.", { { "notesFromName", inputs[(size_t) a.first].notesFromName } })
+                                        : String (tr ("Added. Now pick the keyboard or guitar it follows: Follows, under Inputs, for this input.")));
                 owner.markDirty();
                 return;
             }
@@ -2079,7 +2074,7 @@ private:
                     EffectDef d = chain.back();
                     d.voiceTrill = 4;
                     engine.setBuiltInMidiEffect (a.first, a.second, s, (int) chain.size() - 1, d);
-                    owner.showStatus ("Added: hold a key and tap a higher one, and it slurs up and back with every tap. Settings... on its row can make it trill by itself instead.");
+                    owner.showStatus (tr ("Added: hold a key and tap a higher one, and it slurs up and back with every tap. Settings... on its row can make it trill by itself instead."));
                     owner.markDirty();
                     return;
                 }
@@ -2090,17 +2085,17 @@ private:
                     d.voicePick = nextVoice;
                     engine.setBuiltInMidiEffect (a.first, a.second, s, (int) chain.size() - 1, d);
                 }
-                owner.showStatus (kind == EffectDef::Kind::phrase ? String ("Added. Settings... on its row loads the MIDI file it plays.")
-                                : kind == EffectDef::Kind::controller ? String ("Added. Settings... on its row picks the controller it listens for and the one the instrument gets.")
-                                : kind == EffectDef::Kind::voice  ? "Added: this instrument plays " + MidiFx::voiceName (nextVoice) + ". Add Voice to the next instrument and it takes the note below."
-                                                                  : String ("Added. Settings... on its row sets it up; it works at the rig's tempo."));
+                owner.showStatus (kind == EffectDef::Kind::phrase ? String (tr ("Added. Settings... on its row loads the MIDI file it plays."))
+                                : kind == EffectDef::Kind::controller ? String (tr ("Added. Settings... on its row picks the controller it listens for and the one the instrument gets."))
+                                : kind == EffectDef::Kind::voice  ? tr ("Added: this instrument plays {nextVoice}. Add Voice to the next instrument and it takes the note below.", { { "nextVoice", MidiFx::voiceName (nextVoice) } })
+                                                                  : String (tr ("Added. Settings... on its row sets it up; it works at the rig's tempo.")));
                 owner.markDirty();
                 return;
             }
             if (result >= sendBase && result < sendBase + ports.size())
             {
                 engine.addMidiSend (a.first, a.second, slot, ports[result - sendBase]);
-                owner.showStatus ("This instrument's notes now also go to " + ports[result - sendBase].name + ". Click Device... on that row to set its channel and patch.");
+                owner.showStatus (tr ("This instrument's notes now also go to {name}. Click Device... on that row to set its channel and patch.", { { "name", ports[result - sendBase].name } }));
                 owner.markDirty();
                 return;
             }
@@ -2111,12 +2106,12 @@ private:
             String error;
             const int target = midi ? ProgramDef::midiChainOf (slot) : slot;
             if (! engine.addEffect (a.first, a.second, target, types[idx], error))
-                owner.showStatus ("Could not load " + types[idx].name + ": " + error);
+                owner.showStatus (tr ("Could not load {name}: {error}", { { "name", types[idx].name }, { "error", error } }));
             else if (MainComponent::looksLikeAraPlugin (types[idx]))
                 owner.showStatus (araWarning (types[idx].name));
             else
-                owner.showStatus (midi ? "Added MIDI effect " + types[idx].name + ": this instrument's notes go through it before the sound"
-                                       : "Added effect " + types[idx].name);
+                owner.showStatus (midi ? tr ("Added MIDI effect {name}: this instrument's notes go through it before the sound", { { "name", types[idx].name } })
+                                       : tr ("Added effect {name}", { { "name", types[idx].name } }));
             owner.markDirty();
         });
     }
@@ -2131,9 +2126,9 @@ private:
     Engine& engine;
     MainComponent& owner;
     int slot;
-    TextButton addBtn { "+ Add effect..." };
+    TextButton addBtn { tr ("+ Add effect...") };
     std::vector<std::unique_ptr<Row>> rows;
-    TextButton knobsBtn { "Knobs..." }, keepBtn { "Keep..." }, shareBtn { "Share..." };
+    TextButton knobsBtn { tr ("Knobs...") }, keepBtn { tr ("Keep...") }, shareBtn { tr ("Share...") };
     std::vector<std::unique_ptr<PanelControl>> controls;
     Rectangle<int> panelBox;
     std::vector<int> lit;
@@ -2157,8 +2152,8 @@ public:
         const auto& setup = engine.getSetup();
         for (int i = 0; i < (int) setup.inputs.size(); ++i)
             if (! setup.inputs[(size_t) i].isTrack()) add (setup.inputs[(size_t) i].name, i);
-        add ("Backing track", Engine::monitorTrack);
-        if (! setup.sends.empty()) add ("Send effects", Engine::monitorEffects);
+        add (tr ("Backing track"), Engine::monitorTrack);
+        if (! setup.sends.empty()) add (tr ("Send effects"), Engine::monitorEffects);
         setSize (360, 12 + 30 * (int) rows.size());
     }
     void resized() override
@@ -2179,10 +2174,10 @@ private:
         row->name.setText (name, dontSendNotification);
         row->level.setRange (-60.0, 12.0, 0.5);
         row->level.setSliderStyle (Slider::LinearBar);
-        row->level.setTextValueSuffix (" dB");
+        row->level.setTextValueSuffix (tr (" dB"));
         row->level.setDoubleClickReturnValue (true, 0.0);
         row->level.setValue (engine.getMonitorLevel (output, source), dontSendNotification);
-        row->level.setTooltip ("How loud this is in the monitor mix; the house hears no change. All the way down is off. Double-click for 0 dB, as loud as in the house.");
+        row->level.setTooltip (tr ("How loud this is in the monitor mix; the house hears no change. All the way down is off. Double-click for 0 dB, as loud as in the house."));
         row->level.onValueChange = [this, source, s = &row->level] { engine.setMonitorLevel (output, source, (float) s->getValue()); owner.markDirty(); };
         addAndMakeVisible (row->name); addAndMakeVisible (row->level);
         rows.push_back (std::move (row));
@@ -2209,18 +2204,18 @@ public:
 
         addAndMakeVisible (addBtn);
         addAndMakeVisible (removeBtn);
-        addBtn.setTooltip ("Add an output (a pair of interface channels)");
-        removeBtn.setTooltip ("Remove this output; its inputs move to the first one");
+        addBtn.setTooltip (tr ("Add an output (a pair of interface channels)"));
+        removeBtn.setTooltip (tr ("Remove this output; its inputs move to the first one"));
         addBtn.onClick = [this]
         {
             const auto names = engine.getAudioOutputChannelNames();
             const int n = (int) engine.getSetup().outputs.size();
-            const int idx = engine.addOutput ("Output " + String (n + 1), jmin (2 * n, 62), jmin (2 * n + 1, 63));
+            const int idx = engine.addOutput (tr ("Output {n}", { { "n", String (n + 1) } }), jmin (2 * n, 62), jmin (2 * n + 1, 63));
             owner.markDirty();
             list.updateContent();
             list.selectRow (idx);
             if (engine.getAudioOutputChannelNames().size() < 2 * n + 2)
-                owner.showStatus ("Your interface has not opened those channels. Open Audio..., tick more output channels, then pick them here.");
+                owner.showStatus (tr ("Your interface has not opened those channels. Open Audio..., tick more output channels, then pick them here."));
             ignoreUnused (names);
         };
         removeBtn.onClick = [this]
@@ -2233,7 +2228,7 @@ public:
         nameEditor.onTextChange = [this] { if (int s = list.getSelectedRow(); s >= 0) { engine.setOutputName (s, nameEditor.getText()); owner.markDirty(); list.repaintRow (s); } };
 
         addAndMakeVisible (channelsBox);
-        channelsBox.setTooltip ("Which interface channels this output plays through. Only channels ticked in Audio... are offered.");
+        channelsBox.setTooltip (tr ("Which interface channels this output plays through. Only channels ticked in Audio... are offered."));
         channelsBox.onChange = [this]
         {
             const int s = list.getSelectedRow(); const int id = channelsBox.getSelectedId();
@@ -2246,21 +2241,21 @@ public:
         volume.setRange (-60.0, 12.0, 0.5);
         volume.setScrollWheelEnabled (false);
         volume.setSliderStyle (Slider::LinearBar);
-        volume.setTextValueSuffix (" dB");
+        volume.setTextValueSuffix (tr (" dB"));
         volume.setDoubleClickReturnValue (true, 0.0);
-        volume.setTooltip ("Master volume of this output, after its effects. Double-click for 0 dB.");
+        volume.setTooltip (tr ("Master volume of this output, after its effects. Double-click for 0 dB."));
         volume.onValueChange = [this] { if (int s = list.getSelectedRow(); s >= 0) { engine.setOutputGainDb (s, (float) volume.getValue()); owner.markDirty(); } };
 
         // The pedal or knob that moves this volume is taught where every pedal is: one window, one way.
         addAndMakeVisible (pedalsBtn);
-        pedalsBtn.setTooltip ("Teach a pedal or knob to move this output's volume: it shows the Controls panel's list of every pedal and button job, in the main window");
+        pedalsBtn.setTooltip (tr ("Teach a pedal or knob to move this output's volume: it shows the Controls panel's list of every pedal and button job, in the main window"));
         pedalsBtn.onClick = [this] { owner.showPedals(); };
 
         // How loud the pedal takes it at the top: 0 dB as always, or more, for a quiet room or a quiet interface.
         addAndMakeVisible (topBox);
         for (int db : { 0, 1, 2, 3, 4, 6, 9, 12 })
-            topBox.addItem ("Pedal up: " + (db == 0 ? String ("0 dB") : "+" + String (db) + " dB"), 100 + db);
-        topBox.setTooltip ("How loud this output is with its volume pedal or knob all the way up");
+            topBox.addItem (tr ("Pedal up: {db}", { { "db", (db == 0 ? String (tr ("0 dB")) : tr ("+{db} dB", { { "db", String (db) } })) } }), 100 + db);
+        topBox.setTooltip (tr ("How loud this output is with its volume pedal or knob all the way up"));
         topBox.onChange = [this]
         {
             if (int s = list.getSelectedRow(); s >= 0 && topBox.getSelectedId() >= 100) { engine.setOutputPedalTopDb (s, (float) (topBox.getSelectedId() - 100)); owner.markDirty(); }
@@ -2268,11 +2263,11 @@ public:
 
         // A monitor mix, for in-ears: it hears everything, each at a level of its own
         addAndMakeVisible (monitorToggle);
-        monitorToggle.setTooltip ("For in-ears or a wedge: this output also hears every input, the backing track and the send effects, each at its own level here, "
-                                  "whatever the house hears. A tablet can take it as its own mix. Not for the first output, which is the house's.");
+        monitorToggle.setTooltip (tr ("For in-ears or a wedge: this output also hears every input, the backing track and the send effects, each at its own level here, "
+                                  "whatever the house hears. A tablet can take it as its own mix. Not for the first output, which is the house's."));
         monitorToggle.onClick = [this] { if (int s = list.getSelectedRow(); s > 0) { engine.setOutputMonitor (s, monitorToggle.getToggleState()); owner.markDirty(); refresh(); } };
         addAndMakeVisible (mixBtn);
-        mixBtn.setTooltip ("How loud each input, the backing track and the send effects are in this monitor mix");
+        mixBtn.setTooltip (tr ("How loud each input, the backing track and the send effects are in this monitor mix"));
         mixBtn.onClick = [this]
         {
             if (int s = list.getSelectedRow(); s > 0)
@@ -2313,11 +2308,11 @@ public:
         monitorToggle.setEnabled (s > 0);
         monitorToggle.setToggleState (def.monitor && s > 0, dontSendNotification);
         mixBtn.setEnabled (def.monitor && s > 0);
-        ccLabel.setText (def.volumeCC > 0 ? "Follows CC " + String (def.volumeCC) : "No pedal or knob moves this volume yet", dontSendNotification);
+        ccLabel.setText (def.volumeCC > 0 ? tr ("Follows CC {volumeCC}", { { "volumeCC", String (def.volumeCC) } }) : tr ("No pedal or knob moves this volume yet"), dontSendNotification);
         {
             const int id = 100 + roundToInt (def.pedalTopDb);
             if (topBox.indexOfItemId (id) >= 0) topBox.setSelectedId (id, dontSendNotification);
-            else topBox.setText ("Pedal up: +" + String (def.pedalTopDb, 1) + " dB", dontSendNotification);
+            else topBox.setText (tr ("Pedal up: +{pedalTopDb} dB", { { "pedalTopDb", String (def.pedalTopDb, 1) } }), dontSendNotification);
             topBox.setVisible (def.volumeCC > 0);
         }
 
@@ -2329,7 +2324,7 @@ public:
             channelsBox.addItem (String (c + 1) + "+" + String (c + 2) + ": " + names[c] + " / " + names[c + 1], 2000 + c);
         const int want = def.right >= 0 ? 2000 + def.left : 1000 + def.left;
         if (channelsBox.indexOfItemId (want) >= 0) channelsBox.setSelectedId (want, dontSendNotification);
-        else channelsBox.setText (String (def.left + 1) + (def.right >= 0 ? "+" + String (def.right + 1) : String()) + " (not open: see Audio...)", dontSendNotification);
+        else channelsBox.setText (tr ("{channels} (not open: see Audio...)", { { "channels", String (def.left + 1) + (def.right >= 0 ? "+" + String (def.right + 1) : String()) } }), dontSendNotification);
 
         chain.rebuild (def.chain.effects, Engine::outputAddress (s), 0);
         resized();
@@ -2380,8 +2375,8 @@ public:
         g.setColour (textDim);
         int users = 0;
         for (auto& in : engine.getSetup().inputs) if (in.output == row) ++users;
-        g.drawText ("channels " + String (d.left + 1) + (d.right >= 0 ? "+" + String (d.right + 1) : String ("")) + ", "
-                    + (d.monitor && row > 0 ? String ("a monitor mix") : String (users) + (users == 1 ? " input" : " inputs")) + ", " + String (d.chain.effects.size()) + (d.chain.effects.size() == 1 ? " effect" : " effects"),
+        g.drawText (tr ("channels {channels}", { { "channels", String (d.left + 1) + (d.right >= 0 ? "+" + String (d.right + 1) : String ("")) } }) + ", "
+                    + (d.monitor && row > 0 ? tr ("a monitor mix") : trn (users, "{n} input", "{n} inputs")) + ", " + trn ((int) d.chain.effects.size(), "{n} effect", "{n} effects"),
                     8, 21, w - 12, 16, Justification::centredLeft, true);
     }
     void selectedRowsChanged (int) override { refresh(); }
@@ -2393,7 +2388,7 @@ private:
     void setupChanged() override { refresh(); }
     void outputVolumeLearned (int output, int cc) override
     {
-        owner.showStatus ("CC " + String (cc) + " now moves the volume of " + engine.getSetup().outputs[(size_t) jlimit (0, (int) engine.getSetup().outputs.size() - 1, output)].name + ".");
+        owner.showStatus (tr ("CC {cc} now moves the volume of {name}.", { { "cc", String (cc) }, { "name", engine.getSetup().outputs[(size_t) jlimit (0, (int) engine.getSetup().outputs.size() - 1, output)].name } }));
         owner.markDirty();
         refresh();
     }
@@ -2401,16 +2396,16 @@ private:
     Engine& engine;
     MainComponent& owner;
     ListBox list;
-    TextButton addBtn { "+ Add" }, removeBtn { "- Remove" };
-    Label nameLabel { {}, "Name" }, channelsLabel { {}, "Interface channels" }, volumeLabel { {}, "Master volume" },
-          ccLabel, chainLabel { {}, "MASTER EFFECTS  (on everything that lands on this output)" };
+    TextButton addBtn { tr ("+ Add") }, removeBtn { tr ("- Remove") };
+    Label nameLabel { {}, tr ("Name") }, channelsLabel { {}, tr ("Interface channels") }, volumeLabel { {}, tr ("Master volume") },
+          ccLabel, chainLabel { {}, tr ("MASTER EFFECTS  (on everything that lands on this output)") };
     TextEditor nameEditor;
     ComboBox channelsBox;
     Slider volume;
-    TextButton pedalsBtn { "Pedals..." };
+    TextButton pedalsBtn { tr ("Pedals...") };
     ComboBox topBox;
-    ToggleButton monitorToggle { "A monitor mix (in-ears): it hears every input" };
-    TextButton mixBtn { "Its mix..." };
+    ToggleButton monitorToggle { tr ("A monitor mix (in-ears): it hears every input") };
+    TextButton mixBtn { tr ("Its mix...") };
     EffectChainComponent chain;
 };
 
@@ -2424,9 +2419,9 @@ public:
     TunerComponent (Engine& e, int inputIndex) : engine (e), input (inputIndex)
     {
         addAndMakeVisible (mute);
-        mute.setButtonText ("Silence the sound while tuning");
+        mute.setButtonText (tr ("Silence the sound while tuning"));
         mute.setToggleState (engine.isTunerMuting(), dontSendNotification);
-        mute.setTooltip ("Nobody hears you tune: the input's sound is silent while this window is open");
+        mute.setTooltip (tr ("Nobody hears you tune: the input's sound is silent while this window is open"));
         mute.onClick = [this] { engine.setTuner (input, mute.getToggleState()); };
         engine.setTuner (input, mute.getToggleState());
         startTimerHz (12);
@@ -2464,10 +2459,10 @@ public:
         g.setColour (textDim);
         g.setFont (FontOptions (13.0f));
         auto words = r.removeFromTop (24);
-        g.drawText ("flat", words.removeFromLeft (60), Justification::centredLeft);
-        g.drawText ("sharp", words.removeFromRight (60), Justification::centredRight);
-        g.drawText (have ? String (roundToInt (cents) > 0 ? "+" : "") + String (roundToInt (cents)) + " cents   " + String (shown.hz, 1) + " Hz"
-                         : String ("Play one string or note"), words, Justification::centred);
+        g.drawText (tr ("flat"), words.removeFromLeft (60), Justification::centredLeft);
+        g.drawText (tr ("sharp"), words.removeFromRight (60), Justification::centredRight);
+        g.drawText (have ? tr ("{cents} cents   {hz} Hz", { { "cents", String (roundToInt (cents) > 0 ? "+" : "") + String (roundToInt (cents)) }, { "hz", String (shown.hz, 1) } })
+                         : String (tr ("Play one string or note")), words, Justification::centred);
     }
 
     void resized() override
@@ -2520,13 +2515,13 @@ public:
 
         addAndMakeVisible (addBtn);
         addAndMakeVisible (removeBtn);
-        addBtn.setTooltip ("Add a send effect: a reverb or a delay that every sound can send to");
-        removeBtn.setTooltip ("Remove this send effect; every sound forgets its level for it");
+        addBtn.setTooltip (tr ("Add a send effect: a reverb or a delay that every sound can send to"));
+        removeBtn.setTooltip (tr ("Remove this send effect; every sound forgets its level for it"));
         addBtn.onClick = [this]
         {
             const int n = (int) engine.getSetup().sends.size();
-            const int k = engine.addSend (n == 0 ? "Reverb" : n == 1 ? "Delay" : "Send " + String (n + 1));
-            if (k < 0) { owner.showStatus ("That is as many send effects as there can be (" + String (Setup::maxSends) + ")."); return; }
+            const int k = engine.addSend (n == 0 ? tr ("Reverb") : n == 1 ? tr ("Delay") : tr ("Send {n}", { { "n", String (n + 1) } }));
+            if (k < 0) { owner.showStatus (tr ("That is as many send effects as there can be ({maxSends}).", { { "maxSends", String (Setup::maxSends) } })); return; }
             owner.markDirty();
             list.updateContent();
             list.selectRow (k);
@@ -2535,7 +2530,7 @@ public:
         {
             const int sel = list.getSelectedRow();
             if (sel < 0 || sel >= (int) engine.getSetup().sends.size()) return;
-            confirm ("Remove send effect", "Remove \"" + engine.getSetup().sends[(size_t) sel].name + "\"?\n\nEvery sound forgets how much it sent there. There is no undo.", "Remove",
+            confirm (tr ("Remove send effect"), tr ("Remove \"{name}\"?\n\nEvery sound forgets how much it sent there. There is no undo.", { { "name", engine.getSetup().sends[(size_t) sel].name } }), tr ("Remove"),
                      [this, sel] { engine.removeSend (sel); if (sel < (int) effectsSeen.size()) effectsSeen.erase (effectsSeen.begin() + sel); owner.markDirty(); list.updateContent(); list.selectRow (jmax (0, sel - 1)); refresh(); });
         };
 
@@ -2543,16 +2538,16 @@ public:
         nameEditor.onTextChange = [this] { if (int s = list.getSelectedRow(); s >= 0) { engine.setSendName (s, nameEditor.getText()); owner.markDirty(); list.repaintRow (s); } };
 
         addAndMakeVisible (outputBox);
-        outputBox.setTooltip ("Which output what comes back from this effect plays on, ahead of that output's master effects");
+        outputBox.setTooltip (tr ("Which output what comes back from this effect plays on, ahead of that output's master effects"));
         outputBox.onChange = [this] { if (int s = list.getSelectedRow(); s >= 0 && outputBox.getSelectedId() > 0) { engine.setSendOutput (s, outputBox.getSelectedId() - 1); owner.markDirty(); } };
 
         addAndMakeVisible (level);
         level.setRange (-60.0, 12.0, 0.5);
         level.setScrollWheelEnabled (false);
         level.setSliderStyle (Slider::LinearBar);
-        level.setTextValueSuffix (" dB");
+        level.setTextValueSuffix (tr (" dB"));
         level.setDoubleClickReturnValue (true, 0.0);
-        level.setTooltip ("How loud what comes back from this effect is, for every sound. Double-click for 0 dB.");
+        level.setTooltip (tr ("How loud what comes back from this effect is, for every sound. Double-click for 0 dB."));
         level.onValueChange = [this] { if (int s = list.getSelectedRow(); s >= 0) { engine.setSendReturnDb (s, (float) level.getValue()); owner.markDirty(); } };
 
         for (auto* l : { &nameLabel, &outputLabel, &levelLabel, &about })
@@ -2562,8 +2557,8 @@ public:
             l->setFont (FontOptions (12.0f));
         }
         about.setJustificationType (Justification::topLeft);
-        about.setText ("Each sound sends to it at its own level: under the sound's effects, SENDS. The plugin loads once, "
-                       "so changing sounds loads nothing and the reverb's tail rings on.", dontSendNotification);
+        about.setText (tr ("Each sound sends to it at its own level: under the sound's effects, SENDS. The plugin loads once, "
+                       "so changing sounds loads nothing and the reverb's tail rings on."), dontSendNotification);
         addAndMakeVisible (chainLabel);
         chainLabel.setFont (FontOptions (13.0f, Font::bold));
         chainLabel.setColour (Label::textColourId, perf::theme::heading);
@@ -2594,7 +2589,7 @@ public:
         {
             nameEditor.setText ({}, dontSendNotification);
             outputBox.clear (dontSendNotification);
-            chainLabel.setText ("No send effects yet: + Add makes one.", dontSendNotification);
+            chainLabel.setText (tr ("No send effects yet: + Add makes one."), dontSendNotification);
             return;
         }
         const auto& def = all[(size_t) s];
@@ -2604,7 +2599,7 @@ public:
         for (int o = 0; o < (int) engine.getSetup().outputs.size(); ++o)
             outputBox.addItem (engine.getSetup().outputs[(size_t) o].name, o + 1);
         outputBox.setSelectedId (def.output + 1, dontSendNotification);
-        chainLabel.setText ("EFFECTS ON THE SEND  (put the reverb or delay here; StageRig sets it all wet where it can)", dontSendNotification);
+        chainLabel.setText (tr ("EFFECTS ON THE SEND  (put the reverb or delay here; StageRig sets it all wet where it can)"), dontSendNotification);
         chain.rebuild (def.chain.effects, Engine::sendAddress (s), 0);
         resized();
     }
@@ -2647,8 +2642,8 @@ public:
         int users = 0;
         for (auto& in : engine.getSetup().inputs)
             for (auto& pd : in.programs) if (pd.sendLevel (row).isUsed()) ++users;
-        g.drawText (String (d.chain.effects.size()) + (d.chain.effects.size() == 1 ? " effect, " : " effects, ")
-                    + String (users) + (users == 1 ? " sound sends here" : " sounds send here"), 8, 21, w - 12, 16, Justification::centredLeft, true);
+        g.drawText (trn ((int) d.chain.effects.size(), "{n} effect", "{n} effects") + ", "
+                    + trn (users, "{n} sound sends here", "{n} sounds send here"), 8, 21, w - 12, 16, Justification::centredLeft, true);
     }
     void selectedRowsChanged (int) override { refresh(); }
 
@@ -2690,8 +2685,8 @@ private:
     Engine& engine;
     MainComponent& owner;
     ListBox list;
-    TextButton addBtn { "+ Add" }, removeBtn { "- Remove" };
-    Label nameLabel { {}, "Name" }, outputLabel { {}, "Plays on" }, levelLabel { {}, "Return level" }, about, chainLabel;
+    TextButton addBtn { tr ("+ Add") }, removeBtn { tr ("- Remove") };
+    Label nameLabel { {}, tr ("Name") }, outputLabel { {}, tr ("Plays on") }, levelLabel { {}, tr ("Return level") }, about, chainLabel;
     TextEditor nameEditor;
     ComboBox outputBox;
     Slider level;
@@ -2709,7 +2704,7 @@ public:
         SlotRow (SlotsPanel& p, int idx) : panel (p), index (idx), midiChain (p.engine, p.owner, ProgramDef::midiChainOf (idx)), chain (p.engine, p.owner, idx)
         {
             addAndMakeVisible (enabled);
-            enabled.setTooltip ("On. Off silences this instrument but keeps it loaded");
+            enabled.setTooltip (tr ("On. Off silences this instrument but keeps it loaded"));
             addAndMakeVisible (icon);
             addAndMakeVisible (name);
             // A click on the row itself (its name, its icon, the space between) plays this instrument on the on-screen keyboard.
@@ -2726,18 +2721,18 @@ public:
             addAndMakeVisible (velRange);
             addAndMakeVisible (velCurve);
             addAndMakeVisible (curveBtn);
-            curveBtn.setTooltip ("Draw the velocity curve by points, or type them (0,0;60,60;100,85;127,100), or paste two columns from a spreadsheet");
+            curveBtn.setTooltip (tr ("Draw the velocity curve by points, or type them (0,0;60,60;100,85;127,100), or paste two columns from a spreadsheet"));
             addChildComponent (outputBox);
             addChildComponent (outputCap);
             addChildComponent (noAudioNote);
             noAudioNote.setColour (Label::textColourId, textDim);
             noAudioNote.setFont (FontOptions (12.5f, Font::italic));
             noAudioNote.setMinimumHorizontalScale (0.8f);
-            noAudioNote.setText ("Its sound goes from the device to your mixer. To bring it in here for effects, level and pan: "
-                                 "Device... > Audio comes back on.", dontSendNotification);
-            outputBox.setTooltip ("Which output this instrument plays on. Normally its keyboard's. One of its own takes it there "
+            noAudioNote.setText (tr ("Its sound goes from the device to your mixer. To bring it in here for effects, level and pan: "
+                                 "Device... > Audio comes back on."), dontSendNotification);
+            outputBox.setTooltip (tr ("Which output this instrument plays on. Normally its keyboard's. One of its own takes it there "
                                   "straight after its own effects, level and pan, past the sound's and the keyboard's effects (its sends still reach the send effects): "
-                                  "the piano on 1-2 and the organ on 3-4 from one keyboard, for the desk to balance.");
+                                  "the piano on 1-2 and the organ on 3-4 from one keyboard, for the desk to balance."));
             for (auto* c : { &gainCap, &transposeCap, &keysCap, &chCap, &inChCap, &panCap, &velCap, &curveCap, &outputCap })
             {
                 addAndMakeVisible (c);
@@ -2746,28 +2741,28 @@ public:
                 c->setJustificationType (Justification::bottomLeft);
                 c->setBorderSize ({ 0, 3, 0, 0 });
             }
-            gainCap.setText ("LEVEL", dontSendNotification);
-            transposeCap.setText ("TRANSPOSE", dontSendNotification);
-            chCap.setText ("TO CHANNEL", dontSendNotification);
-            inChCap.setText ("FROM CHANNEL", dontSendNotification);
-            panCap.setText ("PAN", dontSendNotification);
-            curveCap.setText ("VELOCITY CURVE", dontSendNotification);
-            outputCap.setText ("TO OUTPUT", dontSendNotification);
+            gainCap.setText (tr ("LEVEL"), dontSendNotification);
+            transposeCap.setText (tr ("TRANSPOSE"), dontSendNotification);
+            chCap.setText (tr ("TO CHANNEL"), dontSendNotification);
+            inChCap.setText (tr ("FROM CHANNEL"), dontSendNotification);
+            panCap.setText (tr ("PAN"), dontSendNotification);
+            curveCap.setText (tr ("VELOCITY CURVE"), dontSendNotification);
+            outputCap.setText (tr ("TO OUTPUT"), dontSendNotification);
 
             pan.setRange (-1.0, 1.0, 0.01);
             pan.setScrollWheelEnabled (false);
             pan.setSliderStyle (Slider::LinearBar);
-            pan.textFromValueFunction = [] (double v) { const int n = (int) std::lround (std::abs (v) * 100.0); return n == 0 ? String ("centre") : (v < 0 ? "L " : "R ") + String (n); };
+            pan.textFromValueFunction = [] (double v) { const int n = (int) std::lround (std::abs (v) * 100.0); return n == 0 ? String (tr ("centre")) : (v < 0 ? "L " : "R ") + String (n); };
             pan.valueFromTextFunction = [] (const String& t) { const double n = t.retainCharacters ("0123456789").getDoubleValue() / 100.0; return t.containsIgnoreCase ("L") ? -n : (t.containsIgnoreCase ("R") ? n : 0.0); };
             pan.setDoubleClickReturnValue (true, 0.0);
             pan.updateText();     // the bar's text box was filled before the formatter existed
-            pan.setTooltip ("Where this instrument sits left to right. Double-click for centre.");
+            pan.setTooltip (tr ("Where this instrument sits left to right. Double-click for centre."));
 
             velRange.setRange (1, 127, 1);
             velRange.setScrollWheelEnabled (false);
             velRange.setMinAndMaxValues (1, 127, dontSendNotification);
             velRange.setPopupDisplayEnabled (true, false, this);
-            velRange.setTooltip ("Only notes played within this velocity range reach this instrument. Two instruments whose ranges meet switch sounds by how hard you play.");
+            velRange.setTooltip (tr ("Only notes played within this velocity range reach this instrument. Two instruments whose ranges meet switch sounds by how hard you play."));
 
             velCurve.setRange (-1.0, 1.0, 0.05);
             velCurve.setScrollWheelEnabled (false);
@@ -2776,23 +2771,23 @@ public:
             {
                 // With a drawn curve the middle is that curve, not linear, and a bend is on top of it.
                 const int n = (int) std::lround (std::abs (v) * 100.0);
-                const String bend = v > 0 ? "+" + String (n) + " % louder" : String (n) + " % softer";
-                if (curveDrawn) return n == 0 ? String ("drawn curve") : "drawn curve, " + bend;
-                return n == 0 ? String ("linear") : bend;
+                const String bend = v > 0 ? tr ("+{n} % louder", { { "n", String (n) } }) : tr ("{n} % softer", { { "n", String (n) } });
+                if (curveDrawn) return n == 0 ? tr ("drawn curve") : tr ("drawn curve, {bend}", { { "bend", bend } });
+                return n == 0 ? tr ("linear") : bend;
             };
-            velCurve.valueFromTextFunction = [] (const String& t) { const double n = (t.containsChar (',') ? t.fromFirstOccurrenceOf (",", false, false) : t).retainCharacters ("0123456789").getDoubleValue() / 100.0; return t.containsIgnoreCase ("soft") || t.startsWith ("-") ? -n : n; };
+            velCurve.valueFromTextFunction = [] (const String& t) { const double n = (t.containsChar (',') ? t.fromFirstOccurrenceOf (",", false, false) : t).retainCharacters ("0123456789").getDoubleValue() / 100.0; return t.containsIgnoreCase ("soft") || t.containsIgnoreCase (tr ("{n} % softer").fromLastOccurrenceOf ("%", false, false).trim()) || t.startsWith ("-") ? -n : n; };
             velCurve.setDoubleClickReturnValue (true, 0.0);
             velCurve.updateText();     // the bar's text box was filled before the formatter existed
-            velCurve.setTooltip ("Reshapes incoming velocities: louder makes soft playing come out stronger (for a stiff keyboard or a quiet library), softer does the opposite. Double-click for linear.");
+            velCurve.setTooltip (tr ("Reshapes incoming velocities: louder makes soft playing come out stronger (for a stiff keyboard or a quiet library), softer does the opposite. Double-click for linear."));
             addAndMakeVisible (guiBtn);
             addAndMakeVisible (knobsBtn);
-            knobsBtn.setTooltip ("What the keyboard's eight knobs turn on this plugin, the same on any keyboard and in every sound with it");
+            knobsBtn.setTooltip (tr ("What the keyboard's eight knobs turn on this plugin, the same on any keyboard and in every sound with it"));
             knobsBtn.onClick = [this] { panel.owner.showKnobsFor (index); };
             addChildComponent (soundsBtn);
-            soundsBtn.setTooltip ("This plugin's presets: try them while you play, and keep one in this sound");
+            soundsBtn.setTooltip (tr ("This plugin's presets: try them while you play, and keep one in this sound"));
             soundsBtn.onClick = [this] { panel.owner.showSoundsFor (index); };
             addAndMakeVisible (removeBtn);
-            removeBtn.setTooltip ("Remove this instrument from the sound");
+            removeBtn.setTooltip (tr ("Remove this instrument from the sound"));
             addAndMakeVisible (midiChain);
             addAndMakeVisible (chain);
 
@@ -2802,32 +2797,32 @@ public:
             gain.setRange (-60.0, 12.0, 0.1);
             gain.setScrollWheelEnabled (false);
             gain.setSliderStyle (Slider::LinearBar);
-            gain.setTextValueSuffix (" dB");
+            gain.setTextValueSuffix (tr (" dB"));
             gain.setDoubleClickReturnValue (true, 0.0);
-            gain.setTooltip ("Level of this instrument, after its effects. Drag, or double-click for 0 dB.");
+            gain.setTooltip (tr ("Level of this instrument, after its effects. Drag, or double-click for 0 dB."));
 
             transpose.setRange (-36, 36, 1);
             transpose.setScrollWheelEnabled (false);     // every bar: the wheel scrolls the list, and never moves a value by accident
             transpose.setSliderStyle (Slider::LinearBar);
-            transpose.textFromValueFunction = [] (double v) { const int st = (int) v; return (st > 0 ? "+" : "") + String (st) + " st"; };
+            transpose.textFromValueFunction = [] (double v) { const int st = (int) v; return tr ("{st}{st2} st", { { "st", (st > 0 ? "+" : "") }, { "st2", String (st) } }); };
             transpose.valueFromTextFunction = [] (const String& t) { return (double) t.retainCharacters ("-0123456789").getIntValue(); };
             transpose.setDoubleClickReturnValue (true, 0.0);
             transpose.updateText();     // the bar's text box was filled before the formatter existed
-            transpose.setTooltip ("Shift incoming notes by this many semitones (+12 = one octave up). Double-click for none.");
+            transpose.setTooltip (tr ("Shift incoming notes by this many semitones (+12 = one octave up). Double-click for none."));
 
             keyRange.setRange (0, 127, 1);
             keyRange.setScrollWheelEnabled (false);
             keyRange.setMinAndMaxValues (0, 127, dontSendNotification);
             keyRange.textFromValueFunction = [] (double v) { return noteName ((int) v); };
             keyRange.setPopupDisplayEnabled (true, false, this);
-            keyRange.setTooltip ("Which keys reach this instrument. Drag the two handles to make a split: notes outside the range do not play it.");
+            keyRange.setTooltip (tr ("Which keys reach this instrument. Drag the two handles to make a split: notes outside the range do not play it."));
 
-            outCh.addItem ("Same channel", 1);
-            for (int c = 1; c <= 16; ++c) outCh.addItem ("Channel " + String (c), c + 1);
-            inCh.setTooltip ("Which MIDI channels this instrument takes notes from. Normally all of them. Pick channels when one keyboard "
-                             "sends its zones on different channels, or to give each part of a MIDI file its own sound.");
-            outCh.setTooltip ("Which MIDI channel the instrument itself is on. Normally the same channel the notes came in on. "
-                              "Set one for a hardware synth, or a multitimbral plugin like Kontakt with a sound per channel.");
+            outCh.addItem (tr ("Same channel"), 1);
+            for (int c = 1; c <= 16; ++c) outCh.addItem (tr ("Channel {c}", { { "c", String (c) } }), c + 1);
+            inCh.setTooltip (tr ("Which MIDI channels this instrument takes notes from. Normally all of them. Pick channels when one keyboard "
+                             "sends its zones on different channels, or to give each part of a MIDI file its own sound."));
+            outCh.setTooltip (tr ("Which MIDI channel the instrument itself is on. Normally the same channel the notes came in on. "
+                              "Set one for a hardware synth, or a multitimbral plugin like Kontakt with a sound per channel."));
 
             auto& e = panel.engine;
             auto& o = panel.owner;
@@ -2870,18 +2865,17 @@ public:
                        (the instruments on its channels) would go with it. */
                     const int k = slotDef.sharedIndex;
                     const auto name = slotDef.sharedName;
-                    confirm ("Remove instrument", "Remove " + name + " (shared) from this sound?\n\nThe other sounds that play it keep it.", "Remove",
+                    confirm (tr ("Remove instrument"), tr ("Remove {name} (shared) from this sound?\n\nThe other sounds that play it keep it.", { { "name", name } }), tr ("Remove"),
                              [&e, &o, in, p, s, k, name]
                              {
                                  e.removeSlot (in, p, s);
                                  if (k < 0 || e.getSetup().sharedUses (k) > 0) return;
-                                 confirm ("Remove shared instrument", "No sound plays " + name + " now.\n\nRemove it too? Everything set up in its window goes with it. "
-                                                                     "Keep it, and it stays under + Add instrument... > Shared instrument for next time.", "Remove it",
+                                 confirm (tr ("Remove shared instrument"), tr ("No sound plays {name} now.\n\nRemove it too? Everything set up in its window goes with it. Keep it, and it stays under + Add instrument... > Shared instrument for next time.", { { "name", name } }), tr ("Remove it"),
                                           [&e, &o, k] { e.removeSharedInstrument (k); o.markDirty(); });
                              });
                     return;
                 }
-                confirm ("Remove instrument", "Remove " + slotDef.displayName() + " from this sound?\n\nIts settings and effects go with it. There is no undo.", "Remove",
+                confirm (tr ("Remove instrument"), tr ("Remove {displayName} from this sound?\n\nIts settings and effects go with it. There is no undo.", { { "displayName", slotDef.displayName() } }), tr ("Remove"),
                          [&e, in, p, s] { e.removeSlot (in, p, s); });
             };
         }
@@ -2912,52 +2906,52 @@ public:
             icon.setAlpha (def.enabled ? 1.0f : 0.45f);
             if (external)
             {
-                String what = def.midiOutName + "  [MIDI device";
-                if (def.patch >= 0) what << ", patch " << (def.patch + 1);
-                what << (def.returnLeft >= 0 ? ", audio in " + String (def.returnLeft + 1) + (def.returnRight >= 0 ? "+" + String (def.returnRight + 1) : String()) : String()) << "]";
+                String what = tr ("{midiOutName}  [MIDI device", { { "midiOutName", def.midiOutName } });
+                if (def.patch >= 0) what << tr (", patch ") << (def.patch + 1);
+                what << (def.returnLeft >= 0 ? tr (", audio in {returnLeft}{returnRight}", { { "returnLeft", String (def.returnLeft + 1) }, { "returnRight", (def.returnRight >= 0 ? "+" + String (def.returnRight + 1) : String()) } }) : String()) << "]";
                 name.setText (what, dontSendNotification);
                 name.setColour (Label::textColourId, loaded ? Colours::white : Colours::orangered);
-                name.setTooltip (loaded ? "A MIDI device (hardware synth, module, lights) played through this MIDI port" : error);
+                name.setTooltip (loaded ? tr ("A MIDI device (hardware synth, module, lights) played through this MIDI port") : error);
             }
             else if (gm)
             {
-                name.setText ("General MIDI player: " + gmSoundName (def)
+                name.setText (tr ("General MIDI player: {sound}", { { "sound", gmSoundName (def) } })
                                   + (def.gmSoundfont.isNotEmpty() ? "  [" + File (def.gmSoundfont).getFileNameWithoutExtension() + "]" : String())
-                                  + (loading ? "   loading..." : String()), dontSendNotification);
+                                  + (loading ? "   " + tr ("loading...") : String()), dontSendNotification);
                 name.setColour (Label::textColourId, error.isNotEmpty() ? Colours::orangered : (loading ? textDim : Colours::white));
-                name.setTooltip (error.isNotEmpty() ? error : "The built-in General MIDI player: the standard 128 sounds and drum kits. Presets... picks the one this plays; "
-                                                             "\"As the notes say\" lets the program changes in the notes choose, which is how a MIDI file's parts work (each part's sound is then set in the song's window (Parts and backing track...)).");
+                name.setTooltip (error.isNotEmpty() ? error : tr ("The built-in General MIDI player: the standard 128 sounds and drum kits. Presets... picks the one this plays; "
+                                                             "\"As the notes say\" lets the program changes in the notes choose, which is how a MIDI file's parts work (each part's sound is then set in the song's window (Parts and backing track...))."));
             }
             else if (shared)
             {
                 const int uses = def.sharedIndex >= 0 ? panel.engine.getSetup().sharedUses (def.sharedIndex) : 0;
-                name.setText (def.sharedName + "  [shared, channel " + String (jmax (1, def.outChannel)) + "]" + (loading ? "   loading..." : String()), dontSendNotification);
+                name.setText (tr ("{name}  [shared, channel {channel}]", { { "name", def.sharedName }, { "channel", String (jmax (1, def.outChannel)) } }) + (loading ? "   " + tr ("loading...") : String()), dontSendNotification);
                 name.setColour (Label::textColourId, error.isNotEmpty() ? Colours::orangered : (loading ? textDim : Colours::white));
                 name.setTooltip (error.isNotEmpty() ? error
-                                 : "One " + (sharedSlot != nullptr ? sharedSlot->plugin.name : String ("plugin")) + " for the whole setup: this sound plays it on channel "
-                                   + String (jmax (1, def.outChannel)) + ", and " + (uses > 1 ? String (uses - 1) + " other instrument row" + (uses > 2 ? "s play" : " plays") + " it too"
-                                                                                               : String ("no other sound plays it yet"))
-                                   + ". It is loaded once, so changing sounds loads nothing. Window opens it: what is on each channel is set there.");
+                                 : tr ("One {name} for the whole setup: this sound plays it on channel {channel}, and {others}. "
+                                       "It is loaded once, so changing sounds loads nothing. Window opens it: what is on each channel is set there.",
+                                       { { "name", sharedSlot != nullptr ? sharedSlot->plugin.name : tr ("plugin") }, { "channel", String (jmax (1, def.outChannel)) },
+                                         { "others", uses > 1 ? trn (uses - 1, "{n} other instrument row plays it too", "{n} other instrument rows play it too") : tr ("no other sound plays it yet") } }));
             }
             else if (inputSlot)
             {
-                name.setText (def.targetProgram >= 0 ? def.targetInputName + ": " + def.targetProgramName + "  [that keyboard's sound " + String (def.targetProgram).paddedLeft ('0', 3) + "]"
-                                                     : def.targetInputName + "'s sounds  [whatever that keyboard is playing]", dontSendNotification);
+                name.setText (def.targetProgram >= 0 ? tr ("{targetInputName}: {targetProgramName}  [that keyboard's sound {paddedLeft}]", { { "targetInputName", def.targetInputName }, { "targetProgramName", def.targetProgramName }, { "paddedLeft", String (def.targetProgram).paddedLeft ('0', 3) } })
+                                                     : tr ("{targetInputName}'s sounds  [whatever that keyboard is playing]", { { "targetInputName", def.targetInputName } }), dontSendNotification);
                 name.setColour (Label::textColourId, error.isNotEmpty() ? Colours::orangered : Colours::white);
-                name.setTooltip (error.isNotEmpty() ? error : def.targetProgram >= 0 ? "The notes this gets are played by that sound of that keyboard, whatever the keyboard itself is on: a layer from another keyboard, or a MIDI file part."
-                                                                                      : "The notes this gets are played by whatever that keyboard is playing right now: a layer from another keyboard, or a MIDI file part.");
+                name.setTooltip (error.isNotEmpty() ? error : def.targetProgram >= 0 ? tr ("The notes this gets are played by that sound of that keyboard, whatever the keyboard itself is on: a layer from another keyboard, or a MIDI file part.")
+                                                                                      : tr ("The notes this gets are played by whatever that keyboard is playing right now: a layer from another keyboard, or a MIDI file part."));
             }
             else
             {
                 name.setText (def.plugin.name + (def.soundName.isNotEmpty() ? ": " + def.soundName : String())
-                              + "  [" + def.plugin.pluginFormatName + "]" + (loading ? "   loading..." : String()), dontSendNotification);
+                              + "  [" + def.plugin.pluginFormatName + "]" + (loading ? "   " + tr ("loading...") : String()), dontSendNotification);
                 name.setColour (Label::textColourId, error.isNotEmpty() ? Colours::orangered : (loading ? textDim : Colours::white));
-                name.setTooltip (error.isNotEmpty() ? error : "File: " + def.plugin.fileOrIdentifier);
+                name.setTooltip (error.isNotEmpty() ? error : tr ("File: {fileOrIdentifier}", { { "fileOrIdentifier", def.plugin.fileOrIdentifier } }));
             }
             gain.setValue (def.gainDb, dontSendNotification);
-            const String matched = def.matchDb == 0.0f ? String ("as it comes") : "turned " + String (def.matchDb > 0.0f ? "up " : "down ") + String (std::abs (def.matchDb), 1) + " dB";
+            const String matched = def.matchDb == 0.0f ? tr ("as it comes") : tr (def.matchDb > 0.0f ? "turned up {db} dB" : "turned down {db} dB", { { "db", String (std::abs (def.matchDb), 1) } });
             matchBtn.setColour (TextButton::buttonColourId, def.matchDb != 0.0f ? accentDim : bgRaised);
-            matchBtn.setTooltip ("Brings this instrument to the same loudness as your other sounds, whatever its level here says: click, then play for a few seconds. Now: " + matched + ".");
+            matchBtn.setTooltip (tr ("Brings this instrument to the same loudness as your other sounds, whatever its level here says: click, then play for a few seconds. Now: {matched}.", { { "matched", matched } }));
             transpose.setValue (def.transpose, dontSendNotification);
             keyRange.setMinAndMaxValues (def.lowKey, def.highKey, dontSendNotification);
             updateKeyCaption();
@@ -2980,9 +2974,9 @@ public:
                     const auto channels = [] (const OutputDef& od) { return String (od.left + 1) + (od.right >= 0 ? "+" + String (od.right + 1) : String()); };
                     const int kb = inputIndex >= 0 && inputIndex < (int) setup.inputs.size() ? setup.inputs[(size_t) inputIndex].output : 0;
                     if (kb >= 0 && kb < (int) setup.outputs.size())
-                        outputBox.addItem ("The keyboard's: " + setup.outputs[(size_t) kb].name + "  (" + channels (setup.outputs[(size_t) kb]) + ")", 1);
+                        outputBox.addItem (tr ("The keyboard's: {name}  ({kb})", { { "name", setup.outputs[(size_t) kb].name }, { "kb", channels (setup.outputs[(size_t) kb]) } }), 1);
                     else
-                        outputBox.addItem ("The keyboard's", 1);
+                        outputBox.addItem (tr ("The keyboard's"), 1);
                     outputBox.addSeparator();
                     for (int k = 0; k < (int) setup.outputs.size(); ++k)
                         outputBox.addItem (setup.outputs[(size_t) k].name + "  (" + channels (setup.outputs[(size_t) k]) + ")", k + 2);
@@ -3003,16 +2997,16 @@ public:
             slotDef = def;
             if (external)
             {
-                guiBtn.setButtonText ("Device...");
-                guiBtn.setTooltip ("MIDI port, patch recall and audio return");
+                guiBtn.setButtonText (tr ("Device..."));
+                guiBtn.setTooltip (tr ("MIDI port, patch recall and audio return"));
                 guiBtn.setEnabled (true);
                 guiBtn.setColour (TextButton::buttonColourId, getLookAndFeel().findColour (TextButton::buttonColourId));
             }
             else if (gm)
             {
                 // Running, its button picks the sound; not running, it retries the soundfont.
-                guiBtn.setButtonText (loading ? "Loading" : loaded ? "Presets..." : "Retry");
-                guiBtn.setTooltip (loaded ? "Pick the General MIDI sound this plays" : "The player stopped: load it again");
+                guiBtn.setButtonText (loading ? tr ("Loading") : loaded ? tr ("Presets...") : tr ("Retry"));
+                guiBtn.setTooltip (loaded ? tr ("Pick the General MIDI sound this plays") : tr ("The player stopped: load it again"));
                 guiBtn.setEnabled (! loading);
                 guiBtn.setVisible (true);
                 guiBtn.setColour (TextButton::buttonColourId, loaded || loading ? getLookAndFeel().findColour (TextButton::buttonColourId) : Colours::darkred);
@@ -3021,16 +3015,16 @@ public:
                 guiBtn.setVisible (false);
             else if (shared)
             {
-                guiBtn.setButtonText (loading ? "Loading" : loaded ? "Window" : "Reload");
-                guiBtn.setTooltip (loaded ? "Open the shared instrument's window: the same one every sound that plays it opens" : "It stopped: load it again");
+                guiBtn.setButtonText (loading ? tr ("Loading") : loaded ? tr ("Window") : tr ("Reload"));
+                guiBtn.setTooltip (loaded ? tr ("Open the shared instrument's window: the same one every sound that plays it opens") : tr ("It stopped: load it again"));
                 guiBtn.setEnabled (! loading && sharedSlot != nullptr);
                 guiBtn.setColour (TextButton::buttonColourId, loaded || loading ? getLookAndFeel().findColour (TextButton::buttonColourId) : Colours::darkred);
             }
             /* A shared instrument's level, pan and effects are its own, the
                same in every sound: set in its window, per channel. */
             for (auto* c : std::initializer_list<Component*> { &gain, &pan, &gainCap, &panCap }) c->setEnabled (! shared);
-            gain.setTooltip (shared ? "A shared instrument's level is set in its own window, for each channel" : "Level of this instrument, after its effects. Drag, or double-click for 0 dB.");
-            pan.setTooltip (shared ? "A shared instrument's pan is set in its own window, for each channel" : "Where this instrument sits left to right. Double-click for centre.");
+            gain.setTooltip (shared ? tr ("A shared instrument's level is set in its own window, for each channel") : tr ("Level of this instrument, after its effects. Drag, or double-click for 0 dB."));
+            pan.setTooltip (shared ? tr ("A shared instrument's pan is set in its own window, for each channel") : tr ("Where this instrument sits left to right. Double-click for centre."));
             outCh.setItemEnabled (1, ! shared);         // a shared instrument is always played on a channel of its own
             /* A MIDI device's sound is StageRig's only once it comes back on interface inputs:
                till then level, pan and effects would do nothing, so they are not shown. */
@@ -3049,14 +3043,14 @@ public:
             soundsBtn.setVisible (def.isPlugin() && loaded);
             if (def.isPlugin())
             {
-                guiBtn.setButtonText (loading ? "Loading" : loaded ? "Window" : "Reload");
-                guiBtn.setTooltip (loaded ? "Open the plugin's own window" : "The plugin stopped: load it again");
+                guiBtn.setButtonText (loading ? tr ("Loading") : loaded ? tr ("Window") : tr ("Reload"));
+                guiBtn.setTooltip (loaded ? tr ("Open the plugin's own window") : tr ("The plugin stopped: load it again"));
                 guiBtn.setEnabled (! loading);
                 // A sampled instrument its maker gave no controls has no window to open.
                 if (auto* running = panel.engine.getPlugin (inputIndex, program, index); loaded && running != nullptr && ! running->hasEditor())
                 {
                     guiBtn.setEnabled (false);
-                    guiBtn.setTooltip ("This instrument has no window of its own");
+                    guiBtn.setTooltip (tr ("This instrument has no window of its own"));
                 }
                 guiBtn.setColour (TextButton::buttonColourId, loaded || loading ? getLookAndFeel().findColour (TextButton::buttonColourId) : Colours::darkred);
             }
@@ -3072,13 +3066,13 @@ public:
         void updateVelCaption()
         {
             const int lo = (int) velRange.getMinValue(), hi = (int) velRange.getMaxValue();
-            velCap.setText ("VELOCITY   " + (lo <= 1 && hi >= 127 ? String ("all") : String (lo) + " to " + String (hi)), dontSendNotification);
+            velCap.setText (tr ("VELOCITY") + "   " + (lo <= 1 && hi >= 127 ? tr ("all") : tr ("{low} to {high}", { { "low", String (lo) }, { "high", String (hi) } })), dontSendNotification);
         }
 
         void updateKeyCaption()
         {
             const int lo = (int) keyRange.getMinValue(), hi = (int) keyRange.getMaxValue();
-            keysCap.setText ("KEY RANGE   " + (lo == 0 && hi == 127 ? String ("all keys") : noteName (lo) + " to " + noteName (hi)), dontSendNotification);
+            keysCap.setText (tr ("KEY RANGE") + "   " + (lo == 0 && hi == 127 ? tr ("all keys") : tr ("{low} to {high}", { { "low", noteName (lo) }, { "high", noteName (hi) } })), dontSendNotification);
         }
 
         void paint (Graphics& g) override
@@ -3164,9 +3158,9 @@ public:
             const int in = o.getSelectedInput(), prog = o.getEditedProgram();
             if (slotDef.matchDb == 0.0f || panel.engine.levelMatch().input >= 0) { o.matchLevel (in, prog, index); return; }
             PopupMenu m;
-            m.addSectionHeader ("Turned " + String (slotDef.matchDb > 0.0f ? "up " : "down ") + String (std::abs (slotDef.matchDb), 1) + " dB to match your other sounds");
-            m.addItem (1, "Match it again  (play for a few seconds)");
-            m.addItem (2, "Leave it as it comes");
+            m.addSectionHeader (tr (slotDef.matchDb > 0.0f ? "Turned up {db} dB to match your other sounds" : "Turned down {db} dB to match your other sounds", { { "db", String (std::abs (slotDef.matchDb), 1) } }));
+            m.addItem (1, tr ("Match it again  (play for a few seconds)"));
+            m.addItem (2, tr ("Leave it as it comes"));
             m.showMenuAsync (PopupMenu::Options().withTargetComponent (matchBtn), [self = SafePointer<SlotRow> (this), &o, in, prog, index = index] (int r)
             {
                 if (self == nullptr || r == 0) return;
@@ -3183,23 +3177,23 @@ public:
             const bool drawn = ! d.velocityPoints.empty();
             if (drawn != curveDrawn) { curveDrawn = drawn; velCurve.updateText(); }
             velCurve.setValue (d.velocityCurve, dontSendNotification);      // a first drawing takes in the bar's bend
-            curveBtn.setButtonText (drawn ? "Drawn" : "Draw...");
+            curveBtn.setButtonText (drawn ? tr ("Drawn") : tr ("Draw..."));
             curveBtn.setColour (TextButton::buttonColourId, drawn ? accentDim : bgRaised);
-            velCurve.setTooltip (String (drawn ? "Bends the drawn curve (" + SlotDef::velocityPointsText (d.velocityPoints) + ") softer or harder, for a quick change. "
-                                               : "Reshapes incoming velocities: louder makes soft playing come out stronger (for a stiff keyboard or a quiet library), softer does the opposite. ")
-                                 + (drawn ? "Double-click for the drawn curve unbent." : "Double-click for linear."));
+            velCurve.setTooltip ((drawn ? tr ("Bends the drawn curve ({points}) softer or harder, for a quick change.", { { "points", SlotDef::velocityPointsText (d.velocityPoints) } })
+                                               : tr ("Reshapes incoming velocities: louder makes soft playing come out stronger (for a stiff keyboard or a quiet library), softer does the opposite."))
+                                 + " " + (drawn ? tr ("Double-click for the drawn curve unbent.") : tr ("Double-click for linear.")));
         }
 
         /** Which channels this instrument plays: all, or any set of them. */
         void showListensToMenu()
         {
             PopupMenu m;
-            m.addItem (1, "All channels", true, slotDef.hearsAll());
+            m.addItem (1, tr ("All channels"), true, slotDef.hearsAll());
             m.addSeparator();
             for (int c = 1; c <= 16; ++c)
-                m.addItem (1 + c, "Channel " + String (c), true, ! slotDef.hearsAll() && slotDef.hears (c));
+                m.addItem (1 + c, tr ("Channel {c}", { { "c", String (c) } }), true, ! slotDef.hearsAll() && slotDef.hears (c));
             m.addSeparator();
-            m.addItem (100, "Held by the sustain pedal", true, slotDef.hearsPedal);
+            m.addItem (100, tr ("Held by the sustain pedal"), true, slotDef.hearsPedal);
             m.showMenuAsync (PopupMenu::Options().withTargetComponent (inCh), [self = SafePointer<SlotRow> (this)] (int r)
             {
                 if (r < 1 || self == nullptr) return;       // gone: the rows were rebuilt under the open menu
@@ -3244,7 +3238,7 @@ public:
             for (int c = 1; c <= 16; ++c)
                 if (def.hears (c) && c != 10) { current = def.gmChannels[(size_t) c - 1].program; break; }
             PopupMenu m;
-            m.addItem (1, "As the notes say  (program changes choose, as a MIDI file's do)", true, current == -1);
+            m.addItem (1, tr ("As the notes say  (program changes choose, as a MIDI file's do)"), true, current == -1);
             m.addSeparator();
             // This player's own soundfont names them, when it has one
             const File ownFont = def.gmSoundfont.isNotEmpty() && File::isAbsolutePath (def.gmSoundfont) && File (def.gmSoundfont).existsAsFile() ? File (def.gmSoundfont) : File();
@@ -3253,7 +3247,7 @@ public:
             {
                 PopupMenu kits;
                 addGmKitsToMenu (kits, 2000, def.gmChannels[9].program, ownFont);
-                m.addSubMenu ("Drum kit (channel 10)", kits);
+                m.addSubMenu (tr ("Drum kit (channel 10)"), kits);
             }
             auto& e = panel.engine;
             auto& o = panel.owner;
@@ -3265,7 +3259,7 @@ public:
                 const auto usual = GmSynth::findSoundfont (e.getGmSoundfont());
                 const File own = def.gmSoundfont.isNotEmpty() ? File (def.gmSoundfont) : File();
                 PopupMenu sf;
-                sf.addItem (3000, "The rig's usual one" + (usual != File() ? "  (" + usual.getFileNameWithoutExtension() + ")" : String()), true, own == File());
+                sf.addItem (3000, tr ("The rig's usual one{fileNameWithoutExtension}", { { "fileNameWithoutExtension", (usual != File() ? "  (" + usual.getFileNameWithoutExtension() + ")" : String()) } }), true, own == File());
                 sf.addSeparator();
                 bool listed = false;
                 for (int i = 0; i < fonts.size(); ++i)
@@ -3274,11 +3268,11 @@ public:
                     listed = listed || fonts[i] == own;
                 }
                 if (own != File() && ! listed)
-                    sf.addItem (-1, own.getFileNameWithoutExtension() + (own.existsAsFile() ? String() : String ("  (not on this computer)")), false, true);
+                    sf.addItem (-1, own.getFileNameWithoutExtension() + (own.existsAsFile() ? String() : String (tr ("  (not on this computer)"))), false, true);
                 sf.addSeparator();
-                sf.addItem (2999, "Choose a file...");
+                sf.addItem (2999, tr ("Choose a file..."));
                 m.addSeparator();
-                m.addSubMenu ("Soundfont  (" + (own != File() ? own.getFileNameWithoutExtension() : String ("the rig's usual one")) + ")", sf);
+                m.addSubMenu (tr ("Soundfont") + "  (" + (own != File() ? own.getFileNameWithoutExtension() : tr ("the rig's usual one")) + ")", sf);
             }
             const int in = o.getSelectedInput(), prog = o.getEditedProgram(), slot = index;
             m.showMenuAsync (PopupMenu::Options().withTargetComponent (&guiBtn), [&e, &o, &p, in, prog, slot, def, fonts] (int r)
@@ -3289,8 +3283,8 @@ public:
                 {
                     const File f = r == 3000 ? File() : fonts[r - 3001];
                     e.setGmSlotSoundfont (in, prog, slot, f);
-                    o.showStatus (f == File() ? String ("This General MIDI player uses the rig's usual soundfont again")
-                                              : "This General MIDI player now plays " + f.getFileNameWithoutExtension());
+                    o.showStatus (f == File() ? String (tr ("This General MIDI player uses the rig's usual soundfont again"))
+                                              : tr ("This General MIDI player now plays {fileNameWithoutExtension}", { { "fileNameWithoutExtension", f.getFileNameWithoutExtension() } }));
                     o.markDirty();
                     p.refresh();
                     return;
@@ -3321,18 +3315,18 @@ public:
             PopupMenu portMenu;
             addPortItems (portMenu, ports, 100, slotDef.midiOutIdentifier, slotDef.midiOutName);
             PopupMenu returnMenu;
-            returnMenu.addItem (300, "None: its sound goes to the mixer on its own, not through StageRig", true, slotDef.returnLeft < 0);
+            returnMenu.addItem (300, tr ("None: its sound goes to the mixer on its own, not through StageRig"), true, slotDef.returnLeft < 0);
             for (int c = 0; c < inputs.size(); ++c)
                 returnMenu.addItem (400 + c, String (c + 1) + ": " + inputs[c], true, slotDef.returnLeft == c && slotDef.returnRight < 0);
             for (int c = 0; c + 1 < inputs.size(); ++c)
                 returnMenu.addItem (500 + c, String (c + 1) + "+" + String (c + 2) + ": " + inputs[c] + " / " + inputs[c + 1], true,
                                     slotDef.returnLeft == c && slotDef.returnRight == c + 1);
-            if (inputs.isEmpty()) returnMenu.addItem (301, "(no interface inputs open: see Audio...)", false);
+            if (inputs.isEmpty()) returnMenu.addItem (301, tr ("(no interface inputs open: see Audio...)"), false);
 
             PopupMenu m;
-            m.addSubMenu ("MIDI port", portMenu);
-            m.addItem (200, "Patch recall...");
-            m.addSubMenu ("Audio comes back on", returnMenu);
+            m.addSubMenu (tr ("MIDI port"), portMenu);
+            m.addItem (200, tr ("Patch recall..."));
+            m.addSubMenu (tr ("Audio comes back on"), returnMenu);
             /* The row may be rebuilt while the menu or the dialog is open (a refresh follows any
                change to the program, a port that just connected among them): the engine, the
                owner and the slot's index are what the choice needs, and the panel is reached
@@ -3370,8 +3364,8 @@ public:
         ImageComponent icon;
         ToggleButton enabled;
         Label name;
-        TextButton matchBtn { "Match" };
-        TextButton curveBtn { "Draw..." };
+        TextButton matchBtn { tr ("Match") };
+        TextButton curveBtn { tr ("Draw...") };
         bool curveDrawn = false;                    // the bar's text: "drawn curve" in the middle, not "linear"
         Slider gain, transpose, pan, velCurve, keyRange { Slider::TwoValueHorizontal, Slider::NoTextBox }, velRange { Slider::TwoValueHorizontal, Slider::NoTextBox };
         Label gainCap, transposeCap, keysCap, chCap, inChCap, panCap, velCap, curveCap, outputCap;
@@ -3379,8 +3373,8 @@ public:
         bool showsOutput = false;      // only with more than one output to choose from
         bool noAudio = false;          // a MIDI device whose sound does not come back: notes only
         Label noAudioNote;
-        TextButton inCh { "All channels" };
-        TextButton guiBtn { "Window" }, knobsBtn { "Knobs" }, soundsBtn { "Presets..." }, removeBtn { "X" };
+        TextButton inCh { tr ("All channels") };
+        TextButton guiBtn { tr ("Window") }, knobsBtn { tr ("Knobs") }, soundsBtn { tr ("Presets...") }, removeBtn { "X" };
         EffectChainComponent midiChain, chain;
     };
 
@@ -3406,7 +3400,7 @@ public:
             header.setBounds (r.removeFromTop (22));
             chain.setBounds (r.withTrimmedLeft (24));
         }
-        Label header { {}, "EFFECTS ON THE WHOLE SOUND  (after its instruments)" };
+        Label header { {}, tr ("EFFECTS ON THE WHOLE SOUND  (after its instruments)") };
         EffectChainComponent chain;
     };
 
@@ -3426,9 +3420,9 @@ public:
         {
             lines.clear();
             const auto& all = panel.engine.getSetup().sends;
-            setupBtn.setButtonText (all.empty() ? "+ Add a send effect..." : "Send effects...");
-            setupBtn.setTooltip (all.empty() ? "A reverb or a delay the whole setup shares: each sound sends to it at its own level, and changing sounds loads nothing"
-                                             : "The send effects themselves: their plugins, names, outputs and return levels");
+            setupBtn.setButtonText (all.empty() ? tr ("+ Add a send effect...") : tr ("Send effects..."));
+            setupBtn.setTooltip (all.empty() ? tr ("A reverb or a delay the whole setup shares: each sound sends to it at its own level, and changing sounds loads nothing")
+                                             : tr ("The send effects themselves: their plugins, names, outputs and return levels"));
             for (int k = 0; k < (int) all.size(); ++k)
             {
                 auto line = std::make_unique<Line>();
@@ -3440,16 +3434,16 @@ public:
                 if (never) { sl.gainDb = SendLevel::startDb; sl.on = false; }
                 line->name.setText (all[(size_t) k].name, dontSendNotification);
                 line->on.setToggleState (sl.on, dontSendNotification);
-                line->on.setTooltip (never ? "Tick to send this sound to " + all[(size_t) k].name
-                                           : String ("On (off = this sound sends nothing there, and keeps its level for when it is on again)"));
+                line->on.setTooltip (never ? tr ("Tick to send this sound to {name}", { { "name", all[(size_t) k].name } })
+                                           : String (tr ("On (off = this sound sends nothing there, and keeps its level for when it is on again)")));
                 line->level.setRange (SendLevel::offDb, 12.0, 0.5);
                 line->level.setScrollWheelEnabled (false);
                 line->level.setSliderStyle (Slider::LinearBar);
-                line->level.textFromValueFunction = [] (double v) { return v <= SendLevel::offDb ? String ("none") : String (v, 1) + " dB"; };
+                line->level.textFromValueFunction = [] (double v) { return v <= SendLevel::offDb ? String (tr ("none")) : tr ("{v} dB", { { "v", String (v, 1) } }); };
                 line->level.setValue (sl.gainDb, dontSendNotification);
                 line->level.updateText();          // at 0 dB the value has not changed, and the text was written before it could say "dB"
                 line->level.setDoubleClickReturnValue (true, SendLevel::startDb);
-                line->level.setTooltip ("How much of this sound goes to " + all[(size_t) k].name + ". Double-click for -12 dB.");
+                line->level.setTooltip (tr ("How much of this sound goes to {name}. Double-click for -12 dB.", { { "name", all[(size_t) k].name } }));
                 line->level.setAlpha (sl.on ? 1.0f : 0.45f);
                 auto send = [this, in, prog, k, l = line.get()]
                 {
@@ -3496,7 +3490,7 @@ public:
 
         struct Line { ToggleButton on; Label name; Slider level; };
         SlotsPanel& panel;
-        Label header { {}, "SENDS  (to the effects every sound shares)" };
+        Label header { {}, tr ("SENDS  (to the effects every sound shares)") };
         TextButton setupBtn;
         std::vector<std::unique_ptr<Line>> lines;
     };
@@ -3506,11 +3500,11 @@ public:
         styleHeader (header);
         addAndMakeVisible (header);
         addAndMakeVisible (addBtn);
-        addBtn.setTooltip ("A plugin, a MIDI device, the built-in General MIDI player, or another keyboard's sound");
+        addBtn.setTooltip (tr ("A plugin, a MIDI device, the built-in General MIDI player, or another keyboard's sound"));
         addBtn.onClick = [this] { showAddMenu(); };
         addAndMakeVisible (msgBtn);
-        msgBtn.setTooltip ("What happens as this sound is chosen, and as another sound takes over: "
-                           "MIDI to a device -- a pedal board's effect on and off, a lighting cue, a hardware synth's volume");
+        msgBtn.setTooltip (tr ("What happens as this sound is chosen, and as another sound takes over: "
+                           "MIDI to a device -- a pedal board's effect on and off, a lighting cue, a hardware synth's volume"));
         msgBtn.onClick = [this] { showMessages(); };
         addAndMakeVisible (viewport);
         viewport.setViewedComponent (&container, false);
@@ -3525,10 +3519,10 @@ public:
 
         // Audio inputs only: the level arriving, and the trim on the signal before the chain.
         addChildComponent (tunerBtn);
-        tunerBtn.setTooltip ("Tune: shows the note this input is playing and how far off it is");
+        tunerBtn.setTooltip (tr ("Tune: shows the note this input is playing and how far off it is"));
         tunerBtn.onClick = [this] { owner.showTuner (owner.getSelectedInput()); };
         addChildComponent (meter);
-        meter.setTooltip ("What is arriving at this input, before the trim: set the interface's gain so it stays out of the red.");
+        meter.setTooltip (tr ("What is arriving at this input, before the trim: set the interface's gain so it stays out of the red."));
         addChildComponent (trimCap);
         trimCap.setFont (FontOptions (10.5f, Font::bold));
         trimCap.setColour (Label::textColourId, textDim);
@@ -3537,9 +3531,9 @@ public:
         trim.setRange (-60.0, 24.0, 0.5);
         trim.setScrollWheelEnabled (false);
         trim.setSliderStyle (Slider::LinearBar);
-        trim.setTextValueSuffix (" dB");
+        trim.setTextValueSuffix (tr (" dB"));
         trim.setDoubleClickReturnValue (true, 0.0);
-        trim.setTooltip ("Level of the incoming signal before this sound's effects. Double-click for 0 dB.");
+        trim.setTooltip (tr ("Level of the incoming signal before this sound's effects. Double-click for 0 dB."));
         trim.onValueChange = [this]
         {
             engine.setProgramInputGainDb (owner.getSelectedInput(), owner.getEditedProgram(), (float) trim.getValue());
@@ -3560,7 +3554,7 @@ public:
         {
             const auto& def = inputs[(size_t) in].programs[(size_t) prog];
             const int messages = (int) engine.soundMessages (in, prog).size();
-            msgBtn.setButtonText (messages == 0 ? String ("Actions...") : String (messages) + (messages == 1 ? " action..." : " actions..."));
+            msgBtn.setButtonText (messages == 0 ? String (tr ("Actions...")) : trn (messages, "{n} action...", "{n} actions..."));
             if (! audioInput)
                 for (int s = 0; s < (int) def.slots.size(); ++s)
                 {
@@ -3575,7 +3569,7 @@ public:
                 }
             programChain = std::make_unique<ProgramChainRow> (*this);
             if (audioInput)
-                programChain->header.setText ("EFFECTS  (on the incoming signal)", dontSendNotification);
+                programChain->header.setText (tr ("EFFECTS  (on the incoming signal)"), dontSendNotification);
             programChain->chain.rebuild (def.effects, in, prog);
             container.addAndMakeVisible (programChain.get());
             if (! inputs[(size_t) in].isTrack())
@@ -3592,16 +3586,16 @@ public:
            backing track's instruments are the song's parts' -- say where
            they are chosen, so nobody builds them here by hand. */
         const bool trackInput = in >= 0 && in < (int) inputs.size() && inputs[(size_t) in].isTrack();
-        header.setText (audioInput ? "EFFECTS" : trackInput ? "INSTRUMENTS  (set per MIDI part in the song's window (Parts and backing track...))"
-                                                            : "INSTRUMENTS", dontSendNotification);
+        header.setText (audioInput ? tr ("EFFECTS") : trackInput ? tr ("INSTRUMENTS  (set per MIDI part in the song's window (Parts and backing track...))")
+                                                            : tr ("INSTRUMENTS"), dontSendNotification);
         addBtn.setVisible (! audioInput);
         meter.setVisible (audioInput);
         tunerBtn.setVisible (audioInput);
         trimCap.setVisible (audioInput);
         trim.setVisible (audioInput);
-        emptyLabel.setText (audioInput ? "No effects in this sound. The signal passes straight through; add an effect below."
-                            : trackInput ? "No backing-track parts yet. Add a MIDI file to the song (Parts and backing track... under the songs) and pick what plays each of its parts there."
-                                         : "No instruments in this sound. Click \"Add instrument...\"", dontSendNotification);
+        emptyLabel.setText (audioInput ? tr ("No effects in this sound. The signal passes straight through; add an effect below.")
+                            : trackInput ? tr ("No backing-track parts yet. Add a MIDI file to the song (Parts and backing track... under the songs) and pick what plays each of its parts there.")
+                                         : tr ("No instruments in this sound. Click \"Add instrument...\""), dontSendNotification);
         emptyLabel.setVisible (rows.empty() && (programChain == nullptr || def_hasNoEffects (in, prog)));
         resized();
     }
@@ -3683,10 +3677,10 @@ private:
             if (d.isInstrument) types.add (d);
         if (types.isEmpty()) types = engine.getPluginHost().getKnownPlugins().getTypes();   // nothing filed as one: offer what there is
         PopupMenu plugins;
-        plugins.addItem (329001, "Find a plugin...  (type to search every instrument plugin, and star your favorites)", ! types.isEmpty());
+        plugins.addItem (329001, tr ("Find a plugin...  (type to search every instrument plugin, and star your favorites)"), ! types.isEmpty());
         plugins.addSeparator();
         addPluginsToMenu (plugins, types, engine.getPluginHost().getIcons(), 1, favoriteSounds (owner.getSettings(), pluginFavorites));
-        if (types.isEmpty()) plugins.addItem (99998, "No plugins known yet: scan under Plugins...", false);
+        if (types.isEmpty()) plugins.addItem (99998, tr ("No plugins known yet: scan under Plugins..."), false);
 
         const auto ports = midiOutputPorts();
         PopupMenu external;
@@ -3707,13 +3701,13 @@ private:
                 const auto& pd = in.programs[(size_t) k];
                 if (pd.isEmpty() && pd.name.isEmpty()) continue;
                 if (pd.group.isNotEmpty() && pd.group != group) { programs.addSectionHeader (pd.group); group = pd.group; }
-                programs.addItem (210000 + i * 128 + k, String (k).paddedLeft ('0', 3) + "  " + (pd.name.isNotEmpty() ? pd.name : String ("(unnamed)")));
+                programs.addItem (210000 + i * 128 + k, String (k).paddedLeft ('0', 3) + "  " + (pd.name.isNotEmpty() ? pd.name : String (tr ("(unnamed)"))));
             }
             if (programs.getNumItems() > 0) programs.addSeparator();
-            programs.addItem (200000 + i, "Whatever " + in.name + " is playing");
+            programs.addItem (200000 + i, tr ("Whatever {name} is playing", { { "name", in.name } }));
             others.addSubMenu (in.name, programs);
         }
-        if (others.getNumItems() == 0) others.addItem (199999, "No other keyboard", false);
+        if (others.getNumItems() == 0) others.addItem (199999, tr ("No other keyboard"), false);
 
         /* Ready sounds: a whole program -- instruments, effects, levels -- from
            a file, StageRig Sounds' or the player's own. Opening one replaces
@@ -3734,7 +3728,7 @@ private:
             auto item = [&] (PopupMenu& m, int i)
             {
                 const auto& snd = sounds.getReference (i);
-                m.addItem (330000 + i, snd.needs.isEmpty() ? snd.title() : snd.title() + "  -- needs " + snd.needs.joinIntoString (", "),
+                m.addItem (330000 + i, snd.needs.isEmpty() ? snd.title() : tr ("{title}  -- needs {joinIntoString}", { { "title", snd.title() }, { "joinIntoString", snd.needs.joinIntoString (", ") } }),
                            snd.needs.isEmpty());
             };
             auto addRun = [&] (PopupMenu& into, const std::vector<int>& run, const String& prefix)
@@ -3759,7 +3753,7 @@ private:
                 std::sort (favorites.begin(), favorites.end(), [&] (int a, int b) { return sounds.getReference (a).name.compareNatural (sounds.getReference (b).name) < 0; });
                 PopupMenu favMenu;
                 addRun (favMenu, favorites, {});
-                ready.addSubMenu ("Favorites  (" + String ((int) favorites.size()) + ")", favMenu);
+                ready.addSubMenu (tr ("Favorites  ({favorites})", { { "favorites", String ((int) favorites.size()) } }), favMenu);
                 ready.addSeparator();
             }
             for (const auto& k : SfzSynth::categories())
@@ -3797,18 +3791,18 @@ private:
                     PopupMenu gmMenu;
                     for (int g : gmHere) gmMenu.addItem (350000 + g, gm[(size_t) g].name.fromFirstOccurrenceOf ("GM ", false, false));
                     if (kindMenu.getNumItems() > 0) kindMenu.addSeparator();
-                    kindMenu.addSubMenu ("General MIDI  (" + String ((int) gmHere.size()) + ")", gmMenu);
+                    kindMenu.addSubMenu (tr ("General MIDI  ({gmHere})", { { "gmHere", String ((int) gmHere.size()) } }), gmMenu);
                 }
                 ready.addSubMenu (k + "  (" + String (count) + ")", kindMenu);
             }
-            if (sounds.isEmpty()) ready.addItem (-1, "None yet: install the stagerig-sounds package  (see Free sampled instruments in the manual)", false);
+            if (sounds.isEmpty()) ready.addItem (-1, tr ("None yet: install the stagerig-sounds package  (see Free sampled instruments in the manual)"), false);
             ready.addSeparator();
-            ready.addItem (339997, "Community library  (sounds other players shared)...");
-            ready.addItem (339999, "Open a sound file...");
+            ready.addItem (339997, tr ("Community library  (sounds other players shared)..."));
+            ready.addItem (339999, tr ("Open a sound file..."));
             const auto& inputs = engine.getSetup().inputs;
             const int in = owner.getSelectedInput(), prog = owner.getEditedProgram();
             const bool hasSomething = in >= 0 && in < (int) inputs.size() && ! inputs[(size_t) in].programs[(size_t) prog].isEmpty();
-            ready.addItem (339998, "Save this sound as a ready sound...", hasSomething);
+            ready.addItem (339998, tr ("Save this sound as a ready sound..."), hasSomething);
         }
 
         /* Shared instruments: one plugin for the whole setup -- a Kontakt
@@ -3834,13 +3828,13 @@ private:
                 for (int c = 1; c <= 16; ++c)
                 {
                     auto& u = users[(size_t) c - 1];
-                    String label = "Channel " + String (c);
-                    if (u.isEmpty()) label << "  (nothing plays it yet)";
+                    String label = tr ("Channel {c}", { { "c", String (c) } });
+                    if (u.isEmpty()) label << tr ("  (nothing plays it yet)");
                     else
                     {
                         StringArray shown;
                         for (int j = 0; j < jmin (3, u.size()); ++j) shown.add (u[j]);
-                        label << "  -- as in " << shown.joinIntoString (", ") << (u.size() > 3 ? " and " + String (u.size() - 3) + " more" : String());
+                        label << "  -- " << tr ("as in {sounds}", { { "sounds", shown.joinIntoString (", ") } }) << (u.size() > 3 ? " " + tr ("and {n} more", { { "n", String (u.size() - 3) } }) : String());
                     }
                     chans.addItem (400000 + k * 16 + (c - 1), label);
                 }
@@ -3851,8 +3845,8 @@ private:
             if (! st.shared.empty()) sharedMenu.addSeparator();
             PopupMenu fresh;
             addPluginsToMenu (fresh, types, engine.getPluginHost().getIcons(), 500001);
-            if (types.isEmpty()) fresh.addItem (-1, "No plugins known yet: scan under Plugins...", false);
-            sharedMenu.addSubMenu ("New shared instrument", fresh);
+            if (types.isEmpty()) fresh.addItem (-1, tr ("No plugins known yet: scan under Plugins..."), false);
+            sharedMenu.addSubMenu (tr ("New shared instrument"), fresh);
             // An instrument already in this sound, shared as it is: nothing reloads.
             PopupMenu share;
             if (in >= 0 && in < (int) st.inputs.size())
@@ -3862,37 +3856,37 @@ private:
                     if (pd.slots[(size_t) sl].isPlugin())
                         share.addItem (600000 + sl, pd.slots[(size_t) sl].plugin.name + (pd.slots[(size_t) sl].soundName.isNotEmpty() ? ": " + pd.slots[(size_t) sl].soundName : String()));
             }
-            if (share.getNumItems() == 0) share.addItem (-1, "No plugin in this sound to share", false);
-            sharedMenu.addSubMenu ("Share one of this sound's instruments", share);
+            if (share.getNumItems() == 0) share.addItem (-1, tr ("No plugin in this sound to share"), false);
+            sharedMenu.addSubMenu (tr ("Share one of this sound's instruments"), share);
             PopupMenu unused;
             for (int k = 0; k < (int) st.shared.size(); ++k)
                 if (st.sharedUses (k) == 0) unused.addItem (700000 + k, st.shared[(size_t) k].name);
-            if (unused.getNumItems() > 0) sharedMenu.addSubMenu ("Remove one no sound plays", unused);
+            if (unused.getNumItems() > 0) sharedMenu.addSubMenu (tr ("Remove one no sound plays"), unused);
         }
 
         PopupMenu menu;
-        menu.addItem (329000, "Find a sound...  (search every ready sound, sampled instrument and plugin preset)");
+        menu.addItem (329000, tr ("Find a sound...  (search every ready sound, sampled instrument and plugin preset)"));
         menu.addSeparator();
-        menu.addSubMenu ("Ready sound", ready);
+        menu.addSubMenu (tr ("Ready sound"), ready);
         menu.addSeparator();
-        menu.addSubMenu ("Plugin instrument", plugins);
-        menu.addSubMenu ("Shared instrument  (one plugin, many sounds)", sharedMenu);
-        menu.addSubMenu ("MIDI device (hardware synth, module, lights)", external);
-        menu.addItem (300000, GmSynth::isAvailable() ? String ("General MIDI player (built in)")
-                                                     : "General MIDI player (built in)  -- " + GmSynth::unavailableReason (engine.getGmSoundfont()), GmSynth::isAvailable());
+        menu.addSubMenu (tr ("Plugin instrument"), plugins);
+        menu.addSubMenu (tr ("Shared instrument  (one plugin, many sounds)"), sharedMenu);
+        menu.addSubMenu (tr ("MIDI device (hardware synth, module, lights)"), external);
+        menu.addItem (300000, GmSynth::isAvailable() ? String (tr ("General MIDI player (built in)"))
+                                                     : tr ("General MIDI player (built in)  -- {gmSoundfont}", { { "gmSoundfont", GmSynth::unavailableReason (engine.getGmSoundfont()) } }), GmSynth::isAvailable());
         /* Sampled instruments: the ones on this computer, or an SFZ file from anywhere.
            Each is added as a plugin is, and is one in everything that follows. */
         const auto sampled = SfzSynth::installedInstruments (owner.getSettings().getFile().getParentDirectory());
         {
             PopupMenu sm = sampledInstrumentsMenu (sampled, 310000);
-            if (sampled.isEmpty()) sm.addItem (-1, "None yet: add a sample library  (see Free sampled instruments in the manual)", false);
+            if (sampled.isEmpty()) sm.addItem (-1, tr ("None yet: add a sample library  (see Free sampled instruments in the manual)"), false);
             sm.addSeparator();
-            sm.addItem (319997, "Add a sample library  (a .zip file you downloaded)...");
-            sm.addItem (319998, "Add a sample library  (a folder you downloaded)...");
-            sm.addItem (319999, "Choose an instrument file  (SFZ or Decent Sampler)...");
-            menu.addSubMenu ("Sampled instrument (built in)", sm);
+            sm.addItem (319997, tr ("Add a sample library  (a .zip file you downloaded)..."));
+            sm.addItem (319998, tr ("Add a sample library  (a folder you downloaded)..."));
+            sm.addItem (319999, tr ("Choose an instrument file  (SFZ or Decent Sampler)..."));
+            menu.addSubMenu (tr ("Sampled instrument (built in)"), sm);
         }
-        menu.addSubMenu ("Another keyboard's sound", others);
+        menu.addSubMenu (tr ("Another keyboard's sound"), others);
 
         menu.showMenuAsync (PopupMenu::Options().withTargetComponent (&addBtn), [this, types, ports, sampled, sounds, gm] (int result)
         {
@@ -3905,8 +3899,7 @@ private:
             {
                 const int k = (result - 400000) / 16, ch = (result - 400000) % 16 + 1;
                 if (engine.addSharedSlot (in, prog, k, ch))
-                    owner.showStatus ("This sound plays " + engine.getSetup().shared[(size_t) k].name + " on channel " + String (ch)
-                                      + ". Nothing new loads: it is the same one the other sounds play. Its Window sets what is on each channel.");
+                    owner.showStatus (tr ("This sound plays {name} on channel {ch}. Nothing new loads: it is the same one the other sounds play. Its Window sets what is on each channel.", { { "name", engine.getSetup().shared[(size_t) k].name }, { "ch", String (ch) } }));
                 owner.markDirty();
                 return;
             }
@@ -3914,8 +3907,7 @@ private:
             {
                 const auto& d = types[result - 500001];
                 if (const int k = engine.addSharedInstrument (in, prog, d); k >= 0)
-                    owner.showStatus ("Added " + engine.getSetup().shared[(size_t) k].name + " as a shared instrument, played here on channel 1. "
-                                      "Put an instrument on each channel in its window, then add it to other sounds from Shared instrument, on their channels.");
+                    owner.showStatus (tr ("Added {name} as a shared instrument, played here on channel 1. Put an instrument on each channel in its window, then add it to other sounds from Shared instrument, on their channels.", { { "name", engine.getSetup().shared[(size_t) k].name } }));
                 owner.markDirty();
                 return;
             }
@@ -3926,11 +3918,10 @@ private:
                 {
                     const auto& st = engine.getSetup();
                     const auto& row = st.inputs[(size_t) in].programs[(size_t) prog].slots[(size_t) sl];
-                    owner.showStatus (st.shared[(size_t) k].name + " is shared now, as it was: this sound plays it on channel " + String (row.outChannel)
-                                      + ". Add it to other sounds from Shared instrument, instead of loading another copy.");
+                    owner.showStatus (tr ("{name} is shared now, as it was: this sound plays it on channel {outChannel}. Add it to other sounds from Shared instrument, instead of loading another copy.", { { "name", st.shared[(size_t) k].name }, { "outChannel", String (row.outChannel) } }));
                 }
                 else
-                    owner.showStatus ("That instrument is still loading: try again in a moment.");
+                    owner.showStatus (tr ("That instrument is still loading: try again in a moment."));
                 owner.markDirty();
                 return;
             }
@@ -3938,7 +3929,7 @@ private:
             {
                 const int k = result - 700000;
                 const auto name = engine.getSetup().shared[(size_t) k].name;
-                confirm ("Remove shared instrument", "Remove " + name + "? No sound plays it. Everything set up in its window goes with it.", "Remove",
+                confirm (tr ("Remove shared instrument"), tr ("Remove {name}? No sound plays it. Everything set up in its window goes with it.", { { "name", name } }), tr ("Remove"),
                          [this, k] { engine.removeSharedInstrument (k); owner.markDirty(); });
                 return;
             }
@@ -3954,8 +3945,8 @@ private:
                 String error;
                 const auto& chosen = sampled.getReference (result - 310000);
                 if (engine.addSlot (in, prog, SamplerPluginFormat::describe (chosen.file), error))
-                    owner.showStatus ("Added " + chosen.family + (chosen.style.isNotEmpty() ? " (" + chosen.style + ")" : String())
-                                      + ", a sampled instrument" + (sampledStyles (sampled, chosen) > 1 ? ". Its other playing styles are under its Presets... button." : String()));
+                    owner.showStatus (tr ("Added {name}, a sampled instrument", { { "name", chosen.family + (chosen.style.isNotEmpty() ? " (" + chosen.style + ")" : String()) } })
+                                      + (sampledStyles (sampled, chosen) > 1 ? ". " + tr ("Its other playing styles are under its Presets... button.") : String()));
                 else
                     owner.showStatus (error);
                 owner.markDirty();
@@ -3964,21 +3955,21 @@ private:
             if (result >= 100000 && result < 100000 + ports.size())
             {
                 engine.addExternalSlot (in, prog, ports[result - 100000]);
-                owner.showStatus ("Added " + ports[result - 100000].name + ". Click Device... on its row to set its channel, patch and audio return.");
+                owner.showStatus (tr ("Added {name}. Click Device... on its row to set its channel, patch and audio return.", { { "name", ports[result - 100000].name } }));
                 owner.markDirty();
                 return;
             }
             if (result == 300000)
             {
                 engine.addGmSlot (in, prog);
-                owner.showStatus ("Added the General MIDI player: the standard 128 sounds, chosen by the program changes in the notes. Presets... picks one instead.");
+                owner.showStatus (tr ("Added the General MIDI player: the standard 128 sounds, chosen by the program changes in the notes. Presets... picks one instead."));
                 owner.markDirty();
                 return;
             }
             if (result >= 200000 && result < 200000 + (int) engine.getSetup().inputs.size())
             {
                 engine.addInputSlot (in, prog, result - 200000);
-                owner.showStatus ("Added " + engine.getSetup().inputs[(size_t) (result - 200000)].name + "'s sounds: what this gets is played by whatever that keyboard is on");
+                owner.showStatus (tr ("Added {name}'s sounds: what this gets is played by whatever that keyboard is on", { { "name", engine.getSetup().inputs[(size_t) (result - 200000)].name } }));
                 owner.markDirty();
                 return;
             }
@@ -3986,8 +3977,7 @@ private:
             {
                 const int target = (result - 210000) / 128, program = (result - 210000) % 128;
                 if (engine.addInputSlot (in, prog, target, program))
-                    owner.showStatus ("Added " + engine.getSetup().inputs[(size_t) target].name + ": " + engine.getSetup().inputs[(size_t) target].programs[(size_t) program].name
-                                      + " -- that sound plays what this gets, whatever the keyboard itself is on");
+                    owner.showStatus (tr ("Added {name}: {name2} -- that sound plays what this gets, whatever the keyboard itself is on", { { "name", engine.getSetup().inputs[(size_t) target].name }, { "name2", engine.getSetup().inputs[(size_t) target].programs[(size_t) program].name } }));
                 owner.markDirty();
                 return;
             }
@@ -3995,29 +3985,29 @@ private:
             if (idx < 0 || idx >= types.size()) return;
             String error;
             if (! engine.addSlot (owner.getSelectedInput(), owner.getEditedProgram(), types[idx], error))
-                owner.showStatus ("Could not load " + types[idx].name + ": " + error);
+                owner.showStatus (tr ("Could not load {name}: {error}", { { "name", types[idx].name }, { "error", error } }));
             else if (MainComponent::looksLikeAraPlugin (types[idx]))
                 owner.showStatus (araWarning (types[idx].name));
             else
-                owner.showStatus ("Added " + types[idx].name);
+                owner.showStatus (tr ("Added {name}", { { "name", types[idx].name } }));
         });
     }
 
     Engine& engine;
     MainComponent& owner;
-    Label header { {}, "INSTRUMENTS" };
-    TextButton addBtn { "+ Add instrument..." };
-    TextButton msgBtn { "Actions..." };
+    Label header { {}, tr ("INSTRUMENTS") };
+    TextButton addBtn { tr ("+ Add instrument...") };
+    TextButton msgBtn { tr ("Actions...") };
     Viewport viewport;
     Component container;
     std::vector<std::unique_ptr<SlotRow>> rows;
     std::unique_ptr<ProgramChainRow> programChain;
     std::unique_ptr<SendsRow> sendsRow;
-    TextButton tunerBtn { "Tuner" };
-    Label emptyLabel { {}, "No instruments in this sound. Click \"Add instrument...\"" };
+    TextButton tunerBtn { tr ("Tuner") };
+    Label emptyLabel { {}, tr ("No instruments in this sound. Click \"Add instrument...\"") };
     bool audioInput = false;
     LevelMeter meter { engine };
-    Label trimCap { {}, "INPUT TRIM" };
+    Label trimCap { {}, tr ("INPUT TRIM") };
     Slider trim;
 
     friend struct SlotRow;
@@ -4039,8 +4029,8 @@ public:
         addAndMakeVisible (info);
         info.setColour (Label::textColourId, textDim);
         info.setText (suggestions.empty()
-                        ? "No suggestions for " + targetName + ": its parameter names do not look like any standard controller, and no template has been saved for it. Map it once with Learn MIDI, then press Save template so Suggest... can offer those mappings next time."
-                        : String ((int) suggestions.size()) + " proposed mappings for " + targetName + ". Untick any you don't want.",
+                        ? tr ("No suggestions for {targetName}: its parameter names do not look like any standard controller, and no template has been saved for it. Map it once with Learn MIDI, then press Save template so Suggest... can offer those mappings next time.", { { "targetName", targetName } })
+                        : tr ("{suggestions} proposed mappings for {targetName}. Untick any you don't want.", { { "suggestions", String ((int) suggestions.size()) }, { "targetName", targetName } }),
                       dontSendNotification);
         info.setJustificationType (Justification::topLeft);
 
@@ -4112,7 +4102,7 @@ private:
     Array<bool> selected;
     Label info;
     ListBox list;
-    TextButton addBtn { "Add selected" }, cancelBtn { "Cancel" };
+    TextButton addBtn { tr ("Add selected") }, cancelBtn { tr ("Cancel") };
 };
 
 //==============================================================================
@@ -4137,7 +4127,7 @@ public:
         knobsLine.setColour (Label::textColourId, textDim);
         knobsLine.setFont (FontOptions (12.5f));
         addAndMakeVisible (knobsBtn);
-        knobsBtn.setTooltip ("What the keyboard's eight knobs turn on the instrument: the same in every sound with it");
+        knobsBtn.setTooltip (tr ("What the keyboard's eight knobs turn on the instrument: the same in every sound with it"));
         knobsBtn.onClick = [this] { owner.showKnobsForFocus(); };
         addAndMakeVisible (table);
         table.setModel (this);
@@ -4145,12 +4135,12 @@ public:
         table.setHeaderHeight (22);
         table.setRowHeight (22);
         auto& th = table.getHeader();
-        th.addColumn ("Controller", colSource, 90);
-        th.addColumn ("Instrument / effect", colTarget, 150);
-        th.addColumn ("Parameter", colParam, 220);
-        th.addColumn ("Min", colMin, 50);
-        th.addColumn ("Max", colMax, 50);
-        th.addColumn ("Pass through", colPass, 70);
+        th.addColumn (tr ("Controller"), colSource, 90);
+        th.addColumn (tr ("Instrument / effect"), colTarget, 150);
+        th.addColumn (tr ("Parameter"), colParam, 220);
+        th.addColumn (tr ("Min"), colMin, 50);
+        th.addColumn (tr ("Max"), colMax, 50);
+        th.addColumn (tr ("Pass through"), colPass, 70);
         th.setStretchToFitActive (true);
         // In the window's colours: JUCE's own header is light grey, a stripe of another program in a dark panel.
         th.setColour (TableHeaderComponent::backgroundColourId, bgRow);
@@ -4162,11 +4152,11 @@ public:
         addAndMakeVisible (targetBox);
         addAndMakeVisible (paramBox);
         addAndMakeVisible (touchedBtn);
-        targetBox.setTooltip ("Which instrument or effect the controller will move");
+        targetBox.setTooltip (tr ("Which instrument or effect the controller will move"));
         targetBox.onChange = [this] { fillParams(); };
         paramBox.onChange  = [this] { updateButtons(); };
         touchedBtn.onClick = [this] { useTouched(); };
-        touchedBtn.setTooltip ("Pick the parameter you last moved in a plugin's window");
+        touchedBtn.setTooltip (tr ("Pick the parameter you last moved in a plugin's window"));
 
         // Editor row 2: source + range
         addAndMakeVisible (learnBtn);
@@ -4176,12 +4166,12 @@ public:
         addAndMakeVisible (passToggle);
         addAndMakeVisible (flipToggle);
         learnBtn.setClickingTogglesState (true);
-        learnBtn.setTooltip ("Press, then move the knob, pedal or wheel on your keyboard");
+        learnBtn.setTooltip (tr ("Press, then move the knob, pedal or wheel on your keyboard"));
         learnBtn.setColour (TextButton::buttonOnColourId, Colours::orangered);
         learnBtn.onClick = [this]
         {
             engine.setLearnArmed (learnBtn.getToggleState());
-            if (learnBtn.getToggleState()) { owner.setLearner (this); owner.showStatus ("Move a MIDI controller..."); }
+            if (learnBtn.getToggleState()) { owner.setLearner (this); owner.showStatus (tr ("Move a MIDI controller...")); }
         };
         sourceLabel.setColour (Label::textColourId, perf::theme::heading);
         sourceLabel.setFont (FontOptions (13.0f, Font::bold));
@@ -4193,11 +4183,11 @@ public:
         }
         minSlider.setValue (0.0, dontSendNotification);
         maxSlider.setValue (1.0, dontSendNotification);
-        minSlider.setTooltip ("Parameter value at controller minimum");
-        maxSlider.setTooltip ("Parameter value at controller maximum");
-        passToggle.setTooltip ("Also let the controller message itself reach the plugin. Normally a mapped controller is used up by the mapping.");
-        flipToggle.setTooltip ("For a pad or footswitch: each press switches the setting between Min and Max, and letting go does nothing. "
-                               "Without it the setting follows the controller, so it goes back when the pad is let go.");
+        minSlider.setTooltip (tr ("Parameter value at controller minimum"));
+        maxSlider.setTooltip (tr ("Parameter value at controller maximum"));
+        passToggle.setTooltip (tr ("Also let the controller message itself reach the plugin. Normally a mapped controller is used up by the mapping."));
+        flipToggle.setTooltip (tr ("For a pad or footswitch: each press switches the setting between Min and Max, and letting go does nothing. "
+                               "Without it the setting follows the controller, so it goes back when the pad is let go."));
 
         // Editor row 3: actions
         addAndMakeVisible (addBtn);
@@ -4205,11 +4195,11 @@ public:
         addAndMakeVisible (removeBtn);
         addAndMakeVisible (suggestBtn);
         addAndMakeVisible (templateBtn);
-        addBtn.setTooltip ("Add this mapping to the sound");
-        updateBtn.setTooltip ("Change the selected mapping to what is set above");
-        removeBtn.setTooltip ("Delete the selected mapping");
-        suggestBtn.setTooltip ("Propose mappings for the selected target: from its saved template, or from parameter names matched to standard MIDI controller numbers");
-        templateBtn.setTooltip ("Save the selected target's current mappings as the default template for this plugin");
+        addBtn.setTooltip (tr ("Add this mapping to the sound"));
+        updateBtn.setTooltip (tr ("Change the selected mapping to what is set above"));
+        removeBtn.setTooltip (tr ("Delete the selected mapping"));
+        suggestBtn.setTooltip (tr ("Propose mappings for the selected target: from its saved template, or from parameter names matched to standard MIDI controller numbers"));
+        templateBtn.setTooltip (tr ("Save the selected target's current mappings as the default template for this plugin"));
         suggestBtn.onClick  = [this] { showSuggestions(); };
         templateBtn.onClick = [this] { saveTemplate(); };
         addBtn.onClick    = [this] { if (auto m = makeMapping()) engine.addMapping (addrInput(), addrProgram(), *m); };
@@ -4220,7 +4210,7 @@ public:
             if (isMapping (r)) engine.removeMapping (addrInput(), addrProgram(), r);
             else if (const auto k = panelRow (r); k.knob != nullptr)       // the knob stays: its controller goes
             {
-                const auto said = "CC " + String (k.knob->cc) + " no longer turns " + k.knob->name + ".";
+                const auto said = tr ("CC {cc} no longer turns {name}.", { { "cc", String (k.knob->cc) }, { "name", k.knob->name } });
                 engine.givePanelController (addrInput(), addrProgram(), k.knob->slot, k.index, 0);
                 owner.markDirty();
                 owner.showStatus (said);
@@ -4268,8 +4258,8 @@ public:
         hideHeader();
         knobsLine.setVisible (false);
         knobsBtn.setVisible (false);
-        table.getHeader().setColumnName (colTarget, "Effect");
-        addBtn.setTooltip ("Add this mapping to the input's effects");
+        table.getHeader().setColumnName (colTarget, tr ("Effect"));
+        addBtn.setTooltip (tr ("Add this mapping to the input's effects"));
         resized();
     }
 
@@ -4289,16 +4279,16 @@ public:
                 targets.push_back ({ s, -1, String (s + 1) + ": " + def->slots[(size_t) s].displayName() });
                 const auto& midiChain = def->slots[(size_t) s].midiEffects;
                 for (int e = 0; e < (int) midiChain.size(); ++e)
-                    targets.push_back ({ ProgramDef::midiChainOf (s), e, String (s + 1) + " > MIDI effect " + String (e + 1) + ": " + midiChain[(size_t) e].displayName() });
+                    targets.push_back ({ ProgramDef::midiChainOf (s), e, String (s + 1) + " > " + tr ("MIDI effect {n}", { { "n", String (e + 1) } }) + ": " + midiChain[(size_t) e].displayName() });
                 for (int e = 0; e < (int) def->slots[(size_t) s].effects.size(); ++e)
-                    targets.push_back ({ s, e, String (s + 1) + " > effect " + String (e + 1) + ": " + def->slots[(size_t) s].effects[(size_t) e].displayName() });
+                    targets.push_back ({ s, e, String (s + 1) + " > " + tr ("effect {n}", { { "n", String (e + 1) } }) + ": " + def->slots[(size_t) s].effects[(size_t) e].displayName() });
             }
             for (int e = 0; e < (int) def->effects.size(); ++e)
-                targets.push_back ({ -1, e, (isRack() ? "Input effect " : "Sound effect ") + String (e + 1) + ": " + def->effects[(size_t) e].displayName() });
+                targets.push_back ({ -1, e, tr (isRack() ? "Input effect {n}" : "Sound effect {n}", { { "n", String (e + 1) } }) + ": " + def->effects[(size_t) e].displayName() });
             // The sound's sends: a pedal switches one, a knob is its level.
             if (! isRack() && addrInput() >= 0)
                 for (int k = 0; k < (int) engine.getSetup().sends.size(); ++k)
-                    targets.push_back ({ MappingDef::sendTarget (k), -1, "Send to " + engine.getSetup().sends[(size_t) k].name });
+                    targets.push_back ({ MappingDef::sendTarget (k), -1, tr ("Send to {name}", { { "name", engine.getSetup().sends[(size_t) k].name } }) });
         }
         for (int i = 0; i < (int) targets.size(); ++i)
             targetBox.addItem (targets[(size_t) i].label, i + 1);
@@ -4314,7 +4304,7 @@ public:
         table.repaint();
         updateButtons();
         const auto summary = owner.keyboardKnobsSummary();
-        knobsLine.setText (summary.isNotEmpty() ? "Keyboard knobs 1-8: " + summary : String ("Keyboard knobs 1-8: set on each instrument, with its Knobs button"), dontSendNotification);
+        knobsLine.setText (summary.isNotEmpty() ? tr ("Keyboard knobs 1-8: {summary}", { { "summary", summary } }) : String (tr ("Keyboard knobs 1-8: set on each instrument, with its Knobs button")), dontSendNotification);
         knobsBtn.setEnabled (summary.isNotEmpty());
     }
 
@@ -4325,9 +4315,8 @@ public:
     {
         learnBtn.setToggleState (false, dontSendNotification);
         haveSource = false;
-        sourceLabel.setText ("keyboard knob " + String (knob + 1), dontSendNotification);
-        owner.showStatus ("That is keyboard knob " + String (knob + 1) + ": it follows the instrument's Knobs layout, so it is never a mapping. "
-                          "Learn a pedal, wheel or slider instead.");
+        sourceLabel.setText (tr ("keyboard knob {knob}", { { "knob", String (knob + 1) } }), dontSendNotification);
+        owner.showStatus (tr ("That is keyboard knob {knob}: it follows the instrument's Knobs layout, so it is never a mapping. Learn a pedal, wheel or slider instead.", { { "knob", String (knob + 1) } }));
         updateButtons();
     }
 
@@ -4339,7 +4328,7 @@ public:
         learnBtn.setToggleState (false, dontSendNotification);
         MappingDef tmp; tmp.source = s; tmp.number = number;
         sourceLabel.setText (tmp.sourceDescription(), dontSendNotification);
-        owner.showStatus ("Learned " + tmp.sourceDescription() + ". Pick a parameter and click Add.");
+        owner.showStatus (tr ("Learned {sourceDescription}. Pick a parameter and click Add.", { { "sourceDescription", tmp.sourceDescription() } }));
         updateButtons();
     }
 
@@ -4350,7 +4339,7 @@ public:
         if (auto* plugin = engine.getPlugin (addrInput(), addrProgram(), slot, effect))
             for (auto& p : plugin->getParameters())
                 if (p.index == paramIndex)
-                    touchedBtn.setButtonText ("Use last moved: " + p.name.substring (0, 24));
+                    touchedBtn.setButtonText (tr ("Use last moved: {substring}", { { "substring", p.name.substring (0, 24) } }));
     }
 
     void paintOverChildren (Graphics& g) override
@@ -4358,10 +4347,10 @@ public:
         if (getNumRows() > 0) return;
         g.setColour (textDim);
         g.setFont (FontOptions (13.0f));
-        g.drawFittedText (isRack() ? String ("No pedals or knobs work these effects yet.\n\nTo make one: press Learn MIDI, move a pedal or knob, "
-                                             "pick the effect and what it should do (On / off for a pedal), then Add.")
-                                   : String ("No mappings in this sound.\n\nTo make one: press Learn MIDI, move a knob or pedal on your keyboard, "
-                                             "pick the instrument or effect and the parameter it should move, then Add."),
+        g.drawFittedText (isRack() ? String (tr ("No pedals or knobs work these effects yet.\n\nTo make one: press Learn MIDI, move a pedal or knob, "
+                                             "pick the effect and what it should do (On / off for a pedal), then Add."))
+                                   : String (tr ("No mappings in this sound.\n\nTo make one: press Learn MIDI, move a knob or pedal on your keyboard, "
+                                             "pick the instrument or effect and the parameter it should move, then Add.")),
                           table.getBounds().withTrimmedTop (22).reduced (24), Justification::centred, 4);
     }
 
@@ -4435,7 +4424,7 @@ public:
 
     String getCellTooltip (int row, int) override
     {
-        return panelRow (row).knob != nullptr ? String ("One of the sound's own knobs, and the controller that turns it too. Double-click to change what it turns; Remove takes the controller off it")
+        return panelRow (row).knob != nullptr ? String (tr ("One of the sound's own knobs, and the controller that turns it too. Double-click to change what it turns; Remove takes the controller off it"))
                                               : String();
     }
 
@@ -4447,15 +4436,15 @@ public:
             case colSource:
             {
                 const int taken = engine.keyboardKnobFor (realInput(), k.cc);
-                return "CC " + String (k.cc) + (taken >= 0 ? "  (taken by keyboard knob " + String (taken + 1) + ")" : String());
+                return tr ("CC {cc}{taken}", { { "cc", String (k.cc) }, { "taken", (taken >= 0 ? "  " + tr ("(taken by keyboard knob {n})", { { "n", String (taken + 1) } }) : String()) } });
             }
-            case colTarget: return String (k.isSwitch ? "Switch: " : "Knob: ") + k.name;
+            case colTarget: return tr (k.isSwitch ? "Switch: {name}" : "Knob: {name}", { { "name", k.name } });
             case colParam:
             {
-                if (k.targets.empty()) return "turns nothing yet";
+                if (k.targets.empty()) return tr ("turns nothing yet");
                 const auto& t = k.targets[0];
-                const auto what = t.isOnOff() ? String ("on / off") : t.paramName.isNotEmpty() ? t.paramName : t.paramId;
-                return what + (k.targets.size() > 1 ? "  and " + String ((int) k.targets.size() - 1) + " more" : String()) + (k.isSwitch && k.latch ? "   (each press flips it)" : "");
+                const auto what = t.isOnOff() ? String (tr ("on / off")) : t.paramName.isNotEmpty() ? t.paramName : t.paramId;
+                return what + (k.targets.size() > 1 ? "  " + tr ("and {n} more", { { "n", String ((int) k.targets.size() - 1) } }) : String()) + (k.isSwitch && k.latch ? "   " + tr ("(each press flips it)") : String());
             }
             case colMin: return one ? String (k.targets[0].minValue, 2) : String ("-");
             case colMax: return one ? String (k.targets[0].maxValue, 2) : String ("-");
@@ -4489,13 +4478,13 @@ public:
                 // A controller the keyboard's knobs take never reaches a mapping: say so where it is set.
                 if (m.source == MappingDef::Source::CC)
                     if (const int k = engine.keyboardKnobFor (realInput(), m.number); k >= 0)
-                        text << "  (taken by keyboard knob " << (k + 1) << ")";
+                        text << "  " << tr ("(taken by keyboard knob {n})", { { "n", String (k + 1) } });
                 break;
             case colTarget: text = targetLabel (m.slot, m.effect); break;
-            case colParam:  text = (m.paramName.isNotEmpty() ? m.paramName : m.paramId) + (m.toggle ? "   (each press flips it)" : ""); break;
+            case colParam:  text = (m.paramName.isNotEmpty() ? m.paramName : m.paramId) + (m.toggle ? "   " + tr ("(each press flips it)") : String()); break;
             case colMin:    text = String (m.minValue, 2); break;
             case colMax:    text = String (m.maxValue, 2); break;
-            case colPass:   text = m.passThrough ? "yes" : "-"; break;
+            case colPass:   text = m.passThrough ? tr ("yes") : "-"; break;
             default: break;
         }
         g.setColour (Colours::white);
@@ -4544,9 +4533,9 @@ private:
         for (auto& t : targets)
             if (t.slot == slot && t.effect == effect) return t.label;
         if (const int k = MappingDef::sendOf (slot); k >= 0)
-            return k < (int) engine.getSetup().sends.size() ? "Send to " + engine.getSetup().sends[(size_t) k].name : "Send " + String (k + 1);
-        if (slot < 0) return (isRack() ? "Input effect " : "Sound effect ") + String (effect + 1);
-        return String (slot + 1) + (effect >= 0 ? " > effect " + String (effect + 1) : String());
+            return k < (int) engine.getSetup().sends.size() ? tr ("Send to {name}", { { "name", engine.getSetup().sends[(size_t) k].name } }) : tr ("Send {k}", { { "k", String (k + 1) } });
+        if (slot < 0) return tr (isRack() ? "Input effect {n}" : "Sound effect {n}", { { "n", String (effect + 1) } });
+        return String (slot + 1) + (effect >= 0 ? " > " + tr ("effect {n}", { { "n", String (effect + 1) } }) : String());
     }
 
     const Target* selectedTarget() const
@@ -4589,14 +4578,14 @@ private:
         }
         if (plugin == nullptr)
         {
-            paramBox.setTextWhenNothingSelected (MappingDef::sendOf (t != nullptr ? t->slot : 0) >= 0 ? "(a send: on and off, or its level)"
-                                                 : sharedTarget ? "(a shared instrument: set it in its own window)"
-                                                 : t != nullptr ? "(plugin not loaded)" : "(no plugin)");
+            paramBox.setTextWhenNothingSelected (MappingDef::sendOf (t != nullptr ? t->slot : 0) >= 0 ? tr ("(a send: on and off, or its level)")
+                                                 : sharedTarget ? tr ("(a shared instrument: set it in its own window)")
+                                                 : t != nullptr ? tr ("(plugin not loaded)") : tr ("(no plugin)"));
             if (reselect > 0) paramBox.setSelectedId (reselect, dontSendNotification);
             updateButtons();
             return;
         }
-        paramBox.setTextWhenNothingSelected ("Choose parameter...");
+        paramBox.setTextWhenNothingSelected (tr ("Choose parameter..."));
         paramBox.setPreferredChannel (channelInto (*t));
         for (auto& p : plugin->getParameters())
         {
@@ -4627,8 +4616,8 @@ private:
     {
         auto* t = selectedTarget();
         const int pi = paramBox.getSelectedId() - 1;
-        if (! haveSource) { owner.showStatus ("Click Learn MIDI and move a controller first."); return {}; }
-        if (t == nullptr || pi < 0 || pi >= paramIds.size()) { owner.showStatus ("Choose a target plugin and a parameter."); return {}; }
+        if (! haveSource) { owner.showStatus (tr ("Click Learn MIDI and move a controller first.")); return {}; }
+        if (t == nullptr || pi < 0 || pi >= paramIds.size()) { owner.showStatus (tr ("Choose a target plugin and a parameter.")); return {}; }
         MappingDef m;
         m.source = learnedSource; m.number = learnedNumber;
         m.slot = t->slot; m.effect = t->effect; m.paramId = paramIds[pi];
@@ -4673,11 +4662,11 @@ private:
         if (t == nullptr || def == nullptr) return;
         auto* plugin = engine.getPlugin (addrInput(), addrProgram(), t->slot, t->effect);
         auto* desc = targetDescription (*t);
-        if (plugin == nullptr || desc == nullptr) { owner.showStatus ("Plugin is not loaded"); return; }
+        if (plugin == nullptr || desc == nullptr) { owner.showStatus (tr ("Plugin is not loaded")); return; }
 
         auto suggestions = suggestMappings (plugin->getParameters(), *desc, engine.getPluginHost().getMappingTemplates(), t->slot, t->effect, def->mappings);
         auto* content = new SuggestionsComponent (engine, addrInput(), addrProgram(), t->label, std::move (suggestions));
-        perf::theme::launchDialog (content, "Suggested mappings", 0, 0, false);
+        perf::theme::launchDialog (content, tr ("Suggested mappings"), 0, 0, false);
     }
 
     void saveTemplate()
@@ -4690,28 +4679,28 @@ private:
         std::vector<MappingDef> mine;
         for (auto& m : def->mappings)
             if (m.slot == t->slot && m.effect == t->effect) mine.push_back (m);
-        if (mine.empty()) { owner.showStatus ("No mappings on this target to save"); return; }
+        if (mine.empty()) { owner.showStatus (tr ("No mappings on this target to save")); return; }
         engine.getPluginHost().getMappingTemplates().set (*desc, mine);
-        owner.showStatus ("Saved " + String ((int) mine.size()) + " mappings as the template for " + desc->name + ". Suggest... will offer them for any " + desc->name + ".");
+        owner.showStatus (tr ("Saved {mine} mappings as the template for {name}. Suggest... will offer them for any {name2}.", { { "mine", String ((int) mine.size()) }, { "name", desc->name }, { "name2", desc->name } }));
     }
 
     Engine& engine;
     MainComponent& owner;
-    Label header { {}, "MIDI MAPPINGS  (this sound only: a pedal, wheel or slider moves one parameter)" };
+    Label header { {}, tr ("MIDI MAPPINGS  (this sound only: a pedal, wheel or slider moves one parameter)") };
     Label knobsLine;
-    TextButton knobsBtn { "Knobs" };
+    TextButton knobsBtn { tr ("Knobs") };
     TableListBox table;
     ComboBox targetBox;
     ParamPicker paramBox;
     std::vector<Target> targets;
     StringArray paramIds;
     Array<int> paramIndices;
-    TextButton touchedBtn { "Use last moved" }, learnBtn { "Learn MIDI" }, addBtn { "Add" }, updateBtn { "Update" }, removeBtn { "Remove" },
-               suggestBtn { "Suggest..." }, templateBtn { "Save template" };
-    Label sourceLabel { {}, "(nothing learned)" };
+    TextButton touchedBtn { tr ("Use last moved") }, learnBtn { tr ("Learn MIDI") }, addBtn { tr ("Add") }, updateBtn { tr ("Update") }, removeBtn { tr ("Remove") },
+               suggestBtn { tr ("Suggest...") }, templateBtn { tr ("Save template") };
+    Label sourceLabel { {}, tr ("(nothing learned)") };
     Slider minSlider, maxSlider;
-    ToggleButton passToggle { "Pass through" };
-    ToggleButton flipToggle { "Each press flips it" };
+    ToggleButton passToggle { tr ("Pass through") };
+    ToggleButton flipToggle { tr ("Each press flips it") };
     MappingDef::Source learnedSource = MappingDef::Source::CC;
     int learnedNumber = 1;
     bool haveSource = false;
@@ -4743,7 +4732,7 @@ public:
         about.setColour (Label::textColourId, textDim);
         about.setFont (FontOptions (12.5f));
         about.setJustificationType (Justification::topLeft);
-        mapLabel.setText ("PEDALS AND KNOBS  (switch an effect on and off, or turn one of its settings)", dontSendNotification);
+        mapLabel.setText (tr ("PEDALS AND KNOBS  (switch an effect on and off, or turn one of its settings)"), dontSendNotification);
         addAndMakeVisible (chain);
         addAndMakeVisible (mappings);
         refresh();
@@ -4755,12 +4744,12 @@ public:
         const auto& inputs = engine.getSetup().inputs;
         if (input < 0 || input >= (int) inputs.size()) { setEnabled (false); return; }
         const auto& def = inputs[(size_t) input];
-        chainLabel.setText ("EFFECTS ON " + def.name.toUpperCase() + "  (the same whatever sound it is on)", dontSendNotification);
+        chainLabel.setText (tr ("EFFECTS ON {toUpperCase}  (the same whatever sound it is on)", { { "toUpperCase", def.name.toUpperCase() } }), dontSendNotification);
         about.setText (def.isAudio()
-                         ? "What comes in goes through these first, then through the sound you choose: a noise gate or a compressor "
-                           "before the amp. Changing sounds never touches them, so a pedal you switch stays switched."
-                         : "Everything this input plays goes through these, after its sound's own effects. Changing sounds never "
-                           "touches them, so a pedal you switch stays switched.",
+                         ? tr ("What comes in goes through these first, then through the sound you choose: a noise gate or a compressor "
+                           "before the amp. Changing sounds never touches them, so a pedal you switch stays switched.")
+                         : tr ("Everything this input plays goes through these, after its sound's own effects. Changing sounds never "
+                           "touches them, so a pedal you switch stays switched."),
                        dontSendNotification);
         chain.rebuild (def.rack.effects, Engine::inputRackAddress (input), 0);
         mappings.refresh();
@@ -4821,8 +4810,8 @@ public:
             b->setColour (TextButton::buttonOnColourId, accentDim);
             b->onClick = [this] { showTab(); };
         }
-        programTab.setTooltip ("A pedal, wheel or slider that moves one parameter, in this sound only");
-        everywhereTab.setTooltip ("The set list, the track, the tempo, the loop and the outputs' volume from a pedal on any keyboard; and each keyboard's own jobs and knobs");
+        programTab.setTooltip (tr ("A pedal, wheel or slider that moves one parameter, in this sound only"));
+        everywhereTab.setTooltip (tr ("The set list, the track, the tempo, the loop and the outputs' volume from a pedal on any keyboard; and each keyboard's own jobs and knobs"));
         programTab.setToggleState (true, dontSendNotification);
         mappings.hideHeader();
         addAndMakeVisible (mappings);
@@ -4872,10 +4861,10 @@ private:
     }
 
     Engine& engine;
-    Label header { {}, "CONTROLS" };
-    TextButton programTab { "This sound" }, everywhereTab { "Everywhere, and each keyboard" };
+    Label header { {}, tr ("CONTROLS") };
+    TextButton programTab { tr ("This sound") }, everywhereTab { tr ("Everywhere, and each keyboard") };
     std::unique_ptr<Component> pedals;
-    Label noHub { {}, "Starting up..." };
+    Label noHub { {}, tr ("Starting up...") };
 };
 
 //==============================================================================
@@ -4908,22 +4897,22 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     saveAsBtn.onClick      = [this] { saveSetup (true); };
     audioBtn.onClick       = [this] { showAudioSettings(); };
     pluginsBtn.onClick     = [this] { showPluginManager(); };
-    panicBtn.onClick       = [this] { engine.panic(); engine.stopTrack(); showStatus ("Panic: all notes off, backing track stopped"); };
+    panicBtn.onClick       = [this] { engine.panic(); engine.stopTrack(); showStatus (tr ("Panic: all notes off, backing track stopped")); };
     panicBtn.setColour (TextButton::buttonColourId, Colours::darkred);
-    newBtn.setTooltip ("Start a new, empty setup (inputs, sounds, songs: everything)");
-    openBtn.setTooltip ("Open a setup file (*.stagerig.json)");
-    saveBtn.setTooltip ("Save this setup");
-    saveAsBtn.setTooltip ("Save this setup under a new name");
-    audioBtn.setTooltip ("Audio interface, sample rate and buffer size");
-    pluginsBtn.setTooltip ("Scan for plugins and manage the list");
-    panicBtn.setTooltip ("All notes off, on every instrument and MIDI device");
+    newBtn.setTooltip (tr ("Start a new, empty setup (inputs, sounds, songs: everything)"));
+    openBtn.setTooltip (tr ("Open a setup file (*.stagerig.json)"));
+    saveBtn.setTooltip (tr ("Save this setup"));
+    saveAsBtn.setTooltip (tr ("Save this setup under a new name"));
+    audioBtn.setTooltip (tr ("Audio interface, sample rate and buffer size"));
+    pluginsBtn.setTooltip (tr ("Scan for plugins and manage the list"));
+    panicBtn.setTooltip (tr ("All notes off, on every instrument and MIDI device"));
 
     /* What is set up once and then left alone -- the two switches and the two
        occasional actions -- lives in a menu. As toolbar buttons they did not
        fit a 1280-wide window: the tempo readout was squashed to nothing and
        the preload checkbox hidden, on exactly the laptop this runs on. */
     addAndMakeVisible (optionsBtn);
-    optionsBtn.setTooltip ("Getting sounds and Windows plugins; your keyboards and pedals; outputs, MIDI clock and Link; the pre-show check and recording; colours and updates");
+    optionsBtn.setTooltip (tr ("Getting sounds and Windows plugins; your keyboards and pedals; outputs, MIDI clock and Link; the pre-show check and recording; colours and updates"));
     optionsBtn.onClick = [this] { showOptionsWindow (*this); };
 
     keyboardPanel = std::make_unique<KeyboardPanel> (engine);
@@ -4931,7 +4920,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     addAndMakeVisible (keyboardBtn);
     keyboardBtn.setClickingTogglesState (true);
     keyboardBtn.setColour (TextButton::buttonOnColourId, accentDim);
-    keyboardBtn.setTooltip ("Show an on-screen keyboard and controllers that play into the selected input, for trying sounds without a keyboard");
+    keyboardBtn.setTooltip (tr ("Show an on-screen keyboard and controllers that play into the selected input, for trying sounds without a keyboard"));
     keyboardBtn.onClick = [this]
     {
         const bool show = keyboardBtn.getToggleState();
@@ -4954,7 +4943,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     addAndMakeVisible (stageBtn);
     stageBtn.setClickingTogglesState (true);
     stageBtn.setColour (TextButton::buttonOnColourId, accentDim);
-    stageBtn.setTooltip ("The performance view: each input's sound in large type, with a front panel of knobs for its sound -- level, pan, and the parameters a player reaches for");
+    stageBtn.setTooltip (tr ("The performance view: each input's sound in large type, with a front panel of knobs for its sound -- level, pan, and the parameters a player reaches for"));
     stageBtn.onClick = [this]
     {
         const bool show = stageBtn.getToggleState();
@@ -4971,7 +4960,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     addAndMakeVisible (performBtn);
     performBtn.setClickingTogglesState (true);
     performBtn.setColour (TextButton::buttonOnColourId, accentDim);
-    performBtn.setTooltip ("Perform: hide the editing panes and give the window to the performance view and the set list, big enough to read from the stand");
+    performBtn.setTooltip (tr ("Perform: hide the editing panes and give the window to the performance view and the set list, big enough to read from the stand"));
     performBtn.onClick = [this]
     {
         settings.setValue ("perform", performBtn.getToggleState());
@@ -5029,20 +5018,20 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     addAndMakeVisible (songsBtn);
     songsBtn.setClickingTogglesState (true);
     songsBtn.setColour (TextButton::buttonOnColourId, accentDim);
-    songsBtn.setTooltip ("Show the songs and set lists: what every keyboard plays for each number, in order");
+    songsBtn.setTooltip (tr ("Show the songs and set lists: what every keyboard plays for each number, in order"));
     songsBtn.setToggleState (songsPanel->isVisible(), dontSendNotification);
     songsBtn.onClick = [this] { setSongsPanelShown (songsBtn.getToggleState(), false); };
 
 
     addAndMakeVisible (helpBtn);
-    helpBtn.setTooltip ("The user manual, without leaving the app");
+    helpBtn.setTooltip (tr ("The user manual, without leaving the app"));
     helpBtn.onClick = [] { HelpWindow::show(); };
 
     addAndMakeVisible (remoteBtn);
     // Lit while tablet control is on; a click opens the Tablets window, where it is turned on and off.
     remoteBtn.setClickingTogglesState (false);
     remoteBtn.setColour (TextButton::buttonOnColourId, accentDim);
-    remoteBtn.setTooltip ("Tablets: control StageRig from a tablet on the same wifi, and the bookmarks every tablet shows");
+    remoteBtn.setTooltip (tr ("Tablets: control StageRig from a tablet on the same wifi, and the bookmarks every tablet shows"));
     remoteBtn.onClick = [this] { showTablets(); };
 
     /* Tempo. Tapping is the point -- between songs you set it by ear -- but a
@@ -5055,7 +5044,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     addAndMakeVisible (tempoLabel);
     tempoLabel.setColour (Label::textColourId, Colours::white);
     tempoLabel.setJustificationType (Justification::centredRight);
-    tempoLabel.setTooltip ("The tempo every plugin is told. Click to type one; right-click for the pedal that taps it.");
+    tempoLabel.setTooltip (tr ("The tempo every plugin is told. Click to type one; right-click for the pedal that taps it."));
     tempoLabel.setEditable (true, true, false);
 
     /* Editing shows a box round the number, so it is obvious it can be typed
@@ -5081,7 +5070,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
         if (typed <= 0.0)
         {
             // Not a tempo: put the old one back rather than leaving a blank.
-            showStatus ("That is not a tempo.");
+            showStatus (tr ("That is not a tempo."));
             updateTempoLabel();
             return;
         }
@@ -5089,7 +5078,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
         engine.setTempoBpm (typed);
         engine.resetTapTempo();          // a typed tempo ends the tapping
         updateTempoLabel();              // shows what the engine clamped it to
-        showStatus ("Tempo " + String (engine.getTempoBpm(), 1) + " bpm");
+        showStatus (tr ("Tempo {tempoBpm} bpm", { { "tempoBpm", String (engine.getTempoBpm(), 1) } }));
         markDirty();
     };
 
@@ -5098,14 +5087,14 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
        tablet is saved promptly. */
 
     addAndMakeVisible (tapButton);
-    tapButton.setTooltip ("Tap four times in time. Click the number to type a tempo; right-click for the pedal that taps it.");
+    tapButton.setTooltip (tr ("Tap four times in time. Click the number to type a tempo; right-click for the pedal that taps it."));
     tapButton.onClick = [this]
     {
         // A right-click arrives here too; treat it as "configure", not a tap,
         // so someone reaching for the menu does not nudge the tempo.
         if (ModifierKeys::getCurrentModifiers().isPopupMenu()) { showTempoMenu(); return; }
         if (const double bpm = engine.tapTempo(); bpm > 0.0)
-            showStatus ("Tempo " + String (bpm, 1) + " bpm");
+            showStatus (tr ("Tempo {bpm} bpm", { { "bpm", String (bpm, 1) } }));
         updateTempoLabel();
     };
 
@@ -5116,19 +5105,19 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     {
         auto meter = std::make_unique<LevelMeter> (engine);
         meter->setOutput (0);
-        meter->setTooltip ("What is going out of the first output, after its effects and level: green to -12 dB, amber to -3, red above. "
-                           "The mark at its end stays lit for a moment after it clips. Its level is in Options, Audio and sync, Outputs and master effects.");
+        meter->setTooltip (tr ("What is going out of the first output, after its effects and level: green to -12 dB, amber to -3, red above. "
+                           "The mark at its end stays lit for a moment after it clips. Its level is in Options, Audio and sync, Outputs and master effects."));
         outMeter = std::move (meter);
         addAndMakeVisible (*outMeter);
     }
     tailLabel.setColour (Label::textColourId, textDim);
-    tailLabel.setTooltip ("How long the previous sound keeps sounding after a program change");
+    tailLabel.setTooltip (tr ("How long the previous sound keeps sounding after a program change"));
     addAndMakeVisible (tailSlider);
     tailSlider.setRange (0.0, 20.0, 0.5);
     tailSlider.setScrollWheelEnabled (false);
     tailSlider.setSliderStyle (Slider::LinearBar);
     tailSlider.setTextValueSuffix (" s");
-    tailSlider.setTooltip ("How long the previous sound keeps sounding after a program change");
+    tailSlider.setTooltip (tr ("How long the previous sound keeps sounding after a program change"));
     tailSlider.onValueChange = [this] { engine.setReleaseTailSeconds (tailSlider.getValue()); };
 
     for (auto* l : { &statusLabel, &cpuLabel, &fileLabel })
@@ -5167,7 +5156,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     {
         StringArray names;
         for (const auto& sf : surfaceHub->getSurfaces()) names.add (sf.name);
-        if (! names.isEmpty()) showStatus ("Keyboard found: " + names.joinIntoString (", ") + ". Its knobs follow the sound in play.");
+        if (! names.isEmpty()) showStatus (tr ("Keyboard found: {joinIntoString}. Its knobs follow the sound in play.", { { "joinIntoString", names.joinIntoString (", ") } }));
     };
     surfaceHub->onSurfaceProblem = [this] (const String& problem) { showStatus (problem); };
 
@@ -5191,11 +5180,8 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
         if (anyThere)
         {
             autosaveToKeep = true;
-            AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "The setup could not be read",
-                "StageRig could not read the setup it had last time, nor the copy from the save before it, "
-                "so it has started empty.\n\nNothing has been deleted: the files are still in "
-                + getAutosaveFile().getParentDirectory().getFullPathName() + ", and the autosave there is kept aside "
-                "before a new one is written. Open... loads another setup file.");
+            AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, tr ("The setup could not be read"),
+                tr ("StageRig could not read the setup it had last time, nor the copy from the save before it, so it has started empty.\n\nNothing has been deleted: the files are still in {fullPathName}, and the autosave there is kept aside before a new one is written. Open... loads another setup file.", { { "fullPathName", getAutosaveFile().getParentDirectory().getFullPathName() } }));
         }
     }
 
@@ -5237,9 +5223,9 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
         engine.restoreLivePosition (pos);
         surfaceHub->restoreFocusState (settings.getValue ("knobFocus"));
         const auto& songs = engine.getSetup().songs;
-        showStatus ("StageRig stopped and restarted itself" + (pos.song >= 0 && pos.song < (int) songs.size()
-                        ? ". Back on " + songs[(size_t) pos.song].name + "; the plugins are loading."
-                        : String (". The plugins are loading.")));
+        showStatus (tr ("StageRig stopped and restarted itself.") + " " + (pos.song >= 0 && pos.song < (int) songs.size()
+                        ? tr ("Back on {name}; the plugins are loading.", { { "name", songs[(size_t) pos.song].name } })
+                        : tr ("The plugins are loading.")));
         refreshAll();
     }
     lastLivePosition = engine.getLivePosition().toString();
@@ -5252,12 +5238,12 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     {
         remoteBtn.setToggleState (true, dontSendNotification);
         if (startRemote())
-            showStatus ("Tablet control on: " + remote->getUrl() + "  code " + remote->getToken());
+            showStatus (tr ("Tablet control on: {url}  code {token}", { { "url", remote->getUrl() }, { "token", remote->getToken() } }));
     }
 
     // OSC as it was left: a controller on a stand expects the rig to answer after a restart.
     if (settings.getBoolValue ("oscOn", false))
-        if (const auto err = startOsc(); err.isNotEmpty()) showStatus ("OSC control is off: " + err);
+        if (const auto err = startOsc(); err.isNotEmpty()) showStatus (tr ("OSC control is off: {err}", { { "err", err } }));
 
     updateTempoLabel();
     startTimerHz (4);
@@ -5273,7 +5259,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
         bool anyDevice = false;
         for (const auto& in : inputs) if (in.midiDeviceIdentifier.isNotEmpty() || in.isAudio()) anyDevice = true;
         if (! anyDevice && self->engine.getPluginHost().getKnownPlugins().getTypes().isEmpty())
-            self->showStatus ("Start here: Audio... picks your interface; choose each keyboard's MIDI device under INPUTS; then + Add instrument... > Ready sound gives you a finished sound to start from.");
+            self->showStatus (tr ("Start here: Audio... picks your interface; choose each keyboard's MIDI device under INPUTS; then + Add instrument... > Ready sound gives you a finished sound to start from."));
         /* The free sounds and plugins, offered once while none are here: Not now
            asks again next time, Don't ask again does not, and Options has it always. */
         if (self->settings.getValue ("soundsOffer") != "never" && ! SoundsPacks::anythingInstalled() && std::getenv ("STAGERIG_SETTINGS_DIR") == nullptr)
@@ -5286,7 +5272,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
                                     if (! ok || self == nullptr || ! self->setupIsEmpty() || SoundsPacks::demoFile() == File()) return;
                                     self->demoAfterScanSince = Time::getMillisecondCounterHiRes();
                                     if (self->pluginWatch != nullptr) self->pluginWatch->lookNow();
-                                    self->showStatus ("Getting the new plugins ready; the demo opens in a moment.");
+                                    self->showStatus (tr ("Getting the new plugins ready; the demo opens in a moment."));
                                 });
     });
 
@@ -5300,12 +5286,12 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     whereLabel.setFont (FontOptions (13.0f));
     whereLabel.setColour (Label::textColourId, textDim);
     whereLabel.setMinimumHorizontalScale (0.7f);
-    whereLabel.setTooltip ("Where the show is: the set list, the song, its part, and the sound each keyboard plays. "
-                           "A song chooses a sound for each keyboard; its parts can change them, and turn a sound's instruments and effects on or off.");
+    whereLabel.setTooltip (tr ("Where the show is: the set list, the song, its part, and the sound each keyboard plays. "
+                           "A song chooses a sound for each keyboard; its parts can change them, and turn a sound's instruments and effects on or off."));
 
     addChildComponent (soundsBtn);
     soundsBtn.setColour (TextButton::buttonColourId, accentDim);
-    soundsBtn.setTooltip ("StageRig Sounds has new or updated sounds. Opens the download, with those ticked; nothing is downloaded until you say so.");
+    soundsBtn.setTooltip (tr ("StageRig Sounds has new or updated sounds. Opens the download, with those ticked; nothing is downloaded until you say so."));
     soundsBtn.onClick = [this]
     {
         settings.setValue ("soundsNewsSeen", soundsNews.key);
@@ -5315,7 +5301,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
         if (! news.toDownload.empty())
             showSoundsNews (settings, news.toDownload, [self = SafePointer<MainComponent> (this)] (const String& t) { if (self != nullptr) self->showStatus (t); });
         if (! news.bySystem.isEmpty())
-            showStatus ("New sounds for " + news.bySystem.joinIntoString (", ") + " come with your system's updates (the update manager, or sudo apt upgrade, dnf upgrade, pacman -Syu).");
+            showStatus (tr ("New sounds for {joinIntoString} come with your system's updates (the update manager, or sudo apt upgrade, dnf upgrade, pacman -Syu).", { { "joinIntoString", news.bySystem.joinIntoString (", ") } }));
     };
 }
 
@@ -5330,21 +5316,21 @@ String MainComponent::whereText() const
         if (s.currentSet >= 0 && s.currentSet < (int) s.sets.size() && s.currentSongInSet >= 0
             && s.currentSongInSet < (int) s.sets[(size_t) s.currentSet].songs.size() && s.sets[(size_t) s.currentSet].songs[(size_t) s.currentSongInSet] == song)
             parts.add (s.sets[(size_t) s.currentSet].name + " " + String (s.currentSongInSet + 1) + "/" + String ((int) s.sets[(size_t) s.currentSet].songs.size()));
-        parts.add ("Song: " + s.songs[(size_t) song].name);
+        parts.add (tr ("Song: {name}", { { "name", s.songs[(size_t) song].name } }));
         if (const int n = engine.getSceneCount(); n > 0)
         {
             const int part = engine.getScene();
-            parts.add (part >= 0 && part < n ? "Part " + String (part + 1) + "/" + String (n) + ": " + s.songs[(size_t) song].markers[(size_t) part].name
-                                             : String (n) + (n == 1 ? " part" : " parts"));
+            parts.add (part >= 0 && part < n ? tr ("Part {part}/{n}: {name}", { { "part", String (part + 1) }, { "n", String (n) }, { "name", s.songs[(size_t) song].markers[(size_t) part].name } })
+                                             : trn (n, "{n} part", "{n} parts"));
         }
     }
-    else parts.add ("No song in play");
+    else parts.add (tr ("No song in play"));
     StringArray playing;
     for (const auto& in : s.inputs)
     {
         if (in.isTrack() || in.hiddenOnStage) continue;
         const auto& p = in.programs[(size_t) jlimit (0, InputDef::numPrograms - 1, in.currentProgram)];
-        playing.add (in.name + ": " + String (in.currentProgram).paddedLeft ('0', 3) + (p.name.isNotEmpty() ? " " + p.name : p.isEmpty() ? String (" (empty)") : String()));
+        playing.add (in.name + ": " + String (in.currentProgram).paddedLeft ('0', 3) + (p.name.isNotEmpty() ? " " + p.name : p.isEmpty() ? " " + tr ("(empty)") : String()));
     }
     if (! playing.isEmpty()) parts.add (playing.joinIntoString ("    "));
     return parts.joinIntoString (arrow);
@@ -5363,7 +5349,7 @@ bool MainComponent::setupIsEmpty() const
 void MainComponent::openDemo (bool welcome)
 {
     const auto demo = SoundsPacks::demoFile();
-    if (demo == File()) { showStatus ("The demo comes with the free plugins: Options > Sounds and plugins > Download sounds and plugins..."); return; }
+    if (demo == File()) { showStatus (tr ("The demo comes with the free plugins: Options > Sounds and plugins > Download sounds and plugins...")); return; }
     const auto folder = getSettings().getFile().getParentDirectory();
     // What is open and in no file of its own is kept, so trying the demo never loses work.
     if (! setupIsEmpty() && currentFile == File())
@@ -5382,11 +5368,11 @@ void MainComponent::openDemo (bool welcome)
         if (oldCharts.isDirectory()) oldCharts.moveFileTo (backupCharts);
     }
     chartsFolderFor (copy).deleteRecursively();
-    if (! demo.copyFileTo (copy)) { showStatus ("Could not open the demo"); return; }
+    if (! demo.copyFileTo (copy)) { showStatus (tr ("Could not open the demo")); return; }
     // The demo's charts and backing tracks, beside its setup as Save As would put them.
     if (const auto demoCharts = chartsFolderFor (demo); demoCharts.isDirectory())
         demoCharts.copyDirectoryTo (chartsFolderFor (copy));
-    if (! loadSetupFile (copy)) { showStatus ("Could not open the demo"); return; }
+    if (! loadSetupFile (copy)) { showStatus (tr ("Could not open the demo")); return; }
 
     // Its keyboard input plays whatever keyboard is plugged in.
     StringArray taken;
@@ -5408,17 +5394,12 @@ void MainComponent::openDemo (bool welcome)
     if (! engine.getSets().empty()) { if (engine.getCurrentSet() < 0) engine.selectSet (0); engine.selectSongInSet (0); }
     refreshAll();
     const String how = which.isNotEmpty()
-        ? "It plays from " + which + "."
-        : "Plug in your keyboard, then under INPUTS press Find it: play a key.";
-    showStatus ("The demo is open. " + how);
+        ? tr ("It plays from {which}.", { { "which", which } })
+        : tr ("Plug in your keyboard, then under INPUTS press Find it: play a key.");
+    showStatus (tr ("The demo is open. {how}", { { "how", how } }));
     if (welcome)
-        AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, "The demo is open",
-            "Your free sounds are in, and a demo set list is open to play with.\n\n"
-            + how + "\n\n"
-            "On the left are the SONGS and the SET LIST. Pick a song: each keyboard gets its sound. A song's PARTS -- intro, verse, chorus -- "
-            "are the numbered buttons under Play; Next part steps through them, or a footswitch does.\n\n"
-            "In the middle are each keyboard's SOUNDS. Click one to play it; on the right are the instruments and effects inside it.\n\n"
-            "Nothing here is yours to lose: this is a copy. New, at the top left, starts your own.");
+        AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, tr ("The demo is open"),
+            tr ("Your free sounds are in, and a demo set list is open to play with.\n\n{how}\n\nOn the left are the SONGS and the SET LIST. Pick a song: each keyboard gets its sound. A song's PARTS -- intro, verse, chorus -- are the numbered buttons under Play; Next part steps through them, or a footswitch does.\n\nIn the middle are each keyboard's SOUNDS. Click one to play it; on the right are the instruments and effects inside it.\n\nNothing here is yours to lose: this is a copy. New, at the top left, starts your own.", { { "how", how } }));
 }
 
 void MainComponent::checkForSounds()
@@ -5457,7 +5438,7 @@ void MainComponent::showSoundsButton()
         StringArray names;
         for (const auto& p : soundsNews.toDownload) names.add (p.name);
         names.addArray (soundsNews.bySystem);
-        soundsBtn.setButtonText ("New sounds: " + names.joinIntoString (", "));
+        soundsBtn.setButtonText (tr ("New sounds: {joinIntoString}", { { "joinIntoString", names.joinIntoString (", ") } }));
     }
     if (show != soundsBtn.isVisible())
     {
@@ -5492,7 +5473,7 @@ void MainComponent::checkForUpdates()
     {
         settings.setValue ("updateCheckSaid", "1");
         settings.saveIfNeeded();
-        showStatus ("StageRig looks for a newer version once a day (it sends its version, your distribution's name, which StageRig sound packs are installed and a random number). Options > StageRig turns it off.");
+        showStatus (tr ("StageRig looks for a newer version once a day (it sends its version, your distribution's name, which StageRig sound packs are installed and a random number). Options > StageRig turns it off."));
     }
     updateChecking = true;
     Thread::launch ([self = SafePointer<MainComponent> (this), id, today, version = runningVersion()]
@@ -5520,11 +5501,11 @@ void MainComponent::showUpdateButton()
     const bool here = ! PluginInstall::updateCommand().isEmpty();
     if (show)
     {
-        updateBtn.setButtonText (updateInstalled ? "StageRig " + latest + " is installed: restart"
-                                                 : "StageRig " + latest + " is out: " + (here ? "install" : "download"));
-        updateBtn.setTooltip (updateInstalled ? "The new version is installed; StageRig is still the old one until it is started again."
-                              : here ? "Installs it with this computer's own software installer, which asks for your password. Your setups and settings stay as they are -- best done after the show."
-                                     : "Opens the download page in your browser. Your setups and settings stay as they are when you install it -- best done after the show.");
+        updateBtn.setButtonText (updateInstalled ? tr ("StageRig {latest} is installed: restart", { { "latest", latest } })
+                                                 : tr (here ? "StageRig {version} is out: install" : "StageRig {version} is out: download", { { "version", latest } }));
+        updateBtn.setTooltip (updateInstalled ? tr ("The new version is installed; StageRig is still the old one until it is started again.")
+                              : here ? tr ("Installs it with this computer's own software installer, which asks for your password. Your setups and settings stay as they are -- best done after the show.")
+                                     : tr ("Opens the download page in your browser. Your setups and settings stay as they are when you install it -- best done after the show."));
         updateBtn.setEnabled (! updateInstalling);
     }
     if (show != updateBtn.isVisible())
@@ -5540,22 +5521,22 @@ void MainComponent::updatePressed()
     auto openPage = [this]
     {
         auto url = settings.getValue ("updateUrl");
-        if (! url.startsWith ("https://") || ! OpenOutside::isWebAddress (url)) url = "https://github.com/dguedry/stagerig/releases/latest";
+        if (! url.startsWith ("https://") || ! OpenOutside::isWebAddress (url)) url = tr ("https://github.com/dguedry/stagerig/releases/latest");
         OpenOutside::web (url);
     };
     auto askRestart = [this, latest]
     {
         if (perf::liveness == nullptr)
         {
-            AlertWindow::showAsync (MessageBoxOptions().withIconType (MessageBoxIconType::InfoIcon).withTitle ("StageRig " + latest + " is installed")
-                                        .withMessage ("Close StageRig and open it again to use it. Your setup comes back as it is.")
-                                        .withButton ("OK").withAssociatedComponent (this), nullptr);
+            AlertWindow::showAsync (MessageBoxOptions().withIconType (MessageBoxIconType::InfoIcon).withTitle (tr ("StageRig {latest} is installed", { { "latest", latest } }))
+                                        .withMessage (tr ("Close StageRig and open it again to use it. Your setup comes back as it is."))
+                                        .withButton (tr ("OK")).withAssociatedComponent (this), nullptr);
             return;
         }
-        AlertWindow::showAsync (MessageBoxOptions().withIconType (MessageBoxIconType::QuestionIcon).withTitle ("StageRig " + latest + " is installed")
-                                    .withMessage ("Restart StageRig now to use it? The sound stops while it starts again, and your setup comes back as it is.\n\n"
-                                                  "Later is fine: this StageRig plays on as it is until then.")
-                                    .withButton ("Restart now").withButton ("Later").withAssociatedComponent (this),
+        AlertWindow::showAsync (MessageBoxOptions().withIconType (MessageBoxIconType::QuestionIcon).withTitle (tr ("StageRig {latest} is installed", { { "latest", latest } }))
+                                    .withMessage (tr ("Restart StageRig now to use it? The sound stops while it starts again, and your setup comes back as it is.\n\n"
+                                                  "Later is fine: this StageRig plays on as it is until then."))
+                                    .withButton (tr ("Restart now")).withButton (tr ("Later")).withAssociatedComponent (this),
                                 [] (int r)
                                 {
                                     if (r != 1) return;
@@ -5567,18 +5548,18 @@ void MainComponent::updatePressed()
     if (updateInstalling) return;
     if (PluginInstall::updateCommand().isEmpty()) { openPage(); return; }
 
-    AlertWindow::showAsync (MessageBoxOptions().withIconType (MessageBoxIconType::QuestionIcon).withTitle ("Install StageRig " + latest + "?")
-                                .withMessage ("This computer's own software installer brings it in, and asks for your password first. "
+    AlertWindow::showAsync (MessageBoxOptions().withIconType (MessageBoxIconType::QuestionIcon).withTitle (tr ("Install StageRig {latest}?", { { "latest", latest } }))
+                                .withMessage (tr ("This computer's own software installer brings it in, and asks for your password first. "
                                               "StageRig plays on while it installs; the new version is used once StageRig is started again.\n\n"
-                                              "Your setups, sounds and settings stay as they are. Best done after the show, not before one.")
-                                .withButton ("Install now").withButton ("Open the download page").withButton ("Not now").withAssociatedComponent (this),
+                                              "Your setups, sounds and settings stay as they are. Best done after the show, not before one."))
+                                .withButton (tr ("Install now")).withButton (tr ("Open the download page")).withButton (tr ("Not now")).withAssociatedComponent (this),
         [self = SafePointer<MainComponent> (this), latest, openPage, askRestart] (int r)
         {
             if (self == nullptr || r == 0) return;
             if (r == 2) { openPage(); return; }
             self->updateInstalling = true;
             self->showUpdateButton();
-            self->showStatus ("Installing StageRig " + latest + "... the system asks for your password.");
+            self->showStatus (tr ("Installing StageRig {latest}... the system asks for your password.", { { "latest", latest } }));
             PluginInstall::updateStageRig ([self, latest, openPage, askRestart] (bool ok, String output)
             {
                 if (self == nullptr) return;
@@ -5591,16 +5572,15 @@ void MainComponent::updatePressed()
                 self->showUpdateButton();
                 if (there)
                 {
-                    self->showStatus ("StageRig " + latest + " is installed. It is used once StageRig is started again.");
+                    self->showStatus (tr ("StageRig {latest} is installed. It is used once StageRig is started again.", { { "latest", latest } }));
                     askRestart();
                     return;
                 }
-                self->showStatus ("StageRig " + latest + " was not installed.");
-                AlertWindow::showAsync (MessageBoxOptions().withIconType (MessageBoxIconType::WarningIcon).withTitle ("StageRig " + latest + " was not installed")
-                                            .withMessage ((ok ? String ("The installer finished, but the new version is not there yet. Try again in a little while, or get it from the download page.")
-                                                              : output.trim().substring (jmax (0, output.trim().length() - 600)))
-                                                          + "\n\nNothing has changed: this StageRig plays on as it is.")
-                                            .withButton ("Open the download page").withButton ("OK").withAssociatedComponent (self.getComponent()),
+                self->showStatus (tr ("StageRig {latest} was not installed.", { { "latest", latest } }));
+                AlertWindow::showAsync (MessageBoxOptions().withIconType (MessageBoxIconType::WarningIcon).withTitle (tr ("StageRig {latest} was not installed", { { "latest", latest } }))
+                                            .withMessage (tr ("{length}\n\nNothing has changed: this StageRig plays on as it is.", { { "length", (ok ? String (tr ("The installer finished, but the new version is not there yet. Try again in a little while, or get it from the download page."))
+                                                              : output.trim().substring (jmax (0, output.trim().length() - 600))) } }))
+                                            .withButton (tr ("Open the download page")).withButton (tr ("OK")).withAssociatedComponent (self.getComponent()),
                                         [openPage] (int again) { if (again == 1) openPage(); });
             });
         });
@@ -5641,7 +5621,7 @@ void MainComponent::showKnobsFor (int input, int program, int slot)
     const auto& inputs = engine.getSetup().inputs;
     if (input >= 0 && input < (int) inputs.size() && program >= 0 && program < InputDef::numPrograms
         && slot >= 0 && slot < (int) inputs[(size_t) input].programs[(size_t) program].slots.size()
-        && raiseWindow ("Knobs: " + inputs[(size_t) input].programs[(size_t) program].slots[(size_t) slot].plugin.name)) return;
+        && raiseWindow (tr ("Knobs: {name}", { { "name", inputs[(size_t) input].programs[(size_t) program].slots[(size_t) slot].plugin.name } }))) return;
     controllerWindows.push_back (showControlMapEditor (engine, *surfaceHub, *controlMaps, input, program, slot, [this] { markDirty(); }));
 }
 
@@ -5777,10 +5757,10 @@ std::vector<SoundChoice> MainComponent::soundChoicesFor (int input, int program,
         if (! plugin->getState (now, 10000) || dexedVoiceState (voices.front().file, 0, now, made).failed()) voices.clear();
     }
     for (const auto& v : voices)
-        all.push_back ({ SoundChoice::From::dexed, v.name, v.file.getFileNameWithoutExtension() + ", voice " + String (v.index + 1), v.file, v.index, v.group });
+        all.push_back ({ SoundChoice::From::dexed, v.name, tr ("{fileNameWithoutExtension}, voice {index}", { { "fileNameWithoutExtension", v.file.getFileNameWithoutExtension() }, { "index", String (v.index + 1) } }), v.file, v.index, v.group });
     // DW-8000 banks for WJ-8000: every patch, by bank and slot; a blank one is INIT.
     for (const auto& v : dw8000PatchesFor (desc))
-        all.push_back ({ SoundChoice::From::dw8000, v.name, v.file.getFileNameWithoutExtension() + ", program " + String (v.index / 8 + 1) + String (v.index % 8 + 1), v.file, v.index, v.group });
+        all.push_back ({ SoundChoice::From::dw8000, v.name, tr ("{fileNameWithoutExtension}, program {index}{index2}", { { "fileNameWithoutExtension", v.file.getFileNameWithoutExtension() }, { "index", String (v.index / 8 + 1) }, { "index2", String (v.index % 8 + 1) } }), v.file, v.index, v.group });
 
     /* The maker's sounds are made for the plugin's VST3 version. Another
        version is offered them only when it reads the same sound (Surge XT's
@@ -5823,11 +5803,11 @@ std::vector<SoundChoice> MainComponent::soundChoicesFor (int input, int program,
 String MainComponent::giveSound (int input, int program, int slot, const SoundChoice& s, const MemoryBlock& before, const String& beforeName)
 {
     const auto& inputs = engine.getSetup().inputs;
-    if (input < 0 || input >= (int) inputs.size() || program < 0 || program >= InputDef::numPrograms) return "That sound is not there.";
+    if (input < 0 || input >= (int) inputs.size() || program < 0 || program >= InputDef::numPrograms) return tr ("That sound is not there.");
     const auto& slots = inputs[(size_t) input].programs[(size_t) program].slots;
-    if (slot < 0 || slot >= (int) slots.size() || ! (slots[(size_t) slot].isPlugin() || slots[(size_t) slot].isGm())) return "That instrument is not there.";
-    const auto pluginName = slots[(size_t) slot].isGm() ? String ("General MIDI player") : slots[(size_t) slot].plugin.name;
-    if (slots[(size_t) slot].isGm() != (s.from == SoundChoice::From::gm)) return "That sound is not one of " + pluginName + "'s.";
+    if (slot < 0 || slot >= (int) slots.size() || ! (slots[(size_t) slot].isPlugin() || slots[(size_t) slot].isGm())) return tr ("That instrument is not there.");
+    const auto pluginName = slots[(size_t) slot].isGm() ? String (tr ("General MIDI player")) : slots[(size_t) slot].plugin.name;
+    if (slots[(size_t) slot].isGm() != (s.from == SoundChoice::From::gm)) return tr ("That sound is not one of {pluginName}'s.", { { "pluginName", pluginName } });
     auto& e = engine;
     String problem;
     switch (s.from)
@@ -5851,14 +5831,14 @@ String MainComponent::giveSound (int input, int program, int slot, const SoundCh
             problem = e.replaceSlotPlugin (input, program, slot, SamplerPluginFormat::describe (s.file));
             break;
         case SoundChoice::From::before:
-            problem = before.isEmpty() ? String ("There is no sound from before to go back to.")
+            problem = before.isEmpty() ? String (tr ("There is no sound from before to go back to."))
                                        : e.setPluginState (input, program, slot, -1, before, beforeName);
             break;
         case SoundChoice::From::kept:
         {
             MemoryBlock state;
             problem = s.file.loadFileAsData (state) && ! state.isEmpty() ? e.setPluginState (input, program, slot, -1, state, s.name)
-                                                                         : "Could not read " + s.file.getFullPathName();
+                                                                         : tr ("Could not read {fullPathName}", { { "fullPathName", s.file.getFullPathName() } });
             break;
         }
         case SoundChoice::From::program:
@@ -5889,7 +5869,7 @@ String MainComponent::giveSound (int input, int program, int slot, const SoundCh
         {
             MemoryBlock now, state;
             auto* p = e.getPlugin (input, program, slot);
-            if (p == nullptr || ! p->getState (now, 10000)) { problem = "the plugin did not answer"; break; }
+            if (p == nullptr || ! p->getState (now, 10000)) { problem = tr ("the plugin did not answer"); break; }
             const auto r = s.from == SoundChoice::From::fxp    ? fxpState (s.file, now, state)
                          : s.from == SoundChoice::From::dw8000 ? dw8000PatchState (s.file, s.program, now, state)
                                                                : dexedVoiceState (s.file, s.program, now, state);
@@ -5900,8 +5880,8 @@ String MainComponent::giveSound (int input, int program, int slot, const SoundCh
     if (problem.isNotEmpty()) { showStatus (pluginName + ": " + problem); return problem; }
     markDirty();
     if (surfaceHub != nullptr) surfaceHub->soundChanged();
-    showStatus (s.from == SoundChoice::From::instrument ? "Now playing " + s.name + ", a sampled instrument"
-                                                        : pluginName + ": " + (s.from == SoundChoice::From::before ? String ("the sound before") : s.name));
+    showStatus (s.from == SoundChoice::From::instrument ? tr ("Now playing {name}, a sampled instrument", { { "name", s.name } })
+                                                        : pluginName + ": " + (s.from == SoundChoice::From::before ? String (tr ("the sound before")) : s.name));
     if (slotsPanel != nullptr) slotsPanel->refresh();
     return {};
 }
@@ -5914,10 +5894,10 @@ void MainComponent::showSoundsFor (int slot)
     const auto& slots = inputs[(size_t) input].programs[(size_t) program].slots;
     if (slot < 0 || slot >= (int) slots.size() || ! slots[(size_t) slot].isPlugin()) return;
     const auto& def = slots[(size_t) slot];
-    const auto title = "Sounds: " + def.plugin.name;
+    const auto title = tr ("Sounds: {name}", { { "name", def.plugin.name } });
     if (raiseWindow (title)) return;
     auto* plugin = engine.getPlugin (input, program, slot);
-    if (plugin == nullptr || ! plugin->isAlive()) { showStatus (def.plugin.name + " is not running."); return; }
+    if (plugin == nullptr || ! plugin->isAlive()) { showStatus (tr ("{name} is not running.", { { "name", def.plugin.name } })); return; }
 
     const auto desc = def.plugin;
     const auto folder = keptSoundsFolder (*controlMaps, desc);
@@ -5956,18 +5936,18 @@ void MainComponent::showSoundsFor (int slot)
         MemoryBlock state;
         if (p == nullptr || ! p->isAlive() || ! p->getState (state, 10000) || state.isEmpty())
         {
-            sp->showStatus (pluginName + " did not give its sound.");
+            sp->showStatus (tr ("{pluginName} did not give its sound.", { { "pluginName", pluginName } }));
             return std::nullopt;
         }
         const auto file = folder.getChildFile (File::createLegalFileName (name) + ".stagerig-sound");
         if (! folder.createDirectory() || ! file.replaceWithData (state.getData(), state.getSize()))
         {
-            sp->showStatus ("Could not save " + file.getFullPathName());
+            sp->showStatus (tr ("Could not save {fullPathName}", { { "fullPathName", file.getFullPathName() } }));
             return std::nullopt;
         }
         sp->engine.keepPluginState (input, program, slot, -1, name, state);
         sp->markDirty();
-        sp->showStatus (pluginName + ": kept \"" + name + "\"");
+        sp->showStatus (tr ("{pluginName}: kept \"{name}\"", { { "pluginName", pluginName }, { "name", name } }));
         if (sp->slotsPanel != nullptr) sp->slotsPanel->refresh();
         return SoundChoice { SoundChoice::From::kept, file.getFileNameWithoutExtension(), {}, file, -1, { "Kept by you" } };
     };
@@ -5986,7 +5966,7 @@ void MainComponent::showSoundsFor (int slot)
 
 void MainComponent::showSoundFinder()
 {
-    const juce::String title = "Find a sound";
+    const juce::String title = tr ("Find a sound");
     if (raiseWindow (theme::windowTitle (title))) return;
     auto* finder = new SoundFinder();
     auto sp = Component::SafePointer<MainComponent> (this);
@@ -6052,7 +6032,7 @@ void MainComponent::showSoundFinder()
 
 void MainComponent::showPluginFinder (bool instruments, int address, int program, int slot)
 {
-    const juce::String title = instruments ? "Find a plugin" : "Find an effect";
+    const juce::String title = instruments ? tr ("Find a plugin") : tr ("Find an effect");
     // One at a time: an open one was for another place, so it goes.
     for (auto& w : controllerWindows)
     {
@@ -6088,9 +6068,9 @@ void MainComponent::showPluginFinder (bool instruments, int address, int program
         {
             if (sp == nullptr) return;
             String error;
-            if (! sp->engine.addSlot (sp->selectedInput, sp->getEditedProgram(), d, error)) sp->showStatus ("Could not load " + d.name + ": " + error);
+            if (! sp->engine.addSlot (sp->selectedInput, sp->getEditedProgram(), d, error)) sp->showStatus (tr ("Could not load {name}: {error}", { { "name", d.name }, { "error", error } }));
             else if (looksLikeAraPlugin (d)) sp->showStatus (araWarning (d.name));
-            else sp->showStatus ("Added " + d.name);
+            else sp->showStatus (tr ("Added {name}", { { "name", d.name } }));
             sp->markDirty();
             if (sp->slotsPanel != nullptr) sp->slotsPanel->refresh();
         };
@@ -6114,13 +6094,13 @@ void MainComponent::showPluginFinder (bool instruments, int address, int program
             if (sp == nullptr) return;
             if (openedFor.isEmpty() || chainKey() != openedFor)
             {
-                sp->showStatus ("The effects this window was opened for have moved or gone. Open it again from their + Add effect... button.");
+                sp->showStatus (tr ("The effects this window was opened for have moved or gone. Open it again from their + Add effect... button."));
                 return;
             }
             String error;
-            if (! sp->engine.addEffect (address, program, slot, d, error)) sp->showStatus ("Could not load " + d.name + ": " + error);
+            if (! sp->engine.addEffect (address, program, slot, d, error)) sp->showStatus (tr ("Could not load {name}: {error}", { { "name", d.name }, { "error", error } }));
             else if (looksLikeAraPlugin (d)) sp->showStatus (araWarning (d.name));
-            else sp->showStatus ("Added effect " + d.name);
+            else sp->showStatus (tr ("Added effect {name}", { { "name", d.name } }));
             sp->markDirty();
         };
     }
@@ -6157,7 +6137,7 @@ void MainComponent::addGmSound (int input, int program, const GmSound& g)
 {
     const auto& inputs = engine.getSetup().inputs;
     if (input < 0 || input >= (int) inputs.size() || program < 0 || program >= InputDef::numPrograms) return;
-    if (inputs[(size_t) input].isAudio()) { showStatus ("Choose a keyboard's sound first: " + g.name + " is an instrument."); return; }
+    if (inputs[(size_t) input].isAudio()) { showStatus (tr ("Choose a keyboard's sound first: {name} is an instrument.", { { "name", g.name } })); return; }
     const auto& pd = inputs[(size_t) input].programs[(size_t) program];
     const bool fresh = pd.isEmpty() && pd.name.isEmpty();
     if (! engine.addGmSound (input, program, g.program)) return;
@@ -6165,29 +6145,29 @@ void MainComponent::addGmSound (int input, int program, const GmSound& g)
     markDirty();
     if (slotsPanel != nullptr) slotsPanel->refresh();
     const auto sf = GmSynth::findSoundfont (engine.getGmSoundfont());
-    showStatus ("Added " + g.name.fromFirstOccurrenceOf ("GM ", false, false) + " on the General MIDI player"
+    showStatus (tr ("Added {name} on the General MIDI player", { { "name", g.name.fromFirstOccurrenceOf ("GM ", false, false) } })
                 + (sf != File() ? " (" + sf.getFileNameWithoutExtension() + ")" : String())
-                + (g.isKit() ? ": the keyboard plays the kit, as channel 10." : "."));
+                + (g.isKit() ? ": " + tr ("the keyboard plays the kit, as channel 10.") : String (".")));
 }
 
 void MainComponent::addFoundSound (int input, int program, const FoundSound& s)
 {
     const auto& inputs = engine.getSetup().inputs;
     if (input < 0 || input >= (int) inputs.size() || program < 0 || program >= InputDef::numPrograms) return;
-    if (inputs[(size_t) input].isAudio()) { showStatus ("Choose a keyboard's sound first: " + s.name + " is an instrument."); return; }
+    if (inputs[(size_t) input].isAudio()) { showStatus (tr ("Choose a keyboard's sound first: {name} is an instrument.", { { "name", s.name } })); return; }
     if (s.type == FoundSound::Type::ready) { openSound (input, program, s.file); return; }
     if (s.choice.from == SoundChoice::From::gm) { addGmSound (input, program, { s.name, s.kind, s.choice.program }); return; }
     const auto& pd = inputs[(size_t) input].programs[(size_t) program];
     const bool fresh = pd.isEmpty() && pd.name.isEmpty();
     const auto desc = s.type == FoundSound::Type::sampled ? SamplerPluginFormat::describe (s.file) : s.desc;
     String error;
-    if (! engine.addSlot (input, program, desc, error)) { showStatus ("Could not load " + desc.name + ": " + error); return; }
+    if (! engine.addSlot (input, program, desc, error)) { showStatus (tr ("Could not load {name}: {error}", { { "name", desc.name }, { "error", error } })); return; }
     if (fresh) engine.setProgramName (input, program, s.name);
     markDirty();
     if (slotsPanel != nullptr) slotsPanel->refresh();
-    if (s.type == FoundSound::Type::sampled) { showStatus ("Added " + s.name + ", a sampled instrument"); return; }
+    if (s.type == FoundSound::Type::sampled) { showStatus (tr ("Added {name}, a sampled instrument", { { "name", s.name } })); return; }
     const int slot = (int) engine.getSetup().inputs[(size_t) input].programs[(size_t) program].slots.size() - 1;
-    showStatus ("Adding " + desc.name + " with " + s.name + "...");
+    showStatus (tr ("Adding {name} with {name2}...", { { "name", desc.name }, { "name2", s.name } }));
     giveWhenRunning (input, program, slot, desc, s.choice);
 }
 
@@ -6208,12 +6188,12 @@ void MainComponent::giveWhenRunning (int input, int program, int slot, const Plu
         }
         if (const auto problem = sp->engine.getPluginLoadError (input, program, slot); problem.isNotEmpty())
         {
-            sp->showStatus (desc.name + " did not load, so " + c.name + " could not be given: " + problem);
+            sp->showStatus (tr ("{name} did not load, so {name2} could not be given: {problem}", { { "name", desc.name }, { "name2", c.name }, { "problem", problem } }));
             return;
         }
         if (tries >= 480)
         {
-            sp->showStatus (desc.name + " is not running yet: choose " + c.name + " under its Sounds... once it is.");
+            sp->showStatus (tr ("{name} is not running yet: choose {name2} under its Sounds... once it is.", { { "name", desc.name }, { "name2", c.name } }));
             return;
         }
         sp->giveWhenRunning (input, program, slot, desc, c, tries + 1);
@@ -6225,12 +6205,12 @@ void MainComponent::showPedals()
     // The Everywhere tab of the Controls panel, in the main window: Perform hides the panes, so it comes off first.
     if (performBtn.getToggleState()) performBtn.setToggleState (false, sendNotification);
     controlsPanel->showEverywhere();
-    showStatus ("Controls, Everywhere: every pedal and button job, below.");
+    showStatus (tr ("Controls, Everywhere: every pedal and button job, below."));
 }
 
 void MainComponent::showControllers()
 {
-    if (surfaceHub == nullptr || raiseWindow ("Your keyboards")) return;
+    if (surfaceHub == nullptr || raiseWindow (tr ("Your keyboards"))) return;
     controllerWindows.push_back (perf::showControllers (engine, *surfaceHub, [this] { markDirty(); }));
 }
 
@@ -6404,7 +6384,7 @@ void MainComponent::setSongsPanelShown (bool show, bool byDrag)
     settings.saveIfNeeded();
     resized();
     if (byDrag)
-        showStatus ("Songs and set lists hidden. The Songs button in the toolbar brings the panel back.");
+        showStatus (tr ("Songs and set lists hidden. The Songs button in the toolbar brings the panel back."));
 }
 
 void MainComponent::savePaneWidths()
@@ -6423,14 +6403,14 @@ void MainComponent::toggleRecording()
     {
         const auto folder = engine.getRecordingFolder();
         engine.stopRecording();
-        showStatus ("Recording saved in " + folder.getFullPathName());
+        showStatus (tr ("Recording saved in {fullPathName}", { { "fullPathName", folder.getFullPathName() } }));
         return;
     }
     String error;
     if (engine.startRecording (error))
-        showStatus ("Recording every output to " + engine.getRecordingFolder().getFullPathName() + "  (Options to stop)");
+        showStatus (tr ("Recording every output to {fullPathName}  (Options to stop)", { { "fullPathName", engine.getRecordingFolder().getFullPathName() } }));
     else
-        showStatus ("Could not record: " + error);
+        showStatus (tr ("Could not record: {error}", { { "error", error } }));
 }
 
 /* The status bar shows where the setup is kept with the home folder as ~,
@@ -6492,8 +6472,8 @@ void MainComponent::setWaitingAllWet()
 
             StringArray said;
             const auto name = sends[(size_t) it->send].chain.effects[(size_t) it->effect].plugin.name;
-            if (dryOff || mixFull) said.add (name + " is set all wet, as a send effect has to be.");
-            else                   said.add (name + ": if it has a dry level or a mix, set it all wet in its window. The sound itself is already playing.");
+            if (dryOff || mixFull) said.add (tr ("{name} is set all wet, as a send effect has to be.", { { "name", name } }));
+            else                   said.add (tr ("{name}: if it has a dry level or a mix, set it all wet in its window. The sound itself is already playing.", { { "name", name } }));
 
             if (it->effect == 0 && dryOff && ! mixFull && ! wetHigh && std::abs (sends[(size_t) it->send].returnDb) < 0.01f)
                 engine.setSendReturnDb (it->send, 12.0f);
@@ -6502,8 +6482,7 @@ void MainComponent::setWaitingAllWet()
                 && it->program >= 0 && it->program < (int) setup.inputs[(size_t) it->input].programs.size())
             {
                 const auto sound = setup.inputs[(size_t) it->input].programs[(size_t) it->program].name;
-                said.add ((sound.isNotEmpty() ? "\"" + sound + "\"" : String ("The sound")) + " sends to " + sends[(size_t) it->send].name
-                          + ". For any other sound, tick " + sends[(size_t) it->send].name + " in its SENDS row.");
+                said.add (tr ("{sound} sends to {name}. For any other sound, tick {name2} in its SENDS row.", { { "sound", (sound.isNotEmpty() ? "\"" + sound + "\"" : String (tr ("The sound"))) }, { "name", sends[(size_t) it->send].name }, { "name2", sends[(size_t) it->send].name } }));
             }
             showStatus (said.joinIntoString ("  "));
             engine.sendsWereChanged();
@@ -6570,20 +6549,15 @@ void MainComponent::timerCallback()
         if (auto* d = engine.getDeviceManager().getCurrentAudioDevice())
         {
             const int smp = engine.getLastBlockSize() > 0 ? engine.getLastBlockSize() : d->getCurrentBufferSizeSamples();
-            dev = String (d->getCurrentSampleRate() / 1000.0, 1) + " kHz / " + String (smp) + " samples ("
-                  + String (1000.0 * smp / d->getCurrentSampleRate(), 1) + " ms)";
+            dev = tr ("{currentSampleRate} kHz / {smp} samples ({currentSampleRate2} ms)", { { "currentSampleRate", String (d->getCurrentSampleRate() / 1000.0, 1) }, { "smp", String (smp) }, { "currentSampleRate2", String (1000.0 * smp / d->getCurrentSampleRate(), 1) } });
         }
-        else dev = "no audio device: open Audio...";
+        else dev = tr ("no audio device: open Audio...");
         const int wanted = settings.getBoolValue ("pipewireTakeover", true) ? settings.getIntValue ("pipewireQuantum", 128) : 0;
         const bool clockHeld = wanted > 0 && engine.getLastBlockSize() > wanted
                                && engine.getDeviceManager().getCurrentAudioDevice() != nullptr
                                && engine.getDeviceManager().getCurrentAudioDevice()->getTypeName() == "JACK";
-        cpuLabel.setText ((engine.isRecording() ? "REC " + formatElapsed (engine.getRecordingSeconds()) + "  |  " : String())
-                          + "CPU " + String (engine.getCpuUsage() * 100.0, 1) + "%  |  " + dev
-                          + (clockHeld ? "  |  clock held by another app" : String())
-                          + (engine.getLateBlockCount() > 0 ? "  |  " + String (engine.getLateBlockCount()) + (engine.getLateBlockCount() == 1 ? " dropout" : " dropouts") : String())
-                          + (engine.getDeviceXrunCount() > 0 ? "  |  " + String (engine.getDeviceXrunCount()) + (engine.getDeviceXrunCount() == 1 ? " underrun" : " underruns") : String()), dontSendNotification);
-        cpuLabel.setTooltip (clockHeld ? "StageRig asked for a " + String (wanted) + "-sample buffer but the system is running a bigger one: another application (Bitwig, for example) has forced it. Close that app, or set its buffer to " + String (wanted) + "." : String());
+        cpuLabel.setText (tr ("{recordingSeconds}CPU {cpuUsage}%  |  {dev}{clockHeld}{lateBlockCount}{deviceXrunCount}", { { "recordingSeconds", (engine.isRecording() ? tr ("REC") + " " + formatElapsed (engine.getRecordingSeconds()) + "  |  " : String()) }, { "cpuUsage", String (engine.getCpuUsage() * 100.0, 1) }, { "dev", dev }, { "clockHeld", (clockHeld ? "  |  " + tr ("clock held by another app") : String()) }, { "lateBlockCount", (engine.getLateBlockCount() > 0 ? "  |  " + trn ((int) engine.getLateBlockCount(), "{n} dropout", "{n} dropouts") : String()) }, { "deviceXrunCount", (engine.getDeviceXrunCount() > 0 ? "  |  " + trn ((int) engine.getDeviceXrunCount(), "{n} underrun", "{n} underruns") : String()) } }), dontSendNotification);
+        cpuLabel.setTooltip (clockHeld ? tr ("StageRig asked for a {wanted}-sample buffer but the system is running a bigger one: another application (Bitwig, for example) has forced it. Close that app, or set its buffer to {wanted2}.", { { "wanted", String (wanted) }, { "wanted2", String (wanted) } }) : String());
         cpuLabel.setColour (Label::textColourId, (engine.getLateBlockCount() > 0 || clockHeld) ? Colours::orange
                                                  : engine.isRecording() ? Colour (0xffe05a5a) : textDim);
     }
@@ -6637,11 +6611,10 @@ void MainComponent::timerCallback()
                 {
                     // Not saved is still to be saved, and said: tried again at the next interval.
                     self->dirty = true;
-                    self->showStatus ("Autosave failed: " + saved.getErrorMessage());
+                    self->showStatus (tr ("Autosave failed: {errorMessage}", { { "errorMessage", saved.getErrorMessage() } }));
                     return;
                 }
-                self->fileLabel.setText ((self->currentFile == File() ? String ("(unsaved setup)") : shownPath (self->currentFile))
-                                             + "   autosaved " + Time::getCurrentTime().toString (false, true, false), dontSendNotification);
+                self->fileLabel.setText (tr ("{currentFile}   autosaved {false}", { { "currentFile", (self->currentFile == File() ? String (tr ("(unsaved setup)")) : shownPath (self->currentFile)) }, { "false", Time::getCurrentTime().toString (false, true, false) } }), dontSendNotification);
             });
         });
     }
@@ -6693,7 +6666,7 @@ void MainComponent::setupChanged()
 
 void MainComponent::tapTempoLearned (int cc)
 {
-    showStatus ("CC " + String (cc) + " now taps the tempo.");
+    showStatus (tr ("CC {cc} now taps the tempo.", { { "cc", String (cc) } }));
     markDirty();
 }
 
@@ -6776,16 +6749,16 @@ void MainComponent::learnPanelKnob (int address, int program, int slot, int knob
     panelLearn = { address, program, slot, knob, knobs[(size_t) knob].name, std::move (tell) };
     engine.setLearnArmed (true);
     engine.panelKnobsMoved (address, program);          // its place on the screen says it is waiting
-    sayPanelLearn ("Move the knob, slider or pedal that should turn " + panelLearn.name + "...");
+    sayPanelLearn (tr ("Move the knob, slider or pedal that should turn {name}...", { { "name", panelLearn.name } }));
 }
 
 void MainComponent::cancelPanelLearn()
 {
     if (panelLearn.knob < 0) return;
     engine.setLearnArmed (false);
-    showStatus ("Stopped waiting for a controller.");
+    showStatus (tr ("Stopped waiting for a controller."));
     const auto was = std::exchange (panelLearn, {});
-    if (was.tell) was.tell ("Stopped waiting for a controller.");
+    if (was.tell) was.tell (tr ("Stopped waiting for a controller."));
     engine.panelKnobsMoved (was.address, was.program);
 }
 
@@ -6800,20 +6773,20 @@ bool MainComponent::panelLearned (int inputIndex, MappingDef::Source source, int
         cancelPanelLearn();                              // taken away or moved about meanwhile
         return true;
     }
-    auto wait = [this] (const String& why) { engine.setLearnArmed (true); if (why.isNotEmpty()) sayPanelLearn (why + " Still waiting..."); return true; };
-    if (source != MappingDef::Source::CC) return wait ("Pitch bend and pressure cannot turn a knob: move a knob, slider, pedal or the mod wheel.");
+    auto wait = [this] (const String& why) { engine.setLearnArmed (true); if (why.isNotEmpty()) sayPanelLearn (why + " " + tr ("Still waiting...")); return true; };
+    if (source != MappingDef::Source::CC) return wait (tr ("Pitch bend and pressure cannot turn a knob: move a knob, slider, pedal or the mod wheel."));
     if (number == 0) return wait ({});                   // Bank Select, which comes with a program change
     // An input's knobs hear that input alone; an output's and a send's (and a sound that is on no one input), any
     const auto& inputs = engine.getSetup().inputs;
     const int wanted = Engine::isInputRackAddress (w.address) ? Engine::inputFromRackAddress (w.address) : w.address;
     if (isPositiveAndBelow (wanted, (int) inputs.size()) && inputIndex != wanted && isPositiveAndBelow (inputIndex, (int) inputs.size()))
-        return wait ("That came from " + inputs[(size_t) inputIndex].name + ", not " + inputs[(size_t) wanted].name + ".");
+        return wait (tr ("That came from {name}, not {name2}.", { { "name", inputs[(size_t) inputIndex].name }, { "name2", inputs[(size_t) wanted].name } }));
     if (const auto busy = engine.givePanelController (w.address, w.program, w.slot, w.knob, number); busy.isNotEmpty())
-        return wait (busy + " Move another.");
+        return wait (busy + " " + tr ("Move another."));
     markDirty();
     const bool rig = Engine::isOutputAddress (w.address) || Engine::isSendAddress (w.address);
     panelLearn.knob = -1;                                // done, before it is said: what is drawn asks
-    sayPanelLearn ("CC " + String (number) + " now turns " + w.name + (rig ? " from any keyboard, and still reaches the sounds too." : "."));
+    sayPanelLearn (tr (rig ? "CC {cc} now turns {name} from any keyboard, and still reaches the sounds too." : "CC {cc} now turns {name}.", { { "cc", String (number) }, { "name", w.name } }));
     panelLearn = {};
     engine.panelKnobsMoved (w.address, w.program);
     return true;
@@ -6834,9 +6807,11 @@ void MainComponent::learnReceived (int inputIndex, MappingDef::Source source, in
     if (inputIndex != wanted && inputIndex >= 0 && inputIndex < (int) inputs.size())
     {
         MappingDef tmp; tmp.source = source; tmp.number = number;
-        showStatus (tmp.sourceDescription() + " came from " + inputs[(size_t) inputIndex].name + ", not "
-                    + (wanted >= 0 && wanted < (int) inputs.size() ? inputs[(size_t) wanted].name : String ("this input"))
-                    + (target == mappingsPanel ? ": select that input under INPUTS to map it there. Still waiting..." : ". Still waiting..."));
+        showStatus (tr (target == mappingsPanel ? "{control} came from {from}, not {wanted}: select that input under INPUTS to map it there."
+                                               : "{control} came from {from}, not {wanted}.",
+                        { { "control", tmp.sourceDescription() }, { "from", inputs[(size_t) inputIndex].name },
+                          { "wanted", wanted >= 0 && wanted < (int) inputs.size() ? inputs[(size_t) wanted].name : tr ("this input") } })
+                    + " " + tr ("Still waiting..."));
         engine.setLearnArmed (true);
         return;
     }
@@ -6848,7 +6823,7 @@ void MainComponent::learnedKeyboardKnob (int, int knob)
     if (panelLearn.knob >= 0)
     {
         engine.setLearnArmed (true);
-        sayPanelLearn ("That is keyboard knob " + String (knob + 1) + ", which turns the instrument's own page of knobs. Move another control. Still waiting...");
+        sayPanelLearn (tr ("That is keyboard knob {knob}, which turns the instrument's own page of knobs. Move another control. Still waiting...", { { "knob", String (knob + 1) } }));
         return;
     }
     mappingsPanel->onKeyboardKnob (knob);
@@ -6873,10 +6848,10 @@ String MainComponent::keyboardKnobsSummary() const
     if (! layout.pages.empty())
     {
         const int page = program == in.currentProgram ? jlimit (0, (int) layout.pages.size() - 1, surfaceHub->getFocusPage (selectedInput)) : 0;
-        text << ", page \"" << layout.pages[(size_t) page].name << "\"";
-        if (layout.pages.size() > 1) text << " of " << (int) layout.pages.size();
+        text << ", " << (layout.pages.size() > 1 ? tr ("page \"{name}\" of {n}", { { "name", layout.pages[(size_t) page].name }, { "n", String ((int) layout.pages.size()) } })
+                                                 : tr ("page \"{name}\"", { { "name", layout.pages[(size_t) page].name } }));
     }
-    text << (layout.map.has_value() ? " (your layout \"" + layout.map->name + "\")" : layout.fromNks ? String (" (the maker's pages)") : String (" (automatic)"));
+    text << (layout.map.has_value() ? " " + tr ("(your layout \"{name}\")", { { "name", layout.map->name } }) : layout.fromNks ? " " + tr ("(the maker's pages)") : " " + tr ("(automatic)"));
     return text;
 }
 
@@ -6925,7 +6900,7 @@ void MainComponent::setCurrentFile (const File& f)
     engine.setSetupFile (f == File() ? getAutosaveFile() : f);
     settings.setValue ("lastSetup", f.getFullPathName());
     settings.saveIfNeeded();
-    fileLabel.setText (f == File() ? "(unsaved setup)" : shownPath (f), dontSendNotification);
+    fileLabel.setText (f == File() ? tr ("(unsaved setup)") : shownPath (f), dontSendNotification);
 }
 
 void MainComponent::newSetup()
@@ -6934,16 +6909,16 @@ void MainComponent::newSetup()
     {
         engine.loadSetup (Setup::makeDefault());
         setCurrentFile ({});
-        showStatus ("New setup");
+        showStatus (tr ("New setup"));
     };
     /* The autosave clears `dirty` every minute, and for a setup never saved
        under a name the autosave is its only copy: asked about all the same. */
     if (! dirty && ! unnamedWork()) { start(); return; }
-    auto* w = new AlertWindow ("New setup", dirty ? "Start an empty setup? The current one has unsaved changes."
-                                                  : "Start an empty setup? The current one has never been saved under a name.", MessageBoxIconType::QuestionIcon);
-    w->addButton ("Save first", 2, KeyPress (KeyPress::returnKey));
-    w->addButton ("Discard", 1);
-    w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+    auto* w = new AlertWindow (tr ("New setup"), dirty ? tr ("Start an empty setup? The current one has unsaved changes.")
+                                                  : tr ("Start an empty setup? The current one has never been saved under a name."), MessageBoxIconType::QuestionIcon);
+    w->addButton (tr ("Save first"), 2, KeyPress (KeyPress::returnKey));
+    w->addButton (tr ("Discard"), 1);
+    w->addButton (tr ("Cancel"), 0, KeyPress (KeyPress::escapeKey));
     w->enterModalState (true, ModalCallbackFunction::create ([this, w, start] (int r)
     {
         std::unique_ptr<AlertWindow> owned (w);
@@ -6975,7 +6950,7 @@ void MainComponent::keepAutosaveAside()
 bool MainComponent::loadSetupFile (const File& f)
 {
     Setup s;
-    auto r = f.existsAsFile() ? Setup::loadFromFile (f, s) : Result::fail (f.getFileName() + " is not there.");
+    auto r = f.existsAsFile() ? Setup::loadFromFile (f, s) : Result::fail (tr ("{fileName} is not there.", { { "fileName", f.getFileName() } }));
     if (r.failed())
     {
         // The save before it, if this one is damaged.
@@ -6984,14 +6959,12 @@ bool MainComponent::loadSetupFile (const File& f)
         if (bak.existsAsFile() && Setup::loadFromFile (bak, fromBak).wasOk())
         {
             s = std::move (fromBak);
-            AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "An older copy was loaded",
-                f.getFileName() + " could not be read (" + r.getErrorMessage() + ").\n\nStageRig loaded the copy from the save before it, "
-                + bak.getFileName() + ", from " + bak.getLastModificationTime().toString (true, true, false, true)
-                + ". Changes made after that are not in it.");
+            AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, tr ("An older copy was loaded"),
+                tr ("{fileName} could not be read ({errorMessage}).\n\nStageRig loaded the copy from the save before it, {fileName2}, from {true}. Changes made after that are not in it.", { { "fileName", f.getFileName() }, { "errorMessage", r.getErrorMessage() }, { "fileName2", bak.getFileName() }, { "true", bak.getLastModificationTime().toString (true, true, false, true) } }));
         }
         else
         {
-            showStatus ("Load failed: " + r.getErrorMessage());
+            showStatus (tr ("Load failed: {errorMessage}", { { "errorMessage", r.getErrorMessage() } }));
             refreshAll();
             return false;
         }
@@ -7008,10 +6981,8 @@ bool MainComponent::loadSetupFile (const File& f)
         /* Made by a newer StageRig: whatever it has that this one does not
            know is not loaded, and saving over the file would lose it. Say so
            before anyone presses Save. */
-        AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Made by a newer StageRig",
-            f.getFileName() + " was saved by a newer version of StageRig. Anything in it this version does not know "
-            "-- a newer MIDI effect, a newer setting -- was not loaded, and saving over the file would lose it.\n\n"
-            "Update StageRig, or use Save As... to keep this version's copy separate.");
+        AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, tr ("Made by a newer StageRig"),
+            tr ("{fileName} was saved by a newer version of StageRig. Anything in it this version does not know -- a newer MIDI effect, a newer setting -- was not loaded, and saving over the file would lose it.\n\nUpdate StageRig, or use Save As... to keep this version's copy separate.", { { "fileName", f.getFileName() } }));
         overwriteWarned = false;
         newerFile = true;
     }
@@ -7022,13 +6993,12 @@ bool MainComponent::loadSetupFile (const File& f)
     // Warn if an autosave is newer than the file we just opened (a previous session died).
     if (f != getAutosaveFile() && getAutosaveFile().existsAsFile()
         && getAutosaveFile().getLastModificationTime() > f.getLastModificationTime() + RelativeTime::seconds (5))
-        showStatus ("Loaded " + f.getFileName() + ".  A newer autosave exists ("
-                    + getAutosaveFile().getLastModificationTime().toString (false, true, false, true) + "): Open... > " + getAutosaveFile().getFileName());
+        showStatus (tr ("Loaded {fileName}.  A newer autosave exists ({true}): Open... > {fileName2}", { { "fileName", f.getFileName() }, { "true", getAutosaveFile().getLastModificationTime().toString (false, true, false, true) }, { "fileName2", getAutosaveFile().getFileName() } }));
     else
-        showStatus ("Loaded " + f.getFileName()
-                    + (! missing.isEmpty() ? ".  Not on this computer: " + missing.joinIntoString (", ")
-                       : repointed > 0 ? ".  " + String (repointed) + (repointed == 1 ? " instrument or effect was" : " instruments and effects were") + " found where this computer keeps them" : String())
-                    + (changed.isEmpty() ? String() : ".  " + changed[0] + (changed.size() > 1 ? " (and " + String (changed.size() - 1) + " more)" : String())));
+        showStatus (tr ("Loaded {file}", { { "file", f.getFileName() } })
+                    + (! missing.isEmpty() ? ".  " + tr ("Not on this computer: {names}", { { "names", missing.joinIntoString (", ") } })
+                       : repointed > 0 ? ".  " + trn (repointed, "{n} instrument or effect was found where this computer keeps it", "{n} instruments and effects were found where this computer keeps them") : String())
+                    + (changed.isEmpty() ? String() : ".  " + changed[0] + (changed.size() > 1 ? " (" + tr ("and {n} more", { { "n", String (changed.size() - 1) } }) + ")" : String())));
     if (repointed > 0) dirty = true;      // saved as this computer has them
     return true;
 }
@@ -7040,21 +7010,20 @@ bool MainComponent::writeSetupFile (const File& f, int captureBudgetMs)
         /* The first save over a newer version's file asks first: it would lose
            what this version could not load. Yes saves; the question is not asked again. */
         SafePointer<MainComponent> self (this);
-        AlertWindow::showOkCancelBox (MessageBoxIconType::WarningIcon, "Save over a newer StageRig's file?",
-            f.getFileName() + " was saved by a newer version of StageRig. Saving over it with this version loses anything "
-            "in it this version did not load.\n\nSave As... keeps both.", "Save over it", "Cancel", nullptr,
+        AlertWindow::showOkCancelBox (MessageBoxIconType::WarningIcon, tr ("Save over a newer StageRig's file?"),
+            tr ("{fileName} was saved by a newer version of StageRig. Saving over it with this version loses anything in it this version did not load.\n\nSave As... keeps both.", { { "fileName", f.getFileName() } }), tr ("Save over it"), tr ("Cancel"), nullptr,
             ModalCallbackFunction::create ([self, f, captureBudgetMs] (int r)
             {
                 if (self == nullptr || r == 0) return;
                 self->overwriteWarned = true;
-                if (self->writeSetupFile (f, captureBudgetMs)) self->showStatus ("Saved " + f.getFileName());
+                if (self->writeSetupFile (f, captureBudgetMs)) self->showStatus (tr ("Saved {fileName}", { { "fileName", f.getFileName() } }));
             }));
         return false;
     }
     if (f == getAutosaveFile()) keepAutosaveAside();
     const auto snapshot = setupWriter->ticket();      // newer than any autosave on its way: that one will not write over this
     auto r = setupWriter->write (f, engine.captureSetup (captureBudgetMs).toText(), snapshot);
-    if (r.failed()) { showStatus ("Save failed: " + r.getErrorMessage()); return false; }
+    if (r.failed()) { showStatus (tr ("Save failed: {errorMessage}", { { "errorMessage", r.getErrorMessage() } })); return false; }
     if (f != getAutosaveFile()) newerFile = false;     // written by this version now: Save no longer asks
     dirty = false;
     lastAutosaveTime = Time::getMillisecondCounterHiRes();
@@ -7076,10 +7045,10 @@ void MainComponent::openSetup()
 {
     if (unnamedWork() && ! openAnyway)
     {
-        auto* w = new AlertWindow ("Open a setup", "Open another setup? The current one has never been saved under a name.", MessageBoxIconType::QuestionIcon);
-        w->addButton ("Save first", 2, KeyPress (KeyPress::returnKey));
-        w->addButton ("Open without saving", 1);
-        w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+        auto* w = new AlertWindow (tr ("Open a setup"), tr ("Open another setup? The current one has never been saved under a name."), MessageBoxIconType::QuestionIcon);
+        w->addButton (tr ("Save first"), 2, KeyPress (KeyPress::returnKey));
+        w->addButton (tr ("Open without saving"), 1);
+        w->addButton (tr ("Cancel"), 0, KeyPress (KeyPress::escapeKey));
         w->enterModalState (true, ModalCallbackFunction::create ([this, w] (int r)
         {
             std::unique_ptr<AlertWindow> owned (w);
@@ -7088,7 +7057,7 @@ void MainComponent::openSetup()
         }), false);
         return;
     }
-    fileChooser = std::make_unique<FileChooser> ("Open StageRig setup",
+    fileChooser = std::make_unique<FileChooser> (tr ("Open StageRig setup"),
                                                  currentFile.exists() ? currentFile.getParentDirectory() : File::getSpecialLocation (File::userHomeDirectory),
                                                  "*.stagerig.json;*.performer.json;*.json");
     fileChooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& fc)
@@ -7102,10 +7071,10 @@ void MainComponent::saveSetup (bool forceAskForFile)
 {
     if (! forceAskForFile && currentFile != File())
     {
-        if (writeSetupFile (currentFile)) showStatus ("Saved " + currentFile.getFileName());
+        if (writeSetupFile (currentFile)) showStatus (tr ("Saved {fileName}", { { "fileName", currentFile.getFileName() } }));
         return;
     }
-    fileChooser = std::make_unique<FileChooser> ("Save StageRig setup",
+    fileChooser = std::make_unique<FileChooser> (tr ("Save StageRig setup"),
                                                  currentFile != File() ? currentFile : File::getSpecialLocation (File::userHomeDirectory).getChildFile ("MySetup.stagerig.json"),
                                                  "*.stagerig.json");
     fileChooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting, [this] (const FileChooser& fc)
@@ -7121,7 +7090,7 @@ void MainComponent::markSlotEdited (int inputIndex, int program)
 {
     markDirty();
     if (inputIndex >= 0 && engine.editIsForThePart (inputIndex, program))
-        showStatus ("For the part you are setting up: Capture (or + Add part) keeps it. The sound itself, in other songs, is unchanged.");
+        showStatus (tr ("For the part you are setting up: Capture (or + Add part) keeps it. The sound itself, in other songs, is unchanged."));
 }
 
 bool MainComponent::saveSetupTo (const File& f)
@@ -7131,7 +7100,7 @@ bool MainComponent::saveSetupTo (const File& f)
     const auto from = engine.getChartsFolder(), to = chartsFolderFor (f);
     if (from.isDirectory() && from != to) from.copyDirectoryTo (to);
     setCurrentFile (f);
-    showStatus ("Saved " + f.getFileName());
+    showStatus (tr ("Saved {fileName}", { { "fileName", f.getFileName() } }));
     return true;
 }
 
@@ -7191,9 +7160,9 @@ namespace
             items = runCheck();
             int problems = 0, warnings = 0;
             for (auto& i : items) { problems += i.level == Engine::CheckItem::problem; warnings += i.level == Engine::CheckItem::warning; }
-            summary.setText (problems > 0 ? String (problems) + (problems == 1 ? " thing to fix" : " things to fix") + " before the show"
-                             : warnings > 0 ? "Ready, with " + String (warnings) + (warnings == 1 ? " thing" : " things") + " to look at"
-                             : "Ready to play", dontSendNotification);
+            summary.setText (problems > 0 ? trn (problems, "{n} thing to fix before the show", "{n} things to fix before the show")
+                             : warnings > 0 ? trn (warnings, "Ready, with {n} thing to look at", "Ready, with {n} things to look at")
+                             : tr ("Ready to play"), dontSendNotification);
             summary.setColour (Label::textColourId, problems > 0 ? Colour (0xffe05a5a) : warnings > 0 ? Colours::orange : Colour (0xff5ac77a));
             list.items = items;
             resized();
@@ -7253,7 +7222,7 @@ namespace
         std::function<std::vector<Engine::CheckItem>()> runCheck;
         std::vector<Engine::CheckItem> items;
         Label summary;
-        TextButton againBtn { "Check again" };
+        TextButton againBtn { tr ("Check again") };
         Viewport viewport;
         List list;
     };
@@ -7271,25 +7240,25 @@ void MainComponent::showShowCheck()
         {
             using L = Engine::CheckItem;
             if (self->currentFile == File())
-                items.push_back ({ L::warning, "This setup has never been saved to a file of its own. Use Save As... so it can be brought to another computer." });
+                items.push_back ({ L::warning, tr ("This setup has never been saved to a file of its own. Use Save As... so it can be brought to another computer.") });
             else if (self->dirty)
-                items.push_back ({ L::warning, "There are unsaved changes. Save, so a restart comes back to this." });
+                items.push_back ({ L::warning, tr ("There are unsaved changes. Save, so a restart comes back to this.") });
             if (self->remote != nullptr && self->remote->isRunning())
-                items.push_back ({ L::good, "Tablet control is on" });
+                items.push_back ({ L::good, tr ("Tablet control is on") });
             std::stable_sort (items.begin(), items.end(), [] (const L& a, const L& b) { return a.level > b.level; });
         }
         return items;
     };
     auto* content = new ShowCheckView (run);
     content->setSize (720, 520);
-    perf::theme::launchDialog (content, "Pre-show check", 0, 0);
+    perf::theme::launchDialog (content, tr ("Pre-show check"), 0, 0);
 }
 
 void MainComponent::showOutputs()
 {
     auto* content = new OutputsComponent (engine, *this);
     content->setSize (760, 420);
-    perf::theme::launchDialog (content, "Outputs & master effects", 0, 0);
+    perf::theme::launchDialog (content, tr ("Outputs & master effects"), 0, 0);
 }
 
 void MainComponent::showTuner (int input)
@@ -7299,18 +7268,18 @@ void MainComponent::showTuner (int input)
     if (tunerWindow != nullptr) delete tunerWindow.getComponent();      // one tuner at a time
     auto* content = new TunerComponent (engine, input);
     content->setSize (420, 280);
-    tunerWindow = perf::theme::launchDialog (content, inputs[(size_t) input].name + ": tuner", 0, 0);
+    tunerWindow = perf::theme::launchDialog (content, tr ("{name}: tuner", { { "name", inputs[(size_t) input].name } }), 0, 0);
 }
 
 void MainComponent::tunerPedal (int input)
 {
     // Pressed again: the tuner goes, and the sound comes back.
-    if (tunerWindow != nullptr) { delete tunerWindow.getComponent(); showStatus ("Tuner off"); return; }
+    if (tunerWindow != nullptr) { delete tunerWindow.getComponent(); showStatus (tr ("Tuner off")); return; }
     const auto& inputs = engine.getSetup().inputs;
     int target = input >= 0 && input < (int) inputs.size() && inputs[(size_t) input].isAudio() ? input : -1;
     for (int i = 0; target < 0 && i < (int) inputs.size(); ++i)
         if (inputs[(size_t) i].isAudio()) target = i;
-    if (target < 0) { showStatus ("The tuner pedal: there is no audio input to tune"); return; }
+    if (target < 0) { showStatus (tr ("The tuner pedal: there is no audio input to tune")); return; }
     showTuner (target);
 }
 
@@ -7334,7 +7303,7 @@ public:
         hint.setFont (FontOptions (13.0f));
         hint.setColour (Label::textColourId, textDim);
         hint.setJustificationType (Justification::centredLeft);
-        hint.setText ("Each input's current sound, the send effects and the outputs. Double-click a fader for 0 dB.", dontSendNotification);
+        hint.setText (tr ("Each input's current sound, the send effects and the outputs. Double-click a fader for 0 dB."), dontSendNotification);
         rebuild();
         startTimerHz (15);
     }
@@ -7369,20 +7338,20 @@ private:
             fader.setScrollWheelEnabled (false);
             fader.setSkewFactorFromMidPoint (-12.0);
             fader.setDoubleClickReturnValue (true, 0.0);
-            fader.textFromValueFunction = [] (double v) { return v <= -59.95 ? String ("Off") : String (v, 1) + " dB"; };
+            fader.textFromValueFunction = [] (double v) { return v <= -59.95 ? String (tr ("Off")) : tr ("{v} dB", { { "v", String (v, 1) } }); };
             fader.valueFromTextFunction = [] (const String& t) { return t.trim().equalsIgnoreCase ("off") ? -60.0 : t.retainCharacters ("-.0123456789").getDoubleValue(); };
             fader.updateText();
             fader.onValueChange = [this] { mixer.setLevel (*this, (float) fader.getValue()); };
             if (what == What::instrument)
             {
                 addAndMakeVisible (on);
-                on.setTooltip ("Whether this instrument plays");
+                on.setTooltip (tr ("Whether this instrument plays"));
                 on.onClick = [this] { mixer.setOn (*this, on.getToggleState()); };
             }
-            fader.setTooltip (what == What::instrument ? "This instrument's level in the sound"
-                              : what == What::trim     ? "The input's level before its effects"
-                              : what == What::send     ? "How loud this send effect comes back"
-                                                       : "This output's volume");
+            fader.setTooltip (what == What::instrument ? tr ("This instrument's level in the sound")
+                              : what == What::trim     ? tr ("The input's level before its effects")
+                              : what == What::send     ? tr ("How loud this send effect comes back")
+                                                       : tr ("This output's volume"));
         }
         void resized() override
         {
@@ -7417,7 +7386,7 @@ private:
         int a, b, c;
         Label name;
         Slider fader;
-        ToggleButton on { "On" };
+        ToggleButton on { tr ("On") };
         Rectangle<int> meterArea;
         float shownDb = -60.0f;
     };
@@ -7485,7 +7454,7 @@ private:
             Group g;
             g.title = in.name + (prog.name.isNotEmpty() ? ": " + prog.name : String());
             g.first = (int) strips_.size();
-            if (in.isAudio()) add (What::trim, i, p, 0, "Input level");
+            if (in.isAudio()) add (What::trim, i, p, 0, tr ("Input level"));
             for (int k = 0; k < (int) prog.slots.size(); ++k)
                 if (! prog.slots[(size_t) k].isInput()) add (What::instrument, i, p, k, prog.slots[(size_t) k].displayName());
             g.count = (int) strips_.size() - g.first;
@@ -7493,12 +7462,12 @@ private:
         }
         if (! setup.sends.empty())
         {
-            Group g; g.title = "Send effects"; g.first = (int) strips_.size(); g.count = (int) setup.sends.size();
+            Group g; g.title = tr ("Send effects"); g.first = (int) strips_.size(); g.count = (int) setup.sends.size();
             for (int k = 0; k < (int) setup.sends.size(); ++k) add (What::send, k, 0, 0, setup.sends[(size_t) k].name);
             groups.push_back (g);
         }
         {
-            Group g; g.title = "Outputs"; g.first = (int) strips_.size(); g.count = (int) setup.outputs.size();
+            Group g; g.title = tr ("Outputs"); g.first = (int) strips_.size(); g.count = (int) setup.outputs.size();
             for (int k = 0; k < (int) setup.outputs.size(); ++k) add (What::output, k, 0, 0, setup.outputs[(size_t) k].name);
             groups.push_back (g);
         }
@@ -7610,7 +7579,7 @@ private:
 void MainComponent::showMidiMonitor()
 {
     if (midiMonitorWindow != nullptr) { midiMonitorWindow->toFront (true); return; }
-    midiMonitorWindow = perf::theme::launchDialog (new perf::MidiMonitorComponent (engine), "MIDI monitor", 860, 420);
+    midiMonitorWindow = perf::theme::launchDialog (new perf::MidiMonitorComponent (engine), tr ("MIDI monitor"), 860, 420);
 }
 
 void MainComponent::showMixer()
@@ -7618,14 +7587,14 @@ void MainComponent::showMixer()
     if (mixerWindow != nullptr) { mixerWindow->toFront (true); return; }
     auto* content = new MixerComponent (engine, *this);
     content->setSize (900, 420);
-    mixerWindow = perf::theme::launchDialog (content, "Mixer", 0, 0);
+    mixerWindow = perf::theme::launchDialog (content, tr ("Mixer"), 0, 0);
 }
 
 void MainComponent::showSends (int select)
 {
     auto* content = new SendsComponent (engine, *this, select);
     content->setSize (760, 460);
-    perf::theme::launchDialog (content, "Send effects", 0, 0);
+    perf::theme::launchDialog (content, tr ("Send effects"), 0, 0);
 }
 
 void MainComponent::sendsChanged()
@@ -7640,7 +7609,7 @@ void MainComponent::showInputEffects (int input)
     if (input < 0 || input >= (int) inputs.size()) return;
     auto* content = new InputEffectsComponent (engine, *this, input);
     content->setSize (760, 560);
-    perf::theme::launchDialog (content, inputs[(size_t) input].name + ": input effects", 0, 0);
+    perf::theme::launchDialog (content, tr ("{name}: input effects", { { "name", inputs[(size_t) input].name } }), 0, 0);
 }
 
 void MainComponent::playInstrumentFromKeyboard (int slot)
@@ -7671,7 +7640,7 @@ void MainComponent::showAudioSettings()
     auto* content = new AudioSettingsComponent (engine, settings, [this] (const String& s) { showStatus (s); });
     // ALSA shows less (no sound-system buffer, no computer volume): a shorter window, not the same one half empty.
     content->setSize (640, engine.getDeviceManager().getCurrentAudioDeviceType() == "ALSA" ? 616 : 798);
-    perf::theme::launchDialog (content, "Audio settings", 0, 0);
+    perf::theme::launchDialog (content, tr ("Audio settings"), 0, 0);
 }
 
 /** Ask which wifi adapter should serve the hotspot, and remember the answer.
@@ -7693,10 +7662,10 @@ void MainComponent::chooseHotspotAdapter (std::function<void (bool)> done)
     if (usable.isEmpty())
     {
         auto why = list.isEmpty()
-            ? String ("No wifi adapter was found, so this computer cannot serve its own network.")
-            : String ("This computer's wifi adapter cannot act as an access point. A USB wifi "
-                      "adapter is the usual fix; most cost very little and work without drivers.");
-        AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, "Cannot create a wifi network", why, "OK");
+            ? String (tr ("No wifi adapter was found, so this computer cannot serve its own network."))
+            : String (tr ("This computer's wifi adapter cannot act as an access point. A USB wifi "
+                      "adapter is the usual fix; most cost very little and work without drivers."));
+        AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, tr ("Cannot create a wifi network"), why, tr ("OK"));
         done (false);
         return;
     }
@@ -7716,21 +7685,21 @@ void MainComponent::chooseHotspotAdapter (std::function<void (bool)> done)
 
     // A real choice. Spell out the consequence rather than the hardware, since
     // "this one will drop your internet" is the part that matters.
-    auto* w = new AlertWindow ("Which wifi adapter should serve the network?",
-                              "Tablets will join a wifi network created by this computer.",
+    auto* w = new AlertWindow (tr ("Which wifi adapter should serve the network?"),
+                              tr ("Tablets will join a wifi network created by this computer."),
                               MessageBoxIconType::NoIcon);
     StringArray choices;
     for (auto& a : usable)
-        choices.add (a.description + (a.inUseAsClient ? "  (in use: this computer would leave its current network)"
-                                                     : "  (free)"));
-    w->addComboBox ("adapter", choices, "Adapter");
+        choices.add (a.description + (a.inUseAsClient ? tr ("  (in use: this computer would leave its current network)")
+                                                     : tr ("  (free)")));
+    w->addComboBox ("adapter", choices, tr ("Adapter"));
     if (auto* box = w->getComboBoxComponent ("adapter")) box->setSelectedItemIndex (0);
 
-    w->addTextEditor ("network", cfg.networkName, "Network name");
-    w->addTextEditor ("password", cfg.password, "Password");
+    w->addTextEditor ("network", cfg.networkName, tr ("Network name"));
+    w->addTextEditor ("password", cfg.password, tr ("Password"));
     perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
-    w->addButton ("Use this adapter", 1, KeyPress (KeyPress::returnKey));
-    w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+    w->addButton (tr ("Use this adapter"), 1, KeyPress (KeyPress::returnKey));
+    w->addButton (tr ("Cancel"), 0, KeyPress (KeyPress::escapeKey));
 
     w->enterModalState (true, ModalCallbackFunction::create (
         [this, w, usable, cfg, done] (int result) mutable
@@ -7743,11 +7712,11 @@ void MainComponent::chooseHotspotAdapter (std::function<void (bool)> done)
             cfg.networkName   = w->getTextEditorContents ("network").trim();
             cfg.password      = w->getTextEditorContents ("password").trim();
 
-            if (cfg.networkName.isEmpty()) cfg.networkName = "StageRig";
+            if (cfg.networkName.isEmpty()) cfg.networkName = tr ("StageRig");
             if (cfg.password.length() < 8)
             {
-                AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Password too short",
-                                                  "Wifi passwords must be at least 8 characters.", "OK");
+                AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, tr ("Password too short"),
+                                                  tr ("Wifi passwords must be at least 8 characters."), tr ("OK"));
                 done (false);
                 return;
             }
@@ -7764,15 +7733,15 @@ void MainComponent::startHotspot()
         if (! ok) return;
 
         const auto cfg = Hotspot::load (settings);
-        showStatus ("Starting the wifi network...");
+        showStatus (tr ("Starting the wifi network..."));
 
         if (const auto err = Hotspot::start (cfg); err.isNotEmpty())
         {
-            AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Wifi network", err, "OK");
-            showStatus ("The wifi network did not start.");
+            AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, tr ("Wifi network"), err, tr ("OK"));
+            showStatus (tr ("The wifi network did not start."));
             return;
         }
-        showStatus ("Wifi network \"" + cfg.networkName + "\" is on. Its password: " + cfg.password + "  (also in the Tablets window)");
+        showStatus (tr ("Wifi network \"{networkName}\" is on. Its password: {password}  (also in the Tablets window)", { { "networkName", cfg.networkName }, { "password", cfg.password } }));
         refreshTablets();
     });
 }
@@ -7838,12 +7807,12 @@ bool MainComponent::startRemote()
         {
             const auto& inputs = engine.getSetup().inputs;
             // A tap that arrives after the program changed belongs to the old one.
-            if (input < 0 || input >= (int) inputs.size() || inputs[(size_t) input].currentProgram != program) return "The program changed: open Sounds again.";
+            if (input < 0 || input >= (int) inputs.size() || inputs[(size_t) input].currentProgram != program) return tr ("The program changed: open Sounds again.");
             auto all = soundChoicesFor (input, program, slot);
             if (settings.getBoolValue ("hideInitPresets", false)) all = withoutBlankPresets (std::move (all));
             const SoundChoice* pick = index >= 0 && index < (int) all.size() && all[(size_t) index].name == name ? &all[(size_t) index] : nullptr;
             if (pick == nullptr) for (const auto& c : all) if (c.name == name) { pick = &c; break; }
-            if (pick == nullptr) return name + " is not in the list any more.";
+            if (pick == nullptr) return tr ("{name} is not in the list any more.", { { "name", name } });
             return giveSound (input, program, slot, *pick, {}, {});
         };
         /* A star set (or taken off) on the stand: the same favorites as Presets... on the computer. */
@@ -7851,14 +7820,14 @@ bool MainComponent::startRemote()
         {
             const auto& inputs = engine.getSetup().inputs;
             // As choosing: a tap that arrives after the program changed belongs to the old one.
-            if (input < 0 || input >= (int) inputs.size() || inputs[(size_t) input].currentProgram != program) return "The program changed: open Sounds again.";
+            if (input < 0 || input >= (int) inputs.size() || inputs[(size_t) input].currentProgram != program) return tr ("The program changed: open Sounds again.");
             const auto& slots = inputs[(size_t) input].programs[(size_t) program].slots;
-            if (slot < 0 || slot >= (int) slots.size()) return "The program changed: open Sounds again.";
+            if (slot < 0 || slot >= (int) slots.size()) return tr ("The program changed: open Sounds again.");
             auto all = soundChoicesFor (input, program, slot);
             if (settings.getBoolValue ("hideInitPresets", false)) all = withoutBlankPresets (std::move (all));
             const SoundChoice* pick = index >= 0 && index < (int) all.size() && all[(size_t) index].name == name ? &all[(size_t) index] : nullptr;
             if (pick == nullptr) for (const auto& c : all) if (c.name == name) { pick = &c; break; }
-            if (pick == nullptr) return name + " is not in the list any more.";
+            if (pick == nullptr) return tr ("{name} is not in the list any more.", { { "name", name } });
             setFavoriteSound (settings, slots[(size_t) slot].plugin, *pick, on);
             return {};
         };
@@ -7886,27 +7855,27 @@ bool MainComponent::startRemote()
             {
                 auto name = File::createLegalFileName (asked).trim();
                 if (name.endsWithIgnoreCase (".stagerig.json")) name = name.dropLastCharacters (14).trim();
-                if (name.isEmpty() || name.startsWithChar ('.')) return "That name cannot be used for a file. Try another.";
+                if (name.isEmpty() || name.startsWithChar ('.')) return tr ("That name cannot be used for a file. Try another.");
                 f = setupsFolder().getChildFile (name + ".stagerig.json");
                 if (f.existsAsFile() && f != currentFile && ! over) return "exists";
             }
             else if (f == File()) return "name";
             if (newerFile && f == currentFile && ! overwriteWarned)
-                return "This setup was saved by a newer StageRig, and saving over it would lose what this version did not load. Use Save as... to keep both.";
+                return tr ("This setup was saved by a newer StageRig, and saving over it would lose what this version did not load. Use Save as... to keep both.");
             if (f == currentFile ? writeSetupFile (f) : saveSetupTo (f))
             {
-                if (f == currentFile) showStatus ("Saved " + f.getFileName() + " (from the tablet)");
+                if (f == currentFile) showStatus (tr ("Saved {fileName} (from the tablet)", { { "fileName", f.getFileName() } }));
                 return {};
             }
-            return statusText.isNotEmpty() ? statusText : String ("The setup could not be saved.");
+            return statusText.isNotEmpty() ? statusText : String (tr ("The setup could not be saved."));
         };
         remote->onSetupOpen = [this, setupsHere] (const String& asked) -> String
         {
-            if (unnamedWork()) return "The setup on the computer has never been saved. Save it under a name first (Save as, here or there).";
+            if (unnamedWork()) return tr ("The setup on the computer has never been saved. Save it under a name first (Save as, here or there).");
             for (const auto& f : setupsHere())
                 if (setupNameOf (f) == asked)
-                    return loadSetupFile (f) ? String() : (statusText.isNotEmpty() ? statusText : asked + " could not be opened.");
-            return asked + " is not there any more.";
+                    return loadSetupFile (f) ? String() : (statusText.isNotEmpty() ? statusText : tr ("{asked} could not be opened.", { { "asked", asked } }));
+            return tr ("{asked} is not there any more.", { { "asked", asked } });
         };
     }
     const int port = settings.getIntValue ("remotePort", 7777);
@@ -7915,7 +7884,7 @@ bool MainComponent::startRemote()
     {
         remoteBtn.setToggleState (false, dontSendNotification);
         settings.setValue ("remoteOn", false);
-        showStatus ("Could not listen on port " + String (port) + " — is another copy of StageRig running?");
+        showStatus (tr ("Could not listen on port {port} — is another copy of StageRig running?", { { "port", String (port) } }));
         return false;
     }
 
@@ -7930,17 +7899,18 @@ void MainComponent::updateTempoLabel()
 {
     const int st = engine.getTranspose();
     // The dot as UTF-8, said to be so: a plain string literal is read as Latin-1, and showed "Â·".
-    const String linkText = engine.isLinkEnabled() ? "   Link" + (engine.getLinkPeers() > 0 ? String::fromUTF8 (" \xc2\xb7 ") + String (engine.getLinkPeers()) : String()) : String();
+    const String linkText = engine.isLinkEnabled() ? tr ("   Link{linkPeers}", { { "linkPeers", (engine.getLinkPeers() > 0 ? String::fromUTF8 (" \xc2\xb7 ") + String (engine.getLinkPeers()) : String()) } }) : String();
     // Following a device's MIDI clock: said while it ticks, and that it is waited for while it does not.
-    const String clockText = engine.getClockFrom().name.isEmpty() ? String() : engine.isClockArriving() ? String ("   Clock") : String ("   No clock");
+    const String clockText = engine.getClockFrom().name.isEmpty() ? String() : engine.isClockArriving() ? "   " + tr ("Clock") : "   " + tr ("No clock");
     shownClockArriving = engine.isClockArriving();
     if (const int tag = engine.getClockFrom().name.isEmpty() ? 0 : shownClockArriving ? 1 : 2; tag != shownClockTag) { shownClockTag = tag; resized(); }
-    tempoLabel.setText (String (engine.getTempoBpm(), 1) + " bpm" + (st != 0 ? "   " + String (st > 0 ? "+" : "") + String (st) + " st" : String()) + linkText + clockText, dontSendNotification);
-    tempoLabel.setTooltip (st != 0 ? "The tempo, and the song's transpose: the keyboards play " + String (std::abs (st)) + (std::abs (st) == 1 ? " semitone " : " semitones ") + (st > 0 ? "up" : "down")
-                                   : "The tempo. Tap it, or set it on the song.");
+    tempoLabel.setText (tr ("{tempoBpm} bpm{st}{linkText}{clockText}", { { "tempoBpm", String (engine.getTempoBpm(), 1) }, { "st", (st != 0 ? tr ("   {st}{st2} st", { { "st", String (st > 0 ? "+" : "") }, { "st2", String (st) } }) : String()) }, { "linkText", linkText }, { "clockText", clockText } }), dontSendNotification);
+    tempoLabel.setTooltip (st != 0 ? (st > 0 ? trn (st, "The tempo, and the song's transpose: the keyboards play {n} semitone up", "The tempo, and the song's transpose: the keyboards play {n} semitones up")
+                                             : trn (-st, "The tempo, and the song's transpose: the keyboards play {n} semitone down", "The tempo, and the song's transpose: the keyboards play {n} semitones down"))
+                                   : tr ("The tempo. Tap it, or set it on the song."));
     if (clockText.isNotEmpty())
-        tempoLabel.setTooltip (shownClockArriving ? "The tempo, taken from " + engine.getClockFrom().name + "'s MIDI clock while it runs."
-                                                  : "The tempo. " + engine.getClockFrom().name + " is followed, but its clock is not arriving: start it, or switch on its clock output.");
+        tempoLabel.setTooltip (shownClockArriving ? tr ("The tempo, taken from {name}'s MIDI clock while it runs.", { { "name", engine.getClockFrom().name } })
+                                                  : tr ("The tempo. {name} is followed, but its clock is not arriving: start it, or switch on its clock output.", { { "name", engine.getClockFrom().name } }));
 }
 
 /** Choosing what taps the tempo. Behind a right-click because it is set up
@@ -7951,32 +7921,32 @@ void MainComponent::showTempoMenu()
     /* No "Type a tempo..." here any more: the readout itself is the text box,
        which is one click instead of three. */
     const int tapCC = engine.getTapTempoCC();
-    m.addSectionHeader (tapCC > 0 ? "Tap from a pedal: CC " + String (tapCC) : String ("Tap from a pedal"));
+    m.addSectionHeader (tapCC > 0 ? tr ("Tap from a pedal: CC {tapCC}", { { "tapCC", String (tapCC) } }) : String (tr ("Tap from a pedal")));
     // Taught where every pedal is, by pressing it; typing the number is for a pedal that is not to hand.
-    m.addItem (5, "Pedals and buttons  (the Controls panel)");
-    m.addItem (2, "Type a controller number...");
+    m.addItem (5, tr ("Pedals and buttons  (the Controls panel)"));
+    m.addItem (2, tr ("Type a controller number..."));
 
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (tapButton), [this] (int choice)
     {
         if (choice == 2)
         {
-            auto* w = new AlertWindow ("Tap tempo",
-                                       "Which controller taps the tempo? A pedal usually sends "
+            auto* w = new AlertWindow (tr ("Tap tempo"),
+                                       tr ("Which controller taps the tempo? A pedal usually sends "
                                        "CC 64 (sustain) or CC 80.\n\nIt works on any input and in any "
-                                       "sound, and only the press counts.",
+                                       "sound, and only the press counts."),
                                        MessageBoxIconType::NoIcon);
-            w->addTextEditor ("cc", String (jmax (1, engine.getTapTempoCC())), "Controller number (CC)");
+            w->addTextEditor ("cc", String (jmax (1, engine.getTapTempoCC())), tr ("Controller number (CC)"));
             perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
-            w->addButton ("Use it", 1, KeyPress (KeyPress::returnKey));
-            w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+            w->addButton (tr ("Use it"), 1, KeyPress (KeyPress::returnKey));
+            w->addButton (tr ("Cancel"), 0, KeyPress (KeyPress::escapeKey));
             w->enterModalState (true, ModalCallbackFunction::create ([this, w] (int r)
             {
                 std::unique_ptr<AlertWindow> owned (w);
                 if (r == 0) return;
                 const int cc = w->getTextEditorContents ("cc").getIntValue();
-                if (cc < 1 || cc > 127) { showStatus ("A controller number is 1 to 127."); return; }
+                if (cc < 1 || cc > 127) { showStatus (tr ("A controller number is 1 to 127.")); return; }
                 engine.setTapTempoCC (cc);
-                showStatus ("CC " + String (cc) + " now taps the tempo.");
+                showStatus (tr ("CC {cc} now taps the tempo.", { { "cc", String (cc) } }));
                 markDirty();
             }), false);
         }
@@ -7993,13 +7963,13 @@ void MainComponent::setTabletControl (bool on)
     {
         if (startRemote())
         {
-            showStatus ("Tablet control on: " + remote->getUrl() + "  code " + remote->getToken());
+            showStatus (tr ("Tablet control on: {url}  code {token}", { { "url", remote->getUrl() }, { "token", remote->getToken() } }));
             /* A blocked port looks exactly like a broken app from the tablet's side: the
                address is right, the server is listening, and the desktop can load the
                page because local traffic never passes the firewall. Say so here rather
                than leaving someone to discover it at a gig. */
             if (const auto warn = Hotspot::firewallWarning (remote->getPort()); warn.isNotEmpty())
-                AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Tablets", warn, "OK");
+                AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, tr ("Tablets"), warn, tr ("OK"));
         }
     }
     else
@@ -8007,7 +7977,7 @@ void MainComponent::setTabletControl (bool on)
         if (remote != nullptr) remote->stop();
         settings.setValue ("remoteOn", false);
         settings.saveIfNeeded();
-        showStatus ("Tablet control off.");
+        showStatus (tr ("Tablet control off."));
     }
     remoteBtn.setToggleState (tabletControlOn(), dontSendNotification);
     refreshTablets();
@@ -8031,13 +8001,13 @@ struct TabletJoinView : public Component
             qr.draw (g, box.removeFromTop (128), Colours::black, Colours::white);
             g.setColour (textDim);
             g.setFont (FontOptions (11.5f));
-            g.drawFittedText ("or scan this", box.removeFromTop (18), Justification::centred, 1);
+            g.drawFittedText (tr ("or scan this"), box.removeFromTop (18), Justification::centred, 1);
             r.removeFromRight (14);
         }
 
         g.setColour (textDim);
         g.setFont (FontOptions (13.0f, Font::bold));
-        g.drawFittedText ("1.  OPEN THIS ON YOUR TABLET", r.removeFromTop (20), Justification::centredLeft, 1);
+        g.drawFittedText (tr ("1.  OPEN THIS ON YOUR TABLET"), r.removeFromTop (20), Justification::centredLeft, 1);
         g.setColour (Colours::white);
         g.setFont (FontOptions (20.0f, Font::bold));
         g.drawFittedText (url, r.removeFromTop (34), Justification::centredLeft, 1);
@@ -8045,7 +8015,7 @@ struct TabletJoinView : public Component
         r.removeFromTop (18);
         g.setColour (textDim);
         g.setFont (FontOptions (13.0f, Font::bold));
-        g.drawFittedText ("2.  ENTER THIS CODE", r.removeFromTop (20), Justification::centredLeft, 1);
+        g.drawFittedText (tr ("2.  ENTER THIS CODE"), r.removeFromTop (20), Justification::centredLeft, 1);
         auto codeBox = r.removeFromTop (74);
         g.setColour (bgPane);
         g.fillRoundedRectangle (codeBox.toFloat(), 8.0f);
@@ -8058,15 +8028,12 @@ struct TabletJoinView : public Component
         g.setFont (FontOptions (12.5f));
 
         const auto note = network.isNotEmpty()
-            ? "The tablet must join this computer's wifi network, " + network + ". It remembers "
-              "the code, and the code does not change when StageRig restarts, so \"Add to Home "
-              "Screen\" gives you a one-tap sound selector.\n\n"
-              "Anyone on that network who has the code can change your sounds."
-            : "The tablet must be on the same wifi as this computer. It remembers the code, "
+            ? tr ("The tablet must join this computer's wifi network, {network}. It remembers the code, and the code does not change when StageRig restarts, so \"Add to Home Screen\" gives you a one-tap sound selector.\n\nAnyone on that network who has the code can change your sounds.", { { "network", network } })
+            : tr ("The tablet must be on the same wifi as this computer. It remembers the code, "
               "and the code does not change when StageRig restarts, so \"Add to Home Screen\" "
               "gives you a one-tap sound selector.\n\n"
               "No wifi at the venue? Use \"Create a wifi network\" below and the tablet joins this "
-              "computer directly.";
+              "computer directly.");
         g.drawFittedText (note, r.removeFromBottom (r.getHeight() - 4), Justification::topLeft, 7);
     }
     String url, code, network;
@@ -8084,12 +8051,12 @@ struct TabletsPanel : public Component, private Engine::Listener
     {
         onBtn.setColour (ToggleButton::textColourId, Colours::white);
         onBtn.setColour (ToggleButton::tickColourId, accent);
-        onBtn.setTooltip ("Play StageRig from tablets and phones on the same wifi: songs, sounds, charts, the mixer");
+        onBtn.setTooltip (tr ("Play StageRig from tablets and phones on the same wifi: songs, sounds, charts, the mixer"));
         onBtn.onClick = [this] { owner.setTabletControl (onBtn.getToggleState()); };
         addAndMakeVisible (onBtn);
 
-        offNote.setText ("Turn it on to play StageRig from tablets and phones on the same wifi: the set list, "
-                         "each keyboard's sounds, charts, the mixer. Its address and code show here.", dontSendNotification);
+        offNote.setText (tr ("Turn it on to play StageRig from tablets and phones on the same wifi: the set list, "
+                         "each keyboard's sounds, charts, the mixer. Its address and code show here."), dontSendNotification);
         offNote.setColour (Label::textColourId, textDim);
         offNote.setJustificationType (Justification::topLeft);
         addChildComponent (offNote);
@@ -8097,7 +8064,7 @@ struct TabletsPanel : public Component, private Engine::Listener
         hotspotBtn.onClick = [this]
         {
             hotspotBtn.setEnabled (false);
-            hotspotBtn.setButtonText ("One moment...");
+            hotspotBtn.setButtonText (tr ("One moment..."));
             // After a repaint: starting or stopping a network takes a moment, and a frozen button reads as a crash.
             MessageManager::callAsync ([safe = Component::SafePointer<TabletsPanel> (this)]
             {
@@ -8106,7 +8073,7 @@ struct TabletsPanel : public Component, private Engine::Listener
                 if (Hotspot::state().active)
                 {
                     if (const auto err = Hotspot::stop(); err.isNotEmpty()) owner.showStatus (err);
-                    else owner.showStatus ("The wifi network is off.");
+                    else owner.showStatus (tr ("The wifi network is off."));
                     owner.refreshTablets();
                 }
                 else owner.startHotspot();           // refreshes the window itself once the network is up
@@ -8120,7 +8087,7 @@ struct TabletsPanel : public Component, private Engine::Listener
            on a tablet left unlocked on a stand. */
         editBtn.setColour (ToggleButton::textColourId, Colours::white);
         editBtn.setColour (ToggleButton::tickColourId, accent);
-        editBtn.setTooltip ("Off: the tablets still pick songs, sounds, keys and parts, but cannot change set lists, parts or bookmarks");
+        editBtn.setTooltip (tr ("Off: the tablets still pick songs, sounds, keys and parts, but cannot change set lists, parts or bookmarks"));
         editBtn.onClick = [this]
         {
             owner.settings.setValue ("remoteEditing", editBtn.getToggleState());
@@ -8129,12 +8096,12 @@ struct TabletsPanel : public Component, private Engine::Listener
         };
         addAndMakeVisible (editBtn);
 
-        marksHead.setText ("BOOKMARKS", dontSendNotification);
+        marksHead.setText (tr ("BOOKMARKS"), dontSendNotification);
         marksHead.setFont (FontOptions (13.0f, Font::bold));
         marksHead.setColour (Label::textColourId, textDim);
         addAndMakeVisible (marksHead);
         // What a bookmark is, a click away rather than a paragraph always in the way.
-        marksHelp.setTooltip ("What bookmarks are");
+        marksHelp.setTooltip (tr ("What bookmarks are"));
         marksHelp.onClick = [this]
         {
             auto text = std::make_unique<Label>();
@@ -8154,7 +8121,7 @@ struct TabletsPanel : public Component, private Engine::Listener
             CallOutBox::launchAsynchronously (std::move (text), marksHelp.getScreenBounds(), nullptr);
         };
         addAndMakeVisible (marksHelp);
-        for (const char* h : { "Name", "Address", "Its own tab" })
+        for (const String& h : { tr ("Name"), tr ("Address"), tr ("Its own tab") })
         {
             auto* l = heads.add (new Label ({}, h));
             l->setColour (Label::textColourId, textDim);
@@ -8183,11 +8150,11 @@ struct TabletsPanel : public Component, private Engine::Listener
     {
         const bool on = owner.tabletControlOn();
         onBtn.setToggleState (on, dontSendNotification);
-        onBtn.setButtonText (on ? "Tablet control is on" : "Tablet control is off");
+        onBtn.setButtonText (on ? tr ("Tablet control is on") : tr ("Tablet control is off"));
         offNote.setVisible (! on);
         const auto hs = Hotspot::state();
         hotspotBtn.setEnabled (true);
-        hotspotBtn.setButtonText (hs.active ? "Stop the wifi network" : "Create a wifi network");
+        hotspotBtn.setButtonText (hs.active ? tr ("Stop the wifi network") : tr ("Create a wifi network"));
         editBtn.setToggleState (owner.settings.getBoolValue ("remoteEditing", true), dontSendNotification);
         join.reset();
         if (on)
@@ -8197,7 +8164,7 @@ struct TabletsPanel : public Component, private Engine::Listener
                a player can read it to type into the tablet. */
             const auto wifiPassword = owner.settings.getValue ("hotspotPassword");
             join = std::make_unique<TabletJoinView> (owner.remote->getUrl(), owner.remote->getToken(),
-                       hs.active ? "\"" + hs.networkName + "\"" + (wifiPassword.isNotEmpty() ? " (password: " + wifiPassword + ")" : String()) : String());
+                       hs.active ? "\"" + hs.networkName + "\"" + (wifiPassword.isNotEmpty() ? " (" + tr ("password: {password}", { { "password", wifiPassword } }) + ")" : String()) : String());
             addAndMakeVisible (*join);
         }
         layout();
@@ -8216,10 +8183,10 @@ private:
         Row r;
         r.name = std::make_unique<TextEditor>();
         r.name->setText (b.name, false);
-        r.name->setTextToShowWhenEmpty ("My in-ears", textDim);
+        r.name->setTextToShowWhenEmpty (tr ("My in-ears"), textDim);
         r.url = std::make_unique<TextEditor>();
         r.url->setText (b.url, false);
-        r.url->setTextToShowWhenEmpty ("http://10.10.1.1", textDim);
+        r.url->setTextToShowWhenEmpty (tr ("http://10.10.1.1"), textDim);
         for (auto* t : { r.name.get(), r.url.get() })
         {
             // Saved as it is typed: when the box is left, or Return pressed.
@@ -8228,9 +8195,9 @@ private:
         }
         r.tab = std::make_unique<ToggleButton>();
         r.tab->setToggleState (b.ownTab, dontSendNotification);
-        r.tab->setTooltip ("Opened in a tab of its own, for a page that stays blank over StageRig");
+        r.tab->setTooltip (tr ("Opened in a tab of its own, for a page that stays blank over StageRig"));
         r.tab->onClick = [this] { commit(); };
-        r.remove = std::make_unique<TextButton> ("Remove");
+        r.remove = std::make_unique<TextButton> (tr ("Remove"));
         auto* raw = r.remove.get();
         r.remove->onClick = [this, raw]
         {
@@ -8273,7 +8240,7 @@ private:
             row.url->setColour (TextEditor::outlineColourId, bad ? Colours::red : findColour (TextEditor::outlineColourId));
             row.url->repaint();
             if (typed.isEmpty()) continue;
-            if (bad) { if (wrong.isEmpty()) wrong = "\"" + typed + "\" is not a web page's address. Type it as the browser shows it, such as http://10.10.1.1"; continue; }
+            if (bad) { if (wrong.isEmpty()) wrong = tr ("\"{typed}\" is not a web page's address. Type it as the browser shows it, such as http://10.10.1.1", { { "typed", typed } }); continue; }
             list.push_back ({ row.name->getText(), typed, row.tab->getToggleState() });
         }
         marksNote.setText (wrong, dontSendNotification);
@@ -8352,9 +8319,9 @@ private:
     void paint (Graphics& g) override { g.fillAll (bgDark); }
 
     MainComponent& owner;
-    ToggleButton onBtn, editBtn { "Allow editing from the tablet  (set lists, parts, bookmarks)" };
+    ToggleButton onBtn, editBtn { tr ("Allow editing from the tablet  (set lists, parts, bookmarks)") };
     Label offNote, marksHead, marksNote;
-    TextButton hotspotBtn, addBtn { "Add a bookmark" }, marksHelp { "?" };
+    TextButton hotspotBtn, addBtn { tr ("Add a bookmark") }, marksHelp { "?" };
     std::unique_ptr<TabletJoinView> join;
     OwnedArray<Label> heads;
     std::vector<Row> rows;
@@ -8399,12 +8366,12 @@ public:
             e.onFocusLost = [this] { apply(); };
             addAndMakeVisible (e);
         };
-        field (portLabel, port, "StageRig listens on port", String (s.getIntValue ("oscPort", OscControl::defaultPort)), true);
-        field (hostLabel, host, "Send what is playing to (the controller's address)", s.getValue ("oscReplyHost"), false);
-        field (replyLabel, replyPort, "on its port", String (s.getIntValue ("oscReplyPort", OscControl::defaultReplyPort)), true);
-        host.setTextToShowWhenEmpty ("for example 192.168.1.20; empty sends nothing back", textDim);
+        field (portLabel, port, tr ("StageRig listens on port"), String (s.getIntValue ("oscPort", OscControl::defaultPort)), true);
+        field (hostLabel, host, tr ("Send what is playing to (the controller's address)"), s.getValue ("oscReplyHost"), false);
+        field (replyLabel, replyPort, tr ("on its port"), String (s.getIntValue ("oscReplyPort", OscControl::defaultReplyPort)), true);
+        host.setTextToShowWhenEmpty (tr ("for example 192.168.1.20; empty sends nothing back"), textDim);
 
-        here.setText ("In the controller, send to " + RemoteServer::getHostAddress() + ", port " + port.getText() + ".", dontSendNotification);
+        here.setText (tr ("In the controller, send to {hostAddress}, port {port}.", { { "hostAddress", RemoteServer::getHostAddress() }, { "port", port.getText() } }), dontSendNotification);
         here.setColour (Label::textColourId, textDim);
         addAndMakeVisible (here);
         status.setColour (Label::textColourId, amber);
@@ -8435,7 +8402,7 @@ public:
         s.setValue ("oscOn", want && err.isEmpty());
         onBtn.setToggleState (want && err.isEmpty(), dontSendNotification);
         status.setText (err, dontSendNotification);
-        here.setText ("In the controller, send to " + RemoteServer::getHostAddress() + ", port " + port.getText() + ".", dontSendNotification);
+        here.setText (tr ("In the controller, send to {hostAddress}, port {port}.", { { "hostAddress", RemoteServer::getHostAddress() }, { "port", port.getText() } }), dontSendNotification);
     }
 
     void resized() override
@@ -8462,14 +8429,14 @@ public:
 
 private:
     MainComponent& owner;
-    ToggleButton onBtn { "Take orders from OSC  (TouchOSC, Open Stage Control, a lighting desk)" };
+    ToggleButton onBtn { tr ("Take orders from OSC  (TouchOSC, Open Stage Control, a lighting desk)") };
     Label portLabel, hostLabel, replyLabel, here, status;
     TextEditor port, host, replyPort, list;
 };
 
 void MainComponent::showOscSettings()
 {
-    perf::theme::launchDialog (new OscSettingsPanel (*this), "OSC control", 0, 0, false);
+    perf::theme::launchDialog (new OscSettingsPanel (*this), tr ("OSC control"), 0, 0, false);
 }
 
 //==============================================================================
@@ -8497,7 +8464,7 @@ public:
             teaching = -2;
             owner.engine.setInputControlSwaps (input, {});
             owner.markDirty();
-            say ("This keyboard's controllers are heard as they are again.");
+            say (tr ("This keyboard's controllers are heard as they are again."));
             rebuild();
         };
         addAndMakeVisible (forgetAll);
@@ -8551,18 +8518,16 @@ private:
         rowsHolder.removeAllChildren();
         const auto* d = def();
         if (d == nullptr) return;
-        intro.setText ("The pedals, knobs and buttons this setup uses on " + d->name + ", and what each does. "
-                       "Playing another keyboard whose pedal or knob sends another number? Press Teach beside it and move that control "
-                       "on the new keyboard: it then does what the old one did, in every sound.", dontSendNotification);
+        intro.setText (tr ("The pedals, knobs and buttons this setup uses on {name}, and what each does. Playing another keyboard whose pedal or knob sends another number? Press Teach beside it and move that control on the new keyboard: it then does what the old one did, in every sound.", { { "name", d->name } }), dontSendNotification);
         for (const auto& use : owner.engine.controlUses (input))
         {
             auto row = std::make_unique<Row>();
             row->cc = use.cc;
-            row->number = std::make_unique<Label> (String(), "CC " + String (use.cc));
+            row->number = std::make_unique<Label> (String(), tr ("CC {cc}", { { "cc", String (use.cc) } }));
             row->number->setFont (FontOptions (13.0f, Font::bold));
             row->name = std::make_unique<TextEditor>();
             row->name->setText (d->controlNames.count (use.cc) ? d->controlNames.at (use.cc) : String(), false);
-            row->name->setTextToShowWhenEmpty ("a name: Expression pedal", textDim);
+            row->name->setTextToShowWhenEmpty (tr ("a name: Expression pedal"), textDim);
             const int cc = use.cc;
             auto keep = [this, cc, ed = row->name.get()]
             {
@@ -8577,19 +8542,19 @@ private:
             };
             row->name->onReturnKey = keep;
             row->name->onFocusLost = keep;
-            row->jobs = std::make_unique<Label> (String(), use.jobs.isEmpty() ? String ("No job in the setup: passed on to the plugins as it is.")
+            row->jobs = std::make_unique<Label> (String(), use.jobs.isEmpty() ? String (tr ("No job in the setup: passed on to the plugins as it is."))
                                                                                : use.jobs.joinIntoString ("; "));
             row->jobs->setColour (Label::textColourId, textDim);
             row->jobs->setFont (FontOptions (12.0f));
             row->jobs->setMinimumHorizontalScale (1.0f);
             int from = -1;
             for (const auto& [f, t] : d->controlSwaps) if (t == cc) from = f;
-            row->from = std::make_unique<Label> (String(), teaching == cc ? String ("Move it now...")
-                                                         : from >= 0 ? "comes from CC " + String (from) : String ("as it is"));
+            row->from = std::make_unique<Label> (String(), teaching == cc ? String (tr ("Move it now..."))
+                                                         : from >= 0 ? tr ("comes from CC {from}", { { "from", String (from) } }) : String (tr ("as it is")));
             row->from->setColour (Label::textColourId, from >= 0 || teaching == cc ? accent : textDim);
-            row->teach = std::make_unique<TextButton> (teaching == cc ? "Stop" : "Teach");
+            row->teach = std::make_unique<TextButton> (teaching == cc ? tr ("Stop") : tr ("Teach"));
             row->teach->onClick = [this, cc] { if (teaching == cc) stopTeach(); else startTeach (cc); };
-            row->undo = std::make_unique<TextButton> ("Undo");
+            row->undo = std::make_unique<TextButton> (tr ("Undo"));
             row->undo->setVisible (from >= 0);
             row->undo->onClick = [this, cc]
             {
@@ -8599,7 +8564,7 @@ private:
                 for (auto it = swaps.begin(); it != swaps.end();) it = it->second == cc ? swaps.erase (it) : std::next (it);
                 owner.engine.setInputControlSwaps (input, swaps);
                 owner.markDirty();
-                say ("CC " + String (cc) + " is heard as it is again.");
+                say (tr ("CC {cc} is heard as it is again.", { { "cc", String (cc) } }));
                 rebuild();
             };
             for (auto* c : std::initializer_list<Component*> { row->number.get(), row->name.get(), row->jobs.get(), row->from.get(), row->teach.get(), row->undo.get() })
@@ -8609,9 +8574,9 @@ private:
             rows.push_back (std::move (row));
         }
         if (rows.empty())
-            say ("No controller has a job in this setup yet. Add one to name it, or to teach a new keyboard's pedal.");
+            say (tr ("No controller has a job in this setup yet. Add one to name it, or to teach a new keyboard's pedal."));
         forgetAll.setEnabled (! d->controlSwaps.empty());
-        addOne.setButtonText (teaching == -1 ? "Move the control now... (click to stop)" : "Add one: move it on the keyboard");
+        addOne.setButtonText (teaching == -1 ? tr ("Move the control now... (click to stop)") : tr ("Add one: move it on the keyboard"));
         layoutRows();
     }
 
@@ -8638,8 +8603,8 @@ private:
     {
         teaching = cc;
         owner.engine.armControlTeach (input);
-        say (cc < 0 ? "Move the pedal, knob or button on the keyboard..."
-                    : "Move the control on the keyboard that should do what CC " + String (cc) + " does...");
+        say (cc < 0 ? tr ("Move the pedal, knob or button on the keyboard...")
+                    : tr ("Move the control on the keyboard that should do what CC {cc} does...", { { "cc", String (cc) } }));
         rebuild();
     }
     void stopTeach()
@@ -8662,10 +8627,10 @@ private:
             // Added: a controller of its own, named so it is listed; it does nothing new.
             auto names = d->controlNames;
             const int heardAs = d->controlSwaps.count (incoming) ? d->controlSwaps.at (incoming) : incoming;
-            if (! names.count (heardAs)) names[heardAs] = "CC " + String (heardAs);
+            if (! names.count (heardAs)) names[heardAs] = tr ("CC {heardAs}", { { "heardAs", String (heardAs) } });
             owner.engine.setInputControlNames (input, names);
             owner.markDirty();
-            say ("CC " + String (heardAs) + " is listed: give it a name.");
+            say (tr ("CC {heardAs} is listed: give it a name.", { { "heardAs", String (heardAs) } }));
             rebuild();
             return;
         }
@@ -8675,8 +8640,8 @@ private:
         if (incoming != target) swaps[incoming] = target;
         owner.engine.setInputControlSwaps (input, swaps);
         owner.markDirty();
-        say (incoming == target ? "That control already sends CC " + String (target) + ": nothing to change."
-                                : "CC " + String (incoming) + " on this keyboard now does what " + d->controlName (target) + " did, in every sound.");
+        say (incoming == target ? tr ("That control already sends CC {target}: nothing to change.", { { "target", String (target) } })
+                                : tr ("CC {incoming} on this keyboard now does what {target} did, in every sound.", { { "incoming", String (incoming) }, { "target", d->controlName (target) } }));
         rebuild();
     }
     void setupChanged() override { if (def() == nullptr) { teaching = -2; } rebuild(); }
@@ -8685,7 +8650,7 @@ private:
     const int input;
     int teaching = -2;            // the controller waiting to be taught, -1 for a new one, -2 for none
     Label intro, status;
-    TextButton addOne, forgetAll { "Hear every controller as it is again" };
+    TextButton addOne, forgetAll { tr ("Hear every controller as it is again") };
     Viewport view;
     Component rowsHolder;
     std::vector<std::unique_ptr<Row>> rows;
@@ -8695,7 +8660,7 @@ void MainComponent::showKeyboardControls (int inputIndex)
 {
     const auto& inputs = engine.getSetup().inputs;
     if (inputIndex < 0 || inputIndex >= (int) inputs.size()) return;
-    perf::theme::launchDialog (new KeyboardControlsPanel (*this, inputIndex), inputs[(size_t) inputIndex].name + ": its controls", 0, 0, true);
+    perf::theme::launchDialog (new KeyboardControlsPanel (*this, inputIndex), tr ("{name}: its controls", { { "name", inputs[(size_t) inputIndex].name } }), 0, 0, true);
 }
 
 /** The toolbar's Tablet button: the Tablets window, or the open one to the front. */
@@ -8707,7 +8672,7 @@ void MainComponent::showTablets()
     }
     auto* panel = new TabletsPanel (*this);
     tabletsPanel = panel;
-    perf::theme::launchDialog (panel, "Tablets", 0, 0, false);
+    perf::theme::launchDialog (panel, tr ("Tablets"), 0, 0, false);
 }
 
 void MainComponent::refreshTablets()
@@ -8721,22 +8686,21 @@ void MainComponent::refreshTablets()
 void MainComponent::chooseGmSoundfont()
 {
     const auto current = GmSynth::findSoundfont (engine.getGmSoundfont());
-    gmChooser = std::make_unique<FileChooser> ("General MIDI soundfont for backing-track MIDI files",
+    gmChooser = std::make_unique<FileChooser> (tr ("General MIDI soundfont for backing-track MIDI files"),
                                                current != File() ? current : File ("/usr/share/sounds/sf2"), "*.sf2;*.sf3");
     gmChooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& fc)
     {
         const auto f = fc.getResult();
         if (f == File()) return;
         engine.setGmSoundfont (f);
-        showStatus ("MIDI files now play through " + f.getFileName()
-                    + (GmSynth::isAvailable() ? String() : String (" -- once FluidSynth is installed (libfluidsynth3)")));
+        showStatus (tr ("MIDI files now play through {fileName}{available}", { { "fileName", f.getFileName() }, { "available", (GmSynth::isAvailable() ? String() : String (tr (" -- once FluidSynth is installed (libfluidsynth3)"))) } }));
     });
 }
 
 void MainComponent::chooseSlotSoundfont (int inputIndex, int program, int slot)
 {
     const auto current = GmSynth::findSoundfont (engine.getGmSoundfont());
-    gmChooser = std::make_unique<FileChooser> ("Soundfont for this General MIDI player",
+    gmChooser = std::make_unique<FileChooser> (tr ("Soundfont for this General MIDI player"),
                                                current != File() ? current : File ("/usr/share/sounds/sf2"), "*.sf2;*.sf3");
     gmChooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this, inputIndex, program, slot] (const FileChooser& fc)
     {
@@ -8744,13 +8708,13 @@ void MainComponent::chooseSlotSoundfont (int inputIndex, int program, int slot)
         if (f == File()) return;
         engine.setGmSlotSoundfont (inputIndex, program, slot, f);
         markDirty();
-        showStatus ("This General MIDI player now plays " + f.getFileNameWithoutExtension());
+        showStatus (tr ("This General MIDI player now plays {fileNameWithoutExtension}", { { "fileNameWithoutExtension", f.getFileNameWithoutExtension() } }));
     });
 }
 
 void MainComponent::chooseSampleLibrary()
 {
-    gmChooser = std::make_unique<FileChooser> ("A sample library: the folder you downloaded and unpacked",
+    gmChooser = std::make_unique<FileChooser> (tr ("A sample library: the folder you downloaded and unpacked"),
                                                File::getSpecialLocation (File::userHomeDirectory).getChildFile ("Downloads"));
     gmChooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectDirectories, [this] (const FileChooser& fc)
     {
@@ -8759,12 +8723,12 @@ void MainComponent::chooseSampleLibrary()
         /* Decent Sampler libraries often come packed, as .dslibrary files:
            unpacked beside themselves first, off the message thread (a
            library can be gigabytes), then the folder is added. */
-        showStatus ("Looking for instruments in " + dir.getFileName() + "...");
+        showStatus (tr ("Looking for instruments in {fileName}...", { { "fileName", dir.getFileName() } }));
         Component::SafePointer<MainComponent> safe (this);
         Thread::launch ([safe, dir]
         {
             const int unpacked = DecentSampler::unpackLibraries (dir).size();
-            const String how = unpacked > 0 ? "Its packed Decent Sampler files (.dslibrary) were unpacked into folders beside them." : "";
+            const String how = unpacked > 0 ? tr ("Its packed Decent Sampler files (.dslibrary) were unpacked into folders beside them.") : "";
             MessageManager::callAsync ([safe, dir, how] { if (safe != nullptr) safe->sampleLibraryChosen (dir, how); });
         });
     });
@@ -8772,13 +8736,13 @@ void MainComponent::chooseSampleLibrary()
 
 void MainComponent::chooseSampleZip()
 {
-    gmChooser = std::make_unique<FileChooser> ("A sample library you downloaded (a .zip file)",
+    gmChooser = std::make_unique<FileChooser> (tr ("A sample library you downloaded (a .zip file)"),
                                                File::getSpecialLocation (File::userHomeDirectory).getChildFile ("Downloads"), "*.zip;*.dslibrary");
     gmChooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& fc)
     {
         const auto zip = fc.getResult();
         if (! zip.existsAsFile()) return;
-        showStatus ("Unpacking " + zip.getFileName() + "...");
+        showStatus (tr ("Unpacking {fileName}...", { { "fileName", zip.getFileName() } }));
         Component::SafePointer<MainComponent> safe (this);
         Thread::launch ([safe, zip]
         {
@@ -8791,11 +8755,10 @@ void MainComponent::chooseSampleZip()
                 if (dir == File())
                 {
                     safe->showStatus (error);
-                    AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Could not add the sample library", error, "OK");
+                    AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, tr ("Could not add the sample library"), error, tr ("OK"));
                     return;
                 }
-                safe->sampleLibraryChosen (dir, "It was unpacked into " + dir.getParentDirectory().getFileName() + "/" + dir.getFileName()
-                                                + ". Once it plays, " + zip.getFileName() + " can be deleted.");
+                safe->sampleLibraryChosen (dir, tr ("It was unpacked into {fileName}/{fileName2}. Once it plays, {fileName3} can be deleted.", { { "fileName", dir.getParentDirectory().getFileName() }, { "fileName2", dir.getFileName() }, { "fileName3", zip.getFileName() } }));
             });
         });
     });
@@ -8805,7 +8768,7 @@ void MainComponent::sampleLibraryChosen (const File& dir, const String& how)
 {
     {
         const auto settingsFolder = settings.getFile().getParentDirectory();
-        if (! SfzSynth::addLibrary (settingsFolder, dir)) { showStatus ("Could not write the list of sample libraries beside the settings."); return; }
+        if (! SfzSynth::addLibrary (settingsFolder, dir)) { showStatus (tr ("Could not write the list of sample libraries beside the settings.")); return; }
         /* Said in a box, not the status line: it is the moment the player
            needs to know whether it worked and where to find what was added. */
         StringArray families, kinds;
@@ -8821,18 +8784,13 @@ void MainComponent::sampleLibraryChosen (const File& dir, const String& how)
         if (families.isEmpty())
         {
             SfzSynth::removeLibrary (settingsFolder, dir);
-            AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "No instruments in that folder",
-                "StageRig found no instruments (SFZ or Decent Sampler) in " + dir.getFileName() + ", so it was not added.\n\n"
-                "Choose the folder the library unpacked into: the one with the .sfz or .dspreset files in it, or above them.", "OK");
+            AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, tr ("No instruments in that folder"),
+                tr ("StageRig found no instruments (SFZ or Decent Sampler) in {fileName}, so it was not added.\n\nChoose the folder the library unpacked into: the one with the .sfz or .dspreset files in it, or above them.", { { "fileName", dir.getFileName() } }), tr ("OK"));
             return;
         }
-        showStatus ("Added the sample library " + dir.getFileName());
-        AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, "Sample library added",
-            dir.getFileName() + ": " + String (families.size()) + (families.size() == 1 ? " instrument" : " instruments") + ", ready to play.\n\n"
-            "Find them under Add instrument > Sampled instrument (built in), sorted by kind of sound:\n\n"
-            + kinds.joinIntoString ("\n") + "\n\n"
-            + (how.isNotEmpty() ? how + "\n\n" : String())
-            + "Leave the folder where it is: StageRig plays the instruments from there.", "OK");
+        showStatus (tr ("Added the sample library {fileName}", { { "fileName", dir.getFileName() } }));
+        AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, tr ("Sample library added"),
+            trn ((int) (families.size()), "{fileName}: {n} instrument, ready to play.\n\nFind them under Add instrument > Sampled instrument (built in), sorted by kind of sound:\n\n{joinIntoString}\n\n{how}Leave the folder where it is: StageRig plays the instruments from there.", "{fileName}: {n} instruments, ready to play.\n\nFind them under Add instrument > Sampled instrument (built in), sorted by kind of sound:\n\n{joinIntoString}\n\n{how}Leave the folder where it is: StageRig plays the instruments from there.", { { "fileName", dir.getFileName() }, { "joinIntoString", kinds.joinIntoString ("\n") }, { "how", (how.isNotEmpty() ? how + "\n\n" : String()) } }), tr ("OK"));
     }
 }
 
@@ -8871,13 +8829,13 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
             if (alongside)
             {
                 const int leftOut = engine.addProgramAlongside (inputIndex, program, d);
-                said = d.name + " added to sound " + num;
-                if (leftOut > 0) said << " (without its " << (leftOut == 1 ? "effect" : String (leftOut) + " effects") << " on the whole sound, which would have changed yours too)";
+                said = tr ("{name} added to sound {sound}", { { "name", d.name }, { "sound", num } });
+                if (leftOut > 0) said << " " << trn (leftOut, "(without its effect on the whole sound, which would have changed yours too)", "(without its {n} effects on the whole sound, which would have changed yours too)");
             }
             else
             {
                 engine.replaceProgram (inputIndex, program, d);
-                said = "Sound " + num + " is now " + d.name;
+                said = tr ("Sound {num} is now {name}", { { "num", num }, { "name", d.name } });
             }
             programsPanel->refresh();       // its name and group in the boxes below the list
             markDirty();
@@ -8886,7 +8844,7 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
         const String said = land (def);
         if (left.isEmpty())
         {
-            showStatus (said + (standIns.isEmpty() ? (alongside ? String (".") : String (". Change anything: it is your sound now."))
+            showStatus (said + (standIns.isEmpty() ? (alongside ? String (".") : ". " + tr ("Change anything: it is your sound now."))
                                                    : ". " + standIns.joinIntoString ("; ") + "."));
             return;
         }
@@ -8922,11 +8880,11 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
                     for (const auto& in : sampled)
                         if ((in.category == kind) == ofItsKind)
                         {
-                            g.names.add (in.name + "  (sampled: " + SfzSynth::whereOf (in) + ")");
+                            g.names.add (tr ("{name}  (sampled: {in})", { { "name", in.name }, { "in", SfzSynth::whereOf (in) } }));
                             g.options.push_back (SamplerPluginFormat::describe (in.file));
                         }
                 };
-                auto addPlugins = [&] { for (const auto& d : plugins) { g.names.add (d.name + "  (" + d.pluginFormatName + " plugin)"); g.options.push_back (d); } };
+                auto addPlugins = [&] { for (const auto& d : plugins) { g.names.add (tr ("{name}  ({pluginFormatName} plugin)", { { "name", d.name }, { "pluginFormatName", d.pluginFormatName } })); g.options.push_back (d); } };
                 if (sampler) { addSampled (true); if (! g.options.empty()) g.suggested = 0; addPlugins(); addSampled (false); }
                 else { addPlugins(); addSampled (true); addSampled (false); }
                 if (! g.options.empty()) gaps.push_back (std::move (g));
@@ -8935,38 +8893,39 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
         StringArray packages, formats, sites;
         for (const auto& d : missing)
         {
-            if (d.pluginFormatName == SamplerPluginFormat::getFormatName()) { sites.addIfNotAlreadyThere ("https://github.com/dguedry/stagerig-sounds"); continue; }
+            if (d.pluginFormatName == SamplerPluginFormat::getFormatName()) { sites.addIfNotAlreadyThere (tr ("https://github.com/dguedry/stagerig-sounds")); continue; }
             if (const auto pkg = PluginInstall::packageFor (d.name, d.manufacturerName); pkg.isNotEmpty()) { packages.addIfNotAlreadyThere (pkg); formats.addIfNotAlreadyThere (d.pluginFormatName); }
             else if (const auto site = PluginInstall::siteFor (d.name, d.manufacturerName); site.isNotEmpty()) sites.addIfNotAlreadyThere (site);
         }
         const bool canInstall = ! packages.isEmpty() && ! PluginInstall::installCommand (packages).isEmpty();
-        String text = "These parts of the sound did not come with it:\n\n    " + left.joinIntoString ("\n    ") + "\n\n";
-        if (! gaps.empty()) text << "Pick what plays each one instead, from what this computer has, or leave it out: the sound's levels, ranges and effects stay as they are.\n\n";
-        if (canInstall) text << (gaps.empty() ? "Install them now? " : "Or install them: ") << "The system asks for your password; StageRig then looks for them and opens the sound again, whole."
-                             << (sites.isEmpty() ? "" : " What is not in a package is pointed to on its maker's page.");
-        else if (! sites.isEmpty()) text << (gaps.empty() ? "Get" : "Or get") << " what is missing from its maker's page (it opens in your browser), then open the sound again.";
-        else if (gaps.empty()) text << "Install what is missing, then open the sound again. The manual's Good free plugins to start with has the commands.";
-        auto* w = new AlertWindow (def.name + ": not everything is on this computer", text, MessageBoxIconType::WarningIcon);
+        String text = tr ("These parts of the sound did not come with it:") + "\n\n    " + left.joinIntoString ("\n    ") + "\n\n";
+        if (! gaps.empty()) text << tr ("Pick what plays each one instead, from what this computer has, or leave it out: the sound's levels, ranges and effects stay as they are.") << "\n\n";
+        if (canInstall) text << tr (gaps.empty() ? "Install them now?" : "Or install them:") << " " << tr ("The system asks for your password; StageRig then looks for them and opens the sound again, whole.")
+                             << (sites.isEmpty() ? String() : " " + tr ("What is not in a package is pointed to on its maker's page."));
+        else if (! sites.isEmpty()) text << tr (gaps.empty() ? "Get what is missing from its maker's page (it opens in your browser), then open the sound again."
+                                                              : "Or get what is missing from its maker's page (it opens in your browser), then open the sound again.");
+        else if (gaps.empty()) text << tr ("Install what is missing, then open the sound again. The manual's Good free plugins to start with has the commands.");
+        auto* w = new AlertWindow (tr ("{name}: not everything is on this computer", { { "name", def.name } }), text, MessageBoxIconType::WarningIcon);
         for (size_t i = 0; i < gaps.size(); ++i)
         {
             StringArray items = gaps[i].names;
-            items.insert (0, "Leave it out");
-            w->addComboBox ("gap" + String (i), items, "Play " + gaps[i].wanted + " with");
+            items.insert (0, tr ("Leave it out"));
+            w->addComboBox ("gap" + String (i), items, tr ("Play {wanted} with", { { "wanted", gaps[i].wanted } }));
             w->getComboBoxComponent ("gap" + String (i))->setSelectedId (gaps[i].suggested + 2, dontSendNotification);   // 1 = leave it out
         }
         ToggleButton* remember = nullptr;
         if (! gaps.empty())
         {
-            remember = new ToggleButton ("Remember these choices: a sound that names the same instrument opens with them, without asking");
+            remember = new ToggleButton (tr ("Remember these choices: a sound that names the same instrument opens with them, without asking"));
             remember->setName ({});
             remember->setToggleState (true, dontSendNotification);
             remember->setSize (560, 24);
             w->addCustomComponent (remember);
-            w->addButton ("Use these", 3, KeyPress (KeyPress::returnKey));
+            w->addButton (tr ("Use these"), 3, KeyPress (KeyPress::returnKey));
         }
-        if (canInstall) w->addButton ("Install them", 1, gaps.empty() ? KeyPress (KeyPress::returnKey) : KeyPress());
-        else if (! sites.isEmpty()) w->addButton ("Open the maker's page", 2, gaps.empty() ? KeyPress (KeyPress::returnKey) : KeyPress());
-        w->addButton (canInstall || ! sites.isEmpty() || ! gaps.empty() ? "Not now" : "OK", 0, KeyPress (KeyPress::escapeKey));
+        if (canInstall) w->addButton (tr ("Install them"), 1, gaps.empty() ? KeyPress (KeyPress::returnKey) : KeyPress());
+        else if (! sites.isEmpty()) w->addButton (tr ("Open the maker's page"), 2, gaps.empty() ? KeyPress (KeyPress::returnKey) : KeyPress());
+        w->addButton (canInstall || ! sites.isEmpty() || ! gaps.empty() ? tr ("Not now") : tr ("OK"), 0, KeyPress (KeyPress::escapeKey));
         w->enterModalState (true, ModalCallbackFunction::create ([this, w, remember, inputIndex, program, file, packages, formats, sites, gaps, def, land, unland] (int r)
         {
             std::unique_ptr<AlertWindow> owned (w);
@@ -8987,14 +8946,14 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
                     slot.plugin = gaps[i].options[(size_t) sel];
                     slot.state.reset();
                     slot.soundName.clear();
-                    said.add (slot.plugin.name + " plays in place of " + gaps[i].wanted);
+                    said.add (tr ("{name} plays in place of {wanted}", { { "name", slot.plugin.name }, { "wanted", gaps[i].wanted } }));
                 }
                 unland();
                 showStatus (land (swapped) + (said.isEmpty() ? String (".") : ". " + said.joinIntoString ("; ") + "."));
                 return;
             }
             if (r != 1) return;
-            showStatus ("Installing " + packages.joinIntoString (", ") + ": the system asks for your password, then StageRig looks for the new plugins...");
+            showStatus (tr ("Installing {joinIntoString}: the system asks for your password, then StageRig looks for the new plugins...", { { "joinIntoString", packages.joinIntoString (", ") } }));
             /* The install and the look for new plugins take minutes, and the
                answer comes back to whatever is there by then: the window may
                be closing, another setup may be open, the keyboard may have
@@ -9010,11 +8969,11 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
                     if (asLoaded != engine.getSongNumbering() || inputIndex < 0 || inputIndex >= (int) ins.size()
                         || program < 0 || program >= (int) ins[(size_t) inputIndex].programs.size())
                     {
-                        showStatus ("Installed. The setup changed meanwhile: open the sound again to have it whole.");
+                        showStatus (tr ("Installed. The setup changed meanwhile: open the sound again to have it whole."));
                         return;
                     }
                 }
-                if (! ok) { showStatus ("Not installed: " + output.fromLastOccurrenceOf ("\n", false, false).trim().substring (0, 160)); return; }
+                if (! ok) { showStatus (tr ("Not installed: {substring}", { { "substring", output.fromLastOccurrenceOf ("\n", false, false).trim().substring (0, 160) } })); return; }
                 for (const auto& s : sites) OpenOutside::web (s);
                 // Opened again, whole this time; its own copy is what is being replaced, so no asking.
                 ProgramDef again;
@@ -9023,8 +8982,8 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
                 if (! SoundFiles::read (file, settings.getFile().getParentDirectory(), engine.getPluginHost(), again, stillLeft, err)) { showStatus (err); return; }
                 unland();
                 const String said = land (again);
-                showStatus (stillLeft.isEmpty() ? "Installed. " + said + ", whole."
-                                                : "Installed what could be. " + said + "; still missing: " + stillLeft.joinIntoString (", "));
+                showStatus (stillLeft.isEmpty() ? tr ("Installed, and the sound is whole.") + " " + said + "."
+                                                : tr ("Installed what could be; still missing: {names}.", { { "names", stillLeft.joinIntoString (", ") } }) + " " + said + ".");
             });
         }), false);
     };
@@ -9036,15 +8995,12 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
        added to what is there -- the same sound again an octave down, a pad
        under a piano -- each then on its own row with its own level and transpose. */
     const String num = String (program).paddedLeft ('0', 3) + (now.name.isNotEmpty() ? " " + now.name : String());
-    auto* w = new AlertWindow ("Add or replace",
-                               "Sound " + num + " already has instruments.\n\n"
-                               "Add alongside: " + def.name + "'s instruments are added to them, each on a row of its own, "
-                               "so you can layer it (transpose one an octave, set their levels).\n\n"
-                               "Replace: " + def.name + " takes the sound's place; its instruments, effects and mappings go. There is no undo.",
+    auto* w = new AlertWindow (tr ("Add or replace"),
+                               tr ("Sound {num} already has instruments.\n\nAdd alongside: {name}'s instruments are added to them, each on a row of its own, so you can layer it (transpose one an octave, set their levels).\n\nReplace: {name2} takes the sound's place; its instruments, effects and mappings go. There is no undo.", { { "num", num }, { "name", def.name }, { "name2", def.name } }),
                                MessageBoxIconType::QuestionIcon);
-    w->addButton ("Add alongside", 2, KeyPress (KeyPress::returnKey));
-    w->addButton ("Replace", 1);
-    w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+    w->addButton (tr ("Add alongside"), 2, KeyPress (KeyPress::returnKey));
+    w->addButton (tr ("Replace"), 1);
+    w->addButton (tr ("Cancel"), 0, KeyPress (KeyPress::escapeKey));
     w->enterModalState (true, ModalCallbackFunction::create ([w, put] (int r)
     {
         std::unique_ptr<AlertWindow> owned (w);
@@ -9054,7 +9010,7 @@ void MainComponent::openSound (int inputIndex, int program, const File& file)
 
 void MainComponent::chooseSoundFile (int inputIndex, int program)
 {
-    gmChooser = std::make_unique<FileChooser> ("A StageRig sound", File::getSpecialLocation (File::userHomeDirectory),
+    gmChooser = std::make_unique<FileChooser> (tr ("A StageRig sound"), File::getSpecialLocation (File::userHomeDirectory),
                                                String ("*") + SoundFiles::extension);
     gmChooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this, inputIndex, program] (const FileChooser& fc)
     {
@@ -9067,12 +9023,12 @@ void MainComponent::saveProgramAsSound (int inputIndex, int program)
     const auto& inputs = engine.getSetup().inputs;
     if (inputIndex < 0 || inputIndex >= (int) inputs.size()) return;
     const auto current = inputs[(size_t) inputIndex].programs[(size_t) program].name;
-    auto* w = new AlertWindow ("Save as a sound", "Its name, as the Ready sound menu will list it. It is kept in My sounds, beside the settings, "
-                                                  "and can be opened into any sound.", MessageBoxIconType::NoIcon);
-    w->addTextEditor ("name", current.isNotEmpty() ? current : String ("My sound"));
+    auto* w = new AlertWindow (tr ("Save as a sound"), tr ("Its name, as the Ready sound menu will list it. It is kept in My sounds, beside the settings, "
+                                                  "and can be opened into any sound."), MessageBoxIconType::NoIcon);
+    w->addTextEditor ("name", current.isNotEmpty() ? current : String (tr ("My sound")));
     perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
-    w->addButton ("Save", 1, KeyPress (KeyPress::returnKey));
-    w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+    w->addButton (tr ("Save"), 1, KeyPress (KeyPress::returnKey));
+    w->addButton (tr ("Cancel"), 0, KeyPress (KeyPress::escapeKey));
     w->enterModalState (true, ModalCallbackFunction::create ([this, w, inputIndex, program] (int r)
     {
         std::unique_ptr<AlertWindow> owned (w);
@@ -9087,12 +9043,12 @@ void MainComponent::saveProgramAsSound (int inputIndex, int program)
             const auto kind = SfzSynth::categories().contains (def.group) ? def.group : SfzSynth::categoryOf (name);
             String error;
             if (SoundFiles::write (file, def, kind, {}, error))
-                showStatus ("Saved " + name + " as a sound, under Ready sound > " + kind + ".");
+                showStatus (tr ("Saved {name} as a sound, under Ready sound > {kind}.", { { "name", name }, { "kind", kind } }));
             else
                 showStatus (error);
         };
         if (file.existsAsFile())
-            confirm ("Replace the saved sound", "There is a sound called " + name + " already. Replace it with this sound?", "Replace", save);
+            confirm (tr ("Replace the saved sound"), tr ("There is a sound called {name} already. Replace it with this sound?", { { "name", name } }), tr ("Replace"), save);
         else
             save();
     }), false);
@@ -9115,13 +9071,13 @@ public:
         {
             addAndMakeVisible (tabletBox);
             tabletBox.setToggleState (engine.panelOnTablet (address, program), dontSendNotification);
-            tabletBox.setTooltip (Engine::isSendAddress (address) ? "Ticked: this send's knobs are on every tablet, under the inputs, folded away until tapped"
-                                  : Engine::isInputRackAddress (address) ? "Ticked: these knobs are on the tablet under this input, folded away until tapped"
-                                  : "Ticked: this sound's knobs are on the tablet, under its level and pan");
+            tabletBox.setTooltip (Engine::isSendAddress (address) ? tr ("Ticked: this send's knobs are on every tablet, under the inputs, folded away until tapped")
+                                  : Engine::isInputRackAddress (address) ? tr ("Ticked: these knobs are on the tablet under this input, folded away until tapped")
+                                  : tr ("Ticked: this sound's knobs are on the tablet, under its level and pan"));
             tabletBox.onClick = [this] { engine.setPanelOnTablet (address, program, tabletBox.getToggleState()); owner.markDirty(); };
         }
 
-        windowsBtn.setTooltip ("Opens the windows of the effects this knob turns, to set each where an end of the knob should put it");
+        windowsBtn.setTooltip (tr ("Opens the windows of the effects this knob turns, to set each where an end of the knob should put it"));
         windowsBtn.onClick = [this]
         {
             // Those this knob turns; every effect's when it turns nothing yet
@@ -9143,22 +9099,22 @@ public:
         };
         view.setViewedComponent (&list, false);
         view.setScrollBarsShown (true, false);
-        nameLabel.setText ("Name", dontSendNotification);
-        ccLabel.setText ("Keyboard knob or pedal", dontSendNotification);
-        turnsLabel.setText ("WHAT IT TURNS", dontSendNotification);
+        nameLabel.setText (tr ("Name"), dontSendNotification);
+        ccLabel.setText (tr ("Keyboard knob or pedal"), dontSendNotification);
+        turnsLabel.setText (tr ("WHAT IT TURNS"), dontSendNotification);
         turnsLabel.setFont (FontOptions (12.0f, Font::bold));
-        tryLabel.setText ("Try it", dontSendNotification);
+        tryLabel.setText (tr ("Try it"), dontSendNotification);
         hint.setFont (FontOptions (13.0f));
         hint.setColour (Label::textColourId, textDim);
         hint.setJustificationType (Justification::topLeft);
-        hint.setText ("Each setting has two ends: where the knob's bottom leaves it, and where its top does. Drag a bar, or double-click it and type. "
-                      "Or set the plugin in its own window and click Low = now or High = now.", dontSendNotification);
+        hint.setText (tr ("Each setting has two ends: where the knob's bottom leaves it, and where its top does. Drag a bar, or double-click it and type. "
+                      "Or set the plugin in its own window and click Low = now or High = now."), dontSendNotification);
         trySlider.setSliderStyle (Slider::LinearHorizontal);
         trySlider.setTextBoxStyle (Slider::NoTextBox, true, 0, 0);
         trySlider.setRange (0.0, 1.0);
-        ccBox.addItem ("None", 1);
-        for (int i = 1; i <= 127; ++i) ccBox.addItem ("CC " + String (i), 1 + i);
-        learnBtn.setTooltip ("Press, then move the keyboard's knob, slider or pedal that should turn it");
+        ccBox.addItem (tr ("None"), 1);
+        for (int i = 1; i <= 127; ++i) ccBox.addItem (tr ("CC {i}", { { "i", String (i) } }), 1 + i);
+        learnBtn.setTooltip (tr ("Press, then move the keyboard's knob, slider or pedal that should turn it"));
         learnBtn.setColour (TextButton::buttonOnColourId, Colours::orangered);
         learnBtn.onClick = [this]
         {
@@ -9170,7 +9126,7 @@ public:
                 self->showCurrent();
             });
         };
-        ccBox.setTooltip ("A controller on this input that turns it too: a keyboard's knob, a fader, a pedal");
+        ccBox.setTooltip (tr ("A controller on this input that turns it too: a keyboard's knob, a fader, a pedal"));
 
         knobBox.onChange      = [this] { current = knobBox.getSelectedItemIndex(); showCurrent(); };
         newKnobBtn.onClick    = [this] { addKnob (false); };
@@ -9187,16 +9143,16 @@ public:
             if (const auto busy = engine.givePanelController (address, program, slot, current, cc); busy.isNotEmpty())
             {
                 ccBox.setSelectedId (1 + k->cc, dontSendNotification);
-                hint.setText (busy + " Pick another, or take it off that one first.", dontSendNotification);
+                hint.setText (tr ("{busy} Pick another, or take it off that one first.", { { "busy", busy } }), dontSendNotification);
                 return;
             }
             if (cc > 0 && (Engine::isOutputAddress (address) || Engine::isSendAddress (address)))
-                hint.setText ("CC " + String (cc) + " now turns it from any keyboard, and still reaches the sounds too.", dontSendNotification);
+                hint.setText (tr ("CC {cc} now turns it from any keyboard, and still reaches the sounds too.", { { "cc", String (cc) } }), dontSendNotification);
             owner.markDirty();
             showCurrent();
         };
-        latchBox.setTooltip ("On: a footswitch or a button that comes up again by itself switches it on with one press and off with the next. "
-                             "Off: it is on only while the controller is down, or past half way on a wheel");
+        latchBox.setTooltip (tr ("On: a footswitch or a button that comes up again by itself switches it on with one press and off with the next. "
+                             "Off: it is on only while the controller is down, or past half way on a wheel"));
         latchBox.onClick = [this] { if (auto* k = now()) { k->latch = latchBox.getToggleState(); commit (false); } };
         trySlider.onValueChange = [this] { if (auto* k = now()) { k->value = (float) trySlider.getValue(); engine.setPanelKnob (address, program, slot, current, k->value); owner.markDirty(); } };
         addBtn.onClick        = [this] { showAddMenu(); };
@@ -9247,7 +9203,7 @@ private:
     {
         TargetRow (PanelEditor& ed, int i, const PanelKnob::Target& t, const String& effectName) : editor (ed), index (i), onOff (t.isOnOff())
         {
-            name.setText (effectName + ": " + (onOff ? String ("on / off") : t.paramName), dontSendNotification);
+            name.setText (effectName + ": " + (onOff ? String (tr ("on / off")) : t.paramName), dontSendNotification);
             name.setFont (FontOptions (13.0f));
             name.setMinimumHorizontalScale (0.7f);
             addAndMakeVisible (name);
@@ -9255,7 +9211,7 @@ private:
             removeBtn.onClick = [this] { editor.removeTarget (index); };
             if (onOff)
             {
-                reversed.setButtonText ("Off when the switch is on");
+                reversed.setButtonText (tr ("Off when the switch is on"));
                 reversed.setToggleState (t.maxValue < t.minValue, dontSendNotification);
                 reversed.onClick = [this] { editor.setEnds (index, reversed.getToggleState() ? 1.0f : 0.0f, reversed.getToggleState() ? 0.0f : 1.0f, -1.0f); };
                 addAndMakeVisible (reversed);
@@ -9293,14 +9249,14 @@ private:
             low.setValue (t.minValue * 100.0, dontSendNotification);
             high.setValue (t.maxValue * 100.0, dontSendNotification);
             low.updateText(); high.updateText();     // an end at 0 is no change of value, so it would keep the bar's first "0.0000000"
-            low.setTooltip ("Where the knob's bottom puts it. Drag, or double-click and type it as the plugin shows it.");
-            high.setTooltip ("Where the knob's top puts it (below the other, and the knob turns it the other way). Drag, or double-click and type.");
+            low.setTooltip (tr ("Where the knob's bottom puts it. Drag, or double-click and type it as the plugin shows it."));
+            high.setTooltip (tr ("Where the knob's top puts it (below the other, and the knob turns it the other way). Drag, or double-click and type."));
             low.onValueChange  = [this] { editor.setEnds (index, (float) low.getValue() / 100.0f, (float) high.getValue() / 100.0f, -1.0f); };
             high.onValueChange = [this] { editor.setEnds (index, (float) low.getValue() / 100.0f, (float) high.getValue() / 100.0f, -1.0f); };
             lowNow.onClick  = [this] { float v = 0.0f; if (editor.valueNow (index, v)) { low.setValue (v * 100.0, dontSendNotification);  editor.setEnds (index, v, (float) high.getValue() / 100.0f, 0.0f); } };
             highNow.onClick = [this] { float v = 0.0f; if (editor.valueNow (index, v)) { high.setValue (v * 100.0, dontSendNotification); editor.setEnds (index, (float) low.getValue() / 100.0f, v, 1.0f); } };
-            lowNow.setTooltip ("The knob's bottom is where the plugin has this now");
-            highNow.setTooltip ("The knob's top is where the plugin has this now");
+            lowNow.setTooltip (tr ("The knob's bottom is where the plugin has this now"));
+            highNow.setTooltip (tr ("The knob's top is where the plugin has this now"));
             addAndMakeVisible (lowNow);
             addAndMakeVisible (highNow);
         }
@@ -9337,7 +9293,7 @@ private:
             double from = 0.0;
         };
         FineBar low, high;
-        TextButton lowNow { "Low = now" }, highNow { "High = now" }, removeBtn { "X" };
+        TextButton lowNow { tr ("Low = now") }, highNow { tr ("High = now") }, removeBtn { "X" };
         ToggleButton reversed;
     };
 
@@ -9382,7 +9338,7 @@ private:
         k.value = isSwitch ? 1.0f : 0.5f;
         int n = 1;
         for (const auto& have : knobs) n += have.isSwitch == isSwitch ? 1 : 0;
-        k.name = (isSwitch ? "Switch " : "Knob ") + String (n);
+        k.name = (isSwitch ? tr ("Switch ") : tr ("Knob ")) + String (n);
         knobs.push_back (k);
         current = (int) knobs.size() - 1;
         commit();
@@ -9394,9 +9350,9 @@ private:
     {
         knobBox.clear (dontSendNotification);
         for (int i = 0; i < (int) knobs.size(); ++i)
-            knobBox.addItem ((knobs[(size_t) i].name.isNotEmpty() ? knobs[(size_t) i].name : String ("(no name)")) + (knobs[(size_t) i].isSwitch ? "   (switch)" : ""), i + 1);
+            knobBox.addItem ((knobs[(size_t) i].name.isNotEmpty() ? knobs[(size_t) i].name : String (tr ("(no name)"))) + (knobs[(size_t) i].isSwitch ? tr ("   (switch)") : ""), i + 1);
         knobBox.setSelectedItemIndex (current, dontSendNotification);
-        knobBox.setTextWhenNothingSelected ("No knobs yet: New knob or New switch");
+        knobBox.setTextWhenNothingSelected (tr ("No knobs yet: New knob or New switch"));
     }
 
     void showCurrent()
@@ -9405,7 +9361,7 @@ private:
         for (auto* c : std::initializer_list<Component*> { &nameEd, &ccBox, &learnBtn, &trySlider, &addBtn, &removeBtn }) c->setEnabled (k != nullptr);
         learnBtn.setToggleState (k != nullptr && owner.isLearningPanelKnob (address, program, slot, current), dontSendNotification);
         if (Engine::isOutputAddress (address) || Engine::isSendAddress (address))
-            ccBox.setTooltip ("A controller that turns it too, from any keyboard: an output's and a send's knobs belong to the rig, as an output's volume does");
+            ccBox.setTooltip (tr ("A controller that turns it too, from any keyboard: an output's and a send's knobs belong to the rig, as an output's volume does"));
         targetRows.clear();
         if (k != nullptr)
         {
@@ -9490,7 +9446,7 @@ private:
         if (auto* plugin = engine.panelTargetPlugin (address, program, slot, t))
             if (const int i = engine.panelTargetParam (address, program, slot, t); i >= 0)
                 return plugin->fetchParameterValue (i, v);
-        owner.showStatus ("That plugin is not answering: Reload on its row.");
+        owner.showStatus (tr ("That plugin is not answering: Reload on its row."));
         return false;
     }
 
@@ -9513,7 +9469,7 @@ private:
             if (auto* plugin = engine.getPlugin (address, program, instruments[(size_t) n]))
                 for (const auto& p : plugin->getParameters())
                     if (p.midiController < 0 && p.index + 2 < perEffect) { sub.addItem (2 + p.index + (firstInstrument + n) * perEffect, p.name.isNotEmpty() ? p.name : p.id); ++listed; }
-            if (listed == 0) sub.addItem (-1, "It offers no settings to turn from outside its window", false);
+            if (listed == 0) sub.addItem (-1, tr ("It offers no settings to turn from outside its window"), false);
             m.addSubMenu (def->slots[(size_t) instruments[(size_t) n]].displayName(), sub);
         }
         if (! instruments.empty() && ! chain->empty()) m.addSeparator();
@@ -9521,7 +9477,7 @@ private:
         {
             if ((*chain)[(size_t) e].kind != EffectDef::Kind::plugin) continue;
             PopupMenu sub;
-            sub.addItem (1 + e * perEffect, "On / off  (the effect itself)");
+            sub.addItem (1 + e * perEffect, tr ("On / off  (the effect itself)"));
             sub.addSeparator();
             if (auto* plugin = engine.getPlugin (address, program, slot, e))
                 for (const auto& p : plugin->getParameters())
@@ -9541,7 +9497,7 @@ private:
                 t.effect = PanelKnob::Target::instrumentTarget (instruments[(size_t) (t.effect - firstInstrument)]);
             }
             const int which = (r - 1) % perEffect;
-            if (which == 0) { t.paramId = "#on"; t.paramName = "on / off"; t.minValue = 0.0f; t.maxValue = 1.0f; }
+            if (which == 0) { t.paramId = "#on"; t.paramName = tr ("on / off"); t.minValue = 0.0f; t.maxValue = 1.0f; }
             else if (auto* plugin = self->engine.panelTargetPlugin (self->address, self->program, self->slot, t))
             {
                 for (const auto& p : plugin->getParameters())
@@ -9568,13 +9524,13 @@ private:
     std::vector<PanelKnob> knobs;
     int current = -1;
     ComboBox knobBox, ccBox;
-    TextButton learnBtn { "Learn" };
-    TextButton newKnobBtn { "New knob" }, newSwitchBtn { "New switch" }, removeBtn { "Remove" }, addBtn { "+ Add a setting it turns..." }, windowsBtn { "Open their windows" };
+    TextButton learnBtn { tr ("Learn") };
+    TextButton newKnobBtn { tr ("New knob") }, newSwitchBtn { tr ("New switch") }, removeBtn { tr ("Remove") }, addBtn { tr ("+ Add a setting it turns...") }, windowsBtn { tr ("Open their windows") };
     Label nameLabel, ccLabel, turnsLabel, hint, tryLabel;
     TextEditor nameEd;
     Slider trySlider;
-    ToggleButton latchBox { "Each press switches it" };
-    ToggleButton tabletBox { "Show these knobs on the tablet" };
+    ToggleButton latchBox { tr ("Each press switches it") };
+    ToggleButton tabletBox { tr ("Show these knobs on the tablet") };
     Viewport view;
     Component list;
     std::vector<std::unique_ptr<TargetRow>> targetRows;
@@ -9582,10 +9538,10 @@ private:
 
 void MainComponent::matchLevel (int input, int program, int slot)
 {
-    if (engine.levelMatch().input >= 0) { engine.cancelLevelMatch(); showStatus ("Stopped listening: the level is as it was."); return; }
+    if (engine.levelMatch().input >= 0) { engine.cancelLevelMatch(); showStatus (tr ("Stopped listening: the level is as it was.")); return; }
     const auto* def = engine.programAt (input, program);
     if (def == nullptr || slot < 0 || slot >= (int) def->slots.size()) return;
-    if (! engine.startLevelMatch (input, program, slot)) { showStatus ("That instrument is not loaded yet: try again in a moment."); return; }
+    if (! engine.startLevelMatch (input, program, slot)) { showStatus (tr ("That instrument is not loaded yet: try again in a moment.")); return; }
     followLevelMatch (def->slots[(size_t) slot].displayName(), 0);
 }
 
@@ -9599,12 +9555,14 @@ void MainComponent::followLevelMatch (const String& name, int ticks)
         engine.setSlotMatchDb (m.input, m.program, m.slot, m.matchDb);
         markDirty();
         if (slotsPanel != nullptr) slotsPanel->refresh();
-        showStatus (name + (std::abs (m.matchDb) < 0.05f ? String (" is as loud as your other sounds already.")
-                                                         : " is turned " + String (m.matchDb > 0.0f ? "up " : "down ") + String (std::abs (m.matchDb), 1) + " dB to match your other sounds. Its level is still yours to set."));
+        showStatus (std::abs (m.matchDb) < 0.05f ? tr ("{name} is as loud as your other sounds already.", { { "name", name } })
+                                                  : tr (m.matchDb > 0.0f ? "{name} is turned up {db} dB to match your other sounds. Its level is still yours to set."
+                                                                         : "{name} is turned down {db} dB to match your other sounds. Its level is still yours to set.",
+                                                        { { "name", name }, { "db", String (std::abs (m.matchDb), 1) } }));
         return;
     }
-    if (ticks > 240) { engine.cancelLevelMatch(); showStatus ("Nothing more was played, so " + name + " is as it was."); return; }
-    showStatus ("Play " + name + " the way you would in a song... " + String (roundToInt (m.heard * 100.0f)) + " %   (Match again to stop)");
+    if (ticks > 240) { engine.cancelLevelMatch(); showStatus (tr ("Nothing more was played, so {name} is as it was.", { { "name", name } })); return; }
+    showStatus (tr ("Play {name} the way you would in a song... {heard} %   (Match again to stop)", { { "name", name }, { "heard", String (roundToInt (m.heard * 100.0f)) } }));
     Timer::callAfterDelay (250, [self = SafePointer<MainComponent> (this), name, ticks] { if (self != nullptr) self->followLevelMatch (name, ticks + 1); });
 }
 
@@ -9614,10 +9572,10 @@ void MainComponent::editPanel (int address, int program, int slot, int knob)
     const auto* chain = def != nullptr ? def->chainFor (slot) : nullptr;
     if (chain == nullptr) return;
     const bool anyInstrument = std::any_of (def->slots.begin(), def->slots.end(), [] (const SlotDef& s) { return s.isPlugin(); });
-    if (chain->empty() && ! anyInstrument) { showStatus ("Add an instrument or an effect first: the knobs turn their settings."); return; }
+    if (chain->empty() && ! anyInstrument) { showStatus (tr ("Add an instrument or an effect first: the knobs turn their settings.")); return; }
     auto* content = new PanelEditor (engine, *this, address, program, slot, knob);
     content->setSize (700, 430);
-    perf::theme::launchDialog (content, "Knobs of your own", 0, 0);
+    perf::theme::launchDialog (content, tr ("Knobs of your own"), 0, 0);
 }
 
 void MainComponent::keepEffects (int address, int program, int slot)
@@ -9629,18 +9587,18 @@ void MainComponent::keepEffects (int address, int program, int slot)
     StringArray names;
     for (const auto& e : now)
         if (e.kind == EffectDef::Kind::plugin) names.add (e.plugin.name);
-    if (names.isEmpty()) { showStatus ("There are no effects here to keep yet."); return; }
+    if (names.isEmpty()) { showStatus (tr ("There are no effects here to keep yet.")); return; }
 
-    auto* w = new AlertWindow ("Keep these effects", names.joinIntoString (", ") + (names.size() == 1 ? ", as it is set now" : ", in this order and as they are set now")
-                                   + ", with the knobs and pedals on " + (names.size() == 1 ? "it" : "them")
-                                   + ". Add effect > Ready effects then puts " + (names.size() == 1 ? "it" : "them") + " on any instrument, sound, input, send or output.",
+    auto* w = new AlertWindow (tr ("Keep these effects"), trn (names.size(), "{names}, as it is set now, with the knobs and pedals on it. Add effect > Ready effects then puts it on any instrument, sound, input, send or output.",
+                                        "{names}, in this order and as they are set now, with the knobs and pedals on them. Add effect > Ready effects then puts them on any instrument, sound, input, send or output.",
+                                        { { "names", names.joinIntoString (", ") } }),
                                MessageBoxIconType::NoIcon);
-    w->addTextEditor ("name", names.size() == 1 ? names[0] : String ("My effects"), "Name");
-    w->addComboBox ("kind", EffectChains::kinds(), "Kind");
+    w->addTextEditor ("name", names.size() == 1 ? names[0] : String (tr ("My effects")), tr ("Name"));
+    w->addComboBox ("kind", EffectChains::kinds(), tr ("Kind"));
     if (auto* box = w->getComboBoxComponent ("kind")) box->setSelectedItemIndex (jmax (0, EffectChains::kinds().indexOf (EffectChains::kindOf (now))), dontSendNotification);
     perf::theme::focusTypingBox (*w);
-    w->addButton ("Keep", 1, KeyPress (KeyPress::returnKey));
-    w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+    w->addButton (tr ("Keep"), 1, KeyPress (KeyPress::returnKey));
+    w->addButton (tr ("Cancel"), 0, KeyPress (KeyPress::escapeKey));
     w->enterModalState (true, ModalCallbackFunction::create ([this, w, address, program, slot] (int r)
     {
         std::unique_ptr<AlertWindow> owned (w);
@@ -9655,14 +9613,14 @@ void MainComponent::keepEffects (int address, int program, int slot)
             std::vector<MappingDef> mappings;
             std::vector<PanelKnob> panel;
             String error;
-            if (! engine.captureEffects (address, program, slot, effects, mappings, &panel)) { showStatus ("Those effects are no longer there."); return; }
+            if (! engine.captureEffects (address, program, slot, effects, mappings, &panel)) { showStatus (tr ("Those effects are no longer there.")); return; }
             if (EffectChains::write (file, name, kind, {}, effects, mappings, error, panel))
-                showStatus ("Kept " + name + ": it is under Add effect > Ready effects > " + kind + ".");
+                showStatus (tr ("Kept {name}: it is under Add effect > Ready effects > {kind}.", { { "name", name }, { "kind", kind } }));
             else
                 showStatus (error);
         };
         if (file.existsAsFile())
-            confirm ("Replace the kept effects", "There are effects kept as " + name + " already. Replace them with these?", "Replace", save);
+            confirm (tr ("Replace the kept effects"), tr ("There are effects kept as {name} already. Replace them with these?", { { "name", name } }), tr ("Replace"), save);
         else
             save();
     }), false);
@@ -9670,7 +9628,7 @@ void MainComponent::keepEffects (int address, int program, int slot)
 
 void MainComponent::openEffectsFile (int address, int program, int slot)
 {
-    gmChooser = std::make_unique<FileChooser> ("A set of effects (a .stagerig-effects file)", File::getSpecialLocation (File::userHomeDirectory),
+    gmChooser = std::make_unique<FileChooser> (tr ("A set of effects (a .stagerig-effects file)"), File::getSpecialLocation (File::userHomeDirectory),
                                                String ("*") + EffectChains::extension);
     gmChooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this, address, program, slot] (const FileChooser& fc)
     {
@@ -9710,7 +9668,7 @@ void MainComponent::showEffectsLibrary (int address, int program, int slot, bool
         return key;
     };
     const auto openedFor = chainKey();
-    const String moved = "The effects this window was opened for have moved or gone. Open it again from their + Add effect... or Share... button.";
+    const String moved = tr ("The effects this window was opened for have moved or gone. Open it again from their + Add effect... or Share... button.");
     ctx.openIntoProgram = [this, address, program, slot, chainKey, openedFor, moved] (const File& f) -> String
     {
         if (chainKey() != openedFor || openedFor.isEmpty()) return moved;
@@ -9725,7 +9683,7 @@ void MainComponent::showEffectsLibrary (int address, int program, int slot, bool
         std::vector<PanelKnob> panel;
         if (! engine.captureEffects (address, program, slot, effects, mappings, &panel) || effects.empty())
         {
-            error = "There are no effects here to share yet: add some, set them, then share.";
+            error = tr ("There are no effects here to share yet: add some, set them, then share.");
             return false;
         }
         String name;
@@ -9746,7 +9704,7 @@ void MainComponent::showSongLibrary (bool shareNow)
     ctx.settingsFolder = settingsFolder();
     ctx.openIntoProgram = [this] (const File& f) -> String
     {
-        if (songsPanel == nullptr) return "The songs panel is gone.";
+        if (songsPanel == nullptr) return tr ("The songs panel is gone.");
         songsPanel->openSongFile (f);
         return {};
     };
@@ -9754,7 +9712,7 @@ void MainComponent::showSongLibrary (bool shareNow)
     ctx.writeProgramAsSound = [this] (const File& f, String& error)
     {
         const int song = songsPanel != nullptr ? songsPanel->getSelectedSong() : -1;
-        if (song < 0 || song >= (int) engine.getSongs().size()) { error = "Select a song in the songs panel first, then share it."; return false; }
+        if (song < 0 || song >= (int) engine.getSongs().size()) { error = tr ("Select a song in the songs panel first, then share it."); return false; }
         SongFiles::Song taken;
         StringArray notes;
         if (! SongFiles::take (engine, song, settingsFolder(), taken, notes, error) || ! SongFiles::write (f, taken, error)) return false;
@@ -9808,7 +9766,7 @@ void MainComponent::addReadyEffects (int address, int program, int slot, const F
         {
             if (m.source != MappingDef::Source::CC || m.effect < 0) { ++dropped; continue; }
             PanelKnob k;
-            k.name = m.paramName.isNotEmpty() ? m.paramName : "CC " + String (m.number);
+            k.name = m.paramName.isNotEmpty() ? m.paramName : tr ("CC {number}", { { "number", String (m.number) } });
             k.cc = m.number;
             k.slot = slot;
             k.targets.push_back ({ m.effect, m.paramId, m.paramName, m.minValue, m.maxValue });
@@ -9822,17 +9780,18 @@ void MainComponent::addReadyEffects (int address, int program, int slot, const F
     StringArray alsoSounds;
     if (rigChain)
         for (const auto& k : panel)
-            if (k.cc > 0) alsoSounds.addIfNotAlreadyThere ("CC " + String (k.cc));
+            if (k.cc > 0) alsoSounds.addIfNotAlreadyThere (tr ("CC {cc}", { { "cc", String (k.cc) } }));
     const int added = engine.addEffects (address, program, slot, effects, mappings, panel);
-    if (added == 0) { showStatus ("Could not add " + name + " here."); return; }
+    if (added == 0) { showStatus (tr ("Could not add {name} here.", { { "name", name } })); return; }
     markDirty();
-    String said = "Added " + name + " (" + String (added) + (added == 1 ? " effect" : " effects") + ")";
-    if (const int n = (int) (mappings.size() + panel.size()); n > 0) said << ", with " << (n == 1 ? String ("its knob") : "its " + String (n) + " knobs");
+    String said = trn (added, "Added {name} ({n} effect)", "Added {name} ({n} effects)", { { "name", name } });
+    if (const int n = (int) (mappings.size() + panel.size()); n > 0) said << ", " << trn (n, "with its knob", "with its {n} knobs");
     said << ".";
-    if (taken > 0) said << " " << (taken == 1 ? String ("One knob it uses is") : String (taken) + " knobs it uses are") << " already in use here and left as they were.";
-    if (dropped > 0) said << " " << (dropped == 1 ? String ("A pitch bend or pressure control") : String (dropped) + " pitch bend or pressure controls") << " cannot work here and " << (dropped == 1 ? "was" : "were") << " left out.";
-    if (! alsoSounds.isEmpty()) said << " " << alsoSounds.joinIntoString (", ") << " turns " << (alsoSounds.size() == 1 ? "its knob" : "its knobs") << " from any keyboard, and still reaches the sounds too.";
-    if (! left.isEmpty()) said << " Left out: " << left.joinIntoString (", ") << ".";
+    if (taken > 0) said << " " << trn (taken, "One knob it uses is already in use here and left as it was.", "{n} knobs it uses are already in use here and left as they were.");
+    if (dropped > 0) said << " " << trn (dropped, "A pitch bend or pressure control cannot work here and was left out.", "{n} pitch bend or pressure controls cannot work here and were left out.");
+    if (! alsoSounds.isEmpty()) said << " " << trn (alsoSounds.size(), "{controls} turns its knob from any keyboard, and still reaches the sounds too.",
+                                                    "{controls} turn its knobs from any keyboard, and still reach the sounds too.", { { "controls", alsoSounds.joinIntoString (", ") } });
+    if (! left.isEmpty()) said << " " << tr ("Left out: {names}.", { { "names", left.joinIntoString (", ") } });
     if (! standIns.isEmpty()) said << " " << standIns.joinIntoString ("; ") << ".";
     showStatus (said);
 }
@@ -9856,7 +9815,7 @@ void MainComponent::showLibrary (int inputIndex, int program)
     ctx.writeProgramAsSound = [this, inputIndex, program] (const File& f, String& error)
     {
         auto def = engine.captureProgram (inputIndex, program);
-        if (def.isEmpty()) { error = "This sound is empty: nothing to share"; return false; }
+        if (def.isEmpty()) { error = tr ("This sound is empty: nothing to share"); return false; }
         const auto kind = SfzSynth::categories().contains (def.group) ? def.group : SfzSynth::categoryOf (def.name);
         return SoundFiles::write (f, def, kind, {}, error);
     };
@@ -9865,7 +9824,7 @@ void MainComponent::showLibrary (int inputIndex, int program)
 
 void MainComponent::chooseSamplerFile (int inputIndex, int program)
 {
-    gmChooser = std::make_unique<FileChooser> ("A sampled instrument (an SFZ file or a Decent Sampler preset)",
+    gmChooser = std::make_unique<FileChooser> (tr ("A sampled instrument (an SFZ file or a Decent Sampler preset)"),
                                                File::getSpecialLocation (File::userHomeDirectory), "*.sfz;*.dspreset");
     gmChooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this, inputIndex, program] (const FileChooser& fc)
     {
@@ -9873,7 +9832,7 @@ void MainComponent::chooseSamplerFile (int inputIndex, int program)
         if (f == File()) return;
         String error;
         if (engine.addSlot (inputIndex, program, SamplerPluginFormat::describe (f), error))
-            showStatus ("Added " + f.getFileNameWithoutExtension() + ", a sampled instrument");
+            showStatus (tr ("Added {fileNameWithoutExtension}, a sampled instrument", { { "fileNameWithoutExtension", f.getFileNameWithoutExtension() } }));
         else
             showStatus (error);
         markDirty();
@@ -9883,7 +9842,7 @@ void MainComponent::chooseSamplerFile (int inputIndex, int program)
 void MainComponent::printProgramMap()
 {
     const auto setup = engine.captureSetup();
-    const auto title = currentFile.existsAsFile() ? currentFile.getFileNameWithoutExtension() : String ("StageRig");
+    const auto title = currentFile.existsAsFile() ? currentFile.getFileNameWithoutExtension() : String (tr ("StageRig"));
     // JUCE cannot print on Linux; write HTML styled for paper and let the browser print it.
     auto out = File::getSpecialLocation (File::tempDirectory)
                    .getChildFile ("stagerig-program-map-" + String (Time::currentTimeMillis()) + ".html");
@@ -9892,41 +9851,41 @@ void MainComponent::printProgramMap()
     const auto tabletUrl = (remote != nullptr && remote->isRunning()) ? remote->getUrl() : String();
     if (! out.replaceWithText (ProgramMap::toHtml (setup, title, tabletUrl)))
     {
-        showStatus ("Could not write the sound map to " + out.getFullPathName());
+        showStatus (tr ("Could not write the sound map to {fullPathName}", { { "fullPathName", out.getFullPathName() } }));
         return;
     }
     OpenOutside::file (out);
-    showStatus ("Sound map opened in your browser — print it from there (Ctrl+P).");
+    showStatus (tr ("Sound map opened in your browser — print it from there (Ctrl+P)."));
 }
 
 void MainComponent::showRateMenu (const PluginDescription& d, Component* target, std::function<void()> rated)
 {
-    if (! PluginRatings::canRate (d)) { showStatus ("StageRig's own players are not rated: only VST, VST3, CLAP and LV2 plugins."); return; }
+    if (! PluginRatings::canRate (d)) { showStatus (tr ("StageRig's own players are not rated: only VST, VST3, CLAP and LV2 plugins.")); return; }
     const int mine = pluginRatings->mine (d);
     PopupMenu m;
-    m.addSectionHeader ("How good is " + d.name + "?  " + PluginRatings::longText (pluginRatings->of (d)));
-    const char* const words[] = { "Poor", "Fair", "Good", "Very good", "Excellent" };
+    m.addSectionHeader (tr ("How good is {name}?  {d}", { { "name", d.name }, { "d", PluginRatings::longText (pluginRatings->of (d)) } }));
+    const String words[] = { tr ("Poor"), tr ("Fair"), tr ("Good"), tr ("Very good"), tr ("Excellent") };
     for (int n = 5; n >= 1; --n)
-        m.addItem (n, String (n) + " of 5: " + words[n - 1], true, n == mine);
-    if (mine > 0) { m.addSeparator(); m.addItem (100, "Take back my rating"); }
+        m.addItem (n, tr ("{n} of 5: {n2}", { { "n", String (n) }, { "n2", words[n - 1] } }), true, n == mine);
+    if (mine > 0) { m.addSeparator(); m.addItem (100, tr ("Take back my rating")); }
     m.addSeparator();
-    m.addItem (-1, "Shared with other players, without your name (one rating per computer).", false);
+    m.addItem (-1, tr ("Shared with other players, without your name (one rating per computer)."), false);
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (target), [self = SafePointer<MainComponent> (this), d, rated] (int r)
     {
         if (self == nullptr || r <= 0) return;
         const int stars = r == 100 ? 0 : r;
         if (! UpdateCheck::isOn (self->settings))
         {
-            self->showStatus ("Ratings go with the update check, which tells the library this computer is real. Turn it on under Options > StageRig, then rate.");
+            self->showStatus (tr ("Ratings go with the update check, which tells the library this computer is real. Turn it on under Options > StageRig, then rate."));
             return;
         }
         self->pluginRatings->rate (d, stars, self->settings.getValue ("installId"), runningVersion(), [self, d, stars, rated] (const String& error)
         {
             if (self == nullptr) return;
-            if (error.isNotEmpty()) { self->showStatus ("Could not rate " + d.name + ": " + error); return; }
+            if (error.isNotEmpty()) { self->showStatus (tr ("Could not rate {name}: {error}", { { "name", d.name }, { "error", error } })); return; }
             if (rated) rated();
-            self->showStatus (stars == 0 ? "Your rating of " + d.name + " is taken back."
-                                         : "Thanks: you rated " + d.name + " " + String (stars) + " of 5. " + PluginRatings::longText (self->pluginRatings->of (d)) + ".");
+            self->showStatus (stars == 0 ? tr ("Your rating of {name} is taken back.", { { "name", d.name } })
+                                         : tr ("Thanks: you rated {name} {stars} of 5. {d}.", { { "name", d.name }, { "stars", String (stars) }, { "d", PluginRatings::longText (self->pluginRatings->of (d)) } }));
         });
     });
 }
@@ -9940,7 +9899,7 @@ void MainComponent::showPluginManager()
         if (self != nullptr) self->showRateMenu (d, target, std::move (rated));
     };
     content->setSize (1080, 600);
-    perf::theme::launchDialog (content, "Plugins", 0, 0);
+    perf::theme::launchDialog (content, tr ("Plugins"), 0, 0);
 }
 
 
@@ -9962,16 +9921,16 @@ void MainComponent::runOption (int r)
         const bool show = ! settings.getBoolValue ("showOutputMeter", true);
         settings.setValue ("showOutputMeter", show);
         resized();
-        showStatus (show ? "The output's level is in the toolbar" : "The output's level is hidden: Options, Audio and sync brings it back");
+        showStatus (show ? tr ("The output's level is in the toolbar") : tr ("The output's level is hidden: Options, Audio and sync brings it back"));
         return;
     }
     if (r == 6010)
     {
-        if (osc != nullptr) { osc.reset(); settings.setValue ("oscOn", false); showStatus ("OSC control off"); return; }
+        if (osc != nullptr) { osc.reset(); settings.setValue ("oscOn", false); showStatus (tr ("OSC control off")); return; }
         const auto err = startOsc();
         settings.setValue ("oscOn", err.isEmpty());
-        showStatus (err.isEmpty() ? "OSC control on: send to " + RemoteServer::getHostAddress() + ", port " + String (osc->getPort())
-                                  : "OSC control is off: " + err);
+        showStatus (err.isEmpty() ? tr ("OSC control on: send to {hostAddress}, port {port}", { { "hostAddress", RemoteServer::getHostAddress() }, { "port", String (osc->getPort()) } })
+                                  : tr ("OSC control is off: {err}", { { "err", err } }));
         return;
     }
     if (r == 6011) { showOscSettings(); return; }
@@ -9984,12 +9943,12 @@ void MainComponent::runOption (int r)
         if (r == 3999 || (r - 3000 < sources.size() && sources[r - 3000].name == was))
         {
             engine.setClockFrom ({});
-            showStatus ("No longer following " + was + "'s clock: the tempo is the rig's own again");
+            showStatus (tr ("No longer following {was}'s clock: the tempo is the rig's own again", { { "was", was } }));
         }
         else if (r - 3000 < sources.size())
         {
             engine.setClockFrom (sources[r - 3000]);
-            showStatus ("Following " + sources[r - 3000].name + "'s MIDI clock: the tempo is taken from it while it runs");
+            showStatus (tr ("Following {name}'s MIDI clock: the tempo is taken from it while it runs", { { "name", sources[r - 3000].name } }));
         }
         updateTempoLabel();
         return;
@@ -10010,7 +9969,7 @@ void MainComponent::runOption (int r)
             if (auto* w = dynamic_cast<ResizableWindow*> (self->getTopLevelComponent()); w != nullptr && ! w->isFullScreen())
                 if (const auto* d = Desktop::getInstance().getDisplays().getDisplayForRect (w->getScreenBounds()))
                     w->setBounds (w->getBounds().constrainedWithin (d->userArea.reduced (0, 16)));
-            self->showStatus ("Everything is drawn at " + String (percent) + "%. Options > StageRig > Size changes it.");
+            self->showStatus (tr ("Everything is drawn at {percent}%. Options > StageRig > Size changes it.", { { "percent", String (percent) } }));
         });
         return;
     }
@@ -10029,9 +9988,9 @@ void MainComponent::runOption (int r)
     {
         engine.setProgramChangesPick ((Setup::PcPicks) (r - 7000));
         markDirty();
-        showStatus (r == 7000 ? "Program changes now pick a sound, 000-127, on the input they come in on"
-                  : r == 7001 ? "Program changes now pick the part of the song in play (1 the first)"
-                              : "Program changes now pick the song in the set list (1 the first)");
+        showStatus (r == 7000 ? tr ("Program changes now pick a sound, 000-127, on the input they come in on")
+                  : r == 7001 ? tr ("Program changes now pick the part of the song in play (1 the first)")
+                              : tr ("Program changes now pick the song in the set list (1 the first)"));
         return;
     }
     if (r == 5000) { chooseSampleLibrary(); return; }
@@ -10043,7 +10002,7 @@ void MainComponent::runOption (int r)
         if (r - 5100 < libs.size())
         {
             SfzSynth::removeLibrary (folder, libs[r - 5100]);
-            showStatus (libs[r - 5100].getFileName() + " is off the list. Sounds that use its instruments keep them while the folder is there.");
+            showStatus (tr ("{fileName} is off the list. Sounds that use its instruments keep them while the folder is there.", { { "fileName", libs[r - 5100].getFileName() } }));
         }
         return;
     }
@@ -10055,15 +10014,15 @@ void MainComponent::runOption (int r)
             settings.setValue ("look", looks[(size_t) (r - 200)].name);
             settings.saveIfNeeded();
             perf::theme::changeLook (looks[(size_t) (r - 200)]);
-            showStatus ("Colours: " + looks[(size_t) (r - 200)].name + ". The tablet takes them when its page is opened again.");
+            showStatus (tr ("Colours: {name}. The tablet takes them when its page is opened again.", { { "name", looks[(size_t) (r - 200)].name } }));
         }
         return;
     }
     if (r == 9)
     {
         engine.setLinkEnabled (! engine.isLinkEnabled());
-        showStatus (engine.isLinkEnabled() ? "Link on: the tempo and the beat are shared with everything on the network that has Link. Play waits for the next shared bar."
-                                           : "Link off");
+        showStatus (engine.isLinkEnabled() ? tr ("Link on: the tempo and the beat are shared with everything on the network that has Link. Play waits for the next shared bar.")
+                                           : tr ("Link off"));
         updateTempoLabel();
         return;
     }
@@ -10073,10 +10032,10 @@ void MainComponent::runOption (int r)
     {
         const bool on = ! perf::Autostart::isOn();
         if (! perf::Autostart::set (on))
-            showStatus ("Could not " + String (on ? "write " : "remove ") + perf::Autostart::file().getFullPathName());
+            showStatus (tr (on ? "Could not write {file}" : "Could not remove {file}", { { "file", perf::Autostart::file().getFullPathName() } }));
         else
-            showStatus (on ? "StageRig now starts by itself when you log in to this computer."
-                           : "StageRig no longer starts by itself.");
+            showStatus (on ? tr ("StageRig now starts by itself when you log in to this computer.")
+                           : tr ("StageRig no longer starts by itself."));
         return;
     }
     if (r >= 100)
@@ -10086,8 +10045,8 @@ void MainComponent::runOption (int r)
         {
             const auto& d = devices[r - 100];
             engine.setClockTo (d, ! engine.sendsClockTo (d.identifier));
-            showStatus (engine.sendsClockTo (d.identifier) ? "Sending MIDI clock to " + d.name + " at the rig's tempo; Start and Stop with the backing track"
-                                                            : "No longer sending MIDI clock to " + d.name);
+            showStatus (engine.sendsClockTo (d.identifier) ? tr ("Sending MIDI clock to {name} at the rig's tempo; Start and Stop with the backing track", { { "name", d.name } })
+                                                            : tr ("No longer sending MIDI clock to {name}", { { "name", d.name } }));
         }
         return;
     }
@@ -10105,7 +10064,7 @@ void MainComponent::runOption (int r)
         }
         case 18: openDemo(); break;
         case 16: showSoundsDownload (settings, false, [self = SafePointer<MainComponent> (this)] (const String& t) { if (self != nullptr) self->showStatus (t); }); break;
-        case 3: engine.refreshMidiDevices(); showStatus ("MIDI devices rescanned"); break;
+        case 3: engine.refreshMidiDevices(); showStatus (tr ("MIDI devices rescanned")); break;
         case 4: printProgramMap(); break;
         case 5: showOutputs(); break;
         case 19: showSends (-1); break;
@@ -10124,8 +10083,8 @@ void MainComponent::runOption (int r)
             lastUpdateAttempt = -1.0e12;
             if (on) checkForUpdates();
             showUpdateButton();
-            showStatus (on ? "StageRig looks for a newer version once a day; a button down here says when there is one."
-                           : "StageRig no longer looks for updates. The newest is always on github.com/dguedry/stagerig.");
+            showStatus (on ? tr ("StageRig looks for a newer version once a day; a button down here says when there is one.")
+                           : tr ("StageRig no longer looks for updates. The newest is always on github.com/dguedry/stagerig."));
             break;
         }
         default: break;
@@ -10144,21 +10103,16 @@ void MainComponent::checkSystemVolume()
 {
     const auto sink = SystemVolume::forDevice (engine.getDeviceManager());
     if (sink.name.isEmpty() || sink.percent <= 0 || sink.percent >= 100) return;      // none, muted on purpose, or already full
-    const auto key = "systemVolumeAsked." + sink.name;
+    const auto key = tr ("systemVolumeAsked.{name}", { { "name", sink.name } });
     if (settings.containsKey (key)) return;
     settings.setValue (key, "1");
     settings.saveIfNeeded();
     if (engine.getSetup().outputs.empty()) return;
     const double move = jmax (-60.0, sink.db);
-    const String by = String (std::abs (move), 1) + " dB";
-    perf::confirm ("The computer is turning StageRig down",
-                   "Linux has " + sink.description + " at " + String (sink.percent) + "%. That turns StageRig's sound down after "
-                   "StageRig has mixed it, which costs level and quality, and puts the volume where you would not look for it.\n\n"
-                   "Move it to StageRig? StageRig's outputs go down by " + by + " and the computer's volume for this interface goes "
-                   "to 100%, so the rig sounds just as loud as now. Set the level from then on in Options > Audio and sync > "
-                   "Outputs and master effects. Other programs playing on " + sink.description + " will be louder.\n\n"
-                   "Cancel leaves it as it is, and StageRig will not ask again for this interface.",
-                   "Move it to StageRig",
+    const String by = tr ("{move} dB", { { "move", String (std::abs (move), 1) } });
+    perf::confirm (tr ("The computer is turning StageRig down"),
+                   tr ("Linux has {description} at {percent}%. That turns StageRig's sound down after StageRig has mixed it, which costs level and quality, and puts the volume where you would not look for it.\n\nMove it to StageRig? StageRig's outputs go down by {by} and the computer's volume for this interface goes to 100%, so the rig sounds just as loud as now. Set the level from then on in Options > Audio and sync > Outputs and master effects. Other programs playing on {description2} will be louder.\n\nCancel leaves it as it is, and StageRig will not ask again for this interface.", { { "description", sink.description }, { "percent", String (sink.percent) }, { "by", by }, { "description2", sink.description } }),
+                   tr ("Move it to StageRig"),
                    [self = SafePointer<MainComponent> (this), sink, move]
     {
         if (self == nullptr) return;
@@ -10167,13 +10121,12 @@ void MainComponent::checkSystemVolume()
             e.setOutputGainDb (o, (float) jlimit (-60.0, 12.0, (double) e.getSetup().outputs[(size_t) o].gainDb + move));
         self->markDirty();
         if (SystemVolume::setPercent (sink.name, 100))
-            self->showStatus ("The computer's volume for " + sink.description + " is 100%; StageRig's outputs went down "
-                              + String (std::abs (move), 1) + " dB to match. The level is now in Outputs and master effects.");
+            self->showStatus (tr ("The computer's volume for {description} is 100%; StageRig's outputs went down {move} dB to match. The level is now in Outputs and master effects.", { { "description", sink.description }, { "move", String (std::abs (move), 1) } }));
         else
         {
             for (int o = 0; o < (int) e.getSetup().outputs.size(); ++o)       // the computer said no: put StageRig's back
                 e.setOutputGainDb (o, (float) jlimit (-60.0, 12.0, (double) e.getSetup().outputs[(size_t) o].gainDb - move));
-            self->showStatus ("Could not change the computer's volume for " + sink.description + "; nothing was changed.");
+            self->showStatus (tr ("Could not change the computer's volume for {description}; nothing was changed.", { { "description", sink.description } }));
         }
     });
 }

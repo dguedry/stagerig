@@ -23,15 +23,38 @@ def sources():
         if f.endswith((".cpp", ".h")) and not f.endswith("I18n.h"):
             yield f, open(f, encoding="utf-8", errors="replace").read()
 
+TOKEN = re.compile(r'(?P<com>//[^\n]*|/\*.*?\*/)|(?P<str>"(?:[^"\\\n]|\\.)*")|(?P<chr>\'(?:[^\'\\\n]|\\.)+\')|(?P<op>[(){}\[\],])', re.S)
+
+def call_strings(s, at, arguments):
+    """The strings in the first `arguments` arguments of the call whose bracket opens at `at`:
+    both of tr (up ? "Turned up" : "Turned down"), but not the names of places, which are in braces."""
+    depth, arg, run, out = 0, 0, "", []
+    end = at
+    for m in TOKEN.finditer(s, at):
+        if m.lastgroup == "com": continue
+        # Literals side by side are one string.
+        if run and (m.lastgroup != "str" or s[end:m.start()].strip()):
+            out.append(run); run = ""
+        end = m.end()
+        t = m.group()
+        if m.lastgroup == "str":
+            if depth == 1 and arg < arguments: run += t[1:-1]
+        elif t in "([{": depth += 1
+        elif t in ")]}":
+            depth -= 1
+            if depth == 0: break
+        elif t == "," and depth == 1: arg += 1
+    if run: out.append(run)
+    return out
+
 def marked():
     found = {}
     for f, s in sources():
         rel = os.path.relpath(f, ROOT)
         # tr ("..."), possibly with places after; trn (n, "...", "...")
-        for m in re.finditer(r'\btr\s*\(\s*' + LITS, s):
-            found.setdefault(joined(m.group(1)), rel)
-        for m in re.finditer(r'\btrn\s*\([^,]+,\s*' + LITS + r',\s*' + LITS, s):
-            found.setdefault(joined(m.group(1)), rel); found.setdefault(joined(m.group(2)), rel)
+        for m in re.finditer(r'(?<![\w.])(trn?)\s*(\()', s):
+            for text in call_strings(s, m.start(2), 1 if m.group(1) == "tr" else 3):
+                found.setdefault(text, rel)
         # the tablet's page: T("...") and <x data-tr>...</x>
         for m in re.finditer(r'\bT\(\s*"((?:[^"\\\n]|\\.)*)"', s):
             found.setdefault(m.group(1), rel)

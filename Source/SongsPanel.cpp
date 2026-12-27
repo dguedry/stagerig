@@ -1,4 +1,5 @@
 #include "SongsPanel.h"
+#include "I18n.h"
 #include "OpenOutside.h"
 #include "TimeText.h"
 #include "Theme.h"
@@ -43,15 +44,15 @@ SongsPanel::SongsPanel (Engine& e) : engine (e)
     /* Find a song by name, notes, or what it loads: a list of hundreds is no
        use to scroll on a stand. Escape clears it. */
     addAndMakeVisible (findBox);
-    findBox.setTextToShowWhenEmpty ("Find a song  (name, notes, sound)", textDim);
+    findBox.setTextToShowWhenEmpty (tr ("Find a song  (name, notes, sound)"), textDim);
     findBox.setFont (FontOptions (12.0f));
     findBox.setColour (TextEditor::backgroundColourId, bgRow);
     findBox.onTextChange = [this] { refresh(); };
     findBox.onEscapeKey = [this] { findBox.clear(); refresh(); };
 
     addAndMakeVisible (filesBtn);
-    filesBtn.setTooltip ("A song as a file of its own, its sounds and charts in it: save the selected one to give to another player, or open one you were given. "
-                         "A song file can also be dropped on this list.");
+    filesBtn.setTooltip (tr ("A song as a file of its own, its sounds and charts in it: save the selected one to give to another player, or open one you were given. "
+                         "A song file can also be dropped on this list."));
     filesBtn.onClick = [this] { showFilesMenu(); };
 
     songsList.setModel (&songsModel);
@@ -64,39 +65,39 @@ SongsPanel::SongsPanel (Engine& e) : engine (e)
     }
 
     addAndMakeVisible (addBtn);
-    addBtn.setTooltip ("A new song that stores what is loaded now");
+    addBtn.setTooltip (tr ("A new song that stores what is loaded now"));
     addBtn.onClick = [this] { addSong(); };
 
     addAndMakeVisible (removeBtn);
-    removeBtn.setTooltip ("Delete the selected song, and take it out of every set list that used it");
+    removeBtn.setTooltip (tr ("Delete the selected song, and take it out of every set list that used it"));
     removeBtn.onClick = [this] { removeSong(); };
 
     addAndMakeVisible (captureBtn);
     captureBtn.setColour (TextButton::buttonColourId, accentDim);
-    captureBtn.setTooltip ("Capture stores in this song what each keyboard is playing now, plus the tempo and transpose. "
-                           "This is how you change which sounds a song loads: select it, change the sounds, then press this.");
+    captureBtn.setTooltip (tr ("Capture stores in this song what each keyboard is playing now, plus the tempo and transpose. "
+                           "This is how you change which sounds a song loads: select it, change the sounds, then press this."));
     captureBtn.onClick = [this] { captureIntoSelectedSong(); };
 
     addAndMakeVisible (editBtn);
-    editBtn.setTooltip ("Name, stage notes and tempo for this song");
+    editBtn.setTooltip (tr ("Name, stage notes and tempo for this song"));
     editBtn.onClick = [this] { editSelectedSong(); };
 
     addAndMakeVisible (chartBtn);
-    chartBtn.setTooltip ("The song's sheet music, for the stand: open one, write a chord chart, or attach a PDF, an image, "
-                         "a text chart, a ChordPro file, written music as MusicXML or a Guitar Pro file (both drawn in the song's key). Or drop a file on the song.");
+    chartBtn.setTooltip (tr ("The song's sheet music, for the stand: open one, write a chord chart, or attach a PDF, an image, "
+                         "a text chart, a ChordPro file, written music as MusicXML or a Guitar Pro file (both drawn in the song's key). Or drop a file on the song."));
     chartBtn.onClick = [this] { showChartMenu(); };
     addAndMakeVisible (keyBtn);
-    keyBtn.setTooltip ("The song's key: the key it is written in, the key it is played in tonight, and whether that moves "
-                       "the keyboards or the chord chart. The Scale and Run effects play in the key that sounds.");
+    keyBtn.setTooltip (tr ("The song's key: the key it is written in, the key it is played in tonight, and whether that moves "
+                       "the keyboards or the chord chart. The Scale and Run effects play in the key that sounds."));
     keyBtn.onClick = [this] { showKeyBox(); };
     addAndMakeVisible (songBtn);
-    songBtn.setTooltip ("This song's parts -- verse, chorus, solo -- and what every keyboard plays in each; and its backing track, "
-                        "if it has one: audio and MIDI files, count-in, click and tempo, with the parts on a timeline. Or drop files on the song.");
+    songBtn.setTooltip (tr ("This song's parts -- verse, chorus, solo -- and what every keyboard plays in each; and its backing track, "
+                        "if it has one: audio and MIDI files, count-in, click and tempo, with the parts on a timeline. Or drop files on the song."));
     songBtn.onClick = [this] { if (selectedSong >= 0) showSongWindow (selectedSong); };
 
     addAndMakeVisible (loopBtn);
-    loopBtn.setTooltip ("Loop a passage on the selected keyboard: press to record, press again to play it round (whole bars at the rig's tempo), "
-                        "press to stop, press to play again. Right-click clears. A pedal can do the same (Controls, Everywhere).");
+    loopBtn.setTooltip (tr ("Loop a passage on the selected keyboard: press to record, press again to play it round (whole bars at the rig's tempo), "
+                        "press to stop, press to play again. Right-click clears. A pedal can do the same (Controls, Everywhere)."));
     loopBtn.onClick = [this]
     {
         const int input = selectedInputProvider ? selectedInputProvider() : 0;
@@ -104,45 +105,45 @@ SongsPanel::SongsPanel (Engine& e) : engine (e)
         refreshLoopButton();
     };
     addAndMakeVisible (playBtn);
-    playBtn.setTooltip ("Start or stop the backing track of the song in play, after its count-in. "
-                        "A pedal can do the same (Controls, Everywhere).");
+    playBtn.setTooltip (tr ("Start or stop the backing track of the song in play, after its count-in. "
+                        "A pedal can do the same (Controls, Everywhere)."));
     playBtn.onClick = [this] { engine.toggleTrack(); refreshTransport(); };
     addAndMakeVisible (nextBtn);
-    nextBtn.setTooltip ("Releases a vamp at the end of its pass, or goes to the next part: played by hand, at once; with a backing track, "
-                        "at the end of the part, the next bar or the next beat, as the song's window sets. A pedal can do the same (Controls, Everywhere).");
+    nextBtn.setTooltip (tr ("Releases a vamp at the end of its pass, or goes to the next part: played by hand, at once; with a backing track, "
+                        "at the end of the part, the next bar or the next beat, as the song's window sets. A pedal can do the same (Controls, Everywhere)."));
     nextBtn.onClick = [this] { engine.advanceTrack(); refreshTransport(); };
     addAndMakeVisible (trackLabel);
     trackLabel.setFont (FontOptions (12.0f));
     trackLabel.setColour (Label::textColourId, textDim);
 
     addAndMakeVisible (toSetBtn);
-    toSetBtn.setTooltip ("Put the selected song at the end of the set list");
+    toSetBtn.setTooltip (tr ("Put the selected song at the end of the set list"));
     toSetBtn.onClick = [this] { addToSet(); };
 
     addAndMakeVisible (fromSetBtn);
-    fromSetBtn.setTooltip ("Take this song out of the set list. The song itself is kept.");
+    fromSetBtn.setTooltip (tr ("Take this song out of the set list. The song itself is kept."));
     fromSetBtn.onClick = [this] { removeFromSet(); };
 
     addAndMakeVisible (songUpBtn);
-    songUpBtn.setTooltip ("Move this song up the list. Set lists keep their own order.");
+    songUpBtn.setTooltip (tr ("Move this song up the list. Set lists keep their own order."));
     songUpBtn.onClick = [this] { moveSongInList (-1); };
     addAndMakeVisible (songDownBtn);
-    songDownBtn.setTooltip ("Move this song down the list");
+    songDownBtn.setTooltip (tr ("Move this song down the list"));
     songDownBtn.onClick = [this] { moveSongInList (1); };
 
     addAndMakeVisible (upBtn);
-    upBtn.setTooltip ("Move this song earlier in the set list");
+    upBtn.setTooltip (tr ("Move this song earlier in the set list"));
     upBtn.onClick = [this] { moveInSet (-1); };
     addAndMakeVisible (downBtn);
-    downBtn.setTooltip ("Move this song later in the set list");
+    downBtn.setTooltip (tr ("Move this song later in the set list"));
     downBtn.onClick = [this] { moveInSet (1); };
 
     addAndMakeVisible (setBtn);
-    setBtn.setTooltip ("Choose which set list you are playing, or make a new one");
+    setBtn.setTooltip (tr ("Choose which set list you are playing, or make a new one"));
     setBtn.onClick = [this] { showSetMenu(); };
 
     addAndMakeVisible (footBtn);
-    footBtn.setTooltip ("Every pedal and button job in one list: the set list, the backing track, the tempo, the loop, the outputs' volume, each keyboard's sounds and pages");
+    footBtn.setTooltip (tr ("Every pedal and button job in one list: the set list, the backing track, the tempo, the loop, the outputs' volume, each keyboard's sounds and pages"));
     footBtn.onClick = [this] { if (onShowPedals) onShowPedals(); };
 
     /* The set can move without anyone touching this panel -- a footswitch, the
@@ -264,20 +265,19 @@ void SongsPanel::refresh()
     shownSongs.clear();
     for (int i = 0; i < (int) songs.size(); ++i)
         if (songMatches (songs[(size_t) i], query)) shownSongs.push_back (i);
-    songsHeader.setText (songs.empty() ? "SONGS  (none yet: + stores what is loaded now as a song)"
-                       : query.isEmpty() ? "SONGS  (" + String ((int) songs.size()) + ")"
-                                         : "SONGS  (" + String ((int) shownSongs.size()) + " of " + String ((int) songs.size()) + " match)",
+    songsHeader.setText (songs.empty() ? tr ("SONGS  (none yet: + stores what is loaded now as a song)")
+                       : query.isEmpty() ? tr ("SONGS  ({count})", { { "count", String ((int) songs.size()) } })
+                                         : tr ("SONGS  ({count} of {total} match)", { { "count", String ((int) shownSongs.size()) }, { "total", String ((int) songs.size()) } }),
                          dontSendNotification);
 
     if (set >= 0 && set < (int) sets.size())
     {
         const auto& st = sets[(size_t) set];
-        setHeader.setText ("SET LIST: " + st.name.toUpperCase() + "  ("
-                             + String ((int) st.songs.size()) + ")", dontSendNotification);
+        setHeader.setText (tr ("SET LIST: {name}  ({count})", { { "name", st.name.toUpperCase() }, { "count", String ((int) st.songs.size()) } }), dontSendNotification);
     }
     else
     {
-        setHeader.setText (sets.empty() ? "SET LIST  (none yet: Set list... > New set list...)" : "SET LIST  (none chosen: pick one under Set list...)", dontSendNotification);
+        setHeader.setText (sets.empty() ? tr ("SET LIST  (none yet: Set list... > New set list...)") : tr ("SET LIST  (none chosen: pick one under Set list...)"), dontSendNotification);
     }
 
     /* The song that comes up -- at the start, from a footswitch, the tablet --
@@ -294,10 +294,10 @@ void SongsPanel::refresh()
     editBtn.setEnabled (haveSong);
     chartBtn.setEnabled (haveSong);
     keyBtn.setEnabled (haveSong);
-    keyBtn.setButtonText (haveSong ? keyButtonText (songs[(size_t) selectedSong]) : String ("Key..."));
+    keyBtn.setButtonText (haveSong ? keyButtonText (songs[(size_t) selectedSong]) : String (tr ("Key...")));
     songBtn.setEnabled (haveSong);
     toSetBtn.setEnabled (haveSong && haveSet);
-    toSetBtn.setTooltip (haveSet ? "Put the selected song at the end of the set list" : "Make or choose a set list first (Set list...)");
+    toSetBtn.setTooltip (haveSet ? tr ("Put the selected song at the end of the set list") : tr ("Make or choose a set list first (Set list...)"));
     fromSetBtn.setEnabled (haveSet && selectedInSet >= 0);
     songUpBtn.setEnabled (haveSong && selectedSong > 0);
     songDownBtn.setEnabled (haveSong && selectedSong < (int) songs.size() - 1);
@@ -380,8 +380,8 @@ void SongsPanel::refreshLoopButton()
     const int input = selectedInputProvider ? selectedInputProvider() : 0;
     const auto st = engine.getLoopState (input);
     const int bars = engine.getLoopBars (input);
-    loopBtn.setButtonText (st == Engine::LoopState::recording ? "Rec..." : st == Engine::LoopState::playing ? String (bars) + (bars == 1 ? " bar" : " bars")
-                         : st == Engine::LoopState::stopped ? "Loop >" : "Loop");
+    loopBtn.setButtonText (st == Engine::LoopState::recording ? tr ("Rec...") : st == Engine::LoopState::playing ? String (bars) + (bars == 1 ? tr (" bar") : tr (" bars"))
+                         : st == Engine::LoopState::stopped ? tr ("Loop >") : tr ("Loop"));
     loopBtn.setColour (TextButton::buttonColourId, st == Engine::LoopState::recording ? Colour (0xffa3282d)
                                                  : st == Engine::LoopState::playing ? amberDim : getLookAndFeel().findColour (TextButton::buttonColourId));
 }
@@ -390,8 +390,8 @@ void SongsPanel::showLoopMenu()
 {
     const int input = selectedInputProvider ? selectedInputProvider() : 0;
     PopupMenu m;
-    m.addItem (1, "Stop the loop", engine.getLoopState (input) == Engine::LoopState::playing);
-    m.addItem (2, "Clear the loop", engine.getLoopState (input) != Engine::LoopState::empty);
+    m.addItem (1, tr ("Stop the loop"), engine.getLoopState (input) == Engine::LoopState::playing);
+    m.addItem (2, tr ("Clear the loop"), engine.getLoopState (input) != Engine::LoopState::empty);
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (loopBtn), [this, input] (int r)
     {
         if (r == 1) engine.loopStop (input);
@@ -448,12 +448,12 @@ void SongsPanel::refreshSceneStrip()
     {
         auto& b = *sceneButtons[(size_t) i];
         String name;
-        if (track) name = engine.getTrackSectionName (i) + (engine.isTrackSectionVamp (i) ? "  (vamp: repeats until Next part)" : String());
+        if (track) name = engine.getTrackSectionName (i) + (engine.isTrackSectionVamp (i) ? tr ("  (vamp: repeats until Next part)") : String());
         else if (const auto& markers = songs[(size_t) song].markers; i < (int) markers.size()) name = markers[(size_t) i].name;
         const int part = track ? engine.getTrackSectionMarker (i) : i;
         const auto& marks = songs[(size_t) song].markers;
         const auto key = part >= 0 && part < (int) marks.size() ? engine.describeTrigger (marks[(size_t) part].trigger) : String();
-        b.setTooltip ((name.isNotEmpty() ? name : "Part " + String (i + 1)) + (key.isNotEmpty() ? "  (" + key + ")" : String()));
+        b.setTooltip ((name.isNotEmpty() ? name : tr ("Part {number}", { { "number", String (i + 1) } })) + (key.isNotEmpty() ? "  (" + key + ")" : String()));
         const auto colour = i == current ? amberDim : i == queued ? perf::theme::gold.darker (0.45f) : getLookAndFeel().findColour (TextButton::buttonColourId);
         b.setColour (TextButton::buttonColourId, colour);
         b.setColour (TextButton::textColourOffId, i == current || i == queued ? Colours::white : getLookAndFeel().findColour (TextButton::textColourOffId));
@@ -471,33 +471,33 @@ void SongsPanel::refreshTransport()
     const bool scenes = ! has && engine.getSceneCount() > 0 && sceneSong >= 0 && sceneSong < (int) songs.size();
 
     playBtn.setEnabled (has);
-    playBtn.setButtonText (engine.isTrackRunning() ? "Stop" : "Play");
+    playBtn.setButtonText (engine.isTrackRunning() ? tr ("Stop") : tr ("Play"));
     const bool vamping = engine.isTrackVamping();
     nextBtn.setEnabled ((has && engine.getTrackSectionCount() > 1) || (scenes && engine.getScene() + 1 < engine.getSceneCount()));
-    nextBtn.setButtonText (vamping ? "End vamp" : "Next part");
+    nextBtn.setButtonText (vamping ? tr ("End vamp") : tr ("Next part"));
     nextBtn.setColour (TextButton::buttonColourId, vamping ? perf::theme::gold.darker (0.45f) : getLookAndFeel().findColour (TextButton::buttonColourId));
     playBtn.setColour (TextButton::buttonColourId, engine.isTrackRunning() ? amberDim : getLookAndFeel().findColour (TextButton::buttonColourId));
 
     String text;
     if (scenes)
         text = (engine.getScene() >= 0 && engine.getScene() < engine.getSceneCount()
-                  ? "Part " + String (engine.getScene() + 1) + "/" + String (engine.getSceneCount()) + ": " + songs[(size_t) sceneSong].markers[(size_t) engine.getScene()].name
-                  : String (engine.getSceneCount()) + " parts: Next part starts them");
+                  ? tr ("Part {part}/{parts}: {name}", { { "part", String (engine.getScene() + 1) }, { "parts", String (engine.getSceneCount()) }, { "name", songs[(size_t) sceneSong].markers[(size_t) engine.getScene()].name } })
+                  : tr ("{parts} parts: Next part starts them", { { "parts", String (engine.getSceneCount()) } }));
     else if (! has)
-        text = sceneSong >= 0 && sceneSong < (int) songs.size() ? "No parts yet (Parts and backing track...)" : "No song in play";
+        text = sceneSong >= 0 && sceneSong < (int) songs.size() ? tr ("No parts yet (Parts and backing track...)") : tr ("No song in play");
     else if (! engine.isTrackReady())
-        text = songs[(size_t) song].name + "  -- loading " + String (roundToInt (engine.getTrackLoadProgress() * 100.0f)) + "%";
+        text = tr ("{name}  -- loading {percent}%", { { "name", songs[(size_t) song].name }, { "percent", String (roundToInt (engine.getTrackLoadProgress() * 100.0f)) } });
     else if (engine.isTrackCountingIn())
-        text = songs[(size_t) song].name + "  -- counting in";
+        text = tr ("{name}  -- counting in", { { "name", songs[(size_t) song].name } });
     else
     {
         // A metronome with no files has no length worth showing.
-        text = songs[(size_t) song].stems.empty() ? "click  " + mmss (engine.getTrackPosition())
+        text = songs[(size_t) song].stems.empty() ? tr ("click  {time}", { { "time", mmss (engine.getTrackPosition()) } })
                                                    : mmss (engine.getTrackPosition()) + " / " + mmss (engine.getTrackLength());
         if (engine.getTrackSectionCount() > 1)
         {
             // Beside the part buttons there is room for the part and the time in it, not the length too.
-            text = engine.getTrackSectionName (engine.getTrackSection()) + (vamping ? " (vamp)" : "") + "  " + mmss (engine.getTrackPosition());
+            text = engine.getTrackSectionName (engine.getTrackSection()) + (vamping ? tr (" (vamp)") : "") + "  " + mmss (engine.getTrackPosition());
             if (const int q = engine.getQueuedTrackSection(); q >= 0)
                 text << "  > " << engine.getTrackSectionName (q);
         }
@@ -562,13 +562,13 @@ void SongsPanel::ListProxy::paintListBoxItem (int row, Graphics& g, int w, int h
     {
         g.setColour (playing ? Colours::white.withAlpha (0.85f) : textDim);
         g.setFont (FontOptions (11.0f));
-        g.drawText (String (roundToInt (sg.tempoBpm)) + " bpm",
+        g.drawText (tr ("{tempo} bpm", { { "tempo", String (roundToInt (sg.tempoBpm)) } }),
                     nameRow.removeFromRight (52), Justification::centredRight);
     }
 
     g.setColour (playing ? Colours::white : Colours::white.withAlpha (0.92f));
     g.setFont (FontOptions (13.0f, playing ? Font::bold : Font::plain));
-    g.drawText (prefix + (sg.name.isNotEmpty() ? sg.name : "(unnamed)"),
+    g.drawText (prefix + (sg.name.isNotEmpty() ? sg.name : tr ("(unnamed)")),
                 nameRow, Justification::centredLeft, true);
 
     const auto& inputs = owner.engine.getSetup().inputs;
@@ -582,10 +582,10 @@ void SongsPanel::ListProxy::paintListBoxItem (int row, Graphics& g, int w, int h
                      + (pd.name.isNotEmpty() ? " " + pd.name : ""));
     }
     if (! sg.charts.empty())
-        parts.add (String (CharPointer_UTF8 ("\xe2\x99\xaa")) + (sg.charts.size() > 1 ? " charts" : " chart"));
+        parts.add (String (CharPointer_UTF8 ("\xe2\x99\xaa")) + (sg.charts.size() > 1 ? tr (" charts") : tr (" chart")));
     g.setColour (playing ? Colours::white.withAlpha (0.8f) : textDim);
     g.setFont (FontOptions (10.5f));
-    g.drawText (parts.isEmpty() ? "(no sounds stored yet: press Capture)" : parts.joinIntoString ("   "),
+    g.drawText (parts.isEmpty() ? tr ("(no sounds stored yet: press Capture)") : parts.joinIntoString ("   "),
                 r, Justification::centredLeft, true);
 }
 
@@ -644,9 +644,9 @@ String SongsPanel::describeCurrent() const
         if (in.isTrack()) continue;
         const auto& prog = in.programs[(size_t) in.currentProgram];
         parts.add (in.name + "  " + String (in.currentProgram).paddedLeft ('0', 3)
-                     + "  " + (prog.name.isNotEmpty() ? prog.name : "(empty)"));
+                     + "  " + (prog.name.isNotEmpty() ? prog.name : tr ("(empty)")));
     }
-    parts.add ("Tempo  " + String (engine.getTempoBpm(), 1) + " bpm");
+    parts.add (tr ("Tempo  {tempo} bpm", { { "tempo", String (engine.getTempoBpm(), 1) } }));
     return parts.joinIntoString ("\n");
 }
 
@@ -664,25 +664,23 @@ void SongsPanel::addSong()
         if (prog.name.isNotEmpty()) suggested = prog.name;
     }
 
-    auto* w = new AlertWindow ("New song",
-                               "The song will remember what is loaded now:\n\n"
-                                 + describeCurrent()
-                                 + "\n\nChanging a sound later changes every song that uses it.",
+    auto* w = new AlertWindow (tr ("New song"),
+                               tr ("The song will remember what is loaded now:\n\n{what}\n\nChanging a sound later changes every song that uses it.", { { "what", describeCurrent() } }),
                                MessageBoxIconType::NoIcon);
     w->addTextEditor ("name", suggested);
-    w->getTextEditor ("name")->setTextToShowWhenEmpty ("song name", textDim);
+    w->getTextEditor ("name")->setTextToShowWhenEmpty (tr ("song name"), textDim);
     w->addTextEditor ("notes", {});
-    w->getTextEditor ("notes")->setTextToShowWhenEmpty ("stage notes: key, count-in, a reminder", textDim);
+    w->getTextEditor ("notes")->setTextToShowWhenEmpty (tr ("stage notes: key, count-in, a reminder"), textDim);
     perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
-    w->addButton ("Create", 1, KeyPress (KeyPress::returnKey));
-    w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+    w->addButton (tr ("Create"), 1, KeyPress (KeyPress::returnKey));
+    w->addButton (tr ("Cancel"), 0, KeyPress (KeyPress::escapeKey));
     w->enterModalState (true, ModalCallbackFunction::create ([this, w] (int r)
     {
         std::unique_ptr<AlertWindow> owned (w);
         if (r == 0) return;
 
         auto name = w->getTextEditorContents ("name").trim();
-        if (name.isEmpty()) name = "Song " + String ((int) engine.getSongs().size() + 1);
+        if (name.isEmpty()) name = tr ("Song {number}", { { "number", String ((int) engine.getSongs().size() + 1) } });
 
         selectedSong = engine.addSong (name);
         engine.captureSong (selectedSong);      // a new song remembers what is up now
@@ -700,11 +698,10 @@ void SongsPanel::removeSong()
     if (selectedSong < 0 || selectedSong >= (int) songs.size()) return;
 
     const auto name = songs[(size_t) selectedSong].name;
-    auto* w = new AlertWindow ("Delete song", "Delete \"" + name + "\"?\n\n"
-                              "It will also be taken out of every set list that uses it.",
+    auto* w = new AlertWindow (tr ("Delete song"), tr ("Delete \"{name}\"?\n\nIt will also be taken out of every set list that uses it.", { { "name", name } }),
                               MessageBoxIconType::QuestionIcon);
-    w->addButton ("Delete", 1, KeyPress (KeyPress::returnKey));
-    w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+    w->addButton (tr ("Delete"), 1, KeyPress (KeyPress::returnKey));
+    w->addButton (tr ("Cancel"), 0, KeyPress (KeyPress::escapeKey));
     w->enterModalState (true, ModalCallbackFunction::create ([this, w, idx = selectedSong] (int r)
     {
         std::unique_ptr<AlertWindow> owned (w);
@@ -743,7 +740,7 @@ void SongsPanel::editSelectedSong()
         if (in.isTrack()) continue;
         if (prog < 0 || prog >= (int) in.programs.size())
         {
-            loads.add (in.name + ": left alone");
+            loads.add (tr ("{name}: left alone", { { "name", in.name } }));
             continue;
         }
         const auto& pd = in.programs[(size_t) prog];
@@ -752,29 +749,26 @@ void SongsPanel::editSelectedSong()
     }
 
     const String whatItLoads =
-        loads.isEmpty() ? String ("This song has no sounds stored yet.")
-                        : ("Loads " + loads.joinIntoString (", ") + ".");
+        loads.isEmpty() ? String (tr ("This song has no sounds stored yet."))
+                        : (tr ("Loads {sounds}.", { { "sounds", loads.joinIntoString (", ") } }));
 
-    auto* w = new AlertWindow ("Edit song",
-                               whatItLoads
-                                 + "\n\nTo change those, close this, set each keyboard to the sound you "
-                                   "want and press Capture. Below, a keyboard can be left alone instead.\n\nThe name, and stage notes: anything you want to "
-                                   "read on the stand.",
+    auto* w = new AlertWindow (tr ("Edit song"),
+                               tr ("{what}\n\nTo change those, close this, set each keyboard to the sound you want and press Capture. Below, a keyboard can be left alone instead.\n\nThe name, and stage notes: anything you want to read on the stand.", { { "what", whatItLoads } }),
                                MessageBoxIconType::NoIcon);
-    w->addTextEditor ("name", sg.name, "Name");
-    w->addTextEditor ("notes", sg.notes, "Stage notes");
-    w->addTextEditor ("tempo", sg.tempoBpm > 0.0 ? String (sg.tempoBpm, 1) : String(), "Tempo (bpm; blank keeps whatever the tempo is)");
-    w->addTextEditor ("transpose", sg.transpose != 0 ? String (sg.transpose) : String(), "Play it this many semitones from the written key (blank or 0: as written)");
-    w->getTextEditor ("name")->setTextToShowWhenEmpty ("song name", textDim);
-    w->getTextEditor ("notes")->setTextToShowWhenEmpty ("key, count-in, a reminder", textDim);
-    w->getTextEditor ("tempo")->setTextToShowWhenEmpty ("blank = leave the tempo alone", textDim);
+    w->addTextEditor ("name", sg.name, tr ("Name"));
+    w->addTextEditor ("notes", sg.notes, tr ("Stage notes"));
+    w->addTextEditor ("tempo", sg.tempoBpm > 0.0 ? String (sg.tempoBpm, 1) : String(), tr ("Tempo (bpm; blank keeps whatever the tempo is)"));
+    w->addTextEditor ("transpose", sg.transpose != 0 ? String (sg.transpose) : String(), tr ("Play it this many semitones from the written key (blank or 0: as written)"));
+    w->getTextEditor ("name")->setTextToShowWhenEmpty (tr ("song name"), textDim);
+    w->getTextEditor ("notes")->setTextToShowWhenEmpty (tr ("key, count-in, a reminder"), textDim);
+    w->getTextEditor ("tempo")->setTextToShowWhenEmpty (tr ("blank = leave the tempo alone"), textDim);
     w->getTextEditor ("transpose")->setTextToShowWhenEmpty ("0", textDim);
-    StringArray roots { "None  (each Scale and Run keeps its own key)" }, scales;
+    StringArray roots { tr ("None  (each Scale and Run keeps its own key)") }, scales;
     for (int i = 0; i < 12; ++i) roots.add (MidiFx::noteNames[i]);
     for (int i = 0; i < MidiFx::numScaleModes(); ++i) scales.add (MidiFx::scaleModes[i]);
-    w->addComboBox ("key", roots, "Written in (the chord chart's key; the Scale and Run effects follow it)");
-    w->addComboBox ("scale", scales, "Scale (for the MIDI effects that follow the song's key: Scale, Run, Big band)");
-    w->addComboBox ("moves", { "The keyboards (the chart stays as written)", "The chart (needs a key, and a chord chart with a {key:} line)" }, "The transpose moves");
+    w->addComboBox ("key", roots, tr ("Written in (the chord chart's key; the Scale and Run effects follow it)"));
+    w->addComboBox ("scale", scales, tr ("Scale (for the MIDI effects that follow the song's key: Scale, Run, Big band)"));
+    w->addComboBox ("moves", { tr ("The keyboards (the chart stays as written)"), tr ("The chart (needs a key, and a chord chart with a {key:} line)") }, tr ("The transpose moves"));
     w->getComboBoxComponent ("moves")->setSelectedItemIndex (sg.transposeMovesChart ? 1 : 0, dontSendNotification);
     w->getComboBoxComponent ("key")->setSelectedItemIndex (jlimit (0, 12, sg.keyRoot + 1), dontSendNotification);
     w->getComboBoxComponent ("scale")->setSelectedItemIndex (jlimit (0, MidiFx::numScaleModes() - 1, sg.keyMode), dontSendNotification);
@@ -791,15 +785,15 @@ void SongsPanel::editSelectedSong()
             const int shown = prog >= 0 ? prog : in.currentProgram;
             const auto& pd = in.programs[(size_t) jlimit (0, InputDef::numPrograms - 1, shown)];
             w->addComboBox ("keyboard" + String (i),
-                            { String (shown).paddedLeft ('0', 3) + (pd.name.isNotEmpty() ? " " + pd.name : String()) + (prog >= 0 ? String() : "  (what it is on now)"),
-                              "Leave it alone: keep whatever it is on" },
+                            { String (shown).paddedLeft ('0', 3) + (pd.name.isNotEmpty() ? " " + pd.name : String()) + (prog >= 0 ? String() : tr ("  (what it is on now)")),
+                              tr ("Leave it alone: keep whatever it is on") },
                             in.name);
             w->getComboBoxComponent ("keyboard" + String (i))->setSelectedItemIndex (prog >= 0 ? 0 : 1, dontSendNotification);
         }
     }
     perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
-    w->addButton ("Save", 1, KeyPress (KeyPress::returnKey));
-    w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+    w->addButton (tr ("Save"), 1, KeyPress (KeyPress::returnKey));
+    w->addButton (tr ("Cancel"), 0, KeyPress (KeyPress::escapeKey));
     w->enterModalState (true, ModalCallbackFunction::create ([this, w, idx = selectedSong] (int r)
     {
         std::unique_ptr<AlertWindow> owned (w);
@@ -836,12 +830,12 @@ struct SongKeyBox : public Component, private Engine::Listener
 {
     SongKeyBox (Engine& e, int index) : engine (e), songIndex (index)
     {
-        written.addItem ("None", 1);
+        written.addItem (tr ("None"), 1);
         for (int i = 0; i < 12; ++i) written.addItem (MidiFx::noteNames[i], i + 2);
         for (int i = 0; i < MidiFx::numScaleModes(); ++i) scale.addItem (MidiFx::scaleModes[i], i + 1);
         for (int i = 0; i < 12; ++i) play.addItem (MidiFx::noteNames[i], i + 1);
-        moves.addItem ("The keyboards (the chart stays as written)", 1);
-        moves.addItem ("The chart (shown in the key played; the keyboards as they are)", 2);
+        moves.addItem (tr ("The keyboards (the chart stays as written)"), 1);
+        moves.addItem (tr ("The chart (shown in the key played; the keyboards as they are)"), 2);
         for (auto* l : { &writtenLabel, &playLabel, &movesLabel })
         {
             l->setFont (FontOptions (12.0f, Font::bold));
@@ -896,18 +890,18 @@ struct SongKeyBox : public Component, private Engine::Listener
         play.setVisible (key);
         if (key) play.setSelectedId (sg->playRoot() + 1, dontSendNotification);
         const int st = sg->transpose;
-        amount.setText (st == 0 ? String ("As written") : (st > 0 ? "+" : "-") + String (std::abs (st)) + (std::abs (st) == 1 ? " semitone" : " semitones"), dontSendNotification);
+        amount.setText (st == 0 ? String (tr ("As written")) : (st > 0 ? "+" : "-") + String (std::abs (st)) + (std::abs (st) == 1 ? tr (" semitone") : tr (" semitones")), dontSendNotification);
         down.setEnabled (st > -24);
         up.setEnabled (st < 24);
         backBtn.setEnabled (st != 0);
-        backBtn.setButtonText (key ? "Back to written" : "No shift");
+        backBtn.setButtonText (key ? tr ("Back to written") : tr ("No shift"));
         const bool canMove = key && (sg->transposeMovesChart || engine.songChartCanMove (songIndex));
         moves.setEnabled (canMove);
         moves.setSelectedId (sg->movesChart() ? 2 : 1, dontSendNotification);
-        hint.setText (! key ? "With no written key the keyboards sound this many semitones away from what is played. Set the key to pick the key to play in by name."
-                      : sg->movesChart() ? "The chart is shown in the key played; the keyboards play as they are."
-                      : canMove ? "The chart stays as written; the keyboards sound in the key played."
-                                : "The keyboards sound in the key played. A chord chart with a {key:} line can move instead.",
+        hint.setText (! key ? tr ("With no written key the keyboards sound this many semitones away from what is played. Set the key to pick the key to play in by name.")
+                      : sg->movesChart() ? tr ("The chart is shown in the key played; the keyboards play as they are.")
+                      : canMove ? tr ("The chart stays as written; the keyboards sound in the key played.")
+                                : tr ("The keyboards sound in the key played. A chord chart with a {key:} line can move instead."),
                       dontSendNotification);
         resized();
     }
@@ -937,10 +931,10 @@ struct SongKeyBox : public Component, private Engine::Listener
 
     Engine& engine;
     const int songIndex;
-    Label scaleNote { {}, "The scale is for the MIDI effects: Scale, Run and Big band." };
-    Label writtenLabel { {}, "WRITTEN IN" }, playLabel { {}, "PLAY IN" }, movesLabel { {}, "THE SHIFT MOVES" }, amount, hint;
+    Label scaleNote { {}, tr ("The scale is for the MIDI effects: Scale, Run and Big band.") };
+    Label writtenLabel { {}, tr ("WRITTEN IN") }, playLabel { {}, tr ("PLAY IN") }, movesLabel { {}, tr ("THE SHIFT MOVES") }, amount, hint;
     ComboBox written, scale, play, moves;
-    TextButton down { "-" }, up { "+" }, backBtn { "Back to written" };
+    TextButton down { "-" }, up { "+" }, backBtn { tr ("Back to written") };
 };
 }
 
@@ -952,12 +946,12 @@ void SongsPanel::showKeyBox()
 
 String SongsPanel::keyButtonText (const SongDef& sg)
 {
-    if (! sg.hasKey()) return sg.transpose == 0 ? String ("Key...") : "Key: " + String (sg.transpose > 0 ? "+" : "") + String (sg.transpose);
+    if (! sg.hasKey()) return sg.transpose == 0 ? String (tr ("Key...")) : tr ("Key: {transpose}{transpose2}", { { "transpose", String (sg.transpose > 0 ? "+" : "") }, { "transpose2", String (sg.transpose) } });
     // Short, to fit the button: "Key: Eb (C +3)", "Key: Fm (Dm +3)"; the box itself says the scale in full.
     const auto shortName = [&sg] (int root) { return String (MidiFx::noteNames[jlimit (0, 11, root)]) + (MidiFx::keyIsMinor (sg.keyMode) ? "m" : ""); };
     const auto written = shortName (sg.keyRoot);
-    if (sg.transpose == 0) return "Key: " + written;
-    return "Key: " + shortName (sg.playRoot()) + " (" + written + (sg.transpose > 0 ? " +" : " ") + String (sg.transpose) + ")";
+    if (sg.transpose == 0) return tr ("Key: {written}", { { "written", written } });
+    return tr ("Key: {playRoot} ({written}{transpose}{transpose2})", { { "playRoot", shortName (sg.playRoot()) }, { "written", written }, { "transpose", (sg.transpose > 0 ? " +" : " ") }, { "transpose2", String (sg.transpose) } });
 }
 
 //==============================================================================
@@ -1012,11 +1006,11 @@ void SongsPanel::moveInSet (int delta)
 //==============================================================================
 void SongsPanel::newSet()
 {
-    auto* w = new AlertWindow ("New set list", "Name for this set list:", MessageBoxIconType::NoIcon);
+    auto* w = new AlertWindow (tr ("New set list"), tr ("Name for this set list:"), MessageBoxIconType::NoIcon);
     w->addTextEditor ("name", "Set list " + String ((int) engine.getSets().size() + 1));
     perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
-    w->addButton ("Create", 1, KeyPress (KeyPress::returnKey));
-    w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+    w->addButton (tr ("Create"), 1, KeyPress (KeyPress::returnKey));
+    w->addButton (tr ("Cancel"), 0, KeyPress (KeyPress::escapeKey));
     w->enterModalState (true, ModalCallbackFunction::create ([this, w] (int r)
     {
         std::unique_ptr<AlertWindow> owned (w);
@@ -1036,18 +1030,18 @@ void SongsPanel::showSetMenu()
 
     if (! sets.empty())
     {
-        m.addSectionHeader ("Set lists");
+        m.addSectionHeader (tr ("Set lists"));
         for (int i = 0; i < (int) sets.size(); ++i)
             m.addItem (100 + i, sets[(size_t) i].name, true, i == current);
         m.addSeparator();
     }
-    m.addItem (1, "New set list...");
+    m.addItem (1, tr ("New set list..."));
     if (current >= 0)
     {
-        m.addItem (2, "Rename this set list...");
-        m.addItem (4, "Move up",   current > 0);
-        m.addItem (5, "Move down", current < (int) sets.size() - 1);
-        m.addItem (3, "Delete this set list");
+        m.addItem (2, tr ("Rename this set list..."));
+        m.addItem (4, tr ("Move up"),   current > 0);
+        m.addItem (5, tr ("Move down"), current < (int) sets.size() - 1);
+        m.addItem (3, tr ("Delete this set list"));
     }
 
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (setBtn), [this] (int choice)
@@ -1067,11 +1061,11 @@ void SongsPanel::showSetMenu()
 
         if (choice == 2)
         {
-            auto* w = new AlertWindow ("Rename set list", "New name:", MessageBoxIconType::NoIcon);
+            auto* w = new AlertWindow (tr ("Rename set list"), tr ("New name:"), MessageBoxIconType::NoIcon);
             w->addTextEditor ("name", engine.getSets()[(size_t) set].name);
             perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
-            w->addButton ("OK", 1, KeyPress (KeyPress::returnKey));
-            w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+            w->addButton (tr ("OK"), 1, KeyPress (KeyPress::returnKey));
+            w->addButton (tr ("Cancel"), 0, KeyPress (KeyPress::escapeKey));
             w->enterModalState (true, ModalCallbackFunction::create ([this, w, set] (int r)
             {
                 std::unique_ptr<AlertWindow> owned (w);
@@ -1084,7 +1078,7 @@ void SongsPanel::showSetMenu()
         {
             const auto& sets = engine.getSets();
             const String name = set >= 0 && set < (int) sets.size() ? sets[(size_t) set].name : String();
-            confirm ("Delete set list", "Delete the set list \"" + name + "\"?\n\nThe songs themselves are kept.", "Delete", [this, set]
+            confirm (tr ("Delete set list"), tr ("Delete the set list \"{name}\"?\n\nThe songs themselves are kept.", { { "name", name } }), tr ("Delete"), [this, set]
             {
                 engine.removeSet (set);
                 selectedInSet = -1;
@@ -1108,24 +1102,24 @@ void SongsPanel::showChartMenu()
 
     PopupMenu m;
     for (int i = 0; i < (int) sg.charts.size(); ++i)
-        m.addItem (200 + i, "Open " + sg.charts[(size_t) i].displayName() + "...");
+        m.addItem (200 + i, tr ("Open {file}...", { { "file", sg.charts[(size_t) i].displayName() } }));
     if (! sg.charts.empty()) m.addSeparator();
-    m.addItem (3, "New chord chart...");
-    m.addItem (4, "New chord chart from copied text  (chords above the words)");
-    m.addItem (5, "Find chords on the web...");
-    m.addItem (1, "Attach a file...  (PDF, image, text, ChordPro, MusicXML, Guitar Pro)");
+    m.addItem (3, tr ("New chord chart..."));
+    m.addItem (4, tr ("New chord chart from copied text  (chords above the words)"));
+    m.addItem (5, tr ("Find chords on the web..."));
+    m.addItem (1, tr ("Attach a file...  (PDF, image, text, ChordPro, MusicXML, Guitar Pro)"));
     if (! sg.charts.empty())
     {
         m.addSeparator();
         for (int i = 0; i < (int) sg.charts.size(); ++i)
-            m.addItem (100 + i, "Remove " + sg.charts[(size_t) i].displayName());
+            m.addItem (100 + i, tr ("Remove {file}", { { "file", sg.charts[(size_t) i].displayName() } }));
     }
 
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (chartBtn), [this, idx = selectedSong] (int r)
     {
         if (r == 1)
         {
-            chooser = std::make_unique<FileChooser> ("Attach a chart", songFilesFolder(), chartFilePatterns());
+            chooser = std::make_unique<FileChooser> (tr ("Attach a chart"), songFilesFolder(), chartFilePatterns());
             chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles
                                     | FileBrowserComponent::canSelectMultipleItems,
                                   [this, idx] (const FileChooser& fc)
@@ -1203,7 +1197,7 @@ void SongsPanel::findChordsOnTheWeb (int songIndex)
     const auto name = songs[(size_t) songIndex].name.trim();
     if (name.isEmpty())
     {
-        AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, "Find chords on the web", "Give the song a name first: that is what is searched for.");
+        AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, tr ("Find chords on the web"), tr ("Give the song a name first: that is what is searched for."));
         return;
     }
     chordSearchSong = songIndex;
@@ -1211,7 +1205,7 @@ void SongsPanel::findChordsOnTheWeb (int songIndex)
     chordSearchClipboard = SystemClipboard::getTextFromClipboard();
     chordSearchUntilMs = Time::currentTimeMillis() + 20 * 60 * 1000;
     chordSearchAway = false;
-    OpenOutside::web ("https://www.google.com/search?q=" + URL::addEscapeChars (name + " chords", true));
+    OpenOutside::web ("https://www.google.com/search?q=" + URL::addEscapeChars (tr ("{name} chords", { { "name", name } }), true));
 }
 
 void SongsPanel::offerChartFromCopiedChords()
@@ -1230,9 +1224,9 @@ void SongsPanel::offerChartFromCopiedChords()
     chordSearchSong = -1;
     const auto& songs = engine.getSongs();
     if (song >= (int) songs.size() || songs[(size_t) song].name != name) return;       // the song list changed meanwhile
-    AlertWindow::showOkCancelBox (MessageBoxIconType::QuestionIcon, "Chords copied",
-                                  "Make a chord chart for \"" + name + "\" from what you copied?",
-                                  "Make the chart", "Not now", this,
+    AlertWindow::showOkCancelBox (MessageBoxIconType::QuestionIcon, tr ("Chords copied"),
+                                  tr ("Make a chord chart for \"{name}\" from what you copied?", { { "name", name } }),
+                                  tr ("Make the chart"), tr ("Not now"), this,
                                   ModalCallbackFunction::create ([safe = Component::SafePointer<SongsPanel> (this), song, name] (int ok)
     {
         if (ok == 0 || safe == nullptr) return;
@@ -1253,10 +1247,10 @@ void SongsPanel::newChordChartFromClipboard (int songIndex)
     const auto copied = SystemClipboard::getTextFromClipboard();
     if (! hasChordsOverWords (copied))
     {
-        AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, "New chord chart from copied text",
-                                          "Nothing copied looks like a chord chart.\n\n"
+        AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, tr ("New chord chart from copied text"),
+                                          tr ("Nothing copied looks like a chord chart.\n\n"
                                           "Select the chords and words where you found them -- chords on a line of their own, "
-                                          "above the words -- copy them, and choose this again.");
+                                          "above the words -- copy them, and choose this again."));
         return;
     }
     const auto folder = engine.getChartsFolder();
@@ -1317,12 +1311,12 @@ void SongsPanel::showFilesMenu()
     const auto& songs = engine.getSongs();
     const bool have = selectedSong >= 0 && selectedSong < (int) songs.size();
     PopupMenu m;
-    const auto name = have ? "\"" + songs[(size_t) selectedSong].name + "\"" : String ("a song  (select one first)");
-    m.addItem (3, "Find songs in the community library...");
-    m.addItem (4, have ? "Share " + name + " in the community library..." : "Share " + name, have);
+    const auto name = have ? "\"" + songs[(size_t) selectedSong].name + "\"" : String (tr ("a song  (select one first)"));
+    m.addItem (3, tr ("Find songs in the community library..."));
+    m.addItem (4, have ? tr ("Share {name} in the community library...", { { "name", name } }) : tr ("Share {name}", { { "name", name } }), have);
     m.addSeparator();
-    m.addItem (2, "Open a song file...");
-    m.addItem (1, have ? "Save " + name + " as a file to send..." : "Save " + name, have);
+    m.addItem (2, tr ("Open a song file..."));
+    m.addItem (1, have ? tr ("Save {name} as a file to send...", { { "name", name } }) : tr ("Save {name}", { { "name", name } }), have);
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (filesBtn), [self = SafePointer<SongsPanel> (this), idx = selectedSong] (int r)
     {
         if (self == nullptr) return;
@@ -1331,12 +1325,12 @@ void SongsPanel::showFilesMenu()
             SongFileWindows::share (self->engine, idx, self->settingsFolder(), self->songFilesFolder(), [self] (const File& f)
             {
                 if (self != nullptr) self->rememberSongFilesFolder ({ f });
-                AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, "Song saved",
-                                                  f.getFullPathName() + "\n\nSend that file to another player: they open it with Share... > Open a song file..., in the songs panel.");
+                AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, tr ("Song saved"),
+                                                  tr ("{file}\n\nSend that file to another player: they open it with Share... > Open a song file..., in the songs panel.", { { "file", f.getFullPathName() } }));
             });
         else if (r == 2)
         {
-            self->chooser = std::make_unique<FileChooser> ("Open a song file", self->songFilesFolder(), "*" + String (SongFiles::extension));
+            self->chooser = std::make_unique<FileChooser> (tr ("Open a song file"), self->songFilesFolder(), "*" + String (SongFiles::extension));
             self->chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [self] (const FileChooser& fc)
             {
                 if (self == nullptr || fc.getResult() == File()) return;
@@ -1433,10 +1427,10 @@ public:
     TracksComponent (Engine& e, SongsPanel& p, int song) : engine (e), panel (p), songIndex (song)
     {
         addAndMakeVisible (addBtn);
-        addBtn.setTooltip ("Audio files (click, cue, stems) play on an output; a MIDI file plays parts on your instruments");
+        addBtn.setTooltip (tr ("Audio files (click, cue, stems) play on an output; a MIDI file plays parts on your instruments"));
         addBtn.onClick = [this]
         {
-            chooser = std::make_unique<FileChooser> ("Add audio or MIDI files to the backing track",
+            chooser = std::make_unique<FileChooser> (tr ("Add audio or MIDI files to the backing track"),
                                                      panel.songFilesFolder(), trackFilePatterns());
             chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles
                                     | FileBrowserComponent::canSelectMultipleItems,
@@ -1451,33 +1445,33 @@ public:
         addAndMakeVisible (tempoLabel);
         tempoLabel.setColour (Label::textColourId, textDim);
         addAndMakeVisible (tempoText);
-        tempoText.setTooltip ("The tempo the click, the count-in and the bar lines use. Edit... on the song sets it by hand.");
+        tempoText.setTooltip (tr ("The tempo the click, the count-in and the bar lines use. Edit... on the song sets it by hand."));
         addAndMakeVisible (findTempoBtn);
-        findTempoBtn.setTooltip ("Listens to the song's longest audio file and finds its tempo and where its first beat falls. "
-                                 "For a recording with a steady beat; a track that speeds up or slows down gets the tempo it mostly keeps.");
+        findTempoBtn.setTooltip (tr ("Listens to the song's longest audio file and finds its tempo and where its first beat falls. "
+                                 "For a recording with a steady beat; a track that speeds up or slows down gets the tempo it mostly keeps."));
         findTempoBtn.onClick = [this] { findTempo(); };
         addAndMakeVisible (fileBpmLabel);
         fileBpmLabel.setColour (Label::textColourId, textDim);
         addAndMakeVisible (fileBpmText);
         fileBpmText.setEditable (true);
         fileBpmText.setJustificationType (Justification::centredRight);
-        fileBpmText.setTooltip ("The tempo the audio files were made at (Find the tempo fills it in). With the song's own tempo set to "
-                                "something else, the files are stretched to play at the song's tempo. Blank: unknown, so they play as they are.");
+        fileBpmText.setTooltip (tr ("The tempo the audio files were made at (Find the tempo fills it in). With the song's own tempo set to "
+                                "something else, the files are stretched to play at the song's tempo. Blank: unknown, so they play as they are."));
         fileBpmText.onTextChange = [this]
         {
             engine.setSongTrackBpm (songIndex, fileBpmText.getText().trim().getDoubleValue());
             refreshTempoRow();
         };
         addAndMakeVisible (transposeTrackBtn);
-        transposeTrackBtn.setTooltip ("A song can be transposed, up or down a number of semitones (Edit... on the song), to suit a singer. "
+        transposeTrackBtn.setTooltip (tr ("A song can be transposed, up or down a number of semitones (Edit... on the song), to suit a singer. "
                                       "Ticked, these files move by the same amount: the audio's pitch, and the MIDI files' notes (channel 10, the drums, aside). "
                                       "A file with Moves with the key unticked stays as it is. "
-                                      "Nothing needs to know what key the files are in. With the song not transposed, this does nothing.");
+                                      "Nothing needs to know what key the files are in. With the song not transposed, this does nothing."));
         transposeTrackBtn.onClick = [this] { engine.setSongTransposeTrack (songIndex, transposeTrackBtn.getToggleState()); refreshTempoRow(); };
         addAndMakeVisible (halfBtn);
         addAndMakeVisible (doubleBtn);
-        halfBtn.setTooltip ("Half the tempo: when the band counts it slower than the detector did");
-        doubleBtn.setTooltip ("Double the tempo: when the band counts it faster than the detector did");
+        halfBtn.setTooltip (tr ("Half the tempo: when the band counts it slower than the detector did"));
+        doubleBtn.setTooltip (tr ("Double the tempo: when the band counts it faster than the detector did"));
         halfBtn.onClick = [this] { scaleTempo (0.5); };
         doubleBtn.onClick = [this] { scaleTempo (2.0); };
         addAndMakeVisible (firstBeatLabel);
@@ -1485,8 +1479,8 @@ public:
         addAndMakeVisible (firstBeatText);
         firstBeatText.setEditable (true);
         firstBeatText.setJustificationType (Justification::centredRight);
-        firstBeatText.setTooltip ("Where beat 1 of a bar first falls in the files (minutes:seconds). 0:00.00 when the recording starts on the beat. "
-                                  "The click, the count-in and the bar lines line up with it.");
+        firstBeatText.setTooltip (tr ("Where beat 1 of a bar first falls in the files (minutes:seconds). 0:00.00 when the recording starts on the beat. "
+                                  "The click, the count-in and the bar lines line up with it."));
         firstBeatText.onTextChange = [this]
         {
             engine.setSongFirstBeat (songIndex, PartRow::parseTime (firstBeatText.getText()));
@@ -1494,37 +1488,37 @@ public:
         };
         addAndMakeVisible (beatBackBtn);
         addAndMakeVisible (beatFwdBtn);
-        beatBackBtn.setTooltip ("Move the first beat one beat earlier: when the accent falls on the wrong beat of the bar");
-        beatFwdBtn.setTooltip ("Move the first beat one beat later: when the accent falls on the wrong beat of the bar");
+        beatBackBtn.setTooltip (tr ("Move the first beat one beat earlier: when the accent falls on the wrong beat of the bar"));
+        beatFwdBtn.setTooltip (tr ("Move the first beat one beat later: when the accent falls on the wrong beat of the bar"));
         beatBackBtn.onClick = [this] { nudgeFirstBeat (-1); };
         beatFwdBtn.onClick = [this] { nudgeFirstBeat (1); };
 
         addAndMakeVisible (countInLabel);
         countInLabel.setColour (Label::textColourId, textDim);
         addAndMakeVisible (countInBox);
-        countInBox.addItem ("No count-in", 1);
-        for (int b = 1; b <= 8; ++b) countInBox.addItem (String (b) + (b == 1 ? " beat" : " beats"), b + 1);
-        countInBox.setTooltip ("Clicks before the track starts, at the song's tempo");
+        countInBox.addItem (tr ("No count-in"), 1);
+        for (int b = 1; b <= 8; ++b) countInBox.addItem (String (b) + (b == 1 ? tr (" beat") : tr (" beats")), b + 1);
+        countInBox.setTooltip (tr ("Clicks before the track starts, at the song's tempo"));
         countInBox.onChange = [this] { applyCountIn(); };
         addAndMakeVisible (clickLabel);
         clickLabel.setColour (Label::textColourId, textDim);
         addAndMakeVisible (clickBox);
-        clickBox.addItem ("No click", 1);
-        clickBox.addItem ("Click through the song", 2);
-        clickBox.setTooltip ("A metronome through the whole track at the song's tempo, on the same output as the count-in. "
-                             "With no files, Play is a plain metronome.");
+        clickBox.addItem (tr ("No click"), 1);
+        clickBox.addItem (tr ("Click through the song"), 2);
+        clickBox.setTooltip (tr ("A metronome through the whole track at the song's tempo, on the same output as the count-in. "
+                             "With no files, Play is a plain metronome."));
         clickBox.onChange = [this] { applyCountIn(); };
         addAndMakeVisible (barBox);
-        for (int b = 2; b <= 7; ++b) barBox.addItem (String (b) + " beats per bar", b);
-        barBox.setTooltip ("The click is accented on beat 1 of every bar");
+        for (int b = 2; b <= 7; ++b) barBox.addItem (tr ("{count} beats per bar", { { "count", String (b) } }), b);
+        barBox.setTooltip (tr ("The click is accented on beat 1 of every bar"));
         barBox.onChange = [this] { applyCountIn(); };
         addAndMakeVisible (startLabel);
         startLabel.setColour (Label::textColourId, textDim);
         addAndMakeVisible (startText);
         startText.setEditable (true);
         startText.setJustificationType (Justification::centredRight);
-        startText.setTooltip ("Where Play from the top begins (minutes:seconds). Blank: at the first sound, skipping silence at the head of the files. "
-                              "Set it past a lead-in you do not want to hear, such as a count-in recorded in the file; or right-click the timeline there.");
+        startText.setTooltip (tr ("Where Play from the top begins (minutes:seconds). Blank: at the first sound, skipping silence at the head of the files. "
+                              "Set it past a lead-in you do not want to hear, such as a count-in recorded in the file; or right-click the timeline there."));
         startText.onTextChange = [this]
         {
             engine.setSongStart (songIndex, startText.getText().trim().isEmpty() ? 0.0 : PartRow::parseTime (startText.getText()));
@@ -1533,7 +1527,7 @@ public:
         addAndMakeVisible (countInOutLabel);
         countInOutLabel.setColour (Label::textColourId, textDim);
         addAndMakeVisible (countInOutBox);
-        countInOutBox.setTooltip ("Which output hears the count-in and the click (your in-ears)");
+        countInOutBox.setTooltip (tr ("Which output hears the count-in and the click (your in-ears)"));
         countInOutBox.onChange = [this] { applyCountIn(); };
 
         for (auto* h : { &partsHeader, &trackHeader })
@@ -1563,24 +1557,24 @@ public:
             later();
         };
         addAndMakeVisible (pcPicks);
-        pcPicks.addItemList ({ "Program changes pick a sound", "Program changes pick the part", "Program changes pick the song" }, 1);
-        pcPicks.setTooltip ("What a program change picks, in every song, from any input -- a keyboard's patch buttons, a MIDI foot controller. "
+        pcPicks.addItemList ({ tr ("Program changes pick a sound"), tr ("Program changes pick the part"), tr ("Program changes pick the song") }, 1);
+        pcPicks.setTooltip (tr ("What a program change picks, in every song, from any input -- a keyboard's patch buttons, a MIDI foot controller. "
                             "A sound: the sound of that number, 000-127, on that input, as a synth does. The part: this song's parts, 1 the "
                             "first, on every input -- the same buttons work in every song. The song: the song in the set list, 1 the first. "
-                            "The same choice is under Options > Inputs.");
+                            "The same choice is under Options > Inputs."));
         pcPicks.setSelectedItemIndex ((int) engine.getSetup().programChangesPick, dontSendNotification);
         pcPicks.onChange = [this] { engine.setProgramChangesPick ((Setup::PcPicks) pcPicks.getSelectedItemIndex()); tell(); };
         addAndMakeVisible (jumpLabel);
         jumpLabel.setColour (Label::textColourId, textDim);
         jumpLabel.setJustificationType (Justification::centredRight);
         addAndMakeVisible (jumpBox);
-        jumpBox.addItem ("at the end of the part", 1);
-        jumpBox.addItem ("on the next bar", 2);
-        jumpBox.addItem ("on the next beat", 3);
-        jumpBox.setTooltip ("While the backing track plays, when Next part, Go, a part tapped on the tablet or a program change takes effect. "
+        jumpBox.addItem (tr ("at the end of the part"), 1);
+        jumpBox.addItem (tr ("on the next bar"), 2);
+        jumpBox.addItem (tr ("on the next beat"), 3);
+        jumpBox.setTooltip (tr ("While the backing track plays, when Next part, Go, a part tapped on the tablet or a program change takes effect. "
                             "At the end of the part: the band finishes the part it is in, and a vamp plays out its pass (Next part lets it go). "
                             "On the next bar or beat: straight away, on the song's own beat (its tempo and First beat below), vamp or not. "
-                            "The track always moves on into the next part by itself at the end of each part.");
+                            "The track always moves on into the next part by itself at the end of each part."));
         jumpBox.onChange = [this]
         {
             const int id = jumpBox.getSelectedId();
@@ -1591,8 +1585,8 @@ public:
         noTrack.setColour (Label::textColourId, textDim);
         noTrack.setFont (FontOptions (12.0f));
         noTrack.setJustificationType (Justification::topLeft);
-        noTrack.setText ("None: this song is played by hand. Add audio or MIDI files, or turn on the click, and its parts get a timeline "
-                         "and play in time with the track.", dontSendNotification);
+        noTrack.setText (tr ("None: this song is played by hand. Add audio or MIDI files, or turn on the click, and its parts get a timeline "
+                         "and play in time with the track."), dontSendNotification);
 
         timeline = std::make_unique<TrackTimeline> (engine, songIndex);
         addAndMakeVisible (*timeline);
@@ -1606,14 +1600,14 @@ public:
         timelineHint.setMinimumHorizontalScale (0.8f);
 
         addAndMakeVisible (playBtn);
-        playBtn.setTooltip ("Play the backing track from the green cue (click the timeline to move it). Space does the same.");
+        playBtn.setTooltip (tr ("Play the backing track from the green cue (click the timeline to move it). Space does the same."));
         playBtn.onClick = [this] { timeline->togglePlay(); };
         addAndMakeVisible (zoomOutBtn);
         addAndMakeVisible (zoomInBtn);
         addAndMakeVisible (fitBtn);
-        zoomOutBtn.setTooltip ("Zoom out (or Ctrl+wheel on the timeline)");
-        zoomInBtn.setTooltip ("Zoom in (or Ctrl+wheel on the timeline)");
-        fitBtn.setTooltip ("Show the whole song");
+        zoomOutBtn.setTooltip (tr ("Zoom out (or Ctrl+wheel on the timeline)"));
+        zoomInBtn.setTooltip (tr ("Zoom in (or Ctrl+wheel on the timeline)"));
+        fitBtn.setTooltip (tr ("Show the whole song"));
         zoomOutBtn.onClick = [this] { timeline->zoomBy (1.0f / 1.5f); };
         zoomInBtn.onClick = [this] { timeline->zoomBy (1.5f); };
         fitBtn.onClick = [this] { timeline->zoomToFit(); };
@@ -1622,10 +1616,10 @@ public:
         hint.setColour (Label::textColourId, textDim);
         hint.setFont (FontOptions (12.0f));
         hint.setJustificationType (Justification::topLeft);
-        hint.setText ("Audio files play on an output; put a click or cue file on your in-ear output. "
+        hint.setText (tr ("Audio files play on an output; put a click or cue file on your in-ear output. "
                       "A MIDI file plays parts: click a part's sound to choose what plays it. "
                       "Play (songs panel, tablet or footswitch) starts everything together, after the count-in; "
-                      "the click is a metronome through the song for the in-ears.", dontSendNotification);
+                      "the click is a metronome through the song for the in-ears."), dontSendNotification);
 
         rebuild();
         startTimerHz (5);
@@ -1700,18 +1694,18 @@ public:
         jumpBox.setSelectedId (sg.jumpAt == SongDef::JumpAt::nextBar ? 2 : sg.jumpAt == SongDef::JumpAt::nextBeat ? 3 : 1, dontSendNotification);
         if (timeline != nullptr && ! byHand) timeline->refresh();
         partsIntro.setText (byHand
-            ? String ("A part is a stretch of the song -- intro, verse, chorus, solo -- and what every keyboard plays in it: its sound, each instrument "
+            ? String (tr ("A part is a stretch of the song -- intro, verse, chorus, solo -- and what every keyboard plays in it: its sound, each instrument "
                       "on or off and at its level, plus anything under Actions. Set the keyboards up for the first part and press + Add part; "
-                      "set them for the next and add another. Next part (songs panel, footswitch, tablet) steps through them; Go jumps to one, and Learn gives it a key, pad or pedal that does.")
-            : String ("The track plays from part to part by itself, each starting where its flag is on the timeline: double-click the timeline to start "
+                      "set them for the next and add another. Next part (songs panel, footswitch, tablet) steps through them; Go jumps to one, and Learn gives it a key, pad or pedal that does."))
+            : String (tr ("The track plays from part to part by itself, each starting where its flag is on the timeline: double-click the timeline to start "
                       "one, or press + Add part while it plays. Next part and Go jump, landing as \"A part asked for starts\" says below. "
-                      "A vamp part repeats until Next part. Capture makes a part what every keyboard plays now."),
+                      "A vamp part repeats until Next part. Capture makes a part what every keyboard plays now.")),
             dontSendNotification);
-        noParts.setText (byHand ? "No parts yet: the whole song is one. Set every keyboard for the first part, then press + Add part."
-                                : "No parts yet: the whole song is one. Double-click the timeline where the next part starts.",
+        noParts.setText (byHand ? tr ("No parts yet: the whole song is one. Set every keyboard for the first part, then press + Add part.")
+                                : tr ("No parts yet: the whole song is one. Double-click the timeline where the next part starts."),
                          dontSendNotification);
-        addPartBtn.setTooltip (byHand ? "A new part at the end: what every keyboard plays right now -- its sound, each instrument on or off and at its level"
-                                      : "A new part where the track is playing now, or at the green cue while it is stopped");
+        addPartBtn.setTooltip (byHand ? tr ("A new part at the end: what every keyboard plays right now -- its sound, each instrument on or off and at its level")
+                                      : tr ("A new part where the track is playing now, or at the green cue while it is stopped"));
         partRows.clear();
         current = currentPart();
         for (int i = 0; i < (int) sg.markers.size(); ++i)
@@ -1838,7 +1832,7 @@ private:
         {
             addAndMakeVisible (name);
             addChildComponent (partsCap);
-            partsCap.setText ("Each part of the file: what plays it, its level (0 dB = as the file has it), and M to mute it", dontSendNotification);
+            partsCap.setText (tr ("Each part of the file: what plays it, its level (0 dB = as the file has it), and M to mute it"), dontSendNotification);
             partsCap.setFont (FontOptions (11.0f));
             partsCap.setColour (Label::textColourId, textDim);
             name.setText (d.displayName(), dontSendNotification);
@@ -1852,7 +1846,7 @@ private:
                    and each part plays on an instrument. The parts are listed
                    here with what plays them; the notes have a window of their own. */
                 addAndMakeVisible (notes);
-                notes.setTooltip ("The notes: a piano roll to move, add and delete them, and change velocities");
+                notes.setTooltip (tr ("The notes: a piano roll to move, add and delete them, and change velocities"));
                 notes.onClick = [this] { owner.showChannelRoutes (index); };
                 String err;
                 if (doc.load (owner.engine.getChartsFolder().getChildFile (d.file), err))
@@ -1862,20 +1856,20 @@ private:
                 {
                     addAndMakeVisible (empty);
                     empty.setColour (Label::textColourId, err.isNotEmpty() ? Colours::orange : textDim);
-                    empty.setText (err.isNotEmpty() ? err : String ("No notes in this file"), dontSendNotification);
+                    empty.setText (err.isNotEmpty() ? err : String (tr ("No notes in this file")), dontSendNotification);
                 }
                 else if (const auto why = GmSynth::unavailableReason (owner.engine.getGmSoundfont()); why.isNotEmpty())
                 {
                     addAndMakeVisible (empty);
                     empty.setColour (Label::textColourId, Colours::orange);
-                    empty.setText ("No General MIDI sounds: " + why + ". Give each part one of your own instruments.", dontSendNotification);
+                    empty.setText (tr ("No General MIDI sounds: {reason}. Give each part one of your own instruments.", { { "reason", why } }), dontSendNotification);
                 }
                 refreshParts();
             }
             else
             {
                 addAndMakeVisible (output);
-                output.setTooltip ("Which output this file plays on");
+                output.setTooltip (tr ("Which output this file plays on"));
                 owner.fillOutputs (output, d.output);
                 output.onChange = [this] { def.output = output.getSelectedId() - 1; owner.engine.setSongStem (owner.songIndex, index, def); };
 
@@ -1883,20 +1877,20 @@ private:
                 gain.setRange (-60.0, 12.0, 0.5);
                 gain.setScrollWheelEnabled (false);
                 gain.setSliderStyle (Slider::LinearBar);
-                gain.setTextValueSuffix (" dB");
+                gain.setTextValueSuffix (tr (" dB"));
                 gain.setDoubleClickReturnValue (true, 0.0);
-                gain.setTooltip ("This file's level. Double-click for 0 dB");
+                gain.setTooltip (tr ("This file's level. Double-click for 0 dB"));
                 gain.setValue (d.gainDb, dontSendNotification);
                 gain.onValueChange = [this] { def.gainDb = (float) gain.getValue(); owner.engine.setSongStem (owner.songIndex, index, def); };
             }
             addAndMakeVisible (followsKey);
             followsKey.setToggleState (d.followsKey, dontSendNotification);
-            followsKey.setTooltip (String ("With \"Shift the files too\" ticked, this file moves with the song's transpose. ")
-                                   + (d.isMidi() ? "Channel 10, the drums, never moves. Untick it for drums on another channel, or a part already in the key you want."
-                                                 : "Untick it for a drum loop, a sound effect, or a part already in the key you want: it plays as it is."));
+            followsKey.setTooltip (String (tr ("With \"Shift the files too\" ticked, this file moves with the song's transpose. "))
+                                   + (d.isMidi() ? tr ("Channel 10, the drums, never moves. Untick it for drums on another channel, or a part already in the key you want.")
+                                                 : tr ("Untick it for a drum loop, a sound effect, or a part already in the key you want: it plays as it is.")));
             followsKey.onClick = [this] { def.followsKey = followsKey.getToggleState(); owner.engine.setSongStem (owner.songIndex, index, def); };
             addAndMakeVisible (remove);
-            remove.setTooltip ("Take this file off the song. It stays in the setup's folder.");
+            remove.setTooltip (tr ("Take this file off the song. It stays in the setup's folder."));
             remove.onClick = [this] { owner.engine.removeSongStem (owner.songIndex, index); MessageManager::callAsync ([o = SafePointer<TracksComponent> (&owner)] { if (o != nullptr) o->rebuild(); }); };
         }
 
@@ -1955,19 +1949,19 @@ private:
             auto p = std::make_unique<Part>();
             p->channel = ch;
             const auto partName = doc.partName (ch);
-            p->label.setText ("Ch " + String (ch) + "   " + (partName.isNotEmpty() ? partName : (ch == 10 ? String ("Drums") : String (GmSynth::programName (doc.firstProgram (ch))))), dontSendNotification);
+            p->label.setText (tr ("Ch {channel}   {input}", { { "channel", String (ch) }, { "input", (partName.isNotEmpty() ? partName : (ch == 10 ? String (tr ("Drums")) : String (GmSynth::programName (doc.firstProgram (ch))))) } }), dontSendNotification);
             p->label.setFont (FontOptions (13.0f));
-            p->plays.setTooltip ("What plays this part");
+            p->plays.setTooltip (tr ("What plays this part"));
             p->plays.onClick = [this, ch] { choosePlays (ch); };
             p->level.setSliderStyle (Slider::LinearBar);
             p->level.setRange (-60.0, 12.0, 0.5);
             p->level.setScrollWheelEnabled (false);
-            p->level.setTextValueSuffix (" dB");
-            p->level.setTooltip ("This part's level. 0 dB is as the file has it; double-click to go back there");
+            p->level.setTextValueSuffix (tr (" dB"));
+            p->level.setTooltip (tr ("This part's level. 0 dB is as the file has it; double-click to go back there"));
             p->level.onValueChange = [this, ch] { setLevel (ch, (float) partFor (ch)->level.getValue()); };
             p->mute.setClickingTogglesState (true);
             p->mute.setColour (TextButton::buttonOnColourId, Colours::orangered);
-            p->mute.setTooltip ("Mute this part");
+            p->mute.setTooltip (tr ("Mute this part"));
             p->mute.onClick = [this, ch] { setMuted (ch, partFor (ch)->mute.getToggleState()); };
             p->open.onClick = [this, ch] { openPart (ch); };
             for (auto* c : std::initializer_list<Component*> { &p->label, &p->plays, &p->level, &p->mute })
@@ -2013,8 +2007,8 @@ private:
                 p->mute.setEnabled (sd != nullptr);
                 // A plugin has a window to open; a MIDI device has a patch to send.
                 p->open.setVisible (sd != nullptr && (sd->isPlugin() || sd->isExternal()));
-                if (sd != nullptr && sd->isPlugin()) { p->open.setButtonText (loading ? "Loading" : "Window"); p->open.setEnabled (! loading); }
-                if (sd != nullptr && sd->isExternal()) { p->open.setButtonText ("Patch recall..."); p->open.setEnabled (true); }
+                if (sd != nullptr && sd->isPlugin()) { p->open.setButtonText (loading ? tr ("Loading") : tr ("Window")); p->open.setEnabled (! loading); }
+                if (sd != nullptr && sd->isExternal()) { p->open.setButtonText (tr ("Patch recall...")); p->open.setEnabled (true); }
                 if (sd == nullptr) { p->mute.setToggleState (false, dontSendNotification); continue; }
                 if (sd->isGm())
                 {
@@ -2094,13 +2088,13 @@ private:
             PopupMenu m;
             const bool gmNow = cur != nullptr && cur->isGm();
             const int gmChoice = gmNow ? cur->gmChannels[(size_t) ch - 1].program : -2;
-            m.addItem (2, (ch == 10 ? gmKitName (fileProgram) : String (GmSynth::programName (fileProgram))) + "   (what the file asks for, General MIDI)",
+            m.addItem (2, tr ("{sound}   (what the file asks for, General MIDI)", { { "sound", (ch == 10 ? gmKitName (fileProgram) : String (GmSynth::programName (fileProgram))) } }),
                        GmSynth::isAvailable(), gmChoice == -1);
             {
                 PopupMenu gm;
                 if (ch == 10) { addGmKitsToMenu (gm, 1000, gmChoice); gm.addSeparator(); }
                 addGmInstrumentsToMenu (gm, 200000, gmChoice);      // above every other id here
-                m.addSubMenu (ch == 10 ? "Another General MIDI kit or instrument" : "Another General MIDI instrument", gm, GmSynth::isAvailable(), nullptr, gmChoice >= 0);
+                m.addSubMenu (ch == 10 ? tr ("Another General MIDI kit or instrument") : tr ("Another General MIDI instrument"), gm, GmSynth::isAvailable(), nullptr, gmChoice >= 0);
             }
             m.addSeparator();
             /* Each keyboard's programs, as its program pages have them
@@ -2119,20 +2113,20 @@ private:
                     const auto& pd = in.programs[(size_t) k];
                     if (pd.isEmpty() && pd.name.isEmpty()) continue;
                     if (pd.group.isNotEmpty() && pd.group != group) { programs.addSectionHeader (pd.group); group = pd.group; }
-                    programs.addItem (10000 + i * 128 + k, String (k).paddedLeft ('0', 3) + "  " + (pd.name.isNotEmpty() ? pd.name : String ("(unnamed)")),
+                    programs.addItem (10000 + i * 128 + k, String (k).paddedLeft ('0', 3) + "  " + (pd.name.isNotEmpty() ? pd.name : String (tr ("(unnamed)"))),
                                       true, keysNow && cur->targetInput == i && cur->targetProgram == k);
                     any = true;
                 }
-                if (! any) programs.addItem (9999, "No sounds yet: select that keyboard under INPUTS and name a sound in the Sounds list", false);
+                if (! any) programs.addItem (9999, tr ("No sounds yet: select that keyboard under INPUTS and name a sound in the Sounds list"), false);
                 programs.addSeparator();
-                programs.addItem (2000 + i, "Whatever " + in.name + " is playing", true, keysNow && cur->targetInput == i && cur->targetProgram < 0);
-                m.addSubMenu (in.name + "'s sounds", programs, true, nullptr, keysNow && cur->targetInput == i);
+                programs.addItem (2000 + i, tr ("Whatever {name} is playing", { { "name", in.name } }), true, keysNow && cur->targetInput == i && cur->targetProgram < 0);
+                m.addSubMenu (tr ("{name}'s sounds", { { "name", in.name } }), programs, true, nullptr, keysNow && cur->targetInput == i);
             }
             /* A microphone: the part makes no sound of its own, the Harmony or
                Vocoder on that input sings its notes. */
             for (int i = 0; i < (int) inputs.size(); ++i)
                 if (inputs[(size_t) i].isAudio())
-                    m.addItem (2000 + i, "The Harmony or Vocoder on " + inputs[(size_t) i].name + "   (the voice sings these notes)", true,
+                    m.addItem (2000 + i, tr ("The Harmony or Vocoder on {name}   (the voice sings these notes)", { { "name", inputs[(size_t) i].name } }), true,
                                keysNow && cur->targetInput == i);
             // A MIDI device straight from the port: a hardware synth or module, a lighting controller.
             Array<MidiDeviceInfo> ports;
@@ -2140,19 +2134,19 @@ private:
             {
                 PopupMenu devices;
                 for (int k = 0; k < ports.size(); ++k) devices.addItem (4000 + k, ports[k].name);
-                if (ports.isEmpty()) devices.addItem (3999, "No MIDI interface connected", false);
-                m.addSubMenu ("A MIDI device (hardware synth, lights)", devices);
+                if (ports.isEmpty()) devices.addItem (3999, tr ("No MIDI interface connected"), false);
+                m.addSubMenu (tr ("A MIDI device (hardware synth, lights)"), devices);
             }
             bool header = false;
             for (int sl = 0; sl < (int) prog.slots.size(); ++sl)
             {
                 const auto& sd = prog.slots[(size_t) sl];
                 if (sd.isGm() || sd.isInput()) continue;
-                if (! header) { m.addSectionHeader ("Already in this song"); header = true; }
+                if (! header) { m.addSectionHeader (tr ("Already in this song")); header = true; }
                 m.addItem (100 + sl, sd.displayName(), true, sl == current);
             }
             m.addSeparator();
-            m.addItem (1, "Nothing", true, cur == nullptr);
+            m.addItem (1, tr ("Nothing"), true, cur == nullptr);
 
             Component::SafePointer<Row> self (this);
             m.showMenuAsync (PopupMenu::Options().withTargetComponent (partFor (ch)->plays), [self, ch, t, p, ports] (int r)
@@ -2204,10 +2198,10 @@ private:
         MidiDoc doc;
         Label name, empty, partsCap;
         ComboBox output;
-        TextButton notes { "Edit notes..." };
+        TextButton notes { tr ("Edit notes...") };
         Slider gain;
         TextButton remove { "X" };
-        ToggleButton followsKey { "Moves with the key" };
+        ToggleButton followsKey { tr ("Moves with the key") };
         std::vector<std::unique_ptr<Part>> parts;
     };
 
@@ -2223,7 +2217,7 @@ private:
             addAndMakeVisible (name);
             name.setText (m.name, dontSendNotification);
             name.setEditable (true);
-            name.setTooltip ("Click to rename");
+            name.setTooltip (tr ("Click to rename"));
             name.setFont (FontOptions (14.0f, isNow ? Font::bold : Font::plain));
             name.onTextChange = [this] { owner.updateMarker (index, [this] (MarkerDef& d) { d.name = name.getText().trim(); }); };
 
@@ -2233,7 +2227,7 @@ private:
                 time.setText (formatTime (m.seconds), dontSendNotification);
                 time.setEditable (true);
                 time.setJustificationType (Justification::centredRight);
-                time.setTooltip ("Where the part starts in the track: seconds, or minutes:seconds. Or drag its flag on the timeline.");
+                time.setTooltip (tr ("Where the part starts in the track: seconds, or minutes:seconds. Or drag its flag on the timeline."));
                 time.onTextChange = [this]
                 {
                     const double secs = parseTime (time.getText());
@@ -2242,25 +2236,25 @@ private:
                 };
                 addAndMakeVisible (vamp);
                 vamp.setToggleState (m.vamp, dontSendNotification);
-                vamp.setTooltip ("Repeat this part until Next part (or the footswitch, or the tablet) lets it go on");
+                vamp.setTooltip (tr ("Repeat this part until Next part (or the footswitch, or the tablet) lets it go on"));
                 vamp.onClick = [this] { const bool v = vamp.getToggleState(); owner.updateMarker (index, [v] (MarkerDef& d) { d.vamp = v; }); };
             }
             else
             {
                 addAndMakeVisible (up);
-                up.setTooltip ("Move this part up");
+                up.setTooltip (tr ("Move this part up"));
                 up.setEnabled (index > 0);
                 up.onClick = [this] { owner.moveScene (index, index - 1); };
             }
             addAndMakeVisible (fade);
-            fade.addItem ("No fade", 1);
-            for (int i = 0; i < 5; ++i) fade.addItem ("Fade " + String (fadeTimes[i]) + " s", i + 2);
+            fade.addItem (tr ("No fade"), 1);
+            for (int i = 0; i < 5; ++i) fade.addItem (tr ("Fade {seconds} s", { { "seconds", String (fadeTimes[i]) } }), i + 2);
             {
                 int pick = 1;
                 for (int i = 0; i < 5; ++i) if (m.fadeSeconds >= fadeTimes[i] - 0.25) pick = i + 2;
                 fade.setSelectedId (pick, dontSendNotification);
             }
-            fade.setTooltip ("How long this part's instruments take to reach their levels: one the part switches on fades in, one it switches off fades out");
+            fade.setTooltip (tr ("How long this part's instruments take to reach their levels: one the part switches on fades in, one it switches off fades out"));
             fade.onChange = [this]
             {
                 const int id = fade.getSelectedId();
@@ -2268,20 +2262,20 @@ private:
                 owner.updateMarker (index, [secs] (MarkerDef& d) { d.fadeSeconds = secs; });
             };
             addAndMakeVisible (capture);
-            capture.setTooltip ("This part becomes what every keyboard plays right now: its sound, each instrument on or off and at its level. Its other actions stay.");
+            capture.setTooltip (tr ("This part becomes what every keyboard plays right now: its sound, each instrument on or off and at its level. Its other actions stay."));
             capture.onClick = [this] { owner.captureScene (index); };
             addAndMakeVisible (actions);
-            actions.setButtonText (m.actions.empty() ? "Actions..." : String ((int) m.actions.size()) + (m.actions.size() == 1 ? " action..." : " actions..."));
-            actions.setTooltip ("What happens on going to this part: each keyboard's sound and instruments, a backing-track part muted, an effect bypassed, a cue to the lights");
+            actions.setButtonText (m.actions.empty() ? tr ("Actions...") : String ((int) m.actions.size()) + (m.actions.size() == 1 ? tr (" action...") : tr (" actions...")));
+            actions.setTooltip (tr ("What happens on going to this part: each keyboard's sound and instruments, a backing-track part muted, an effect bypassed, a cue to the lights"));
             actions.onClick = [this] { owner.editActions (index); };
             addAndMakeVisible (learn);
             learn.onClick = [this] { owner.learnTrigger (index, learn); };
             refreshTrigger();
             addAndMakeVisible (go);
-            go.setTooltip (byHand ? "Go to this part now" : "Go here when the current part ends (while the track plays), or start Play here");
+            go.setTooltip (byHand ? tr ("Go to this part now") : tr ("Go here when the current part ends (while the track plays), or start Play here"));
             go.onClick = [this] { owner.goToMarker (index); };
             addAndMakeVisible (remove);
-            remove.setTooltip (byHand ? "Remove this part" : "Remove this part (the music is untouched)");
+            remove.setTooltip (byHand ? tr ("Remove this part") : tr ("Remove this part (the music is untouched)"));
             remove.onClick = [this] { owner.removeMarker (index); };
         }
         /** The Learn button: what goes to this part, or that it is waiting for a press. */
@@ -2291,13 +2285,13 @@ private:
             if (index >= (int) m.size()) return;
             const auto& t = m[(size_t) index].trigger;
             const bool waiting = owner.engine.isPartLearnArmed (owner.songIndex, index);
-            learn.setButtonText (waiting ? "Press it" : t.kind == MarkerDef::Trigger::Kind::none ? "Learn" : t.text());
+            learn.setButtonText (waiting ? tr ("Press it") : t.kind == MarkerDef::Trigger::Kind::none ? tr ("Learn") : t.text());
             learn.setColour (TextButton::buttonColourId, waiting ? amberDim : t.kind == MarkerDef::Trigger::Kind::none ? getLookAndFeel().findColour (TextButton::buttonColourId) : accentDim);
-            learn.setTooltip (waiting ? String ("Now press the key, pad, button or pedal that should go to this part. Click again to leave it as it was.")
+            learn.setTooltip (waiting ? String (tr ("Now press the key, pad, button or pedal that should go to this part. Click again to leave it as it was."))
                               : t.kind == MarkerDef::Trigger::Kind::none
-                                  ? String ("Go straight to this part from a keyboard: click, then press a key you do not play in this song, or a pad, button or pedal. "
-                                            "It does only that while this song is up (a key makes no sound), and is itself again in every other song.")
-                                  : owner.engine.describeTrigger (t) + " goes to this part while this song is up. Click to change or forget it.");
+                                  ? String (tr ("Go straight to this part from a keyboard: click, then press a key you do not play in this song, or a pad, button or pedal. "
+                                            "It does only that while this song is up (a key makes no sound), and is itself again in every other song."))
+                                  : tr ("{trigger} goes to this part while this song is up. Click to change or forget it.", { { "trigger", owner.engine.describeTrigger (t) } }));
         }
         static String formatTime (double s)       { return clockText (s, 1); }
         static double parseTime (const String& t) { return parseClock (t); }
@@ -2331,10 +2325,10 @@ private:
         int index;
         bool byHand, isCurrent;
         Label num, name, time;
-        ToggleButton vamp { "Vamp" };
+        ToggleButton vamp { tr ("Vamp") };
         ComboBox fade;
         static constexpr int fadeTimes[5] = { 1, 2, 4, 8, 16 };
-        TextButton learn, go { "Go" }, actions, remove { "X" }, capture { "Capture" }, up { "^" };
+        TextButton learn, go { tr ("Go") }, actions, remove { "X" }, capture { tr ("Capture") }, up { "^" };
     };
 
     void tell() { panel.refresh(); }
@@ -2376,8 +2370,8 @@ private:
         if (m[(size_t) index].trigger.kind == MarkerDef::Trigger::Kind::none) { engine.armPartLearn (songIndex, index); refreshTriggers(); return; }
         PopupMenu menu;
         menu.addSectionHeader (engine.describeTrigger (m[(size_t) index].trigger));
-        menu.addItem (1, "Learn another...");
-        menu.addItem (2, "Forget it");
+        menu.addItem (1, tr ("Learn another..."));
+        menu.addItem (2, tr ("Forget it"));
         menu.showMenuAsync (PopupMenu::Options().withTargetComponent (button), [self = SafePointer<TracksComponent> (this), index] (int r)
         {
             if (self == nullptr || r == 0) return;
@@ -2469,23 +2463,21 @@ private:
         if (songIndex < 0 || songIndex >= (int) songs.size()) return;
         const auto& sg = songs[(size_t) songIndex];
         const bool stretched = sg.trackBpm > 0.0 && sg.tempoBpm > 0.0 && std::abs (sg.trackBpm - sg.tempoBpm) > 0.005;
-        tempoText.setText (sg.tempoBpm > 0.0 ? String (sg.tempoBpm, 1) + " bpm, the song's own"
-                                                 + (stretched ? "  (files stretched " + String (roundToInt ((sg.tempoBpm / sg.trackBpm - 1.0) * 100.0)) + "%)" : String())
-                                             : String (engine.getTempoBpm(), 1) + " bpm now (the song sets none)", dontSendNotification);
+        tempoText.setText (sg.tempoBpm > 0.0 ? tr ("{tempo} bpm, the song's own{track}", { { "tempo", String (sg.tempoBpm, 1) }, { "track", (stretched ? tr ("  (files stretched {percent}%)", { { "percent", String (roundToInt ((sg.tempoBpm / sg.trackBpm - 1.0) * 100.0)) } }) : String()) } })
+                                             : tr ("{tempo} bpm now (the song sets none)", { { "tempo", String (engine.getTempoBpm(), 1) } }), dontSendNotification);
         tempoText.setColour (Label::textColourId, sg.tempoBpm > 0.0 ? Colours::white : textDim);
-        tempoText.setTooltip (stretched ? "The files were made at " + String (sg.trackBpm, 1) + " bpm and are stretched to play at the song's "
-                                          + String (sg.tempoBpm, 1) + ". Edit... on the song sets its tempo; Files at sets theirs."
-                                        : "The tempo the click, the count-in and the bar lines use. Edit... on the song sets it by hand.");
+        tempoText.setTooltip (stretched ? tr ("The files were made at {tempo} bpm and are stretched to play at the song's {songTempo}. Edit... on the song sets its tempo; Files at sets theirs.", { { "tempo", String (sg.trackBpm, 1) }, { "songTempo", String (sg.tempoBpm, 1) } })
+                                        : tr ("The tempo the click, the count-in and the bar lines use. Edit... on the song sets it by hand."));
         fileBpmText.setText (sg.trackBpm > 0.0 ? String (sg.trackBpm, 1) : String ("?"), dontSendNotification);
         fileBpmText.setColour (Label::textColourId, sg.trackBpm > 0.0 ? Colours::white : textDim);
         /* It moves the files by the song's own transpose, which is a number
            of semitones and nothing to do with what key the files are in:
            say the number, and say so when there is none to move them by. */
-        const auto steps = String (sg.transpose > 0 ? "+" : "") + String (sg.transpose) + (std::abs (sg.transpose) == 1 ? " semitone" : " semitones");
+        const auto steps = String (sg.transpose > 0 ? "+" : "") + String (sg.transpose) + (std::abs (sg.transpose) == 1 ? tr (" semitone") : tr (" semitones"));
         transposeTrackBtn.setToggleState (sg.transposeTrack, dontSendNotification);
         transposeTrackBtn.setEnabled (sg.transpose != 0 || sg.transposeTrack);
-        transposeTrackBtn.setButtonText (sg.transpose != 0 ? "Shift the files too, by the song's transpose (" + steps + ")"
-                                                           : "Shift the files too (the song is not transposed)");
+        transposeTrackBtn.setButtonText (sg.transpose != 0 ? tr ("Shift the files too, by the song's transpose ({steps})", { { "steps", steps } })
+                                                           : tr ("Shift the files too (the song is not transposed)"));
         const int m = (int) (sg.firstBeat / 60.0);
         firstBeatText.setText (String (m) + ":" + String (sg.firstBeat - m * 60.0, 2).paddedLeft ('0', 5), dontSendNotification);
         if (sg.startSeconds > 0.0)
@@ -2496,7 +2488,7 @@ private:
         }
         else
         {
-            startText.setText ("first sound", dontSendNotification);
+            startText.setText (tr ("first sound"), dontSendNotification);
             startText.setColour (Label::textColourId, textDim);
         }
         if (timeline != nullptr) timeline->repaint();
@@ -2550,12 +2542,12 @@ private:
         }
         if (best == File())
         {
-            tempoText.setText ("Add an audio file first; MIDI files bring their own tempo.", dontSendNotification);
+            tempoText.setText (tr ("Add an audio file first; MIDI files bring their own tempo."), dontSendNotification);
             return;
         }
         if (detectThread.joinable()) return;
         findTempoBtn.setEnabled (false);
-        tempoText.setText ("Listening to " + best.getFileName() + "...", dontSendNotification);
+        tempoText.setText (tr ("Listening to {fileName}...", { { "fileName", best.getFileName() } }), dontSendNotification);
         detectStop = std::make_shared<std::atomic<bool>> (false);
         SafePointer<TracksComponent> self (this);
         detectThread = std::thread ([self, best, bpb = sg.beatsPerBar, stop = detectStop]
@@ -2564,7 +2556,7 @@ private:
             fm.registerBasicFormats();
             std::unique_ptr<AudioFormatReader> reader (fm.createReaderFor (best));
             TempoEstimate est;
-            if (reader == nullptr) est.problem = best.getFileName() + " could not be read.";
+            if (reader == nullptr) est.problem = tr ("{fileName} could not be read.", { { "fileName", best.getFileName() } });
             else est = detectTempo (*reader, bpb, [stop] { return stop->load(); });
             MessageManager::callAsync ([self, est, name = best.getFileName()] { if (self != nullptr) self->tempoFound (est, name); });
         });
@@ -2578,15 +2570,12 @@ private:
         const double bpm = std::round (est.bpm * 100.0) / 100.0;     // two decimals: a tenth of a bpm drifts a beat over a long song
         const int m = (int) (est.firstBeat / 60.0);
         const String at = String (m) + ":" + String (est.firstBeat - m * 60.0, 2).paddedLeft ('0', 5);
-        const String how = est.confidence > 0.6 ? "a clear, steady beat" : est.confidence > 0.3 ? "a fair guess: check it against the click" : "a faint beat: check it against the click";
+        const String how = est.confidence > 0.6 ? tr ("a clear, steady beat") : est.confidence > 0.3 ? tr ("a fair guess: check it against the click") : tr ("a faint beat: check it against the click");
         refreshTempoRow();
         SafePointer<TracksComponent> self (this);
-        perf::confirm ("Tempo found",
-                       fileName + " is at " + String (bpm, 1) + " bpm (" + how + "), with the first beat of a bar at " + at + ".\n\n"
-                       "Use it for this song? Its tempo, click, count-in and the bar lines on the timeline will follow it. "
-                       "If the band counts it twice or half as fast, press x2 or /2 afterwards; if the accent lands on the "
-                       "wrong beat, move the first beat a beat with the buttons beside it.",
-                       "Use it", [self, bpm, fb = est.firstBeat]
+        perf::confirm (tr ("Tempo found"),
+                       tr ("{fileName} is at {bpm} bpm ({how}), with the first beat of a bar at {time}.\n\nUse it for this song? Its tempo, click, count-in and the bar lines on the timeline will follow it. If the band counts it twice or half as fast, press x2 or /2 afterwards; if the accent lands on the wrong beat, move the first beat a beat with the buttons beside it.", { { "fileName", fileName }, { "bpm", String (bpm, 1) }, { "how", how }, { "time", at } }),
+                       tr ("Use it"), [self, bpm, fb = est.firstBeat]
         {
             if (self == nullptr) return;
             self->engine.setSongTempoAndFiles (self->songIndex, bpm, bpm, fb);
@@ -2614,7 +2603,7 @@ private:
         else
             for (auto& row : rows) if (row->def.isMidi()) row->refreshParts();     // a plugin finished loading, a part was changed elsewhere
         refreshTriggers();
-        playBtn.setButtonText (timeline != nullptr && timeline->isPlaying() ? "Stop" : "Play");
+        playBtn.setButtonText (timeline != nullptr && timeline->isPlaying() ? tr ("Stop") : tr ("Play"));
         pcPicks.setSelectedItemIndex ((int) engine.getSetup().programChangesPick, dontSendNotification);     // Options may have switched it
     }
 
@@ -2624,26 +2613,26 @@ private:
     const int numbering = engine.getSongNumbering();      // as the songs were numbered when this opened
     std::vector<std::unique_ptr<Row>> rows;
     std::vector<std::unique_ptr<PartRow>> partRows;
-    Label partsHeader { {}, "PARTS" }, trackHeader { {}, "BACKING TRACK" }, partsIntro, noParts, noTrack;
+    Label partsHeader { {}, tr ("PARTS") }, trackHeader { {}, tr ("BACKING TRACK") }, partsIntro, noParts, noTrack;
     Viewport partsView;
     Component partsList;
-    TextButton addPartBtn { "+ Add part" };
+    TextButton addPartBtn { tr ("+ Add part") };
     ComboBox pcPicks;
-    Label jumpLabel { {}, "A part asked for starts" };
+    Label jumpLabel { {}, tr ("A part asked for starts") };
     ComboBox jumpBox;
     bool byHand = true;
     int current = -1;
     std::unique_ptr<TrackTimeline> timeline;
     Label timelineHint;
-    static constexpr const char* kTimelineHint = "Click the timeline to set where Play starts. Double-click to start a part there; drag a flag to move it; right-click it for more.";
-    TextButton playBtn { "Play" }, zoomOutBtn { "-" }, zoomInBtn { "+" }, fitBtn { "Fit" };
-    TextButton addBtn { "+ Add audio or MIDI..." };
-    Label countInLabel { {}, "Count-in" }, clickLabel { {}, "Click" }, countInOutLabel { {}, "Heard on" }, hint;
+    const String kTimelineHint = tr ("Click the timeline to set where Play starts. Double-click to start a part there; drag a flag to move it; right-click it for more.");
+    TextButton playBtn { tr ("Play") }, zoomOutBtn { "-" }, zoomInBtn { "+" }, fitBtn { tr ("Fit") };
+    TextButton addBtn { tr ("+ Add audio or MIDI...") };
+    Label countInLabel { {}, tr ("Count-in") }, clickLabel { {}, tr ("Click") }, countInOutLabel { {}, tr ("Heard on") }, hint;
     ComboBox countInBox, clickBox, barBox, countInOutBox;
-    Label tempoLabel { {}, "Tempo" }, tempoText, fileBpmLabel { {}, "Files at" }, fileBpmText, firstBeatLabel { {}, "First beat" }, firstBeatText,
-          startLabel { {}, "Starts at" }, startText;
-    ToggleButton transposeTrackBtn { "Shift the files too, by the song's transpose" };
-    TextButton findTempoBtn { "Find the tempo in the audio..." }, halfBtn { "/2" }, doubleBtn { "x2" }, beatBackBtn { "< beat" }, beatFwdBtn { "beat >" };
+    Label tempoLabel { {}, tr ("Tempo") }, tempoText, fileBpmLabel { {}, tr ("Files at") }, fileBpmText, firstBeatLabel { {}, tr ("First beat") }, firstBeatText,
+          startLabel { {}, tr ("Starts at") }, startText;
+    ToggleButton transposeTrackBtn { tr ("Shift the files too, by the song's transpose") };
+    TextButton findTempoBtn { tr ("Find the tempo in the audio...") }, halfBtn { "/2" }, doubleBtn { "x2" }, beatBackBtn { tr ("< beat") }, beatFwdBtn { tr ("beat >") };
     std::thread detectThread;
     std::shared_ptr<std::atomic<bool>> detectStop;
     std::unique_ptr<FileChooser> chooser;
@@ -2704,7 +2693,7 @@ void SongsPanel::showSongWindow (int songIndex)
                           ? Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea.getHeight() : 1000;
     const int wanted = jmax (songs[(size_t) songIndex].isPlayedByHand() ? 560 : 800, content->neededHeight());
     content->setSize (900, jmin (wanted, screenH - 60));
-    new TracksWindow ("Song: " + (songs[(size_t) songIndex].name.isNotEmpty() ? songs[(size_t) songIndex].name : String ("this song")), content);  // deletes itself when closed
+    new TracksWindow (tr ("Song: {name}", { { "name", (songs[(size_t) songIndex].name.isNotEmpty() ? songs[(size_t) songIndex].name : String (tr ("this song"))) } }), content);  // deletes itself when closed
 }
 
 } // namespace perf
