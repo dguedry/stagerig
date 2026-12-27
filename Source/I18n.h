@@ -101,6 +101,18 @@ namespace perf::i18n
         return t.replace ("{n}", juce::String (n));
     }
 
+    /** Names that are kept in files and compared in English, and shown through tr() ("Pianos & Keys"): as they are,
+        and marked, so i18n-check asks for their translations. */
+    template <typename... Names>
+    inline juce::StringArray trNames (const Names&... names) { return { juce::String (names)... }; }
+
+    /** Each of them in the language in use, in the same order. */
+    inline juce::StringArray trAll (juce::StringArray names)
+    {
+        for (auto& n : names) n = tr (n);
+        return names;
+    }
+
     /** In capitals, for a heading: JUCE's own leaves the accented letters small ("DéMARRAGE") in the locale StageRig runs in. */
     inline juce::String upper (const juce::String& s)
     {
@@ -136,3 +148,5 @@ namespace perf::i18n
 
 using perf::i18n::tr;
 using perf::i18n::trn;
+using perf::i18n::trNames;
+using perf::i18n::trAll;

@@ -1,4 +1,5 @@
 #include "SongFiles.h"
+#include "I18n.h"
 #include "Charts.h"
 #include "ClapPluginFormat.h"
 #include "SamplerPluginFormat.h"
@@ -141,7 +142,7 @@ bool SongFiles::take (Engine& engine, int songIndex, const File& settingsFolder,
 {
     out = {};
     const auto& setup = engine.getSetup();
-    if (songIndex < 0 || songIndex >= (int) setup.songs.size()) { error = "There is no such song"; return false; }
+    if (songIndex < 0 || songIndex >= (int) setup.songs.size()) { error = tr ("There is no such song"); return false; }
     out.song = setup.songs[(size_t) songIndex];
     auto& song = out.song;
 
@@ -183,7 +184,7 @@ bool SongFiles::take (Engine& engine, int songIndex, const File& settingsFolder,
             for (const auto& a : m.actions)
                 if (a.input == i && isOnProgram (a)) use (i, a.program);
     }
-    if (out.keyboards.empty()) { error = "This song sets no keyboard's sound, so there is nothing to play. Select it, choose its sounds, and press Capture first."; return false; }
+    if (out.keyboards.empty()) { error = tr ("This song sets no keyboard's sound, so there is nothing to play. Select it, choose its sounds, and press Capture first."); return false; }
 
     bool cues = false, triggers = false;
     for (auto& m : song.markers)
@@ -230,16 +231,16 @@ bool SongFiles::take (Engine& engine, int songIndex, const File& settingsFolder,
             }
             withoutPaths (p, instruments);
         }
-    if (sends) notes.add ("The setup's send effects stay with the setup: a sound that goes to one is drier in the file.");
-    if (others) notes.add ("An instrument that plays another keyboard's sounds is in the file, but plays nothing until it is pointed at a keyboard there.");
-    for (const auto& d : devices) notes.add ("It plays \"" + d + "\", a MIDI device: whoever opens it needs the same one.");
-    if (cues) notes.add ("Messages its parts send to MIDI devices are left out.");
-    if (triggers) notes.add ("The keys, buttons and pedals you gave its parts are left out: each player teaches their own.");
-    if (usesOthers) notes.add ("An audio input's sounds are left out: the file holds what the keyboards play.");
+    if (sends) notes.add (tr ("The setup's send effects stay with the setup: a sound that goes to one is drier in the file."));
+    if (others) notes.add (tr ("An instrument that plays another keyboard's sounds is in the file, but plays nothing until it is pointed at a keyboard there."));
+    for (const auto& d : devices) notes.add (tr ("It plays \"{device}\", a MIDI device: whoever opens it needs the same one.", { { "device", d } }));
+    if (cues) notes.add (tr ("Messages its parts send to MIDI devices are left out."));
+    if (triggers) notes.add (tr ("The keys, buttons and pedals you gave its parts are left out: each player teaches their own."));
+    if (usesOthers) notes.add (tr ("An audio input's sounds are left out: the file holds what the keyboards play."));
 
     if (! song.stems.empty())
     {
-        notes.add ("The backing track is left out: its recordings stay on this computer. The song's parts are in the file, stepped through by hand.");
+        notes.add (tr ("The backing track is left out: its recordings stay on this computer. The song's parts are in the file, stepped through by hand."));
         song.stems.clear();
         song.click = false;
         song.countInBeats = 0;
@@ -256,13 +257,13 @@ bool SongFiles::take (Engine& engine, int songIndex, const File& settingsFolder,
     for (const auto& c : song.charts)
     {
         const auto file = folder.getChildFile (c.file);
-        if (folder == File() || ! file.existsAsFile()) { notes.add ("The chart \"" + c.displayName() + "\" is not where it was, so it is left out."); continue; }
-        if (file.getSize() > maxChart || (int) have.size() >= maxCharts) { notes.add ("The chart \"" + c.displayName() + "\" is too large to send, so it is left out."); continue; }
-        if (safeChartName (c.file) != c.file) { notes.add ("The chart \"" + c.displayName() + "\" has a name that cannot be sent, so it is left out."); continue; }
+        if (folder == File() || ! file.existsAsFile()) { notes.add (tr ("The chart \"{chart}\" is not where it was, so it is left out.", { { "chart", c.displayName() } })); continue; }
+        if (file.getSize() > maxChart || (int) have.size() >= maxCharts) { notes.add (tr ("The chart \"{chart}\" is too large to send, so it is left out.", { { "chart", c.displayName() } })); continue; }
+        if (safeChartName (c.file) != c.file) { notes.add (tr ("The chart \"{chart}\" has a name that cannot be sent, so it is left out.", { { "chart", c.displayName() } })); continue; }
         if (have.count (c.file) == 0)
         {
             Song::ChartFile f { c.file, {} };
-            if (! file.loadFileAsData (f.data)) { notes.add ("The chart \"" + c.displayName() + "\" could not be read, so it is left out."); continue; }
+            if (! file.loadFileAsData (f.data)) { notes.add (tr ("The chart \"{chart}\" could not be read, so it is left out.", { { "chart", c.displayName() } })); continue; }
             out.charts.push_back (std::move (f));
             have.insert (c.file);
         }
@@ -301,7 +302,7 @@ bool SongFiles::write (const File& file, const Song& s, String& error)
     for (const auto& c : s.charts)
         zip.addEntry (std::make_unique<MemoryInputStream> (c.data, false), 6, "charts/" + c.name, Time::getCurrentTime());
 
-    if (! file.getParentDirectory().createDirectory()) { error = "Could not make the folder " + file.getParentDirectory().getFullPathName(); return false; }
+    if (! file.getParentDirectory().createDirectory()) { error = tr ("Could not make the folder {folder}", { { "folder", file.getParentDirectory().getFullPathName() } }); return false; }
     TemporaryFile temp (file);                   // whole, or not at all: a file already there is only replaced by a good one
     bool ok = false;
     {
@@ -312,7 +313,7 @@ bool SongFiles::write (const File& file, const Song& s, String& error)
     }
     if (! ok || ! temp.overwriteTargetFileWithTemporary())
     {
-        error = "Could not write " + file.getFullPathName() + " (is the disk full?)";
+        error = tr ("Could not write {file} (is the disk full?)", { { "file", file.getFullPathName() } });
         return false;
     }
     return true;
@@ -321,7 +322,7 @@ bool SongFiles::write (const File& file, const Song& s, String& error)
 bool SongFiles::read (const File& file, const File& settingsFolder, PluginHost& host, Song& out, StringArray& left, String& error, StringArray* standIns)
 {
     out = {};
-    const String notOne = file.getFileName() + " is not a StageRig song";
+    const String notOne = tr ("{file} is not a StageRig song", { { "file", file.getFileName() } });
     ZipFile zip (file);
     const int at = zip.getIndexOfFileName ("song.json");
     MemoryBlock text;
@@ -329,7 +330,7 @@ bool SongFiles::read (const File& file, const File& settingsFolder, PluginHost& 
     const auto v = JSON::parse (text.toString());
     const int made = (int) v.getProperty ("stagerigSong", 0);
     if (! v.isObject() || made < 1) { error = notOne; return false; }
-    if (made > 1) { error = file.getFileName() + " was made by a newer StageRig: update StageRig to open it"; return false; }
+    if (made > 1) { error = tr ("{file} was made by a newer StageRig: update StageRig to open it", { { "file", file.getFileName() } }); return false; }
 
     auto* keyboards = v.getProperty ("keyboards", var()).getArray();
     if (keyboards == nullptr || keyboards->isEmpty() || keyboards->size() > maxKeyboards || ! v.getProperty ("song", var()).isObject()) { error = notOne; return false; }
@@ -346,7 +347,7 @@ bool SongFiles::read (const File& file, const File& settingsFolder, PluginHost& 
         const auto& kv = keyboards->getReference (k);
         Keyboard kb;
         kb.name = kv.getProperty ("name", var()).toString();
-        if (kb.name.isEmpty()) kb.name = "Keyboard " + String (k + 1);
+        if (kb.name.isEmpty()) kb.name = tr ("Keyboard {n}", { { "n", String (k + 1) } });
         auto* sounds = kv.getProperty ("sounds", var()).getArray();
         kb.start = (int) kv.getProperty ("start", -1);
         if (kb.start < -1 || sounds == nullptr || kb.start >= jmin (sounds->size(), InputDef::numPrograms)) kb.start = -1;
@@ -406,7 +407,7 @@ bool SongFiles::read (const File& file, const File& settingsFolder, PluginHost& 
             const int entry = zip.getIndexOfFileName ("charts/" + name);
             if (entry < 0 || ! readEntry (zip, entry, maxChart, f.data))
             {
-                left.add ("The chart \"" + c.displayName() + "\" (it could not be read)");
+                left.add (tr ("The chart \"{chart}\" (it could not be read)", { { "chart", c.displayName() } }));
                 gone.insert (name);
                 continue;
             }
@@ -604,9 +605,9 @@ bool SongFiles::fit (const Song& s, const Fit& asked, Fitted& out, String& error
         const int keep = std::find (ks.begin(), ks.end(), f.keep) != ks.end() ? f.keep : ks.front();
         ks = { keep };
     }
-    if (on.empty()) { error = "Choose a keyboard to play the song on."; return false; }
+    if (on.empty()) { error = tr ("Choose a keyboard to play the song on."); return false; }
     for (const auto& [input, ks] : on)
-        if (ignoreUnused (input), f.share == Share::split && ks.size() > 2) { error = "A keyboard can be split between two of the song's, not " + String ((int) ks.size()) + "."; return false; }
+        if (ignoreUnused (input), f.share == Share::split && ks.size() > 2) { error = tr ("A keyboard can be split between two of the song's, not {n}.", { { "n", String ((int) ks.size()) } }); return false; }
 
     out.song = s.song;
     out.song.programs.clear();
@@ -622,7 +623,7 @@ bool SongFiles::fit (const Song& s, const Fit& asked, Fitted& out, String& error
         {
             ignoreUnused (input);
             if (ks.size() < 2) continue;
-            if (! order.empty()) { error = "Only one keyboard can take turns between the song's parts."; return false; }
+            if (! order.empty()) { error = tr ("Only one keyboard can take turns between the song's parts."); return false; }
             order = ks;
         }
         if (auto it = std::find (order.begin(), order.end(), s.main); it != order.end()) std::rotate (order.begin(), it, it + 1);
@@ -727,14 +728,14 @@ int SongFiles::place (Engine& engine, const Song& s, const Fitted& fitted, Strin
     for (size_t k = 0; k < fitted.keyboards.size(); ++k)
     {
         const int input = fitted.inputs[k];
-        if (input < 0 || input >= (int) setup.inputs.size()) { error = "That keyboard is not in the setup any more."; return -1; }
+        if (input < 0 || input >= (int) setup.inputs.size()) { error = tr ("That keyboard is not in the setup any more."); return -1; }
         const auto& in = setup.inputs[(size_t) input];
         std::vector<int> found;
         for (int p = 0; p < InputDef::numPrograms && found.size() < fitted.keyboards[k].sounds.size(); ++p)
             if (in.programs[(size_t) p].isEmpty() && in.programs[(size_t) p].name.isEmpty() && p != in.currentProgram) found.push_back (p);
         if (found.size() < fitted.keyboards[k].sounds.size())
         {
-            error = in.name + " has too few empty sounds left for this song: it needs " + String ((int) fitted.keyboards[k].sounds.size()) + ".";
+            error = tr ("{keyboard} has too few empty sounds left for this song: it needs {n}.", { { "keyboard", in.name }, { "n", String ((int) fitted.keyboards[k].sounds.size()) } });
             return -1;
         }
         numbers.push_back (std::move (found));
@@ -747,7 +748,7 @@ int SongFiles::place (Engine& engine, const Song& s, const Fitted& fitted, Strin
     const auto folder = engine.getChartsFolder();
     if (! s.charts.empty())
     {
-        if (folder == File() || ! folder.createDirectory()) { error = "Could not make the folder for the song's charts."; return -1; }
+        if (folder == File() || ! folder.createDirectory()) { error = tr ("Could not make the folder for the song's charts."); return -1; }
         std::vector<File> made;
         for (const auto& c : s.charts)
         {
@@ -762,7 +763,7 @@ int SongFiles::place (Engine& engine, const Song& s, const Fitted& fitted, Strin
                 if (! dest.replaceWithData (c.data.getData(), c.data.getSize()))
                 {
                     for (const auto& f : made) f.deleteFile();
-                    error = "Could not write the chart " + dest.getFullPathName() + " (is the disk full?)";
+                    error = tr ("Could not write the chart {file} (is the disk full?)", { { "file", dest.getFullPathName() } });
                     return -1;
                 }
                 made.push_back (dest);

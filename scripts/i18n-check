@@ -5,7 +5,7 @@
     scripts/i18n-check fr         the French file's missing strings, one per line, ready to paste and translate
     scripts/i18n-check --unmarked the strings that look like words for a player but are not marked yet, by file
 
-Marked strings are tr ("...") and trn (n, "...", "...") in the C++, and in the
+Marked strings are tr ("..."), trn (n, "...", "...") and trNames ("...", "...") in the C++, and in the
 tablet's page T("...") and elements with data-tr, data-trtitle or data-trph. Exits 1 when a language file
 has a line nothing uses, so a renamed string is noticed."""
 import glob, os, re, sys
@@ -52,8 +52,8 @@ def marked():
     for f, s in sources():
         rel = os.path.relpath(f, ROOT)
         # tr ("..."), possibly with places after; trn (n, "...", "...")
-        for m in re.finditer(r'(?<![\w.])(trn?)\s*(\()', s):
-            for text in call_strings(s, m.start(2), 1 if m.group(1) == "tr" else 3):
+        for m in re.finditer(r'(?<![\w.])(trNames|trn?)\s*(\()', s):
+            for text in call_strings(s, m.start(2), {"tr": 1, "trn": 3, "trNames": 999}[m.group(1)]):
                 found.setdefault(text, rel)
         # the tablet's page: T("...") and <x data-tr>...</x>
         for m in re.finditer(r'\bT(\()', s):

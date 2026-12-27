@@ -1,4 +1,5 @@
 #include "Library.h"
+#include "I18n.h"
 #include "OpenOutside.h"
 #include "ClapPluginFormat.h"
 #include "PluginId.h"
@@ -68,9 +69,44 @@ namespace
 
 String Library::errorText (int status, const String& response)
 {
-    if (const auto msg = str (JSON::parse (response), "error"); msg.isNotEmpty()) return msg;
-    if (status < 0) return "no answer from the library (are you online?)";
-    return "the library answered " + String (status);
+    // The library answers in English: what it says to a player is translated here, and anything else shown as it came
+    static const auto said = trNames ("Sign in first",
+                                  "Sign in again",
+                                  "Your sign-in has run out: sign in again",
+                                  "That sign-in has expired: sign in again",
+                                  "Could not reach Google to check the sign-in",
+                                  "Google did not sign this (try signing in again)",
+                                  "There is no such sound",
+                                  "There is no such song",
+                                  "There is no such chart",
+                                  "There is no such note",
+                                  "There is no such note to answer",
+                                  "The sound's file is missing",
+                                  "This is too big to share",
+                                  "This sound is too big to share (over 1 MB)",
+                                  "The song's charts are too big to share together (over 25 MB)",
+                                  "That chart's name cannot be used",
+                                  "That is not a kind of chart StageRig shows",
+                                  "This account cannot share",
+                                  "This account cannot write notes",
+                                  "Only whoever shared it can replace it",
+                                  "Only whoever shared it can remove it",
+                                  "Only whoever wrote it can remove it",
+                                  "Only whoever shared the sound can answer a note",
+                                  "That note has its answer already",
+                                  "Signing in by email is not set up on this library",
+                                  "Signing in by email is not available right now: sign in with Google, or try again later",
+                                  "That does not look like an email address",
+                                  "That address has been sent several codes already: use the newest one, or try again later",
+                                  "The library has sent all the sign-in mail it can today: use Google, or try again tomorrow",
+                                  "The sign-in mail could not be sent: check the address, or try again in a little while",
+                                  "That code has run out: ask for a new one",
+                                  "Too many wrong codes: ask for a new one",
+                                  "That is not the code in the mail: check it and try again",
+                                  "Something went wrong in the library");
+    if (const auto msg = str (JSON::parse (response), "error"); msg.isNotEmpty()) return said.contains (msg) ? tr (msg) : msg;
+    if (status < 0) return tr ("no answer from the library (are you online?)");
+    return tr ("the library answered {status}", { { "status", String (status) } });
 }
 
 //==============================================================================
@@ -145,7 +181,7 @@ var Library::shareBody (const Entry& e, const String& fileText, const String& ve
 
 StringArray Library::songKinds()
 {
-    return { "Pop", "Rock", "Soul and funk", "Blues", "Jazz", "Country and folk", "Gospel and worship", "Latin", "Electronic", "Classical", "Stage and screen", "Other" };
+    return trNames ("Pop", "Rock", "Soul and funk", "Blues", "Jazz", "Country and folk", "Gospel and worship", "Latin", "Electronic", "Classical", "Stage and screen", "Other");
 }
 
 //==============================================================================
@@ -310,7 +346,7 @@ Library::Entry Library::describe (const File& soundFile, Result& error)
     e.song = v.isObject() && (int) v.getProperty ("stagerigSong", 0) >= 1;
     if (! v.isObject() || (! e.effects && ! e.song && (int) v.getProperty ("stagerigSound", 0) < 1))
     {
-        error = Result::fail (soundFile.getFileName() + " is not a StageRig sound, set of effects or song");
+        error = Result::fail (tr ("{file} is not a StageRig sound, set of effects or song", { { "file", soundFile.getFileName() } }));
         return e;
     }
     error = Result::ok();
@@ -523,8 +559,8 @@ void Library::download (const Entry& e, const File& dest, Done done)
         }
         if (status != 200)
         {
-            const auto why = status == -2 ? "could not write " + dest.getFullPathName()
-                           : status == 404 ? String ("it is no longer in the library") : errorText (status, {});
+            const auto why = status == -2 ? tr ("could not write {file}", { { "file", dest.getFullPathName() } })
+                           : status == 404 ? tr ("it is no longer in the library") : errorText (status, {});
             onMessageThread ([done, why] { done (Result::fail (why)); });
             return;
         }
@@ -576,20 +612,20 @@ String Library::codeFromRequestLine (const String& requestLine, const String& ex
         else if (key == "state") gotState = value;
         else if (key == "error") error = value;
     }
-    if (requestLine.isEmpty()) return "the browser sent nothing back";
-    if (error.isNotEmpty()) return "Google said \"" + error + "\"";
-    if (code.isEmpty()) return "the browser's reply had no sign-in code";
-    if (gotState != expectedState) return "the browser's reply was not for this sign-in";
+    if (requestLine.isEmpty()) return tr ("the browser sent nothing back");
+    if (error.isNotEmpty()) return tr ("Google said \"{error}\"", { { "error", error } });
+    if (code.isEmpty()) return tr ("the browser's reply had no sign-in code");
+    if (gotState != expectedState) return tr ("the browser's reply was not for this sign-in");
     return {};
 }
 
 Result Library::googleSignInInBrowser (var& sessionRequest)
 {
     const auto& c = config();
-    if (c.oauthClientId.isEmpty()) return Result::fail ("Signing in is not set up in this StageRig");
+    if (c.oauthClientId.isEmpty()) return Result::fail (tr ("Signing in is not set up in this StageRig"));
 
     StreamingSocket listener;
-    if (! listener.createListener (0, "127.0.0.1")) return Result::fail ("Could not open a port on this computer for Google to answer on");
+    if (! listener.createListener (0, "127.0.0.1")) return Result::fail (tr ("Could not open a port on this computer for Google to answer on"));
     const auto redirect = "http://127.0.0.1:" + String (listener.getBoundPort());
 
     Random rnd;
@@ -611,7 +647,7 @@ Result Library::googleSignInInBrowser (var& sessionRequest)
     {
         if (listener.waitUntilReady (true, 250) == 1) { conn.reset (listener.waitForNextConnection()); if (conn != nullptr) break; }
     }
-    if (conn == nullptr) return Result::fail ("No answer from the browser: sign-in cancelled");
+    if (conn == nullptr) return Result::fail (tr ("No answer from the browser: sign-in cancelled"));
 
     // The browser's request line, which may arrive a moment after the connection does.
     char buf[8192] = {};
@@ -627,13 +663,14 @@ Result Library::googleSignInInBrowser (var& sessionRequest)
     String code, gotState;
     const auto why = codeFromRequestLine (requestLine, state, code, gotState);
     const bool ok = why.isEmpty();
-    const String page = "<!doctype html><meta charset=utf-8><title>StageRig</title><body style=\"font-family:system-ui;max-width:32em;margin:4em auto;text-align:center\">"
-                        + String (ok ? "<h2>Signed in</h2><p>You can close this tab and go back to StageRig.</p>"
-                                     : "<h2>Not signed in</h2><p>Google did not sign you in. Close this tab and try again in StageRig.</p>");
+    const String page = "<!doctype html><meta charset=utf-8><title>StageRig</title><body style=\"font-family:system-ui;max-width:32em;margin:4em auto;text-align:center\"><h2>"
+                      + (ok ? tr ("Signed in") : tr ("Not signed in")) + "</h2><p>"
+                      + (ok ? tr ("You can close this tab and go back to StageRig.")
+                            : tr ("Google did not sign you in. Close this tab and try again in StageRig.")) + "</p>";
     const auto reply = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: " + String (page.getNumBytesAsUTF8()) + "\r\nConnection: close\r\n\r\n" + page;
     conn->write (reply.toRawUTF8(), (int) reply.getNumBytesAsUTF8());
     conn->close();
-    if (! ok) return Result::fail ("Google did not sign you in: " + why);
+    if (! ok) return Result::fail (tr ("Google did not sign you in: {why}", { { "why", why } }));
 
     // The library trades the code for Google's tokens, with the client secret only it has.
     sessionRequest = obj ({ { "googleCode", code }, { "codeVerifier", verifier }, { "redirectUri", redirect } });
@@ -657,7 +694,7 @@ void Library::signIn (Done done)
             const auto v = JSON::parse (response);
             const auto session = str (v, "token"), uid = str (v, "uid"), name = str (v, "name");
             if (status != 200 || session.isEmpty() || uid.isEmpty())
-                r = Result::fail ("Google signed you in, but the library did not: " + errorText (status, response));
+                r = Result::fail (tr ("Google signed you in, but the library did not: {why}", { { "why", errorText (status, response) } }));
             else
                 onMessageThread ([this, session, uid, name] { remember (session, uid, name); });
         }
@@ -713,10 +750,10 @@ void Library::emailFinish (const String& requestId, const String& code, Done don
 // A share or a replacement: the file as the entry describes it, posted; the status and the answer.
 int Library::send (const File& file, const Entry& entry, const String& path, const String& method, String& response, String& why) const
 {
-    if (! isSignedIn()) { why = "Sign in first"; return -1; }
+    if (! isSignedIn()) { why = tr ("Sign in first"); return -1; }
     const auto content = textOf (file);
-    if (content.isEmpty()) { why = "Could not read " + file.getFullPathName(); return -1; }
-    if (content.getNumBytesAsUTF8() > (entry.song ? 4000000u : 1000000u)) { why = entry.song ? "This song's sounds are too big to share (over 4 MB): a plugin's settings must be enormous" : "This sound is too big to share (over 1 MB): a plugin's settings must be enormous"; return -1; }
+    if (content.isEmpty()) { why = tr ("Could not read {file}", { { "file", file.getFullPathName() } }); return -1; }
+    if (content.getNumBytesAsUTF8() > (entry.song ? 4000000u : 1000000u)) { why = entry.song ? tr ("This song's sounds are too big to share (over 4 MB): a plugin's settings must be enormous") : tr ("This sound is too big to share (over 1 MB): a plugin's settings must be enormous"); return -1; }
     const auto version = JUCEApplicationBase::getInstance() != nullptr ? JUCEApplicationBase::getInstance()->getApplicationVersion() : String ("test");
     return call (path, method, JSON::toString (shareBody (entry, fileTextFor (content, entry), version), true), response);
 }
@@ -730,7 +767,7 @@ String Library::sendCharts (const File& songFile, const Entry& entry, const Stri
         std::unique_ptr<InputStream> stream (in != nullptr ? zip.createStreamForEntry (*in) : nullptr);
         MemoryBlock bytes;
         if (stream != nullptr) stream->readIntoMemoryBlock (bytes);
-        if (bytes.isEmpty()) return "the chart \"" + c.displayName() + "\" could not be read";
+        if (bytes.isEmpty()) return tr ("the chart \"{chart}\" could not be read", { { "chart", c.displayName() } });
         // Its bytes are the request: a PDF does not go through a String
         const auto url = URL (config().base + "/sounds/" + id + "/charts").withParameter ("name", c.name).withParameter ("title", c.title).withPOSTData (bytes);
         int status = -1;
@@ -739,7 +776,7 @@ String Library::sendCharts (const File& songFile, const Entry& entry, const Stri
                               .withExtraHeaders ("Content-Type: application/octet-stream\r\nAuthorization: Bearer " + settings.getValue ("librarySession") + "\r\n")
                               .withConnectionTimeoutMs (60000).withStatusCode (&status).withNumRedirectsToFollow (0);
         if (auto answer = url.createInputStream (opts)) response = answer->readEntireStreamAsString();
-        if (status != 201) return "the chart \"" + c.displayName() + "\" did not go: " + errorText (status, response);
+        if (status != 201) return tr ("the chart \"{chart}\" did not go: {why}", { { "chart", c.displayName() }, { "why", errorText (status, response) } });
     }
     return {};
 }
@@ -774,7 +811,7 @@ void Library::replace (const File& file, Entry entry, Done done)
         if (status == 401) onMessageThread ([this] { remember ({}, {}, {}); });
         auto r = why.isNotEmpty() ? Result::fail (why) : status == 200 ? Result::ok() : Result::fail (errorText (status, response));
         if (r.wasOk() && entry.song)
-            if (why = sendCharts (file, entry, entry.id); why.isNotEmpty()) r = Result::fail ("the song is updated, but " + why + ". Update it again to send its charts.");
+            if (why = sendCharts (file, entry, entry.id); why.isNotEmpty()) r = Result::fail (tr ("the song is updated, but {why}. Update it again to send its charts.", { { "why", why } }));
         onMessageThread ([done, r] { done (r); });
     });
 }
@@ -785,7 +822,7 @@ void Library::remove (const String& id, Done done)
     {
         String response;
         const int status = call ("/sounds/" + id, "DELETE", {}, response);
-        const auto r = status == 200 ? Result::ok() : Result::fail (status == 401 ? String ("Sign in first") : errorText (status, response));
+        const auto r = status == 200 ? Result::ok() : Result::fail (status == 401 ? tr ("Sign in first") : errorText (status, response));
         onMessageThread ([done, r] { done (r); });
     });
 }
@@ -807,7 +844,7 @@ void Library::report (const String& id, const String& reason, Done done)
     {
         String response;
         const int status = call ("/sounds/" + id + "/report", "POST", JSON::toString (obj ({ { "reason", reason.substring (0, 300) } }), true), response);
-        const auto r = status == 201 ? Result::ok() : Result::fail (status == 401 ? String ("Sign in first") : "Could not send the report: " + errorText (status, response));
+        const auto r = status == 201 ? Result::ok() : Result::fail (status == 401 ? tr ("Sign in first") : tr ("Could not send the report: {why}", { { "why", errorText (status, response) } }));
         onMessageThread ([done, r] { done (r); });
     });
 }
@@ -868,7 +905,7 @@ void Library::addNote (const String& soundId, const String& text, const String& 
         auto body = obj ({ { "text", text.substring (0, 500) } });
         if (answerTo.isNotEmpty()) body.getDynamicObject()->setProperty ("replyTo", answerTo);
         const int status = call ("/sounds/" + soundId + "/notes", "POST", JSON::toString (body, true), response);
-        const auto r = status == 201 ? Result::ok() : Result::fail (status == 401 ? String ("Sign in first") : errorText (status, response));
+        const auto r = status == 201 ? Result::ok() : Result::fail (status == 401 ? tr ("Sign in first") : errorText (status, response));
         onMessageThread ([done, r] { done (r); });
     });
 }
@@ -879,7 +916,7 @@ void Library::removeNote (const String& noteId, Done done)
     {
         String response;
         const int status = call ("/notes/" + noteId, "DELETE", {}, response);
-        const auto r = status == 200 ? Result::ok() : Result::fail (status == 401 ? String ("Sign in first") : errorText (status, response));
+        const auto r = status == 200 ? Result::ok() : Result::fail (status == 401 ? tr ("Sign in first") : errorText (status, response));
         onMessageThread ([done, r] { done (r); });
     });
 }
@@ -890,7 +927,7 @@ void Library::reportNote (const String& noteId, const String& reason, Done done)
     {
         String response;
         const int status = call ("/notes/" + noteId + "/report", "POST", JSON::toString (obj ({ { "reason", reason.substring (0, 300) } }), true), response);
-        const auto r = status == 201 ? Result::ok() : Result::fail (status == 401 ? String ("Sign in first") : "Could not send the report: " + errorText (status, response));
+        const auto r = status == 201 ? Result::ok() : Result::fail (status == 401 ? tr ("Sign in first") : tr ("Could not send the report: {why}", { { "why", errorText (status, response) } }));
         onMessageThread ([done, r] { done (r); });
     });
 }

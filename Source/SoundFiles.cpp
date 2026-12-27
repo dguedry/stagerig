@@ -1,4 +1,5 @@
 #include "SoundFiles.h"
+#include "I18n.h"
 #include "VoiceEffects.h"
 #include "ClapPluginFormat.h"
 #include "PluginId.h"
@@ -78,7 +79,7 @@ bool SoundFiles::findPlugin (PluginDescription& d, const File& settingsFolder, P
 {
     if (standIn != nullptr) standIn->clear();
     const auto wanted = d.name;
-    auto chosen = [&] (const PluginDescription& c) { if (standIn != nullptr) *standIn = c.name + " plays in place of " + wanted + ", as you chose"; d = c; return true; };
+    auto chosen = [&] (const PluginDescription& c) { if (standIn != nullptr) *standIn = tr ("{name} plays in place of {wanted}, as you chose", { { "name", c.name }, { "wanted", wanted } }); d = c; return true; };
     if (isSampler (d))
     {
         String s;
@@ -88,7 +89,7 @@ bool SoundFiles::findPlugin (PluginDescription& d, const File& settingsFolder, P
         if (rememberedStandIn (settingsFolder, d, remembered) && pluginExists (remembered, settingsFolder, host)) return chosen (remembered);
         if (f == File()) return false;
         d = SamplerPluginFormat::describe (f);
-        if (standIn != nullptr) *standIn = s + " plays in place of " + wanted;
+        if (standIn != nullptr) *standIn = tr ("{name} plays in place of {wanted}", { { "name", s }, { "wanted", wanted } });
         return true;
     }
     if (BuiltInEffectsFormat::isBuiltIn (d))
@@ -127,7 +128,8 @@ bool SoundFiles::findPlugin (PluginDescription& d, const File& settingsFolder, P
     if (at >= 0 && pluginExists (types[at], settingsFolder, host))
     {
         if (same < 0 && standIn != nullptr)
-            *standIn = wanted + " plays as " + types[at].pluginFormatName + ", not " + d.pluginFormatName + ": its sound is carried over when the plugin keeps it the same way in both";
+            *standIn = tr ("{name} plays as {format}, not {wantedFormat}: its sound is carried over when the plugin keeps it the same way in both",
+                           { { "name", wanted }, { "format", types[at].pluginFormatName }, { "wantedFormat", d.pluginFormatName } });
         d = types[at];
         return true;
     }
@@ -205,12 +207,12 @@ bool SoundFiles::write (const File& file, const ProgramDef& program, const Strin
     o->setProperty ("program", p.toVar());
     if (! here.createDirectory())
     {
-        error = "Could not make the folder " + here.getFullPathName();
+        error = tr ("Could not make the folder {folder}", { { "folder", here.getFullPathName() } });
         return false;
     }
     if (! file.replaceWithText (JSON::toString (var (o))))
     {
-        error = "Could not write " + file.getFullPathName() + " (is the disk full?)";
+        error = tr ("Could not write {file} (is the disk full?)", { { "file", file.getFullPathName() } });
         return false;
     }
     return true;
@@ -222,12 +224,12 @@ bool SoundFiles::read (const File& file, const File& settingsFolder, PluginHost&
     const auto v = JSON::parse (file.loadFileAsString());
     if (! v.isObject() || (int) v.getProperty ("stagerigSound", 0) < 1 || ! v.getProperty ("program", var()).isObject())
     {
-        error = file.getFileName() + " is not a StageRig sound";
+        error = tr ("{file} is not a StageRig sound", { { "file", file.getFileName() } });
         return false;
     }
     if ((int) v.getProperty ("stagerigSound", 0) > 1)
     {
-        error = file.getFileName() + " was made by a newer StageRig: update StageRig to open it";
+        error = tr ("{file} was made by a newer StageRig: update StageRig to open it", { { "file", file.getFileName() } });
         return false;
     }
 
@@ -278,7 +280,7 @@ void SoundFiles::resolveProgram (const var& asWritten, const File& here, const F
             else
             {
                 drops.push_back ({ address, i });
-                left.add (wanted + " (an effect; left out)");
+                left.add (tr ("{name} (an effect; left out)", { { "name", wanted } }));
                 if (missing != nullptr) missing->add (EffectDef::fromVar (e).plugin);
             }
         }
@@ -325,7 +327,7 @@ void SoundFiles::resolveProgram (const var& asWritten, const File& here, const F
             const auto fmt = e.plugin.pluginFormatName;
             if (! findPlugin (e.plugin, settingsFolder, host, &as, true))
             {
-                left.add (e.plugin.name + " (a MIDI effect; not installed)");
+                left.add (tr ("{name} (a MIDI effect; not installed)", { { "name", e.plugin.name } }));
                 if (missing != nullptr) missing->add (e.plugin);
                 continue;
             }
@@ -334,7 +336,7 @@ void SoundFiles::resolveProgram (const var& asWritten, const File& here, const F
         }
         if (! findPlugin (s.plugin, settingsFolder, host, &standIn, true))
         {
-            left.add (s.plugin.name + (isSampler (s.plugin) ? " (a sampled instrument that is not on this computer)" : " (not installed)"));
+            left.add (tr (isSampler (s.plugin) ? "{name} (a sampled instrument that is not on this computer)" : "{name} (not installed)", { { "name", s.plugin.name } }));
             if (missing != nullptr) missing->add (s.plugin);
         }
         else
@@ -359,8 +361,8 @@ String SoundFiles::engineOf (const std::vector<PluginDescription>& instruments)
         if (isSampler (d)) sampled = true;
         else names.addIfNotAlreadyThere (d.name.trim(), true);
     names.removeEmptyStrings();
-    if (sampled) names.add ("sampled");
-    if (names.size() > 3) { const int more = names.size() - 2; names.removeRange (2, more); names.add (String (more) + " more"); }
+    if (sampled) names.add (tr ("sampled"));
+    if (names.size() > 3) { const int more = names.size() - 2; names.removeRange (2, more); names.add (tr ("{n} more", { { "n", String (more) } })); }
     return names.joinIntoString (" + ");
 }
 
@@ -461,7 +463,7 @@ Array<SoundFiles::Info> SoundFiles::installed (const File& settingsFolder, Plugi
 //==============================================================================
 const StringArray& EffectChains::kinds()
 {
-    static const StringArray k { "EQ and tone", "Dynamics", "Reverb and delay", "Chorus and movement", "Guitar and bass", "Vocal", "Other" };
+    static const auto k = trNames ("EQ and tone", "Dynamics", "Reverb and delay", "Chorus and movement", "Guitar and bass", "Vocal", "Other");
     return k;
 }
 
@@ -500,7 +502,7 @@ bool EffectChains::write (const File& file, const String& name, const String& ki
         if (e.kind == EffectDef::Kind::plugin) p.effects.push_back (e);
     if (p.effects.empty())
     {
-        error = "There are no effects here to keep";
+        error = tr ("There are no effects here to keep");
         return false;
     }
     // an effect's place among the plugin effects kept, or -1
@@ -540,12 +542,12 @@ bool EffectChains::write (const File& file, const String& name, const String& ki
     if (! p.panel.empty()) o->setProperty ("panel", asProgram.getProperty ("panel", var()));
     if (! file.getParentDirectory().createDirectory())
     {
-        error = "Could not make the folder " + file.getParentDirectory().getFullPathName();
+        error = tr ("Could not make the folder {folder}", { { "folder", file.getParentDirectory().getFullPathName() } });
         return false;
     }
     if (! file.replaceWithText (JSON::toString (var (o))))
     {
-        error = "Could not write " + file.getFullPathName() + " (is the disk full?)";
+        error = tr ("Could not write {file} (is the disk full?)", { { "file", file.getFullPathName() } });
         return false;
     }
     return true;
@@ -558,12 +560,12 @@ bool EffectChains::read (const File& file, const File& settingsFolder, PluginHos
     const auto v = JSON::parse (file.loadFileAsString());
     if (! v.isObject() || (int) v.getProperty ("stagerigEffects", 0) < 1 || ! v.getProperty ("effects", var()).isArray())
     {
-        error = file.getFileName() + " is not a set of StageRig effects";
+        error = tr ("{file} is not a set of StageRig effects", { { "file", file.getFileName() } });
         return false;
     }
     if ((int) v.getProperty ("stagerigEffects", 0) > 1)
     {
-        error = file.getFileName() + " was made by a newer StageRig: update StageRig to open it";
+        error = tr ("{file} was made by a newer StageRig: update StageRig to open it", { { "file", file.getFileName() } });
         return false;
     }
     auto* asProgram = new DynamicObject();
@@ -589,8 +591,8 @@ bool EffectChains::read (const File& file, const File& settingsFolder, PluginHos
     }
     if (effects.empty())
     {
-        error = left.isEmpty() ? file.getFileName() + " has no effects in it"
-                               : "None of the plugins " + name + " uses are on this computer: " + left.joinIntoString (", ");
+        error = left.isEmpty() ? tr ("{file} has no effects in it", { { "file", file.getFileName() } })
+                               : tr ("None of the plugins {name} uses are on this computer: {missing}", { { "name", name }, { "missing", left.joinIntoString (", ") } });
         return false;
     }
     return true;

@@ -1084,7 +1084,7 @@ static PopupMenu sampledInstrumentsMenu (const Array<SfzSynth::Instrument>& all,
             for (const auto& o : all) twin = twin || (o.family == in.family && o.library != in.library);
             sub.addItem (idBase + i, in.family + (twin ? "  (" + in.library + ")" : String()));
         }
-        if (sub.getNumItems() > 0) m.addSubMenu (category, sub);
+        if (sub.getNumItems() > 0) m.addSubMenu (tr (category), sub);
     }
     return m;
 }
@@ -1955,7 +1955,7 @@ private:
                     if (ready[i].kind == kind)
                         sub.addItem (readyBase + i, ready[i].needs.isEmpty() ? ready[i].name : tr ("{name}  (needs {joinIntoString})", { { "name", ready[i].name }, { "joinIntoString", ready[i].needs.joinIntoString (", ") } }),
                                      ready[i].needs.isEmpty());
-                if (sub.getNumItems() > 0) readyMenu.addSubMenu (kind, sub);
+                if (sub.getNumItems() > 0) readyMenu.addSubMenu (tr (kind), sub);
             }
             if (ready.isEmpty()) readyMenu.addItem (-1, tr ("None yet: set some effects up, then Keep these effects... below"), false);
             bool any = false;
@@ -3795,7 +3795,7 @@ private:
                     if (kindMenu.getNumItems() > 0) kindMenu.addSeparator();
                     kindMenu.addSubMenu (tr ("General MIDI  ({gmHere})", { { "gmHere", String ((int) gmHere.size()) } }), gmMenu);
                 }
-                ready.addSubMenu (k + "  (" + String (count) + ")", kindMenu);
+                ready.addSubMenu (tr (k) + "  (" + String (count) + ")", kindMenu);
             }
             if (sounds.isEmpty()) ready.addItem (-1, tr ("None yet: install the stagerig-sounds package  (see Free sampled instruments in the manual)"), false);
             ready.addSeparator();
@@ -8787,7 +8787,7 @@ void MainComponent::sampleLibraryChosen (const File& dir, const String& how)
                 ++perKind[f.category];
             }
         for (const auto& k : SfzSynth::categories())
-            if (perKind.count (k) != 0) kinds.add ("    " + k + "  (" + String (perKind[k]) + ")");
+            if (perKind.count (k) != 0) kinds.add ("    " + tr (k) + "  (" + String (perKind[k]) + ")");
         if (families.isEmpty())
         {
             SfzSynth::removeLibrary (settingsFolder, dir);
@@ -9601,7 +9601,7 @@ void MainComponent::keepEffects (int address, int program, int slot)
                                         { { "names", names.joinIntoString (", ") } }),
                                MessageBoxIconType::NoIcon);
     w->addTextEditor ("name", names.size() == 1 ? names[0] : String (tr ("My effects")), tr ("Name"));
-    w->addComboBox ("kind", EffectChains::kinds(), tr ("Kind"));
+    w->addComboBox ("kind", trAll (EffectChains::kinds()), tr ("Kind"));
     if (auto* box = w->getComboBoxComponent ("kind")) box->setSelectedItemIndex (jmax (0, EffectChains::kinds().indexOf (EffectChains::kindOf (now))), dontSendNotification);
     perf::theme::focusTypingBox (*w);
     w->addButton (tr ("Keep"), 1, KeyPress (KeyPress::returnKey));

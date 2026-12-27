@@ -1,5 +1,6 @@
 #include "SfzSynth.h"
 #include "DecentSampler.h"
+#include "I18n.h"
 
 #include <filesystem>
 #include <sfizz.hpp>
@@ -77,8 +78,8 @@ namespace
 
 StringArray SfzSynth::categories()
 {
-    return { "Pianos & Keys", "Organs", "Guitars", "Bass", "Strings", "Woodwinds", "Brass", "Mallets & Bells",
-             "Drums & Percussion", "Synths", "Voices", "Other" };
+    return trNames ("Pianos & Keys", "Organs", "Guitars", "Bass", "Strings", "Woodwinds", "Brass", "Mallets & Bells",
+             "Drums & Percussion", "Synths", "Voices", "Other");
 }
 
 String SfzSynth::categoryOf (const String& name)
