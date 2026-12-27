@@ -1,4 +1,5 @@
 #include "RemotePlugin.h"
+#include "I18n.h"
 #include "ExecutablePath.h"
 #include "Ipc/ProcWork.h"
 #include <spawn.h>
@@ -155,8 +156,15 @@ std::vector<std::string> RemotePlugin::buildHelperEnvironment (std::vector<char*
 
 String RemotePlugin::getLastError() const
 {
+    /* Written down in English, here and by the plugin's own process, which
+       knows nothing of the language chosen; in the player's as it is read. */
+    static const auto known = trNames ("connection to plugin host lost", "plugin host process ended", "plugin host stopped responding",
+                                       "plugin gave only invalid sound (not a number)", "plugin stopped processing audio",
+                                       "could not create plugin", "plugin threw an unknown exception", "the plugin refused to initialise",
+                                       "the plugin could not load it", "the plugin cannot be given its presets", "not a CLAP plugin",
+                                       "That file has no CLAP plugin factory.", "That bundle holds no plugins.", "The plugin could not be created.");
     const std::lock_guard<std::mutex> l (errorMutex);
-    return lastError;
+    return known.contains (lastError) ? tr (lastError) : lastError;
 }
 
 //==============================================================================
@@ -165,7 +173,7 @@ bool RemotePlugin::spawn (String& error)
     const auto exe = findHostExecutable();
     if (exe == File())
     {
-        error = "stagerig-plugin-host executable not found (set STAGERIG_PLUGIN_HOST)";
+        error = tr ("stagerig-plugin-host executable not found (set STAGERIG_PLUGIN_HOST)");
         return false;
     }
 
@@ -186,7 +194,7 @@ bool RemotePlugin::spawn (String& error)
     ignoreUnused (swept);
     shmName = "/stagerig-" + String ((int) ::getpid()) + "-" + String (shmCounter++) + "-" + String::toHexString (Random::getSystemRandom().nextInt64());
     shm = ipc::createSharedBlock (shmName);
-    if (shm == nullptr) { error = "could not create shared memory " + shmName; return false; }
+    if (shm == nullptr) { error = tr ("could not create shared memory {name}", { { "name", shmName } }); return false; }
 
     /* Close-on-exec from birth, not after the fact. Programs load on several
        threads at once, so another spawn can happen between this socketpair
@@ -233,7 +241,7 @@ bool RemotePlugin::spawn (String& error)
     {
         ::close (fds[0]);
         pid = -1;
-        error = "could not start " + exe.getFullPathName() + ": " + String (strerror (rc));
+        error = tr ("could not start {program}: {why}", { { "program", exe.getFullPathName() }, { "why", String (strerror (rc)) } });
         return false;
     }
 
@@ -274,7 +282,7 @@ bool RemotePlugin::load (const PluginDescription& desc, double sampleRate, int b
     if (! request (ipc::Msg::load, out.getMemoryBlock(), kLoadTimeoutMs))
     {
         error = getLastError();
-        if (error.isEmpty()) error = "plugin host did not respond";
+        if (error.isEmpty()) error = tr ("plugin host did not respond");
         return false;
     }
 
@@ -611,7 +619,7 @@ bool RemotePlugin::request (ipc::Msg type, const MemoryBlock& payload, int timeo
             return false;
         }
         const std::lock_guard<std::mutex> l (errorMutex);
-        lastError = "plugin host did not respond within " + String (timeoutMs / 1000) + " s";
+        lastError = tr ("plugin host did not respond within {seconds} s", { { "seconds", String (timeoutMs / 1000) } });
         return false;
     }
 

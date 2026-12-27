@@ -1548,7 +1548,7 @@ private:
             removeBtn.setBounds (r.removeFromRight (28)); r.removeFromRight (4);
             downBtn.setBounds (r.removeFromRight (26));
             upBtn.setBounds (r.removeFromRight (26));     r.removeFromRight (4);
-            guiBtn.setBounds (r.removeFromRight (64));    r.removeFromRight (4);
+            guiBtn.setBounds (r.removeFromRight (i18n::current() == "en" ? 64 : jmin (92, roomFor (guiBtn, 64, r.getHeight())))); r.removeFromRight (4);
             if (sideBtn.isVisible()) { sideBtn.setBounds (r.removeFromRight (jmin (90, jmax (50, r.getWidth() / 3)))); r.removeFromRight (4); }
             name.setBounds (r);
         }
@@ -1609,8 +1609,8 @@ private:
         if (def.kind == EffectDef::Kind::arpeggio)
         {
             PopupMenu rate, mode, oct, gate;
-            for (int i = 0; i < MidiFx::numArpRates(); ++i) rate.addItem (100 + i, MidiFx::arpRates[i], true, def.arpRate == i);
-            for (int i = 0; i < MidiFx::numArpModes(); ++i) mode.addItem (200 + i, MidiFx::arpModes[i], true, def.arpMode == i);
+            for (int i = 0; i < MidiFx::numArpRates(); ++i) rate.addItem (100 + i, tr (MidiFx::arpRates[i]), true, def.arpRate == i);
+            for (int i = 0; i < MidiFx::numArpModes(); ++i) mode.addItem (200 + i, tr (MidiFx::arpModes[i]), true, def.arpMode == i);
             for (int i = 1; i <= 4; ++i) oct.addItem (300 + i, trn (i, "{n} octave", "{n} octaves"), true, def.arpOctaves == i);
             for (int g : { 25, 50, 80, 100 }) gate.addItem (400 + g, String (g) + "%" + (g == 100 ? tr ("  (legato)") : g == 25 ? tr ("  (staccato)") : ""), true, def.arpGate == g);
             m.addSubMenu (tr ("Rate"), rate);
@@ -1621,7 +1621,7 @@ private:
         }
         else if (def.kind == EffectDef::Kind::chord)
         {
-            for (int i = 0; i < MidiFx::numChordTypes(); ++i) m.addItem (600 + i, MidiFx::chordTypes[i], true, def.chordType == i);
+            for (int i = 0; i < MidiFx::numChordTypes(); ++i) m.addItem (600 + i, tr (MidiFx::chordTypes[i]), true, def.chordType == i);
         }
         else if (def.kind == EffectDef::Kind::humanize)
         {
@@ -1684,7 +1684,7 @@ private:
             range.addItem (2500, tr ("Any note, as played"), true, def.voiceLow == 0 && def.voiceHigh == 127);
             const auto& horns = MidiFx::hornRanges();
             for (int i = 0; i < (int) horns.size(); ++i)
-                range.addItem (2501 + i, tr ("{name}  ({low} to {high})", { { "name", String (horns[(size_t) i].name) }, { "low", noteName (horns[(size_t) i].low) }, { "high", noteName (horns[(size_t) i].high) } }), true,
+                range.addItem (2501 + i, tr ("{name}  ({low} to {high})", { { "name", tr (horns[(size_t) i].name) }, { "low", noteName (horns[(size_t) i].low) }, { "high", noteName (horns[(size_t) i].high) } }), true,
                                def.voiceLow == horns[(size_t) i].low && def.voiceHigh == horns[(size_t) i].high);
             for (int n = 21; n <= 96; ++n) low.addItem (2600 + n, noteName (n), true, def.voiceLow == n, nullptr);
             for (int n = 33; n <= 108; ++n) high.addItem (2800 + n, noteName (n), true, def.voiceHigh == n, nullptr);
@@ -5681,7 +5681,7 @@ std::vector<SoundChoice> MainComponent::soundChoicesFor (int input, int program,
     {
         // The General MIDI player: its 128 instruments by family, the kits when it plays channel 10.
         const auto& def = slots[(size_t) slot];
-        all.push_back ({ SoundChoice::From::gm, "As the notes say", tr ("Program changes choose, as a MIDI file's do"), {}, -1, {} });
+        all.push_back ({ SoundChoice::From::gm, tr ("As the notes say"), tr ("Program changes choose, as a MIDI file's do"), {}, -1, {} });
         bool pitched = false;
         for (int c = 1; c <= 16; ++c) pitched = pitched || (c != 10 && def.hears (c));
         const File font = def.gmSoundfont.isNotEmpty() && File::isAbsolutePath (def.gmSoundfont) && File (def.gmSoundfont).existsAsFile() ? File (def.gmSoundfont) : File();

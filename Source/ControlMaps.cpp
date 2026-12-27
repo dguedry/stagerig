@@ -984,9 +984,9 @@ bool rawSoundFromState (const MemoryBlock& state, const String& format, MemoryBl
 Result convertPluginState (const MemoryBlock& state, const String& fromFormat, const MemoryBlock& current, MemoryBlock& out)
 {
     MemoryBlock raw;
-    if (! rawSoundFromState (state, fromFormat, raw)) return Result::fail ("its sound was saved by the " + fromFormat + " version in a form this one cannot read");
+    if (! rawSoundFromState (state, fromFormat, raw)) return Result::fail (tr ("its sound was saved by the {format} version in a form this one cannot read", { { "format", fromFormat } }));
     const auto r = rawSoundToState (static_cast<const uint8*> (raw.getData()), raw.getSize(), current, out);
-    return r.wasOk() ? r : Result::fail ("the " + fromFormat + " version keeps its sound in another form, so it was not carried over");
+    return r.wasOk() ? r : Result::fail (tr ("the {format} version keeps its sound in another form, so it was not carried over", { { "format", fromFormat } }));
 }
 
 Result nksStateFor (const File& f, const MemoryBlock& current, MemoryBlock& out)

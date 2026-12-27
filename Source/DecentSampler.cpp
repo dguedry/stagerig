@@ -1,4 +1,5 @@
 #include "DecentSampler.h"
+#include "I18n.h"
 
 #include <algorithm>
 #include <cmath>
@@ -180,13 +181,13 @@ String DecentSampler::toSfz (const File& preset, String& error)
     const auto xml = XmlDocument::parse (preset);
     if (xml == nullptr || ! xml->hasTagName ("DecentSampler"))
     {
-        error = preset.getFileName() + " could not be read as a Decent Sampler instrument";
+        error = tr ("{file} could not be read as a Decent Sampler instrument", { { "file", preset.getFileName() } });
         return {};
     }
     const auto* groups = xml->getChildByName ("groups");
     if (groups == nullptr)
     {
-        error = preset.getFileName() + " has no samples in it";
+        error = tr ("{file} has no samples in it", { { "file", preset.getFileName() } });
         return {};
     }
 
@@ -368,7 +369,7 @@ String DecentSampler::toSfz (const File& preset, String& error)
 
     if (regions == 0)
     {
-        error = preset.getFileName() + " has no samples StageRig can play";
+        error = tr ("{file} has no samples StageRig can play", { { "file", preset.getFileName() } });
         return {};
     }
     // Numbered by the controller, past the built-in curves (0-6).

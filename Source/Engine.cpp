@@ -1109,7 +1109,7 @@ namespace
             for (const auto& line : StringArray::fromLines (cardList()))
                 if (line.trim().startsWith (String (card) + " [") && line.contains (" - "))
                     return line.fromFirstOccurrenceOf (" - ", false, false).trim();
-            return "card " + String (card);
+            return tr ("card {n}", { { "n", String (card) } });
         }
 
         /** ALSA's words for why a card did not open, in a player's. */
@@ -1128,16 +1128,16 @@ namespace
                         if (dir.getFileName() != "card" + String (card)
                             && dir.getChildFile ("usbbus").loadFileAsString().upToFirstOccurrenceOf ("/", false, false).trim() == bus)
                             others.add (cardName (dir.getFileName().substring (4).getIntValue()));
-                const auto who = others.isEmpty() ? String ("another USB device") : others.joinIntoString (" and ");
-                return name + " has no room on its USB connection for its sound: " + who + " shares the same group of USB "
-                       "sockets and is using it. Plug " + name + " into a socket of another group (on many computers, the "
-                       "front sockets, or another row at the back), or switch " + who + " off. Then choose Reopen audio.";
+                const auto who = others.isEmpty() ? tr ("another USB device") : others.joinIntoString (" " + tr ("and") + " ");
+                return tr ("{name} has no room on its USB connection for its sound: {other} shares the same group of USB "
+                           "sockets and is using it. Plug {name} into a socket of another group (on many computers, the "
+                           "front sockets, or another row at the back), or switch {other} off. Then choose Reopen audio.", { { "name", name }, { "other", who } });
             }
             if (e.contains ("busy"))
-                return name + " is in use by another application. Close it, or choose Reopen audio.";
+                return tr ("{name} is in use by another application. Close it, or choose Reopen audio.", { { "name", name } });
             if (e.contains ("no such device") || e.contains ("no such file"))
-                return name + " is not there: switched off or unplugged. Switch it on: StageRig reconnects by itself.";
-            return name + " did not open (" + error + ").";
+                return tr ("{name} is not there: switched off or unplugged. Switch it on: StageRig reconnects by itself.", { { "name", name } });
+            return tr ("{name} did not open ({why}).", { { "name", name }, { "why", error } });
         }
 
         std::unique_ptr<AudioIODeviceType> alsa;
@@ -1285,9 +1285,12 @@ void Engine::DeviceManager::createAudioDeviceTypes (OwnedArray<AudioIODeviceType
      left out, so the output plays on; Audio... or Reopen audio tries it again.
    Nothing is done while Audio... is open: the choice is being made there. */
 /** Said in the status bar, and in the log with the time, for after the show. */
-void Engine::sayAudio (const String& text)
+void Engine::sayAudio (const String& english, std::initializer_list<std::pair<const char*, String>> places)
 {
-    std::fprintf (stderr, "[audio-watch %s] %s\n", Time::getCurrentTime().toString (false, true, true, true).toRawUTF8(), text.toRawUTF8());
+    auto logged = english;
+    for (const auto& [name, value] : places) logged = logged.replace ("{" + String (name) + "}", value);
+    std::fprintf (stderr, "[audio-watch %s] %s\n", Time::getCurrentTime().toString (false, true, true, true).toRawUTF8(), logged.toRawUTF8());
+    const auto text = tr (english, places);
     listeners.call ([text] (Listener& l) { l.statusMessage (text); });
 }
 
@@ -1325,8 +1328,7 @@ void Engine::watchAudioDevice()
                are made ready again at the running rate, as the device stands. */
             deviceManager.removeAudioCallback (this);
             deviceManager.addAudioCallback (this);
-            sayAudio ("Audio: the sound system changed to " + String (running / 1000.0, 1)
-                      + " kHz, so StageRig made its plugins ready for that rate.");
+            sayAudio ("Audio: the sound system changed to {rate} kHz, so StageRig made its plugins ready for that rate.", { { "rate", String (running / 1000.0, 1) } });
             return;
         }
     }
@@ -1369,7 +1371,7 @@ void Engine::watchAudioDevice()
             awayBackTicks = listed (awayInput, true) ? awayBackTicks + 1 : 0;
             if (awayBackTicks >= 2)
             {
-                sayAudio ("Audio: the input " + awayInput + " is back. StageRig is opening it again.");
+                sayAudio ("Audio: the input {input} is back. StageRig is opening it again.", { { "input", awayInput } });
                 awayInput = {};
                 awayBackTicks = 0;
             }
@@ -1386,7 +1388,7 @@ void Engine::watchAudioDevice()
     String missing;
     bool stalled = false;
     if (d == nullptr || ! d->isOpen() || ! d->isPlaying())
-        missing = outName.isNotEmpty() ? outName : String ("the sound system");
+        missing = outName.isNotEmpty() ? outName : tr ("the sound system");
     else if (type == "JACK" || type == "ALSA")
     {
         const int wantOut = jmin (bitsIn ("audioDeviceOutChans", 2), d->getOutputChannelNames().size());
@@ -1411,7 +1413,7 @@ void Engine::watchAudioDevice()
     {
         if (audioGone.isNotEmpty())
         {
-            sayAudio (audioGone + " is back: sound restored.");
+            sayAudio ("{device} is back: sound restored.", { { "device", audioGone } });
             // A restarted sound system has forgotten the buffer it was held at.
             if (type == "JACK" && settings.getBoolValue ("pipewireTakeover", true))
                 LowLatency::forceClock (settings.getIntValue ("pipewireQuantum", 128), 48000);
@@ -1442,7 +1444,7 @@ void Engine::watchAudioDevice()
         wantsInput = false;
         inputJustLeft = true;
         audioGone = missing;
-        sayAudio ("Audio: the input " + inName + " has gone, so StageRig plays on without it, and opens it again when it is back.");
+        sayAudio ("Audio: the input {input} has gone, so StageRig plays on without it, and opens it again when it is back.", { { "input", inName } });
     }
     else inputGoneTicks = 0;
     const bool present = outPresent && (! wantsInput || listed (inName, true));
@@ -1451,16 +1453,16 @@ void Engine::watchAudioDevice()
     {
         audioGone = missing;
         // Still there and silent is stopped; not there is gone, whichever way it was noticed.
-        sayAudio (stalled && present ? "Audio: " + missing + " stopped playing. StageRig is reopening it."
-                                     : "Audio: " + missing + " has gone. Switch it back on: StageRig reconnects by itself.");
+        sayAudio (stalled && present ? "Audio: {device} stopped playing. StageRig is reopening it."
+                                     : "Audio: {device} has gone. Switch it back on: StageRig reconnects by itself.", { { "device", missing } });
     }
    #if JUCE_LINUX
     if (soundSystemStuck.load())
     {
         if (! audioSaidStuck)
             sayAudio ("Audio: the computer's sound system has stopped answering. This happens when a USB audio "
-                      "device locks up: switch " + (outName.isNotEmpty() ? outName : String ("your audio interface"))
-                      + " off and on, or unplug it for a few seconds. StageRig carries on by itself.");
+                      "device locks up: switch {device} off and on, or unplug it for a few seconds. StageRig carries on by itself.",
+                      { { "device", outName.isNotEmpty() ? outName : tr ("your audio interface") } });
         audioSaidStuck = true;
         return;
     }
@@ -1478,8 +1480,8 @@ void Engine::watchAudioDevice()
     if (stalled && audioRetries >= 3 && wantsInput && inName != outName)
     {
         benchedInput = leaveOut = inName;
-        sayAudio ("Audio: the input " + inName + " keeps stopping the sound, so StageRig plays on without it. "
-                  "Reopen audio in Audio... tries it again.");
+        sayAudio ("Audio: the input {input} keeps stopping the sound, so StageRig plays on without it. "
+                  "Reopen audio in Audio... tries it again.", { { "input", inName } });
     }
 
    #if JUCE_LINUX
@@ -1509,8 +1511,8 @@ void Engine::watchAudioDevice()
        asking a USB keyboard's audio over and over is what locks it up, and
        switching it off and on is what clears it. */
     if (type == "ALSA" && audioRetries == 3 && audioWhyNot.isEmpty())
-        sayAudio ("Audio: " + missing + " is connected but will not play. Switch it off and on, or unplug it for a few seconds: "
-                  "StageRig keeps trying.");
+        sayAudio ("Audio: {device} is connected but will not play. Switch it off and on, or unplug it for a few seconds: "
+                  "StageRig keeps trying.", { { "device", missing } });
    #endif
 
     if (type != "JACK" && type != "ALSA")
@@ -1550,7 +1552,7 @@ void Engine::watchAudioDevice()
     if (const auto why = deviceManager.setAudioDeviceSetup (setup, true); why.isNotEmpty() && why != audioWhyNot)
     {
         audioWhyNot = why;
-        if (type == "ALSA") sayAudio ("Audio: " + why);
+        if (type == "ALSA") sayAudio ("Audio: {why}", { { "why", why } });
     }
     lastAudioWatch = Time::getMillisecondCounter();
 }
@@ -1933,31 +1935,32 @@ String Engine::openPluginWindow (int inputIndex, int program, int slot, int effe
 {
     followShared (inputIndex, program, slot, effect);
     auto* plugin = getPlugin (inputIndex, program, slot, effect);
-    if (plugin == nullptr || ! plugin->isAlive()) return "That plugin is not running. Use Reload to restart it.";
+    if (plugin == nullptr || ! plugin->isAlive()) return tr ("That plugin is not running. Use Reload to restart it.");
 
     String title = plugin->getName();
     if (isSharedAddress (inputIndex))
     {
         if (program >= 0 && program < (int) setup.shared.size())
-            title = "Shared: " + setup.shared[(size_t) program].name + (effect >= 0 ? " / effect " + String (effect + 1) + " / " + plugin->getName() : String());
+            title = tr ("Shared: {name}", { { "name", setup.shared[(size_t) program].name } })
+                  + (effect >= 0 ? " / " + tr ("effect {n}", { { "n", String (effect + 1) } }) + " / " + plugin->getName() : String());
     }
     else if (isOutputAddress (inputIndex))
     {
         const int o = outputFromAddress (inputIndex);
         if (o >= 0 && o < (int) setup.outputs.size())
-            title = "Output " + setup.outputs[(size_t) o].name + " / effect " + String (effect + 1) + " / " + plugin->getName();
+            title = tr ("Output {name}", { { "name", setup.outputs[(size_t) o].name } }) + " / " + tr ("effect {n}", { { "n", String (effect + 1) } }) + " / " + plugin->getName();
     }
     else if (isInputRackAddress (inputIndex))
     {
         const int i = inputFromRackAddress (inputIndex);
         if (validInput (i))
-            title = setup.inputs[(size_t) i].name + " / input effect " + String (effect + 1) + " / " + plugin->getName();
+            title = setup.inputs[(size_t) i].name + " / " + tr ("input effect {n}", { { "n", String (effect + 1) } }) + " / " + plugin->getName();
     }
     else if (isSendAddress (inputIndex))
     {
         const int k = sendFromAddress (inputIndex);
         if (k >= 0 && k < (int) setup.sends.size())
-            title = "Send " + setup.sends[(size_t) k].name + " / effect " + String (effect + 1) + " / " + plugin->getName();
+            title = tr ("Send {name}", { { "name", setup.sends[(size_t) k].name } }) + " / " + tr ("effect {n}", { { "n", String (effect + 1) } }) + " / " + plugin->getName();
     }
     else if (validInput (inputIndex) && program >= 0 && program < InputDef::numPrograms)
     {
@@ -1967,7 +1970,7 @@ String Engine::openPluginWindow (int inputIndex, int program, int slot, int effe
     }
     if (titleOut != nullptr) *titleOut = title;
     // Already open: asked again all the same, so a window lost behind the main one comes to the front.
-    return plugin->showEditor (title) ? String() : plugin->getName() + ": could not open its window (" + plugin->getLastError() + ")";
+    return plugin->showEditor (title) ? String() : tr ("{name}: could not open its window ({why})", { { "name", plugin->getName() }, { "why", plugin->getLastError() } });
 }
 
 //==============================================================================
@@ -2909,7 +2912,7 @@ void Engine::removeInput (int inputIndex)
             for (auto& sd : prog.slots)
                 if (sd.isInput())
                 {
-                    if (sd.targetInput == inputIndex)     { sd.targetInput = -1; sd.targetInputName = "(removed input)"; }
+                    if (sd.targetInput == inputIndex)     { sd.targetInput = -1; sd.targetInputName = tr ("(removed input)"); }
                     else if (sd.targetInput > inputIndex) --sd.targetInput;
                 }
     {
@@ -3373,7 +3376,7 @@ void Engine::watchUsbReconnects()
     }
     if (reconnected.isEmpty()) return;
     midiDevicesChanged (reconnected);
-    listeners.call ([n = names.joinIntoString (", ")] (Listener& l) { l.statusMessage (n + " reconnected."); });
+    listeners.call ([n = names.joinIntoString (", ")] (Listener& l) { l.statusMessage (tr ("{devices} reconnected.", { { "devices", n } })); });
    #endif
 }
 
@@ -3436,8 +3439,9 @@ void Engine::midiDevicesChanged (const StringArray& reconnected)
         else if (! has && had[(size_t) i]) gone.addIfNotAlreadyThere (def.midiDeviceName);
     }
     String msg;
-    if (! back.isEmpty()) msg << back.joinIntoString (", ") << (back.size() == 1 ? " is" : " are") << " connected. ";
-    if (! gone.isEmpty()) msg << gone.joinIntoString (", ") << (gone.size() == 1 ? " has" : " have") << " gone: plug it back in and it is picked up.";
+    if (! back.isEmpty()) msg << (back.size() == 1 ? tr ("{device} is connected.", { { "device", back[0] } }) : tr ("{devices} are connected.", { { "devices", back.joinIntoString (", ") } })) << " ";
+    if (! gone.isEmpty()) msg << (gone.size() == 1 ? tr ("{device} has gone: plug it back in and it is picked up.", { { "device", gone[0] } })
+                                                       : tr ("{devices} have gone: plug them back in and they are picked up.", { { "devices", gone.joinIntoString (", ") } }));
     if (msg.isNotEmpty()) listeners.call ([&msg] (Listener& l) { l.statusMessage (msg.trim()); });
 }
 
@@ -3699,7 +3703,7 @@ bool Engine::isProgramLoaded (int inputIndex, int program) const
 int Engine::addSong (const String& name)
 {
     SongDef s;
-    s.name = name.isNotEmpty() ? name : "Song " + String ((int) setup.songs.size() + 1);
+    s.name = name.isNotEmpty() ? name : tr ("Song {n}", { { "n", String ((int) setup.songs.size() + 1) } });
     s.programs.assign (setup.inputs.size(), -1);
     setup.songs.push_back (std::move (s));
     listeners.call ([] (Listener& l) { l.setupChanged(); });
@@ -3709,7 +3713,7 @@ int Engine::addSong (const String& name)
 int Engine::addSong (const SongDef& song)
 {
     setup.songs.push_back (song);
-    if (setup.songs.back().name.isEmpty()) setup.songs.back().name = "Song " + String ((int) setup.songs.size());
+    if (setup.songs.back().name.isEmpty()) setup.songs.back().name = tr ("Song {n}", { { "n", String ((int) setup.songs.size()) } });
     setup.songs.back().programs.resize (setup.inputs.size(), -1);
     listeners.call ([] (Listener& l) { l.setupChanged(); });
     return (int) setup.songs.size() - 1;
@@ -4218,7 +4222,7 @@ int Engine::addScene (int songIndex, const String& name)
     if (songIndex < 0 || songIndex >= (int) setup.songs.size()) return -1;
     auto& s = setup.songs[(size_t) songIndex];
     MarkerDef m;
-    m.name = name.isNotEmpty() ? name : "Part " + String ((int) s.markers.size() + 1);
+    m.name = name.isNotEmpty() ? name : tr ("Part {n}", { { "n", String ((int) s.markers.size() + 1) } });
     s.markers.push_back (m);
     const int index = (int) s.markers.size() - 1;
     captureScene (songIndex, index);
@@ -5055,7 +5059,7 @@ void Engine::startTrack()
     if (player == nullptr || ! hasTrack()) return;
     if (player->isRunning()) return;
     if (! player->isReady())
-        listeners.call ([] (Listener& l) { l.statusMessage ("Backing track still loading -- it starts as soon as it is ready."); });
+        listeners.call ([] (Listener& l) { l.statusMessage (tr ("Backing track still loading -- it starts as soon as it is ready.")); });
     restorePartMutes();         // from the top: the parts as the sound has them, until a section says otherwise
 
     int beats = 0, output = 0;
@@ -5136,7 +5140,7 @@ void Engine::resetPluginPositions()
 int Engine::addSet (const String& name)
 {
     SetDef s;
-    s.name = name.isNotEmpty() ? name : "Set list " + String ((int) setup.sets.size() + 1);
+    s.name = name.isNotEmpty() ? name : tr ("Set list {n}", { { "n", String ((int) setup.sets.size() + 1) } });
     setup.sets.push_back (std::move (s));
     listeners.call ([] (Listener& l) { l.setupChanged(); });
     return (int) setup.sets.size() - 1;
@@ -5227,7 +5231,7 @@ int Engine::duplicateSet (int setIndex, const String& name)
 {
     if (setIndex < 0 || setIndex >= (int) setup.sets.size()) return -1;
     SetDef copy = setup.sets[(size_t) setIndex];
-    copy.name = name.isNotEmpty() ? name : copy.name + " copy";
+    copy.name = name.isNotEmpty() ? name : tr ("{name} copy", { { "name", copy.name } });
     setup.sets.push_back (std::move (copy));
     listeners.call ([] (Listener& l) { l.setupChanged(); });
     return (int) setup.sets.size() - 1;
@@ -5681,8 +5685,8 @@ void Engine::queueGmLoad (SlotRuntime& slot)
     {
         job.soundfont = GmSynth::findSoundfont (getGmSoundfont());
         if (slot.gmSoundfont != File() && job.soundfont != File())
-            listeners.call ([&] (Listener& l) { l.statusMessage ("Soundfont " + slot.gmSoundfont.getFileName() + " is not on this computer: playing "
-                                                                 + job.soundfont.getFileName() + " instead"); });
+            listeners.call ([&] (Listener& l) { l.statusMessage (tr ("Soundfont {file} is not on this computer: playing {other} instead",
+                                                                      { { "file", slot.gmSoundfont.getFileName() }, { "other", job.soundfont.getFileName() } })); });
     }
     {
         std::lock_guard<std::mutex> l (loaderMutex);
@@ -5756,7 +5760,7 @@ void Engine::loaderThreadFunc()
         if (! result.plugin->load (job.desc, job.sampleRate, job.blockSize, result.error))
         {
             if (const auto missing = PluginHost::brokenBridgeTarget (job.desc.fileOrIdentifier); missing.isNotEmpty())
-                result.error << "  (its yabridge link points to a missing file: " << missing << " -- reinstall the plugin, then run yabridgectl sync and rescan)";
+                result.error << "  " << tr ("(its yabridge link points to a missing file: {file} -- reinstall the plugin, then run yabridgectl sync and rescan)", { { "file", missing } });
             {
                 std::lock_guard<std::mutex> l (loaderMutex);
                 loadsInProgress.erase (std::remove (loadsInProgress.begin(), loadsInProgress.end(), result.plugin.get()), loadsInProgress.end());
@@ -5772,14 +5776,14 @@ void Engine::loaderThreadFunc()
                each version keeps its own default sound instead, and says so. */
             MemoryBlock now, converted;
             const auto r = result.plugin->getState (now, 10000) ? convertPluginState (job.state, job.stateFormat, now, converted)
-                                                               : Result::fail ("it did not say what it is playing");
+                                                               : Result::fail (tr ("it did not say what it is playing"));
             if (r.failed()) result.error = job.desc.name + ": " + r.getErrorMessage();
-            else if (! result.plugin->setState (converted)) result.error = job.desc.name + ": could not restore its saved state (" + result.plugin->getLastError() + ")";
+            else if (! result.plugin->setState (converted)) result.error = tr ("{name}: could not restore its saved state ({why})", { { "name", job.desc.name }, { "why", result.plugin->getLastError() } });
             else result.convertedState = std::move (converted);
         }
         else if (job.state.getSize() > 0 && ! result.plugin->setState (job.state))
         {
-            result.error = job.desc.name + ": could not restore its saved state (" + result.plugin->getLastError() + ")";
+            result.error = tr ("{name}: could not restore its saved state ({why})", { { "name", job.desc.name }, { "why", result.plugin->getLastError() } });
         }
 
         const bool ok = result.plugin != nullptr;
@@ -5814,7 +5818,7 @@ void Engine::attachLoaded (LoadResult& r)
         if (r.gm == nullptr)
         {
             node->loadError = r.error;
-            listeners.call ([&] (Listener& l) { l.statusMessage ("General MIDI player: " + r.error); });
+            listeners.call ([&] (Listener& l) { l.statusMessage (tr ("General MIDI player") + ": " + r.error); });
         }
         else
         {
@@ -5846,10 +5850,10 @@ void Engine::attachLoaded (LoadResult& r)
         {
             times.push_back (now);
             loadRetries.emplace_back (node->id, now + 4000);
-            listeners.call ([&] (Listener& l) { l.statusMessage ("The plugin did not start again (" + r.error + "). Trying once more..."); });
+            listeners.call ([&] (Listener& l) { l.statusMessage (tr ("The plugin did not start again ({why}). Trying once more...", { { "why", r.error } })); });
         }
         else
-            listeners.call ([&] (Listener& l) { l.statusMessage ("Failed to load plugin: " + r.error); });
+            listeners.call ([&] (Listener& l) { l.statusMessage (tr ("Failed to load plugin: {why}", { { "why", r.error } })); });
     }
     else
     {
@@ -6418,7 +6422,7 @@ bool Engine::addInputSlot (int inputIndex, int program, int targetInput, int tar
     sd.targetInputName = setup.inputs[(size_t) targetInput].name;
     sd.targetProgram = targetProgram;
     if (targetProgram >= 0) sd.targetProgramName = setup.inputs[(size_t) targetInput].programs[(size_t) targetProgram].name;
-    else if (setup.inputs[(size_t) targetInput].isAudio()) sd.targetProgramName = "Harmony and Vocoder";    // what hears notes there
+    else if (setup.inputs[(size_t) targetInput].isAudio()) sd.targetProgramName = tr ("Harmony and Vocoder");    // what hears notes there
     def.slots.push_back (sd);
     const int slotIndex = (int) def.slots.size() - 1;
     if (auto* rt = getLoaded (inputIndex, program))
@@ -7043,9 +7047,9 @@ RemotePlugin* Engine::getPlugin (int inputIndex, int program, int slot, int effe
 String Engine::setPluginSound (int inputIndex, int program, int slot, int effect, const File& nksFile, const String& soundName)
 {
     auto* p = getPlugin (inputIndex, program, slot, effect);
-    if (p == nullptr || ! p->isAlive()) return "The plugin is not running.";
+    if (p == nullptr || ! p->isAlive()) return tr ("The plugin is not running.");
     MemoryBlock now, state;
-    if (! p->getState (now, 10000)) return "The plugin did not answer.";
+    if (! p->getState (now, 10000)) return tr ("The plugin did not answer.");
     if (const auto r = nksStateFor (nksFile, now, state); r.failed()) return r.getErrorMessage();
     if (const auto wrong = setPluginState (inputIndex, program, slot, effect, state, soundName); wrong.isNotEmpty()) return wrong;
     // The file is remembered: its knob pages are this sound's (a Kontakt instrument's own, not another's).
@@ -7057,8 +7061,8 @@ String Engine::setPluginSound (int inputIndex, int program, int slot, int effect
 String Engine::setPluginState (int inputIndex, int program, int slot, int effect, const MemoryBlock& state, const String& soundName)
 {
     auto* p = getPlugin (inputIndex, program, slot, effect);
-    if (p == nullptr || ! p->isAlive()) return "The plugin is not running.";
-    if (! p->setState (state)) return "The plugin did not take the sound.";
+    if (p == nullptr || ! p->isAlive()) return tr ("The plugin is not running.");
+    if (! p->setState (state)) return tr ("The plugin did not take the sound.");
     keepPluginState (inputIndex, program, slot, effect, soundName, state);
     return {};
 }
@@ -7066,8 +7070,8 @@ String Engine::setPluginState (int inputIndex, int program, int slot, int effect
 String Engine::setPluginProgram (int inputIndex, int program, int slot, int effect, int index, const String& soundName)
 {
     auto* p = getPlugin (inputIndex, program, slot, effect);
-    if (p == nullptr || ! p->isAlive()) return "The plugin is not running.";
-    if (! p->setProgram (index)) return "The plugin did not change its sound.";
+    if (p == nullptr || ! p->isAlive()) return tr ("The plugin is not running.");
+    if (! p->setProgram (index)) return tr ("The plugin did not change its sound.");
     keepPluginState (inputIndex, program, slot, effect, soundName, {});
     return {};
 }
@@ -7075,11 +7079,11 @@ String Engine::setPluginProgram (int inputIndex, int program, int slot, int effe
 String Engine::setPluginPreset (int inputIndex, int program, int slot, int effect, const ClapPreset& preset, const String& soundName)
 {
     auto* p = getPlugin (inputIndex, program, slot, effect);
-    if (p == nullptr || ! p->isAlive()) return "The plugin is not running.";
+    if (p == nullptr || ! p->isAlive()) return tr ("The plugin is not running.");
     if (! p->loadPreset (preset))
     {
         const auto why = p->getLastError();
-        return why.isNotEmpty() ? why : String ("The plugin did not change its sound.");
+        return why.isNotEmpty() ? why : tr ("The plugin did not change its sound.");
     }
     keepPluginState (inputIndex, program, slot, effect, soundName, {});
     return {};
@@ -7451,24 +7455,24 @@ String Engine::getPluginLoadError (int inputIndex, int program, int slot, int ef
     if (effect < 0)
     {
         auto* s = static_cast<SlotRuntime*> (node);
-        if (s->isSharedSlot) return "That shared instrument is gone: remove this and add another";
+        if (s->isSharedSlot) return tr ("That shared instrument is gone: remove this and add another");
         if (s->external)
-            return midiOuts.isOpen (s->outPort.load()) ? String() : "MIDI port not connected: " + midiOuts.getName (s->outPort.load());
+            return midiOuts.isOpen (s->outPort.load()) ? String() : tr ("MIDI port not connected: {port}", { { "port", midiOuts.getName (s->outPort.load()) } });
         if (s->isInputSlot)
-            return validInput (s->targetInput.load()) ? String() : String ("That input is gone: remove this and add another");
+            return validInput (s->targetInput.load()) ? String() : tr ("That input is gone: remove this and add another");
     }
     else if (auto* fx = static_cast<EffectRuntime*> (node); fx->send)
-        return midiOuts.isOpen (fx->outPort.load()) ? String() : "MIDI port not connected: " + midiOuts.getName (fx->outPort.load());
+        return midiOuts.isOpen (fx->outPort.load()) ? String() : tr ("MIDI port not connected: {port}", { { "port", midiOuts.getName (fx->outPort.load()) } });
     if (node->plugin != nullptr && ! node->plugin->isAlive())
-        return "Plugin stopped: " + node->plugin->getLastError();
+        return tr ("Plugin stopped: {why}", { { "why", node->plugin->getLastError() } });
     return node->loadError;
 }
 
 String Engine::replaceSlotPlugin (int inputIndex, int program, int slot, const PluginDescription& desc)
 {
     auto* def = defFor (inputIndex, program);
-    if (def == nullptr || slot < 0 || slot >= (int) def->slots.size() || ! def->slots[(size_t) slot].isPlugin()) return "That instrument is not there.";
-    if (auto* node = getNode (inputIndex, program, slot, -1); node != nullptr && node->loading.load()) return "It is still loading: try again in a moment.";
+    if (def == nullptr || slot < 0 || slot >= (int) def->slots.size() || ! def->slots[(size_t) slot].isPlugin()) return tr ("That instrument is not there.");
+    if (auto* node = getNode (inputIndex, program, slot, -1); node != nullptr && node->loading.load()) return tr ("It is still loading: try again in a moment.");
     auto& sd = def->slots[(size_t) slot];
     sd.plugin = desc;
     sd.state.reset();          // the old one's settings mean nothing to the new
@@ -7717,15 +7721,15 @@ bool Engine::rigControllerInUse (int cc, int exceptAddress) const
 String Engine::givePanelController (int inputIndex, int program, int slot, int knob, int cc)
 {
     auto knobs = getPanel (inputIndex, program, slot);
-    if (! isPositiveAndBelow (knob, (int) knobs.size()) || cc < 0 || cc > 127) return "That knob is not there any more.";
+    if (! isPositiveAndBelow (knob, (int) knobs.size()) || cc < 0 || cc > 127) return tr ("That knob is not there any more.");
     auto& k = knobs[(size_t) knob];
     if (cc > 0)
     {
         // On an output or a send it works from every keyboard: one already turning another of those, or an output's volume, is not taken from it
         if ((isOutputAddress (inputIndex) || isSendAddress (inputIndex)) && cc != k.cc && rigControllerInUse (cc, inputIndex))
-            return "CC " + String (cc) + " already turns a knob on another output or send, or an output's volume.";
+            return tr ("CC {cc} already turns a knob on another output or send, or an output's volume.", { { "cc", String (cc) } });
         for (int i = 0; i < (int) knobs.size(); ++i)
-            if (i != knob && knobs[(size_t) i].cc == cc) return "CC " + String (cc) + " already turns " + knobs[(size_t) i].name + " here.";
+            if (i != knob && knobs[(size_t) i].cc == cc) return tr ("CC {cc} already turns {knob} here.", { { "cc", String (cc) }, { "knob", knobs[(size_t) i].name } });
     }
     // The sustain pedal and its kind come up again by themselves: a switch on one is switched by each press, unless told otherwise
     if (k.isSwitch && k.cc == 0 && cc >= 64 && cc <= 69) k.latch = true;
@@ -7926,9 +7930,9 @@ void Engine::handleAsyncUpdate()
                    nothing -- a stray press cannot knock the show off where it is. Each says on the
                    status line what it did, since a keyboard's patch number alone does not tell. */
                 // Both numbers: most devices label their buttons from 1 and send from 0.
-                const String from = (e.input >= 0 && e.input < (int) setup.inputs.size() ? setup.inputs[(size_t) e.input].name + ", program change "
-                                                                                          : String ("Program change "))
-                                    + String (e.a) + " (" + String (e.a + 1) + " on most devices)";
+                const String from = e.input >= 0 && e.input < (int) setup.inputs.size()
+                                      ? tr ("{input}, program change {n} ({n1} on most devices)", { { "input", setup.inputs[(size_t) e.input].name }, { "n", String (e.a) }, { "n1", String (e.a + 1) } })
+                                      : tr ("Program change {n} ({n1} on most devices)", { { "n", String (e.a) }, { "n1", String (e.a + 1) } });
                 auto say = [this] (const String& msg) { listeners.call ([&] (Listener& l) { l.statusMessage (msg); }); };
 
                 if (setup.programChangesPick == Setup::PcPicks::part)
@@ -7939,9 +7943,9 @@ void Engine::handleAsyncUpdate()
                         if (e.a < getSceneCount())
                         {
                             selectScene (e.a);
-                            say (from + ": part " + String (e.a + 1) + ", " + marks[(size_t) e.a].name);
+                            say (from + ": " + tr ("part {n}, {name}", { { "n", String (e.a + 1) }, { "name", marks[(size_t) e.a].name } }));
                         }
-                        else say (from + ": past the song's last part (" + String (getSceneCount()) + "), so nothing changed");
+                        else say (from + ": " + tr ("past the song's last part ({n}), so nothing changed", { { "n", String (getSceneCount()) } }));
                         break;
                     }
                     if (hasTrack() && getTrackSong() == currentSongIndex() && getTrackSectionCount() > 1)
@@ -7952,11 +7956,11 @@ void Engine::handleAsyncUpdate()
                             if (getTrackSectionMarker (sec) == e.a)
                             {
                                 queueTrackSection (sec);
-                                say (from + ": part " + String (e.a + 1) + ", " + getTrackSectionName (sec));
+                                say (from + ": " + tr ("part {n}, {name}", { { "n", String (e.a + 1) }, { "name", getTrackSectionName (sec) } }));
                                 found = true;
                                 break;
                             }
-                        if (! found) say (from + ": past the song's last part, so nothing changed");
+                        if (! found) say (from + ": " + tr ("past the song's last part, so nothing changed"));
                         break;
                     }
                 }
@@ -7967,21 +7971,21 @@ void Engine::handleAsyncUpdate()
                     const int count = inSet ? (int) setup.sets[(size_t) setup.currentSet].songs.size() : (int) setup.songs.size();
                     if (e.a >= count)
                     {
-                        say (from + ": past the " + String (inSet ? "set list's" : "song list's") + " last song ("
-                             + String (count) + "), so nothing changed");
+                        say (from + ": " + (inSet ? tr ("past the set list's last song ({n}), so nothing changed", { { "n", String (count) } })
+                                                  : tr ("past the song list's last song ({n}), so nothing changed", { { "n", String (count) } })));
                         break;
                     }
                     if (inSet) selectSongInSet (e.a);
                     else       selectSong (e.a);
                     const int song = currentSongIndex();
-                    say (from + ": song " + String (e.a + 1) + (song >= 0 ? ", " + setup.songs[(size_t) song].name : String()));
+                    say (from + ": " + tr ("song {n}", { { "n", String (e.a + 1) } }) + (song >= 0 ? ", " + setup.songs[(size_t) song].name : String()));
                     break;
                 }
                 selectProgram (e.input, e.a);
                 if (e.input >= 0 && e.input < (int) setup.inputs.size() && e.a >= 0 && e.a < (int) setup.inputs[(size_t) e.input].programs.size())
                 {
                     const auto name = setup.inputs[(size_t) e.input].programs[(size_t) e.a].name;
-                    say (from + ": sound " + String (e.a).paddedLeft ('0', 3) + (name.isNotEmpty() ? ", " + name : String()));
+                    say (from + ": " + tr ("sound {n}", { { "n", String (e.a).paddedLeft ('0', 3) } }) + (name.isNotEmpty() ? ", " + name : String()));
                 }
                 break;
             }
@@ -8078,12 +8082,12 @@ void Engine::handleAsyncUpdate()
             case Event::tapTempo:
                 if (const double bpm = tapTempo(); bpm > 0.0)
                     listeners.call ([bpm] (Listener& l)
-                        { l.statusMessage ("Tempo " + String (bpm, 1) + " bpm"); });
+                        { l.statusMessage (tr ("Tempo {bpm} bpm", { { "bpm", String (bpm, 1) } })); });
                 break;
 
             case Event::transport:
                 if (! hasTrack())
-                    listeners.call ([] (Listener& l) { l.statusMessage ("This song has no backing track."); });
+                    listeners.call ([] (Listener& l) { l.statusMessage (tr ("This song has no backing track.")); });
                 else
                     toggleTrack();
                 break;
@@ -8153,7 +8157,7 @@ void Engine::handleAsyncUpdate()
                         for (int sec = 0; sec < getTrackSectionCount(); ++sec)
                             if (getTrackSectionMarker (sec) == p) { queueTrackSection (sec); break; }
                     }
-                    listeners.call ([&] (Listener& l) { l.statusMessage ("Part " + String (p + 1) + ", " + name); });
+                    listeners.call ([&] (Listener& l) { l.statusMessage (tr ("Part {n}, {name}", { { "n", String (p + 1) }, { "name", name } })); });
                     break;
                 }
                 break;
@@ -8164,15 +8168,15 @@ void Engine::handleAsyncUpdate()
                 {
                     advanceTrack();
                     const int q = getQueuedTrackSection();
-                    const auto msg = isTrackVamping() ? String ("Vamp: released at the end of this pass")
-                                   : q >= 0 ? "Next: " + getTrackSectionName (q) : String ("No part after this one");
+                    const auto msg = isTrackVamping() ? tr ("Vamp: released at the end of this pass")
+                                   : q >= 0 ? tr ("Next: {part}", { { "part", getTrackSectionName (q) } }) : tr ("No part after this one");
                     listeners.call ([msg] (Listener& l) { l.statusMessage (msg); });
                 }
                 else if (getSceneCount() > 0)
                 {
                     const bool last = currentScene + 1 >= getSceneCount();
                     advanceTrack();
-                    const auto msg = last ? String ("Last part") : setup.songs[(size_t) currentSongIndex()].markers[(size_t) currentScene].name + "  (" + String (currentScene + 1) + "/" + String (getSceneCount()) + ")";
+                    const auto msg = last ? tr ("Last part") : setup.songs[(size_t) currentSongIndex()].markers[(size_t) currentScene].name + "  (" + String (currentScene + 1) + "/" + String (getSceneCount()) + ")";
                     listeners.call ([msg] (Listener& l) { l.statusMessage (msg); });
                 }
                 break;
@@ -8243,7 +8247,7 @@ void Engine::handleAsyncUpdate()
                 if (setup.currentSet < 0)
                 {
                     listeners.call ([] (Listener& l)
-                        { l.statusMessage ("No set list chosen: choose one under Set list..."); });
+                        { l.statusMessage (tr ("No set list chosen: choose one under Set list...")); });
                     break;
                 }
                 if (e.a > 0) nextSong(); else previousSong();
@@ -8260,7 +8264,7 @@ void Engine::handleAsyncUpdate()
                 }
                 else if (e.a > 0)
                 {
-                    listeners.call ([] (Listener& l) { l.statusMessage ("End of the set list."); });
+                    listeners.call ([] (Listener& l) { l.statusMessage (tr ("End of the set list.")); });
                 }
                 break;
             }
@@ -8326,13 +8330,13 @@ void Engine::handleAsyncUpdate()
                         {
                             times.push_back (now);
                             ++autoRestarts;
-                            listeners.call ([&] (Listener& l) { l.statusMessage (name + " stopped (" + why + "). Restarting it..."); });
+                            listeners.call ([&] (Listener& l) { l.statusMessage (tr ("{name} stopped ({why}). Restarting it...", { { "name", name }, { "why", why } })); });
                             reloadPlugin (e.input, e.a, e.b, e.c);
                         }
                         else
                         {
-                            listeners.call ([&] (Listener& l) { l.statusMessage (name + " stopped again (" + why + ") after " + String (maxAutoRestartsPerMinute)
-                                                                                 + " restarts in a minute, so it is left off. Use Reload on that plugin to try again."); });
+                            listeners.call ([&] (Listener& l) { l.statusMessage (tr ("{name} stopped again ({why}) after {n} restarts in a minute, so it is left off. Use Reload on that plugin to try again.",
+                                                                                     { { "name", name }, { "why", why }, { "n", String (maxAutoRestartsPerMinute) } })); });
                             notifyContent (e.input, e.a);
                         }
                     }
@@ -8400,7 +8404,7 @@ void Engine::housekeeping()
     {
         trackProblemsReported = true;
         if (const auto p = player->getProblems(); p.isNotEmpty())
-            listeners.call ([p] (Listener& l) { l.statusMessage ("Backing track: " + p); });
+            listeners.call ([p] (Listener& l) { l.statusMessage (tr ("Backing track: {problem}", { { "problem", p } })); });
         listeners.call ([] (Listener& l) { l.transportChanged(); });
     }
     ensureLentLoaded();                 // a program named by a slot but not yet loaded (cleared and refilled, say)
@@ -8420,8 +8424,8 @@ void Engine::housekeeping()
                 const int mb = availableMemoryMB();
                 const bool short_ = mb >= 0 && mb < preloadReserveMB;
                 if (short_ && ! preloadHeldForMemory)
-                    listeners.call ([] (Listener& l) { l.statusMessage ("Memory is low, so the sounds not loaded yet will load when you choose them. "
-                                                                        "Close other applications, or tick Options > Inputs > Free up memory."); });
+                    listeners.call ([] (Listener& l) { l.statusMessage (tr ("Memory is low, so the sounds not loaded yet will load when you choose them. "
+                                                                            "Close other applications, or tick Options > Inputs > Free up memory.")); });
                 preloadHeldForMemory = short_;
             }
             if (preloadHeldForMemory) continue;
@@ -8600,7 +8604,7 @@ uint64 Engine::readMidiSeen (std::vector<MidiSeen>& out, uint64 since) const
                 if (r.input >= 0 && r.input < (int) runtimes.size()) id = runtimes[(size_t) r.input]->extraIdentifiers[r.extra];
             }
             for (const auto& d : devices) if (d.identifier == id) m.controller = d.name;
-            if (m.controller.isEmpty()) m.controller = "an added controller";
+            if (m.controller.isEmpty()) m.controller = tr ("an added controller");
         }
         out.push_back (std::move (m));
     }

@@ -1,4 +1,5 @@
 #include "MappingSuggestions.h"
+#include "I18n.h"
 #include <regex>
 #include <set>
 #include <limits>
@@ -64,14 +65,14 @@ Result MappingTemplates::save() const
     root->setProperty ("plugins", var (plugins));
 
     if (! file.getParentDirectory().createDirectory())
-        return Result::fail ("Could not create " + file.getParentDirectory().getFullPathName());
+        return Result::fail (tr ("Could not create the folder {folder}", { { "folder", file.getParentDirectory().getFullPathName() } }));
     TemporaryFile temp (file);
     {
         FileOutputStream out (temp.getFile());
-        if (! out.openedOk()) return Result::fail ("Could not write " + file.getFullPathName());
+        if (! out.openedOk()) return Result::fail (tr ("Could not write {file}", { { "file", file.getFullPathName() } }));
         JSON::writeToStream (out, var (root));
     }
-    return temp.overwriteTargetFileWithTemporary() ? Result::ok() : Result::fail ("Could not replace " + file.getFullPathName());
+    return temp.overwriteTargetFileWithTemporary() ? Result::ok() : Result::fail (tr ("Could not replace {file}", { { "file", file.getFullPathName() } }));
 }
 
 Result MappingTemplates::load()
@@ -84,7 +85,7 @@ Result MappingTemplates::load()
     auto* root = parsed.getDynamicObject();
     const auto format = root != nullptr ? root->getProperty ("format").toString() : String();
     if (root == nullptr || (format != "stagerig-mapping-templates" && format != "performer-mapping-templates"))
-        return Result::fail ("Not a mapping template file");
+        return Result::fail (tr ("Not a mapping template file"));
     if (auto* plugins = root->getProperty ("plugins").getDynamicObject())
         for (auto& prop : plugins->getProperties())
         {

@@ -1,4 +1,5 @@
 #include "GmSynth.h"
+#include "I18n.h"
 #include <dlfcn.h>
 #include <mutex>
 #include <map>
@@ -121,9 +122,9 @@ Array<File> GmSynth::installedSoundfonts (const File& settingsFolder)
 String GmSynth::unavailableReason (const File& preferred)
 {
     if (! isAvailable())
-        return "the General MIDI player needs FluidSynth (install libfluidsynth3, or fluidsynth-libs on Fedora)";
+        return tr ("the General MIDI player needs FluidSynth (install libfluidsynth3, or fluidsynth-libs on Fedora)");
     if (findSoundfont (preferred) == File())
-        return "no General MIDI soundfont found (install the StageRig Plugins pack, or fluid-soundfont-gm, or choose one under Options > Sounds and plugins)";
+        return tr ("no General MIDI soundfont found (install the StageRig Plugins pack, or fluid-soundfont-gm, or choose one under Options > Sounds and plugins)");
     return {};
 }
 
@@ -131,11 +132,11 @@ std::unique_ptr<GmSynth> GmSynth::create (double sampleRate, const File& soundfo
 {
     const auto& f = fluid();
     if (! f.ok) { error = unavailableReason(); return nullptr; }
-    if (! soundfont.existsAsFile()) { error = "soundfont not found: " + soundfont.getFullPathName(); return nullptr; }
+    if (! soundfont.existsAsFile()) { error = tr ("soundfont not found: {file}", { { "file", soundfont.getFullPathName() } }); return nullptr; }
 
     std::unique_ptr<GmSynth> s (new GmSynth());
     s->settings = f.newSettings();
-    if (s->settings == nullptr) { error = "FluidSynth could not start"; return nullptr; }
+    if (s->settings == nullptr) { error = tr ("FluidSynth could not start"); return nullptr; }
     f.setNum (s->settings, "synth.sample-rate", sampleRate);
     f.setNum (s->settings, "synth.gain", 0.5);
     f.setInt (s->settings, "synth.polyphony", 256);
@@ -154,14 +155,14 @@ std::unique_ptr<GmSynth> GmSynth::create (double sampleRate, const File& soundfo
     f.setInt (s->settings, "synth.chorus.nr", 4);
     f.setNum (s->settings, "synth.chorus.speed", 0.36);
     s->synth = f.newSynth (s->settings);
-    if (s->synth == nullptr) { error = "FluidSynth could not start"; return nullptr; }
+    if (s->synth == nullptr) { error = tr ("FluidSynth could not start"); return nullptr; }
 
     {
         // Under the keeper's lock, so two songs loading at once share one read of the file.
         const std::lock_guard<std::mutex> l (keeperMutex);
         if (f.sfload (s->synth, soundfont.getFullPathName().toRawUTF8(), 1) < 0)
         {
-            error = soundfont.getFileName() + " is not a soundfont FluidSynth can read";
+            error = tr ("{file} is not a soundfont FluidSynth can read", { { "file", soundfont.getFileName() } });
             return nullptr;
         }
         if (keeperPath != soundfont.getFullPathName())

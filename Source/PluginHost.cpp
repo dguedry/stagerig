@@ -1,4 +1,5 @@
 #include "PluginHost.h"
+#include "I18n.h"
 #include "VoiceEffects.h"
 #include "PluginId.h"
 #include "SoundsPacks.h"
@@ -355,7 +356,7 @@ std::unique_ptr<AudioPluginInstance> PluginHost::createInstance (const PluginDes
 
     auto instance = formatManager.createPluginInstance (desc, sampleRate, blockSize, errorMessage);
     if (instance == nullptr && errorMessage.isEmpty())
-        errorMessage = "Unknown error creating plugin " + desc.name;
+        errorMessage = tr ("Unknown error creating plugin {name}", { { "name", desc.name } });
     return instance;
 }
 

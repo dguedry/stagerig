@@ -10,17 +10,17 @@ namespace perf
     change, sent when the program is selected. -1 = not sent. */
 void showPatchRecallDialog (const String& portName, int msb, int lsb, int patch, std::function<void (int, int, int)> done)
 {
-    auto* w = new AlertWindow ("Patch recall",
-                               "Sent to " + portName + " when this StageRig sound is selected, on the channel it "
-                               "plays on. Leave a box empty to send nothing. Use the numbers your synth's display shows (sounds 1-128).",
+    auto* w = new AlertWindow (tr ("Patch recall"),
+                               tr ("Sent to {port} when this StageRig sound is selected, on the channel it "
+                                   "plays on. Leave a box empty to send nothing. Use the numbers your synth's display shows (sounds 1-128).", { { "port", portName } }),
                                MessageBoxIconType::NoIcon);
     auto txt = [] (int v, int add) { return v >= 0 ? String (v + add) : String(); };
-    w->addTextEditor ("msb", txt (msb, 0), "Bank, coarse (MSB, CC 0): 0-127");
-    w->addTextEditor ("lsb", txt (lsb, 0), "Bank, fine (LSB, CC 32): 0-127");
-    w->addTextEditor ("prog", txt (patch, 1), "Sound number on the synth (program change): 1-128");
+    w->addTextEditor ("msb", txt (msb, 0), tr ("Bank, coarse (MSB, CC 0): 0-127"));
+    w->addTextEditor ("lsb", txt (lsb, 0), tr ("Bank, fine (LSB, CC 32): 0-127"));
+    w->addTextEditor ("prog", txt (patch, 1), tr ("Sound number on the synth (program change): 1-128"));
     perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
-    w->addButton ("OK", 1, KeyPress (KeyPress::returnKey));
-    w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+    w->addButton (tr ("OK"), 1, KeyPress (KeyPress::returnKey));
+    w->addButton (tr ("Cancel"), 0, KeyPress (KeyPress::escapeKey));
     w->enterModalState (true, ModalCallbackFunction::create ([w, done] (int r)
     {
         if (r != 1) return;

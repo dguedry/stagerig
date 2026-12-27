@@ -215,13 +215,13 @@ public:
         targetLabel.setColour (juce::Label::textColourId, perf::theme::heading);
 
         addChildComponent (chBtn);
-        chBtn.setTooltip ("Which of the input's channels these keys play on, and so which instrument. Clicking an instrument above chooses it too.");
+        chBtn.setTooltip (tr ("Which of the input's channels these keys play on, and so which instrument. Clicking an instrument above chooses it too."));
         chBtn.onClick = [this] { showChannelMenu(); };
 
         addAndMakeVisible (hint);
         hint.setFont (juce::FontOptions (11.0f));
         hint.setColour (juce::Label::textColourId, perf::theme::textDim);
-        hint.setText ("Click keys, or focus the keyboard and play A S D F G H J K (W E T Y U for sharps), Z / X to change octave.", juce::dontSendNotification);
+        hint.setText (tr ("Click keys, or focus the keyboard and play A S D F G H J K (W E T Y U for sharps), Z / X to change octave."), juce::dontSendNotification);
 
         /* A LinearBar with a value near its minimum draws as an almost empty
            box, which is why these read as dead text fields rather than
@@ -254,24 +254,24 @@ public:
 
         addAndMakeVisible (velocityLabel);
         addAndMakeVisible (velocity);
-        setupBar (velocity, 1, 127, 1, "How hard the on-screen keys are struck");
+        setupBar (velocity, 1, 127, 1, tr ("How hard the on-screen keys are struck"));
         velocity.setValue (100, juce::dontSendNotification);
         velocity.onValueChange = [this] { keyboard.setVelocity ((float) (velocity.getValue() / 127.0), false); };
 
         addAndMakeVisible (sustain);
         sustain.setClickingTogglesState (true);
         sustain.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff2b7a3f));
-        sustain.setTooltip ("Sustain pedal (CC 64)");
+        sustain.setTooltip (tr ("Sustain pedal (CC 64)"));
         sustain.onClick = [this] { send (juce::MidiMessage::controllerEvent (channel(), 64, sustain.getToggleState() ? 127 : 0)); };
 
         addAndMakeVisible (modLabel);
         addAndMakeVisible (modWheel);
-        setupWheel (modWheel, 0, 127, 1, "Mod wheel (CC 1). Stays where you leave it, like the real thing.");
+        setupWheel (modWheel, 0, 127, 1, tr ("Mod wheel (CC 1). Stays where you leave it, like the real thing."));
         modWheel.onValueChange = [this] { send (juce::MidiMessage::controllerEvent (channel(), 1, (int) modWheel.getValue())); };
 
         addAndMakeVisible (bendLabel);
         addAndMakeVisible (pitchBend);
-        setupWheel (pitchBend, -8192, 8191, 1, "Pitch bend (springs back to centre when released)");
+        setupWheel (pitchBend, -8192, 8191, 1, tr ("Pitch bend (springs back to centre when released)"));
         /* Centred, because that is where a bend wheel rests. It is bipolar, so
            the thumb belongs in the middle of its travel, not at the bottom. */
         pitchBend.setValue (0, juce::dontSendNotification);
@@ -298,9 +298,9 @@ public:
         ccNumber.setIncDecButtonsMode (juce::Slider::incDecButtonsDraggable_Vertical);
         ccNumber.setColour (juce::Slider::textBoxOutlineColourId, perf::theme::border);
         ccNumber.setValue (74, juce::dontSendNotification);
-        ccNumber.setTooltip ("Which controller to send. Set it, then use Learn MIDI on a plugin parameter.");
+        ccNumber.setTooltip (tr ("Which controller to send. Set it, then use Learn MIDI on a plugin parameter."));
         addAndMakeVisible (ccValue);
-        setupBar (ccValue, 0, 127, 1, "Value to send for that controller");
+        setupBar (ccValue, 0, 127, 1, tr ("Value to send for that controller"));
         ccValue.onValueChange = [this] { send (juce::MidiMessage::controllerEvent (channel(), (int) ccNumber.getValue(), (int) ccValue.getValue())); };
 
         for (auto* l : { &velocityLabel, &ccLabel })
@@ -356,16 +356,16 @@ public:
         const bool have = target >= 0 && target < (int) inputs.size();
         const bool choose = have && isOmni() && channelsMatter();
         if (! have)
-            targetLabel.setText ("No input selected", juce::dontSendNotification);
+            targetLabel.setText (tr ("No input selected"), juce::dontSendNotification);
         else if (choose)
-            targetLabel.setText ("Playing into: " + inputs[(size_t) target].name, juce::dontSendNotification);
+            targetLabel.setText (tr ("Playing into: {input}", { { "input", inputs[(size_t) target].name } }), juce::dontSendNotification);
         else
-            targetLabel.setText ("Playing into: " + inputs[(size_t) target].name + "  (ch " + juce::String (channel()) + ")", juce::dontSendNotification);
+            targetLabel.setText (tr ("Playing into: {input}  (ch {channel})", { { "input", inputs[(size_t) target].name }, { "channel", juce::String (channel()) } }), juce::dontSendNotification);
         chBtn.setVisible (choose);
         if (choose)
         {
             const auto who = instrumentOn (channel());
-            chBtn.setButtonText ("ch " + juce::String (channel()) + (who.isNotEmpty() ? "  \xc2\xb7  " + who : juce::String ("  \xc2\xb7  nothing")));
+            chBtn.setButtonText (tr ("ch {channel}", { { "channel", juce::String (channel()) } }) + juce::String (juce::CharPointer_UTF8 ("  \xc2\xb7  ")) + (who.isNotEmpty() ? who : tr ("nothing")));
         }
         resized();
     }
@@ -516,11 +516,11 @@ private:
     juce::MidiKeyboardState state;
     TypingKeyboard keyboard;
     juce::Label targetLabel, hint;
-    juce::Label velocityLabel { {}, "Velocity" }, modLabel { {}, "Mod" }, bendLabel { {}, "Bend" }, ccLabel { {}, "Controller" };
+    juce::Label velocityLabel { {}, tr ("Velocity") }, modLabel { {}, tr ("Mod") }, bendLabel { {}, tr ("Bend") }, ccLabel { {}, tr ("Controller") };
     juce::Slider velocity, modWheel, pitchBend, ccNumber, ccValue;
 
     WheelLookAndFeel bendLook { true }, modLook { false };
-    juce::TextButton sustain { "Sustain" };
+    juce::TextButton sustain { tr ("Sustain") };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KeyboardPanel)
 };

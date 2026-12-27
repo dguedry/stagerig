@@ -113,10 +113,10 @@ String gmSlotSoundName (const SlotDef& def)
         if (! def.hears (c) || (c == 10) != drums) continue;
         const int p = def.gmChannels[(size_t) c - 1].program;
         if (program == -2) program = p;
-        else if (program != p) return "mixed sounds";
+        else if (program != p) return tr ("mixed sounds");
     }
-    if (program == -2) return "no channel";
-    if (program < 0)   return "as the notes say";
+    if (program == -2) return tr ("no channel");
+    if (program < 0)   return tr ("as the notes say");
     const File sf = def.gmSoundfont.isNotEmpty() && File::isAbsolutePath (def.gmSoundfont) && File (def.gmSoundfont).existsAsFile() ? File (def.gmSoundfont) : File();
     return drums ? gmKitName (program, sf) : gmInstrumentName (program, sf);
 }
@@ -145,7 +145,7 @@ void addGmKitsToMenu (PopupMenu& menu, int idBase, int selected, const File& sf)
 String partInstrumentName (const Engine& engine, int track, int program, int channel, int fileProgram)
 {
     const auto& inputs = engine.getSetup().inputs;
-    if (track < 0 || track >= (int) inputs.size() || program < 0) return "Nothing";
+    if (track < 0 || track >= (int) inputs.size() || program < 0) return tr ("Nothing");
     const auto& prog = inputs[(size_t) track].programs[(size_t) program];
     for (const auto& sd : prog.slots)
     {
@@ -159,7 +159,7 @@ String partInstrumentName (const Engine& engine, int track, int program, int cha
         }
         return sd.displayName();
     }
-    return "Nothing";
+    return tr ("Nothing");
 }
 
 } // namespace perf

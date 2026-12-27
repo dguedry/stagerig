@@ -96,15 +96,15 @@ struct EffectDef
         switch (kind)
         {
             case Kind::midiSend: return portName;
-            case Kind::arpeggio: return "Arpeggiator";
-            case Kind::chord:    return "Chord";
-            case Kind::scale:    return "Scale";
-            case Kind::run:      return "Run";
-            case Kind::bigBand:  return "Big band";
-            case Kind::humanize: return "Humanize";
-            case Kind::phrase:   return "Phrase";
-            case Kind::voice:    return "Voice";
-            case Kind::controller: return "Controller";
+            case Kind::arpeggio: return tr ("Arpeggiator");
+            case Kind::chord:    return tr ("Chord");
+            case Kind::scale:    return tr ("Scale");
+            case Kind::run:      return tr ("Run");
+            case Kind::bigBand:  return tr ("Big band");
+            case Kind::humanize: return tr ("Humanize");
+            case Kind::phrase:   return tr ("Phrase");
+            case Kind::voice:    return tr ("Voice");
+            case Kind::controller: return tr ("Controller");
             default:             return plugin.name;
         }
     }

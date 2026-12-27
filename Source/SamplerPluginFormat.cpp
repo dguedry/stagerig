@@ -1,4 +1,5 @@
 #include "SamplerPluginFormat.h"
+#include "I18n.h"
 #include "SfzSynth.h"
 
 #include <atomic>
@@ -196,7 +197,7 @@ std::unique_ptr<AudioPluginInstance> SamplerPluginFormat::createInstance (const 
     const auto file = SfzSynth::find (settingsFolder(), d.name, d.fileOrIdentifier);
     if (file == File())
     {
-        error = d.name + " is not on this computer: put its folder in the Instruments folder beside StageRig's settings";
+        error = tr ("{name} is not on this computer: put its folder in the Instruments folder beside StageRig's settings", { { "name", d.name } });
         return nullptr;
     }
     auto synth = SfzSynth::create (sampleRate, blockSize, file, error);

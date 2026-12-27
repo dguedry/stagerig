@@ -1592,16 +1592,16 @@ String MidiFx::controllerName (int cc)
 {
     switch (cc)
     {
-        case 1:  return "The mod wheel";
-        case 2:  return "Breath (CC 2)";
-        case 4:  return "Foot pedal (CC 4)";
-        case 7:  return "Volume (CC 7)";
-        case 11: return "Expression (CC 11)";
-        case 64: return "The sustain pedal";
-        case 70: return "CC 70  (sound variation; vibrato on the modelled brass)";
-        case 71: return "Resonance (CC 71)";
-        case 74: return "Brightness (CC 74)";
-        default: return "CC " + String (cc);
+        case 1:  return tr ("The mod wheel");
+        case 2:  return tr ("Breath (CC 2)");
+        case 4:  return tr ("Foot pedal (CC 4)");
+        case 7:  return tr ("Volume (CC 7)");
+        case 11: return tr ("Expression (CC 11)");
+        case 64: return tr ("The sustain pedal");
+        case 70: return tr ("CC 70  (sound variation; vibrato on the modelled brass)");
+        case 71: return tr ("Resonance (CC 71)");
+        case 74: return tr ("Brightness (CC 74)");
+        default: return tr ("CC {cc}", { { "cc", String (cc) } });
     }
 }
 
@@ -1638,26 +1638,37 @@ bool MidiFx::keyPrefersFlats (int root, int mode)
 
 String MidiFx::describe (const EffectDef& d)
 {
+    // The tables' names, kept in English there and shown through tr().
+    [[maybe_unused]] static const auto shown = trNames ("1/8 triplet", "Up", "Down", "Up and down", "Random", "As played",
+                                                        "Major", "Minor", "Dominant 7th", "Major 7th", "Minor 7th", "Sus 2", "Sus 4", "Power chord (5th)", "Octave", "Octaves above and below");
+    /* A length of time: half a beat, a beat, two beats, a bar, or so many. */
+    const auto howLong = [] (float b)
+    {
+        return std::abs (b - 0.5f) < 0.01f ? tr ("half a beat") : std::abs (b - 1.0f) < 0.01f ? tr ("a beat") : std::abs (b - 2.0f) < 0.01f ? tr ("two beats")
+             : std::abs (b - 4.0f) < 0.01f ? tr ("a bar")
+             : tr ("{n} beats", { { "n", std::abs (b - std::round (b)) < 0.01f ? String ((int) std::round (b)) : String (b, 2) } });
+    };
     switch (d.kind)
     {
         case EffectDef::Kind::arpeggio:
-            return String (arpRates[jlimit (0, numArpRates() - 1, d.arpRate)]) + ", " + String (arpModes[jlimit (0, numArpModes() - 1, d.arpMode)]).toLowerCase()
-                   + ", " + String (jlimit (1, 4, d.arpOctaves)) + (d.arpOctaves == 1 ? " octave" : " octaves") + (d.arpLatch ? ", latched" : "");
+        {
+            StringArray all { tr (arpRates[jlimit (0, numArpRates() - 1, d.arpRate)]), tr (arpModes[jlimit (0, numArpModes() - 1, d.arpMode)]).toLowerCase(),
+                              trn (jlimit (1, 4, d.arpOctaves), "{n} octave", "{n} octaves") };
+            if (d.arpLatch) all.add (tr ("latched"));
+            return all.joinIntoString (", ");
+        }
         case EffectDef::Kind::chord:
-            return String (chordTypes[jlimit (0, numChordTypes() - 1, d.chordType)]);
+            return tr (chordTypes[jlimit (0, numChordTypes() - 1, d.chordType)]);
         case EffectDef::Kind::scale:
             return keyName (d.scaleRoot, d.scaleMode);
         case EffectDef::Kind::run:
         {
-            static const char* ordinals[] = { "", "2nd", "3rd", "4th", "5th", "6th", "7th" };
+            const String ordinals[] = { {}, tr ("2nd"), tr ("3rd"), tr ("4th"), tr ("5th"), tr ("6th"), tr ("7th") };
             const int n = jlimit (2, 16, d.runNotes);
-            const String length = n == 8 ? "an octave" : n == 15 ? "two octaves" : String (n) + " notes";
-            const float b = d.runBeats;
-            const String takes = std::abs (b - 0.5f) < 0.01f ? "half a beat" : std::abs (b - 1.0f) < 0.01f ? "a beat" : std::abs (b - 2.0f) < 0.01f ? "two beats"
-                               : std::abs (b - 4.0f) < 0.01f ? "a bar" : String (b, 2) + " beats";
-            return keyName (d.scaleRoot, d.scaleMode)
-                   + ", " + length + " " + (d.runDown ? "down" : "up") + (d.runToKey ? " to the key" : d.runDegree > 0 ? " from the " + String (ordinals[jlimit (1, 6, d.runDegree)]) + " above the key" : " from the key")
-                   + " in " + takes;
+            const String length = n == 8 ? tr ("an octave") : n == 15 ? tr ("two octaves") : trn (n, "{n} note", "{n} notes");
+            const String way = d.runDown ? tr ("{length} down", { { "length", length } }) : tr ("{length} up", { { "length", length } });
+            const String start = d.runToKey ? tr ("to the key") : d.runDegree > 0 ? tr ("from the {nth} above the key", { { "nth", ordinals[jlimit (1, 6, d.runDegree)] } }) : tr ("from the key");
+            return tr ("{key}, {way} {start} in {time}", { { "key", keyName (d.scaleRoot, d.scaleMode) }, { "way", way }, { "start", start }, { "time", howLong (d.runBeats) } });
         }
         case EffectDef::Kind::bigBand:
         {
@@ -1668,42 +1679,57 @@ String MidiFx::describe (const EffectDef& d)
             for (int step : { 0, 2, 4, 5, 7, 9, 11 })
                 if ((size_t) step < d.bandChords.size() && ! d.bandChords[(size_t) step].empty())
                     chords.add (bandChordName ((major + step) % 12, d.bandChords[(size_t) step], flats));
-            return keyName (d.scaleRoot, d.scaleMode) + ": " + (chords.isEmpty() ? String ("no chords") : chords.joinIntoString (" "));
+            return keyName (d.scaleRoot, d.scaleMode) + ": " + (chords.isEmpty() ? tr ("no chords") : chords.joinIntoString (" "));
         }
         case EffectDef::Kind::controller:
         {
             const int lo = jlimit (0, 127, d.ctrlLow), hi = jlimit (0, 127, d.ctrlHigh);
-            return controllerName (d.ctrlFrom) + " plays " + controllerName (d.ctrlTo).replace ("The ", "the ") + (lo == 0 && hi == 127 ? String() : ", " + String (lo) + " to " + String (hi));
+            const auto to = d.ctrlTo == 1 ? tr ("the mod wheel") : d.ctrlTo == 64 ? tr ("the sustain pedal") : controllerName (d.ctrlTo);
+            return tr ("{from} plays {to}", { { "from", controllerName (d.ctrlFrom) }, { "to", to } })
+                   + (lo == 0 && hi == 127 ? String() : ", " + tr ("{low} to {high}", { { "low", String (lo) }, { "high", String (hi) } }));
         }
         case EffectDef::Kind::humanize:
         {
             const int t = jlimit (0, 100, d.humanTimingMs), v = jlimit (0, 64, d.humanVelocity);
-            if (t == 0 && v == 0) return "as played";
-            return (t > 0 ? "up to " + String (t) + " ms late" : String()) + (t > 0 && v > 0 ? ", " : "") + (v > 0 ? "velocity " + String (CharPointer_UTF8 ("\xc2\xb1")) + String (v) : String());
+            if (t == 0 && v == 0) return tr ("as played");
+            StringArray all;
+            if (t > 0) all.add (tr ("up to {ms} ms late", { { "ms", String (t) } }));
+            if (v > 0) all.add (tr ("velocity {change}", { { "change", String (CharPointer_UTF8 ("\xc2\xb1")) + String (v) } }));
+            return all.joinIntoString (", ");
         }
         case EffectDef::Kind::phrase:
         {
-            if (d.phraseNotes.empty()) return "no MIDI file yet: Settings... loads one";
-            const int n = (int) d.phraseNotes.size();
-            const float b = d.phraseBeats;
-            const String beats = std::abs (b - 1.0f) < 0.01f ? "a beat" : std::abs (b - 4.0f) < 0.01f ? "a bar" : std::abs (b - std::round (b)) < 0.01f ? String ((int) std::round (b)) + " beats" : String (b, 2) + " beats";
-            return d.phraseName + ": " + String (n) + (n == 1 ? " note" : " notes") + " over " + beats
-                   + (d.phraseRoot == -2 ? ", as written whatever the key" : d.phraseRoot < 0 ? ", starting on the key" : ", as written from " + MidiMessage::getMidiNoteName (d.phraseRoot, true, true, 4))
-                   + (d.phraseLoop ? ", repeating" : "") + (d.phraseStop ? ", stops with the key" : "");
+            if (d.phraseNotes.empty()) return tr ("no MIDI file yet: Settings... loads one");
+            StringArray all { tr ("{name}: {notes} over {time}", { { "name", d.phraseName }, { "notes", trn ((int) d.phraseNotes.size(), "{n} note", "{n} notes") }, { "time", howLong (d.phraseBeats) } }) };
+            all.add (d.phraseRoot == -2 ? tr ("as written whatever the key") : d.phraseRoot < 0 ? tr ("starting on the key")
+                                        : tr ("as written from {note}", { { "note", MidiMessage::getMidiNoteName (d.phraseRoot, true, true, 4) } }));
+            if (d.phraseLoop) all.add (tr ("repeating"));
+            if (d.phraseStop) all.add (tr ("stops with the key"));
+            return all.joinIntoString (", ");
         }
         case EffectDef::Kind::voice:
-            return voiceName (d.voicePick) + (d.voicePick == 0 || d.voicePick == 1 ? String()
-                     : d.voiceShort == 0 ? ", or the lowest when fewer are held"
-                     : d.voiceShort == 1 ? ", or the top note an octave down when fewer are held"
-                                         : ", silent when fewer are held")
-                   + (d.voiceLow > 0 || d.voiceHigh < 127 ? ", " + MidiMessage::getMidiNoteName (d.voiceLow, true, true, 4) + " to " + MidiMessage::getMidiNoteName (d.voiceHigh, true, true, 4) : String())
-                   + (d.voiceTrill == 1 ? ", trills between two keys" : d.voiceTrill == 2 ? ", lip trill on the mod wheel" : d.voiceTrill == 3 ? ", lip trill on aftertouch" : d.voiceTrill == 4 ? ", lip trill by tapping a higher key" : "");
+        {
+            StringArray all { voiceName (d.voicePick) };
+            if (d.voicePick != 0 && d.voicePick != 1)
+                all.add (d.voiceShort == 0 ? tr ("or the lowest when fewer are held")
+                       : d.voiceShort == 1 ? tr ("or the top note an octave down when fewer are held")
+                                           : tr ("silent when fewer are held"));
+            if (d.voiceLow > 0 || d.voiceHigh < 127)
+                all.add (tr ("{low} to {high}", { { "low", MidiMessage::getMidiNoteName (d.voiceLow, true, true, 4) }, { "high", MidiMessage::getMidiNoteName (d.voiceHigh, true, true, 4) } }));
+            if (d.voiceTrill == 1) all.add (tr ("trills between two keys"));
+            if (d.voiceTrill == 2) all.add (tr ("lip trill on the mod wheel"));
+            if (d.voiceTrill == 3) all.add (tr ("lip trill on aftertouch"));
+            if (d.voiceTrill == 4) all.add (tr ("lip trill by tapping a higher key"));
+            return all.joinIntoString (", ");
+        }
         default: return {};
     }
 }
 
 const std::vector<MidiFx::Range>& MidiFx::hornRanges()
 {
+    // Shown through tr(), in the menu of ranges.
+    [[maybe_unused]] static const auto shown = trNames ("Trumpet", "Flugelhorn", "French horn", "Trombone", "Tuba", "Soprano sax", "Alto sax", "Tenor sax", "Baritone sax", "Flute", "Clarinet");
     static const std::vector<Range> ranges { { "Trumpet", 52, 84 }, { "Flugelhorn", 52, 81 }, { "French horn", 41, 77 }, { "Trombone", 40, 65 }, { "Tuba", 28, 58 },
                                              { "Soprano sax", 56, 87 }, { "Alto sax", 49, 80 }, { "Tenor sax", 44, 76 }, { "Baritone sax", 36, 68 },
                                              { "Flute", 60, 96 }, { "Clarinet", 50, 91 } };
@@ -1712,8 +1738,8 @@ const std::vector<MidiFx::Range>& MidiFx::hornRanges()
 
 String MidiFx::voiceName (int pick)
 {
-    static const char* names[] = { "the lowest note held", "the top note", "the 2nd note from the top", "the 3rd from the top", "the 4th from the top",
-                                   "the 5th from the top", "the 6th from the top", "the 7th from the top", "the 8th from the top" };
+    const String names[] = { tr ("the lowest note held"), tr ("the top note"), tr ("the 2nd note from the top"), tr ("the 3rd from the top"), tr ("the 4th from the top"),
+                                   tr ("the 5th from the top"), tr ("the 6th from the top"), tr ("the 7th from the top"), tr ("the 8th from the top") };
     return names[jlimit (0, 8, pick)];
 }
 
@@ -1721,7 +1747,7 @@ bool MidiFx::importPhrase (const File& file, EffectDef& def, String& error)
 {
     MidiFile mf;
     FileInputStream in (file);
-    if (! file.existsAsFile() || ! in.openedOk() || ! mf.readFrom (in)) { error = file.getFileName() + ": not a MIDI file StageRig can read"; return false; }
+    if (! file.existsAsFile() || ! in.openedOk() || ! mf.readFrom (in)) { error = file.getFileName() + ": " + tr ("not a MIDI file StageRig can read"); return false; }
     /* Beats, not seconds: the phrase plays at the rig's tempo. A file timed
        in SMPTE frames has no beats, so its seconds are read at 120. */
     const short format = mf.getTimeFormat();
@@ -1741,7 +1767,7 @@ bool MidiFx::importPhrase (const File& file, EffectDef& def, String& error)
             notes.push_back ({ (float) on, (float) jmax (1.0 / 32.0, off - on), e->message.getNoteNumber(), jmax (1, (int) e->message.getVelocity()) });
         }
     }
-    if (notes.empty()) { error = file.getFileName() + ": no notes in it"; return false; }
+    if (notes.empty()) { error = file.getFileName() + ": " + tr ("no notes in it"); return false; }
     std::stable_sort (notes.begin(), notes.end(), [] (const EffectDef::PhraseNote& a, const EffectDef::PhraseNote& b) { return a.beat < b.beat || (a.beat == b.beat && a.note < b.note); });
     if (notes.size() > 512) notes.resize (512);
     // From its first note: the phrase begins as the key goes down.

@@ -157,7 +157,7 @@ File SfzSynth::unpackDownload (const File& zipFile, String& error)
     ZipFile zip (zipFile);
     if (zip.getNumEntries() == 0)
     {
-        error = zipFile.getFileName() + " could not be opened as a .zip file. Has it finished downloading?";
+        error = tr ("{file} could not be opened as a .zip file. Has it finished downloading?", { { "file", zipFile.getFileName() } });
         return {};
     }
     // One folder at the top (most libraries): unpacked as that folder. Loose files: into a folder of the zip's name.
@@ -171,7 +171,7 @@ File SfzSynth::unpackDownload (const File& zipFile, String& error)
            then taken for the library -- the folder above the download. */
         if (name.startsWithChar ('/') || name == ".." || name.startsWith ("../") || name.contains ("/../") || name.endsWith ("/.."))
         {
-            error = zipFile.getFileName() + " holds files that would be put outside its own folder; it was not unpacked.";
+            error = tr ("{file} holds files that would be put outside its own folder; it was not unpacked.", { { "file", zipFile.getFileName() } });
             return {};
         }
         if (! name.containsChar ('/') || (top.isNotEmpty() && first != top)) { top.clear(); break; }
@@ -183,7 +183,7 @@ File SfzSynth::unpackDownload (const File& zipFile, String& error)
     const auto r = zip.uncompressTo (top.isNotEmpty() ? parent : into, false);
     if (r.failed())
     {
-        error = "Could not unpack " + zipFile.getFileName() + ": " + r.getErrorMessage() + " (is the disk full?)";
+        error = tr ("Could not unpack {file}: {why} (is the disk full?)", { { "file", zipFile.getFileName() }, { "why", r.getErrorMessage() } });
         return {};
     }
     return into;
@@ -377,7 +377,7 @@ String SfzSynth::whereOf (const Instrument& i)
 
 std::unique_ptr<SfzSynth> SfzSynth::create (double sampleRate, int blockSize, const File& instrument, String& error)
 {
-    if (! instrument.existsAsFile()) { error = "instrument not found: " + instrument.getFullPathName(); return nullptr; }
+    if (! instrument.existsAsFile()) { error = tr ("instrument not found: {file}", { { "file", instrument.getFullPathName() } }); return nullptr; }
 
     std::unique_ptr<SfzSynth> s (new SfzSynth());
     s->synth = std::make_unique<sfz::Sfizz>();
@@ -395,12 +395,12 @@ std::unique_ptr<SfzSynth> SfzSynth::create (double sampleRate, int blockSize, co
     }
     else if (! s->synth->loadSfzFile (instrument.getFullPathName().toStdString()))
     {
-        error = instrument.getFileName() + " could not be read as an SFZ instrument";
+        error = tr ("{file} could not be read as an SFZ instrument", { { "file", instrument.getFileName() } });
         return nullptr;
     }
     if (s->synth->getNumRegions() == 0)
     {
-        error = instrument.getFileName() + " has no sounds in it (or its samples are missing)";
+        error = tr ("{file} has no sounds in it (or its samples are missing)", { { "file", instrument.getFileName() } });
         return nullptr;
     }
     s->scratch.setSize (2, s->maxBlock);

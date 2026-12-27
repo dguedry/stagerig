@@ -1,4 +1,5 @@
 #include "PluginView.h"
+#include "I18n.h"
 #include <juce_events/juce_events.h>
 #include <fstream>
 #include <iterator>
@@ -112,9 +113,8 @@ bool PluginView::available (String& whatIsMissing)
 
     if (! missing.isEmpty())
     {
-        whatIsMissing = "Showing a plugin's window on the tablet needs "
-                      + missing.joinIntoString (", ") + ". Install "
-                      + (missing.size() == 1 ? "it" : "them") + " and try again.";
+        whatIsMissing = missing.size() == 1 ? tr ("Showing a plugin's window on the tablet needs {tool}. Install it and try again.", { { "tool", missing[0] } })
+                                            : tr ("Showing a plugin's window on the tablet needs {tools}. Install them and try again.", { { "tools", missing.joinIntoString (", ") } });
         return false;
     }
 
@@ -123,10 +123,10 @@ bool PluginView::available (String& whatIsMissing)
        install something they already have. */
     if (! hasUsableXDisplay())
     {
-        whatIsMissing = "Showing a plugin's window on the tablet needs an X display, "
+        whatIsMissing = tr ("Showing a plugin's window on the tablet needs an X display, "
                         "and there is not one here. On a Wayland session this means "
                         "Xwayland is missing: install it (package xwayland) and log "
-                        "back in, or use an X11 session instead.";
+                        "back in, or use an X11 session instead.");
         return false;
     }
 
@@ -230,7 +230,7 @@ PluginView::Session PluginView::start (const String& title, String& error)
     const auto window = findWindow (title);
     if (window == 0)
     {
-        error = "The plugin's window could not be opened on the computer. Try again, or open it on the computer first.";
+        error = tr ("The plugin's window could not be opened on the computer. Try again, or open it on the computer first.");
         return {};
     }
     raiseWindow (window);
@@ -263,7 +263,7 @@ PluginView::Session PluginView::start (const String& title, String& error)
     }
     if (vncPort == 0)
     {
-        error = "No free port for the plugin window.";
+        error = tr ("No free port for the plugin window.");
         return {};
     }
 
@@ -280,7 +280,7 @@ PluginView::Session PluginView::start (const String& title, String& error)
             "-localhost", "-rfbport", String (vncPort),
             "-nopw", "-forever", "-shared", "-quiet", "-noxdamage" }))
     {
-        error = "Could not start x11vnc.";
+        error = tr ("Could not start {program}.", { { "program", "x11vnc" } });
         return {};
     }
 
@@ -296,7 +296,7 @@ PluginView::Session PluginView::start (const String& title, String& error)
             "127.0.0.1:" + String (vncPort) }))
     {
         endProcess (running->vnc);
-        error = "Could not start websockify.";
+        error = tr ("Could not start {program}.", { { "program", "websockify" } });
         return {};
     }
 

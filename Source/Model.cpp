@@ -1628,7 +1628,7 @@ String Setup::toText() const { return JSON::toString (toVar()); }
 Result Setup::writeText (const File& f, const String& text)
 {
     if (! f.getParentDirectory().createDirectory())
-        return Result::fail ("Could not create directory " + f.getParentDirectory().getFullPathName());
+        return Result::fail (tr ("Could not create the folder {folder}", { { "folder", f.getParentDirectory().getFullPathName() } }));
 
     /* Written beside the file, pushed to the disk, and checked, before it
        takes the file's place: a full disk or a failing one must leave the
@@ -1638,15 +1638,14 @@ Result Setup::writeText (const File& f, const String& text)
     {
         FileOutputStream out (temp.getFile());
         if (! out.openedOk())
-            return Result::fail ("Could not write " + f.getFullPathName());
+            return Result::fail (tr ("Could not write {file}", { { "file", f.getFullPathName() } }));
         out.writeText (text, false, false, nullptr);
         out.flush();
         if (out.getStatus().failed())
-            return Result::fail ("Could not write " + f.getFullPathName() + ": " + out.getStatus().getErrorMessage()
-                                 + " (is the disk full?)");
+            return Result::fail (tr ("Could not write {file}: {why} (is the disk full?)", { { "file", f.getFullPathName() }, { "why", out.getStatus().getErrorMessage() } }));
     }
     if (temp.getFile().getSize() < 2)
-        return Result::fail ("Could not write " + f.getFullPathName() + " (is the disk full?)");
+        return Result::fail (tr ("Could not write {file} (is the disk full?)", { { "file", f.getFullPathName() } }));
     if (f.existsAsFile() && f.getSize() > 2)
     {
         const auto bak = backupOf (f);
@@ -1657,7 +1656,7 @@ Result Setup::writeText (const File& f, const String& text)
     {
         // The save before is put back if the new one could not take its place.
         if (! f.existsAsFile()) backupOf (f).copyFileTo (f);
-        return Result::fail ("Could not replace " + f.getFullPathName());
+        return Result::fail (tr ("Could not replace {file}", { { "file", f.getFullPathName() } }));
     }
     return Result::ok();
 }
@@ -1665,7 +1664,7 @@ Result Setup::writeText (const File& f, const String& text)
 Result Setup::loadFromFile (const File& f, Setup& out)
 {
     if (! f.existsAsFile())
-        return Result::fail ("File not found: " + f.getFullPathName());
+        return Result::fail (tr ("File not found: {file}", { { "file", f.getFullPathName() } }));
 
     var parsed;
     auto r = JSON::parse (f.loadFileAsString(), parsed);
@@ -1673,7 +1672,7 @@ Result Setup::loadFromFile (const File& f, Setup& out)
         return r;
     // "performer-setup" is what the program wrote under its old name; those files are the same thing.
     if (propStr (parsed, "format") != "stagerig-setup" && propStr (parsed, "format") != "performer-setup")
-        return Result::fail ("Not a StageRig setup file");
+        return Result::fail (tr ("Not a StageRig setup file"));
 
     out = fromVar (parsed);
     return Result::ok();
@@ -1707,17 +1706,17 @@ bool SlotDef::parseVelocityPoints (const juce::String& text, std::vector<Velocit
         if (nums.size() != 2 || ! isNumber (nums[0]) || ! isNumber (nums[1]))
         {
             if (r == 0 && pts.empty() && ! rows[r].containsAnyOf ("0123456789")) continue;     // a spreadsheet's heading row
-            return fail ("\"" + rows[r] + "\" is not a pair of numbers, like 60,75");
+            return fail (tr ("\"{text}\" is not a pair of numbers, like 60,75", { { "text", rows[r] } }));
         }
         const int in = roundToInt (nums[0].getDoubleValue()), o = roundToInt (nums[1].getDoubleValue());
-        if (in < 0 || in > 127 || o < 0 || o > 127) return fail ("\"" + rows[r] + "\": velocities go from 0 to 127");
+        if (in < 0 || in > 127 || o < 0 || o > 127) return fail (tr ("\"{text}\": velocities go from 0 to 127", { { "text", rows[r] } }));
         pts.push_back ({ in, o });
     }
     if (pts.empty()) return true;
-    if (pts.size() < 2) return fail ("A curve needs at least two points");
+    if (pts.size() < 2) return fail (tr ("A curve needs at least two points"));
     std::stable_sort (pts.begin(), pts.end(), [] (const VelocityPoint& a, const VelocityPoint& b) { return a.in < b.in; });
     for (size_t i = 1; i < pts.size(); ++i)
-        if (pts[i].in == pts[i - 1].in) return fail ("Two points for " + String (pts[i].in) + ": each played velocity once");
+        if (pts[i].in == pts[i - 1].in) return fail (tr ("Two points for {velocity}: each played velocity once", { { "velocity", String (pts[i].in) } }));
     out = std::move (pts);
     return true;
 }

@@ -1,4 +1,5 @@
 #include "SongPlayer.h"
+#include "I18n.h"
 #include "Stretch.h"
 #include <algorithm>
 #include <cmath>
@@ -128,7 +129,7 @@ bool SongPlayer::loadStem (Stem& s)
     std::unique_ptr<AudioFormatReader> reader (s.file.existsAsFile() ? formats.createReaderFor (s.file) : nullptr);
     if (reader == nullptr || reader->sampleRate <= 0.0 || reader->lengthInSamples <= 0)
     {
-        problems.add (s.file.getFileName() + ": " + (s.file.existsAsFile() ? "not an audio file StageRig can read" : "file missing"));
+        problems.add (s.file.getFileName() + ": " + (s.file.existsAsFile() ? tr ("not an audio file StageRig can read") : tr ("file missing")));
         s.left.clear(); s.right.clear();
         return false;
     }
@@ -203,7 +204,7 @@ bool SongPlayer::loadMidiStem (Stem& s)
     FileInputStream in (s.file);
     if (! s.file.existsAsFile() || ! in.openedOk() || ! mf.readFrom (in))
     {
-        problems.add (s.file.getFileName() + ": " + (s.file.existsAsFile() ? "not a MIDI file StageRig can read" : "file missing"));
+        problems.add (s.file.getFileName() + ": " + (s.file.existsAsFile() ? tr ("not a MIDI file StageRig can read") : tr ("file missing")));
         s.events.clear();
         return false;
     }
@@ -338,7 +339,7 @@ void SongPlayer::setMarkers (const std::vector<MarkerDef>& markers)
         if (n >= kMaxSections) break;
         const auto& m = markers[(size_t) idx];
         sectionSeconds[n] = jmax (0.0, m.seconds);
-        sectionName[n] = m.name.isNotEmpty() ? m.name : "Part " + String (n + 1);
+        sectionName[n] = m.name.isNotEmpty() ? m.name : tr ("Part {n}", { { "n", String (n + 1) } });
         sectionVamp[n] = m.vamp;
         sectionMarker[n] = idx;
         ++n;

@@ -1283,7 +1283,8 @@ private:
     int bridgedRaiseTick = 0;          // message thread
     void watchAudioDevice();
     void noteDeviceXruns();
-    void sayAudio (const juce::String& text);
+    /** Said on the status line in the player's language, and in the log in English. */
+    void sayAudio (const juce::String& english, std::initializer_list<std::pair<const char*, juce::String>> places = {});
     bool audioWindowOpen = false;      // Audio... is open
     juce::uint32 audioTouchedAt = 0;   // last click there
     /** Audio... open and used within the last minute: the choice is being made there. */

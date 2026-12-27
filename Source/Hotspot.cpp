@@ -1,4 +1,5 @@
 #include "Hotspot.h"
+#include "I18n.h"
 
 using namespace juce;
 
@@ -147,13 +148,13 @@ static const char* kProfileName = "stagerig-stage";
 String Hotspot::start (const Config& c)
 {
     if (! available())
-        return "This needs NetworkManager, which this system does not appear to have.";
+        return tr ("This needs NetworkManager, which this system does not appear to have.");
     if (c.interfaceName.isEmpty())
-        return "No wifi adapter was chosen.";
+        return tr ("No wifi adapter was chosen.");
     if (c.password.length() < 8)
-        return "The wifi password must be at least 8 characters.";
+        return tr ("The wifi password must be at least 8 characters.");
     if (c.networkName.isEmpty())
-        return "The network needs a name.";
+        return tr ("The network needs a name.");
 
     // Replace any previous profile outright: a half-edited one left over from an
     // earlier attempt is harder to reason about than a fresh one.
@@ -164,7 +165,7 @@ String Hotspot::start (const Config& c)
                             "ifname", c.interfaceName, "con-name", kProfileName,
                             "autoconnect", "no", "ssid", c.networkName }, 20000, &code);
     if (code != 0)
-        return "Could not create the wifi network: " + add.trim();
+        return tr ("Could not create the wifi network: {why}", { { "why", add.trim() } });
 
     // band bg = 2.4GHz: shorter range than 5GHz in theory, but it goes through
     // people and walls, every tablet has it, and no country locks channel 6
@@ -180,7 +181,7 @@ String Hotspot::start (const Config& c)
                             "wifi-sec.group", "ccmp",
                             "wifi-sec.psk", c.password }, 20000, &code);
     if (code != 0)
-        return "Could not configure the wifi network: " + mod.trim();
+        return tr ("Could not configure the wifi network: {why}", { { "why", mod.trim() } });
 
     const auto up = run ({ "nmcli", "connection", "up", kProfileName }, 45000, &code);
     if (code != 0)
@@ -188,8 +189,8 @@ String Hotspot::start (const Config& c)
         run ({ "nmcli", "connection", "delete", kProfileName });
         auto why = up.trim();
         if (why.containsIgnoreCase ("not authorized") || why.containsIgnoreCase ("not permitted"))
-            why = "this system requires an administrator to create a network.";
-        return "The wifi network did not start: " + why;
+            why = tr ("this system requires an administrator to create a network.");
+        return tr ("The wifi network did not start: {why}", { { "why", why } });
     }
     return {};
 }
@@ -200,7 +201,7 @@ String Hotspot::stop()
     int code = 0;
     const auto out = run ({ "nmcli", "connection", "down", kProfileName }, 30000, &code);
     if (code != 0 && ! out.containsIgnoreCase ("not an active"))
-        return "Could not stop the wifi network: " + out.trim();
+        return tr ("Could not stop the wifi network: {why}", { { "why", out.trim() } });
     return {};
 }
 
@@ -253,8 +254,8 @@ String Hotspot::firewallWarning (int port)
     // thought about this.
     if (status.contains (String (port))) return {};
 
-    return "Your firewall (ufw) is on and does not list port " + String (port) + ", so a tablet will "
-           "not be able to connect. To allow it from your own networks only:\n\n"
+    return tr ("Your firewall (ufw) is on and does not list port {port}, so a tablet will not be able to connect. "
+               "To allow it from your own networks only:", { { "port", String (port) } }) + "\n\n"
            "    sudo ufw allow from 192.168.0.0/16 to any port " + String (port) + " proto tcp\n"
            "    sudo ufw allow from 10.0.0.0/8 to any port " + String (port) + " proto tcp\n"
            "    sudo ufw allow from 172.16.0.0/12 to any port " + String (port) + " proto tcp";
