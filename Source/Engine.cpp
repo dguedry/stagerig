@@ -1,5 +1,6 @@
 #include "Loudness.h"
 #include "Engine.h"
+#include "I18n.h"
 #include "ChordFollow.h"
 #if JUCE_LINUX
  #include <alsa/asoundlib.h>
@@ -1649,7 +1650,7 @@ void Engine::changeListenerCallback (ChangeBroadcaster*)
     {
         lastDeviceWarnings = warnings;
         if (! warnings.isEmpty())
-            listeners.call ([w = warnings.joinIntoString ("  ")] (Listener& l) { l.statusMessage ("Audio: " + w); });
+            listeners.call ([w = warnings.joinIntoString ("  ")] (Listener& l) { l.statusMessage (tr ("Audio: {warnings}", { { "warnings", w } })); });
     }
 }
 
@@ -1667,7 +1668,7 @@ static bool sameCard (const String& a, const String& b)
     return card (a) == card (b);
 }
 
-StringArray Engine::deviceWarnings() const
+StringArray Engine::deviceWarnings (bool withRealtime) const
 {
     StringArray out;
     auto* d = deviceManager.getCurrentAudioDevice();
@@ -1679,10 +1680,10 @@ StringArray Engine::deviceWarnings() const
        cable. 48 samples is one USB packet -- a full-speed interface cannot
        keep that up -- and an input on another device is a second clock, so
        the two drift and the stream resyncs with a crackle. */
-    if (! audioThreadRealtime.load())
-        out.add ("the audio thread could not be made realtime: " + LowLatency::realtimeSchedulingHint());
+    if (withRealtime && ! audioThreadRealtime.load())
+        out.add (tr ("the audio thread could not be made realtime: {hint}", { { "hint", LowLatency::realtimeSchedulingHint() } }));
     if (d->getTypeName() == "ALSA" && d->getCurrentBufferSizeSamples() < 128)
-        out.add (String (d->getCurrentBufferSizeSamples()) + "-sample buffer on a direct ALSA device: expect dropouts and crackle. 256 is safe on a USB interface, 128 on a good PCI one.");
+        out.add (tr ("{n}-sample buffer on a direct ALSA device: expect dropouts and crackle. 256 is safe on a USB interface, 128 on a good PCI one.", { { "n", String (d->getCurrentBufferSizeSamples()) } }));
 
     /* Two devices are two clocks. Directly on ALSA they drift apart; through
        PipeWire (JACK) one drives and the other is resampled to follow it, which a
@@ -1693,9 +1694,9 @@ StringArray Engine::deviceWarnings() const
     if (s.inputDeviceName.isNotEmpty() && s.inputChannels.countNumberOfSetBits() > 0
         && s.inputDeviceName != s.outputDeviceName
         && ! (d->getTypeName() == "JACK" && sameCard (s.inputDeviceName, s.outputDeviceName)))
-        out.add ("input (" + s.inputDeviceName + ") and output (" + s.outputDeviceName + ") are different devices, so two clocks "
-                 "have to be kept together and the audio can crackle. Use one interface for both, or choose no input "
-                 "if no audio input is used.");
+        out.add (tr ("input ({input}) and output ({output}) are different devices, so two clocks "
+                     "have to be kept together and the audio can crackle. Use one interface for both, or choose no input "
+                     "if no audio input is used.", { { "input", s.inputDeviceName }, { "output", s.outputDeviceName } }));
     return out;
 }
 
@@ -10377,27 +10378,27 @@ std::vector<Engine::CheckItem> Engine::showCheck() const
     // The audio interface, first: nothing else matters without it.
     auto* dev = const_cast<DeviceManager&> (deviceManager).getCurrentAudioDevice();
     if (dev == nullptr)
-        add (CheckItem::problem, "No audio interface is open. Open Audio... and choose one.");
+        add (CheckItem::problem, tr ("No audio interface is open. Open Audio... and choose one."));
     else
     {
         const int block = lastBlockSamples.load() > 0 ? lastBlockSamples.load() : dev->getCurrentBufferSizeSamples();
         // By the name it is chosen by in Audio..., not the driver's ("...; Direct hardware device without any conversions").
         const auto chosen = const_cast<DeviceManager&> (deviceManager).getAudioDeviceSetup().outputDeviceName;
-        add (CheckItem::good, "Audio: " + (chosen.isNotEmpty() ? chosen : dev->getName()) + ", " + String (roundToInt (dev->getCurrentSampleRate())) + " Hz, "
-                              + String (block) + " samples (" + String (1000.0 * block / jmax (1.0, dev->getCurrentSampleRate()), 1) + " ms)");
+        add (CheckItem::good, tr ("Audio: {device}, {rate} Hz, {n} samples ({ms} ms)",
+                                  { { "device", chosen.isNotEmpty() ? chosen : dev->getName() }, { "rate", String (roundToInt (dev->getCurrentSampleRate())) },
+                                    { "n", String (block) }, { "ms", String (1000.0 * block / jmax (1.0, dev->getCurrentSampleRate()), 1) } }));
         if (! audioThreadRealtime.load())
-            add (CheckItem::problem, "The audio is not running at realtime priority, so a busy computer can break it up. "
-                                     "Add yourself to the audio group (or install the realtime limits) and log in again.");
+            add (CheckItem::problem, tr ("The audio is not running at realtime priority, so a busy computer can break it up. "
+                                         "Add yourself to the audio group (or install the realtime limits) and log in again."));
     }
-    for (auto& w : deviceWarnings())
-        if (audioThreadRealtime.load() || ! w.containsIgnoreCase ("realtime"))    // said once, above
-            add (CheckItem::warning, w);
+    for (auto& w : deviceWarnings (false))      // realtime is said once, above
+        add (CheckItem::warning, w);
 
     if (const int late = getRecentLateBlocks(); late > 0)
-        add (CheckItem::warning, String (late) + (late == 1 ? " audio block was" : " audio blocks were") + " late in the last minute: "
-                                 "a plugin is not keeping up. Raise the buffer size in Audio..., or look for the plugin that is loading.");
+        add (CheckItem::warning, trn (late, "{n} audio block was late in the last minute: a plugin is not keeping up. Raise the buffer size in Audio..., or look for the plugin that is loading.",
+                                            "{n} audio blocks were late in the last minute: a plugin is not keeping up. Raise the buffer size in Audio..., or look for the plugin that is loading."));
     if (const double cpu = getCpuUsage(); cpu > 0.7)
-        add (CheckItem::warning, "The audio is using " + String (roundToInt (cpu * 100.0)) + "% of its time. A heavy patch could tip it over.");
+        add (CheckItem::warning, tr ("The audio is using {percent}% of its time. A heavy patch could tip it over.", { { "percent", String (roundToInt (cpu * 100.0)) } }));
 
     // The keyboards and the MIDI devices the rig sends to.
     const auto available = MidiInput::getAvailableDevices();
@@ -10411,17 +10412,17 @@ std::vector<Engine::CheckItem> Engine::showCheck() const
     {
         if (in.isTrack() || in.midiDeviceIdentifier.isEmpty()) continue;
         if (present (in.midiDeviceIdentifier, in.midiDeviceName)) ++keyboardsOk;
-        else add (CheckItem::problem, in.name + ": its MIDI device, " + (in.midiDeviceName.isNotEmpty() ? in.midiDeviceName : in.midiDeviceIdentifier)
-                                      + ", is not connected. Plug it in or switch it on: StageRig picks it up by itself.");
+        else add (CheckItem::problem, tr ("{input}: its MIDI device, {device}, is not connected. Plug it in or switch it on: StageRig picks it up by itself.",
+                                          { { "input", in.name }, { "device", in.midiDeviceName.isNotEmpty() ? in.midiDeviceName : in.midiDeviceIdentifier } }));
     }
     if (keyboardsOk > 0)
-        add (CheckItem::good, String (keyboardsOk) + (keyboardsOk == 1 ? " MIDI device" : " MIDI devices") + " connected");
+        add (CheckItem::good, trn (keyboardsOk, "{n} MIDI device connected", "{n} MIDI devices connected"));
     const auto outs = MidiOutput::getAvailableDevices();
     for (auto& c : setup.clockOut)
     {
         bool found = false;
         for (auto& d : outs) if (d.identifier == c.identifier || d.name == c.name) found = true;
-        if (! found) add (CheckItem::warning, "MIDI clock goes to " + c.name + ", which is not connected.");
+        if (! found) add (CheckItem::warning, tr ("MIDI clock goes to {name}, which is not connected.", { { "name", c.name } }));
     }
 
     // Every plugin in the show: the ones loaded, and the files of the ones that are not.
@@ -10441,11 +10442,11 @@ std::vector<Engine::CheckItem> Engine::showCheck() const
         auto look = [&] (const PluginDescription& d, PluginNode* node, int slot, int effect)
         {
             if (d.name.isEmpty() && d.fileOrIdentifier.isEmpty()) return;     // a built-in, an external instrument
-            if (fileMissing (d)) { missingFiles.addIfNotAlreadyThere (d.name + " (" + where + ")"); return; }
+            if (fileMissing (d)) { missingFiles.addIfNotAlreadyThere (tr ("{plugin} in {where}", { { "plugin", d.name }, { "where", where } })); return; }
             if (rt == nullptr || node == nullptr) { ++notLoaded; return; }
             if (node->loading.load()) { ++loadingNow; return; }
             const auto err = getPluginLoadError (input, program, slot, effect);
-            if (err.isNotEmpty()) add (CheckItem::problem, d.name + " in " + where + ": " + err + ". Press Reload on it.");
+            if (err.isNotEmpty()) add (CheckItem::problem, tr ("{plugin} in {where}: {error}. Press Reload on it.", { { "plugin", d.name }, { "where", where }, { "error", err } }));
             else if (node->plugin != nullptr) ++pluginsOk;
         };
         for (int si = 0; si < (int) def.slots.size(); ++si)
@@ -10477,25 +10478,24 @@ std::vector<Engine::CheckItem> Engine::showCheck() const
                                                    + (def.name.isNotEmpty() ? " " + def.name : String()));
         }
     for (int o = 0; o < (int) setup.outputs.size(); ++o)
-        inspect (outputAddress (o), 0, getLoaded (outputAddress (o), 0), setup.outputs[(size_t) o].chain, setup.outputs[(size_t) o].name + "'s master effects");
+        inspect (outputAddress (o), 0, getLoaded (outputAddress (o), 0), setup.outputs[(size_t) o].chain, tr ("{name}'s master effects", { { "name", setup.outputs[(size_t) o].name } }));
     for (int k = 0; k < (int) setup.shared.size(); ++k)
-        inspect (sharedAddress, k, getLoaded (sharedAddress, k), setup.shared[(size_t) k], setup.shared[(size_t) k].name + " (shared)");
+        inspect (sharedAddress, k, getLoaded (sharedAddress, k), setup.shared[(size_t) k], tr ("{name} (shared)", { { "name", setup.shared[(size_t) k].name } }));
     for (int i = 0; i < (int) setup.inputs.size(); ++i)
         if (! setup.inputs[(size_t) i].rack.effects.empty())
-            inspect (inputRackAddress (i), 0, getLoaded (inputRackAddress (i), 0), setup.inputs[(size_t) i].rack, setup.inputs[(size_t) i].name + "'s input effects");
+            inspect (inputRackAddress (i), 0, getLoaded (inputRackAddress (i), 0), setup.inputs[(size_t) i].rack, tr ("{name}'s input effects", { { "name", setup.inputs[(size_t) i].name } }));
     for (int k = 0; k < (int) setup.sends.size(); ++k)
-        inspect (sendAddress (k), 0, getLoaded (sendAddress (k), 0), setup.sends[(size_t) k].chain, "the send " + setup.sends[(size_t) k].name);
+        inspect (sendAddress (k), 0, getLoaded (sendAddress (k), 0), setup.sends[(size_t) k].chain, tr ("the send {name}", { { "name", setup.sends[(size_t) k].name } }));
 
-    for (auto& m : missingFiles) add (CheckItem::problem, "Plugin not installed: " + m + ".");
-    if (pluginsOk > 0) add (CheckItem::good, String (pluginsOk) + (pluginsOk == 1 ? " plugin" : " plugins") + " running");
-    if (loadingNow > 0) add (CheckItem::warning, String (loadingNow) + (loadingNow == 1 ? " plugin is" : " plugins are") + " still loading. Check again in a moment.");
+    for (auto& m : missingFiles) add (CheckItem::problem, tr ("Plugin not installed: {plugin}.", { { "plugin", m } }));
+    if (pluginsOk > 0) add (CheckItem::good, trn (pluginsOk, "{n} plugin running", "{n} plugins running"));
+    if (loadingNow > 0) add (CheckItem::warning, trn (loadingNow, "{n} plugin is still loading. Check again in a moment.", "{n} plugins are still loading. Check again in a moment."));
     if (notLoaded > 0 && ! setup.preloadAllPrograms)
-        add (CheckItem::warning, String (notLoaded) + (notLoaded == 1 ? " plugin loads" : " plugins load") + " only when its sound is chosen, "
-                                 "which can take seconds on stage. Untick Options > Inputs > Free up memory to keep every sound loaded.");
+        add (CheckItem::warning, trn (notLoaded, "{n} plugin loads only when its sound is chosen, which can take seconds on stage. Untick Options > Inputs > Free up memory to keep every sound loaded.",
+                                                 "{n} plugins load only when their sounds are chosen, which can take seconds on stage. Untick Options > Inputs > Free up memory to keep every sound loaded."));
     else if (notLoaded > 0 && preloadHeldForMemory)
-        add (CheckItem::warning, String (notLoaded) + (notLoaded == 1 ? " plugin is" : " plugins are") + " not loaded because memory is low: "
-                                 "each loads when its sound is chosen, which can take seconds on stage. Close other applications, "
-                                 "or use fewer or lighter plugins.");
+        add (CheckItem::warning, trn (notLoaded, "{n} plugin is not loaded because memory is low: it loads when its sound is chosen, which can take seconds on stage. Close other applications, or use fewer or lighter plugins.",
+                                                 "{n} plugins are not loaded because memory is low: each loads when its sound is chosen, which can take seconds on stage. Close other applications, or use fewer or lighter plugins."));
 
     // The songs about to be played: the set if one is chosen, else all of them.
     std::vector<int> songs;
@@ -10509,35 +10509,35 @@ std::vector<Engine::CheckItem> Engine::showCheck() const
         const auto& song = setup.songs[(size_t) si];
         for (auto& st : song.stems)
             if (folder.getChildFile (st.file).existsAsFile()) ++filesOk;
-            else add (CheckItem::problem, song.name + ": its backing-track file " + st.file + " is missing.");
+            else add (CheckItem::problem, tr ("{song}: its backing-track file {file} is missing.", { { "song", song.name }, { "file", st.file } }));
         for (auto& c : song.charts)
             if (folder.getChildFile (c.file).existsAsFile()) ++filesOk;
-            else add (CheckItem::warning, song.name + ": its chart " + c.displayName() + " is missing.");
+            else add (CheckItem::warning, tr ("{song}: its chart {chart} is missing.", { { "song", song.name }, { "chart", c.displayName() } }));
     }
-    if (filesOk > 0) add (CheckItem::good, String (filesOk) + (filesOk == 1 ? " backing-track or chart file found" : " backing-track and chart files found"));
+    if (filesOk > 0) add (CheckItem::good, trn (filesOk, "{n} backing-track or chart file found", "{n} backing-track and chart files found"));
 
     // Tonight so far.
     if (autoRestarts > 0)
-        add (CheckItem::warning, String (autoRestarts) + (autoRestarts == 1 ? " plugin has" : " plugins have") + " crashed and been restarted since StageRig started. "
-                                 "The status bar named it; consider a different plugin for that sound.");
+        add (CheckItem::warning, trn (autoRestarts, "{n} plugin has crashed and been restarted since StageRig started. The status bar named it; consider a different plugin for that sound.",
+                                                    "{n} plugins have crashed and been restarted since StageRig started. The status bar named them; consider different plugins for those sounds."));
     if (const int g = guardSilenced.load(); g > 0)
-        add (CheckItem::warning, "A plugin sent out broken audio (not a number) " + String (g) + " times; the safety guard silenced it.");
+        add (CheckItem::warning, trn (g, "A plugin sent out broken audio (not a number) once; the safety guard silenced it.", "A plugin sent out broken audio (not a number) {n} times; the safety guard silenced it."));
     if (const int g = guardLimited.load(); g > 0)
-        add (CheckItem::warning, "The safety guard turned the output down in " + String (g) + " audio blocks: something is reaching full scale. "
-                                 "Lower the master volume, or the loudest sound.");
+        add (CheckItem::warning, trn (g, "The safety guard turned the output down in {n} audio block: something is reaching full scale. Lower the master volume, or the loudest sound.",
+                                         "The safety guard turned the output down in {n} audio blocks: something is reaching full scale. Lower the master volume, or the loudest sound."));
 
    #if JUCE_LINUX
     // On battery: a laptop that dies at the encore, or slows itself down to save power.
     for (auto& ps : File ("/sys/class/power_supply").findChildFiles (File::findDirectories, false))
         if (ps.getChildFile ("type").loadFileAsString().trim() == "Mains" && ps.getChildFile ("online").loadFileAsString().trim() == "0")
-            add (CheckItem::warning, "The computer is running on battery. Plug in the power supply.");
+            add (CheckItem::warning, tr ("The computer is running on battery. Plug in the power supply."));
    #endif
 
     // Room for the recording, if there is one.
     const auto recFolder = getRecordingsFolder();
     const auto free = recFolder.getParentDirectory().getBytesFreeOnVolume();
     if (free > 0 && free < (int64) 2 * 1024 * 1024 * 1024)
-        add (CheckItem::warning, "Only " + File::descriptionOfSizeInBytes (free) + " free on the disk: a recording of the gig would run out.");
+        add (CheckItem::warning, tr ("Only {size} free on the disk: a recording of the gig would run out.", { { "size", File::descriptionOfSizeInBytes (free) } }));
 
     std::stable_sort (items.begin(), items.end(), [] (const CheckItem& a, const CheckItem& b) { return a.level > b.level; });
     return items;

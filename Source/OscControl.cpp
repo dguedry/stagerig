@@ -1,4 +1,5 @@
 #include "OscControl.h"
+#include "I18n.h"
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
@@ -62,8 +63,8 @@ OscControl::~OscControl() { stop(); }
 String OscControl::start (int listenPort, int answerPort, const String& answerHost)
 {
     stop();
-    if (listenPort < 1 || listenPort > 65535) return "Choose a port from 1 to 65535.";
-    const String taken = "Port " + String (listenPort) + " is taken by another program. Choose another one, and the same in the controller.";
+    if (listenPort < 1 || listenPort > 65535) return tr ("Choose a port from 1 to 65535.");
+    const String taken = tr ("Port {port} is taken by another program. Choose another one, and the same in the controller.", { { "port", String (listenPort) } });
     if (! udpPortFree (listenPort)) return taken;
     listenSocket = std::make_unique<DatagramSocket> (false);
     keepToOurselves (*listenSocket);
@@ -365,26 +366,26 @@ void OscControl::sendChanges()
 
 String OscControl::addressList()
 {
-    static const char* const rows[][2] = {
-        { "/stagerig/song <number or name>",            "a song, from 1 as in the songs list" },
-        { "/stagerig/song/next, /song/previous",        "the next or previous song of the set list" },
-        { "/stagerig/set <number or name>",             "a set list" },
-        { "/stagerig/set/song <number>",                "a song by its place in the set list, from 1" },
-        { "/stagerig/part <number or name>",            "a part of the song in play, from 1" },
-        { "/stagerig/part/next, /part/previous",        "the next or previous part" },
-        { "/stagerig/sound <input> <number or name>",   "a sound on an input (input from 1 or by name, sound from 000)" },
-        { "/stagerig/knob <input> <knob> <0..1>",       "a knob of the sound's own panel, by name or place from 1" },
-        { "/stagerig/cc <input> <controller> <value>",  "a controller into an input, as its keyboard would send it" },
-        { "/stagerig/note <input> <note> <velocity>",   "a note into an input; velocity 0 lets it go" },
-        { "/stagerig/play, /stop, /playstop",           "the backing track" },
-        { "/stagerig/tempo <bpm>, /tap",                "the tempo, or one tap of it" },
-        { "/stagerig/transpose <semitones>",            "the night's transpose" },
-        { "/stagerig/panic",                            "every note stopped, and the backing track" },
-        { "/stagerig/refresh",                          "everything below sent again" },
+    const std::pair<const char*, String> rows[] = {
+        { "/stagerig/song <number or name>",            tr ("a song, from 1 as in the songs list") },
+        { "/stagerig/song/next, /song/previous",        tr ("the next or previous song of the set list") },
+        { "/stagerig/set <number or name>",             tr ("a set list") },
+        { "/stagerig/set/song <number>",                tr ("a song by its place in the set list, from 1") },
+        { "/stagerig/part <number or name>",            tr ("a part of the song in play, from 1") },
+        { "/stagerig/part/next, /part/previous",        tr ("the next or previous part") },
+        { "/stagerig/sound <input> <number or name>",   tr ("a sound on an input (input from 1 or by name, sound from 000)") },
+        { "/stagerig/knob <input> <knob> <0..1>",       tr ("a knob of the sound's own panel, by name or place from 1") },
+        { "/stagerig/cc <input> <controller> <value>",  tr ("a controller into an input, as its keyboard would send it") },
+        { "/stagerig/note <input> <note> <velocity>",   tr ("a note into an input; velocity 0 lets it go") },
+        { "/stagerig/play, /stop, /playstop",           tr ("the backing track") },
+        { "/stagerig/tempo <bpm>, /tap",                tr ("the tempo, or one tap of it") },
+        { "/stagerig/transpose <semitones>",            tr ("the night's transpose") },
+        { "/stagerig/panic",                            tr ("every note stopped, and the backing track") },
+        { "/stagerig/refresh",                          tr ("everything below sent again") },
     };
     String out;
-    for (const auto& r : rows) out << String (r[0]).paddedRight (' ', 44) << r[1] << "\n";
-    out << "\nValues: 0..127 or 0..1 both work. Sent back as it changes:\n"
+    for (const auto& r : rows) out << String (r.first).paddedRight (' ', 44) << r.second << "\n";
+    out << "\n" << tr ("Values: 0..127 or 0..1 both work. Sent back as it changes:") << "\n"
            "/stagerig/song/number, /song/name, /part/number, /part/name, /tempo, /playing, /transpose,\n"
            "/stagerig/input/<n>/name, /input/<n>/sound, /input/<n>/sound/name\n";
     return out;

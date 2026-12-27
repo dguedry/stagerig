@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <utility>
 #include <vector>
+#include "I18n.h"
 
 /** The one palette, and the one way a dialog is opened. Every window and
     panel draws from here, so a dialog opened from the songs panel is the
@@ -97,6 +98,12 @@ inline std::vector<Look> allLooks (const juce::File& settingsFolder)
         if (! builtIn) looks.push_back (look);
     }
     return looks;
+}
+
+/** A look's name as the player reads it: the built-in ones in their language, the player's own as they named it. */
+inline juce::String lookName (const Look& l)
+{
+    return l.name == "Calm" ? tr ("Calm") : l.name == "Vivid" ? tr ("Vivid") : l.name == "Classic" ? tr ("Classic") : l.name;
 }
 
 /** The look of that name, or the first one when there is none of that name. */
@@ -211,7 +218,7 @@ inline void applyUiSize (int percent)
 
 inline juce::String windowTitle (const juce::String& title)
 {
-    return std::getenv ("STAGERIG_SETTINGS_DIR") != nullptr ? title + " (separate copy)" : title;
+    return std::getenv ("STAGERIG_SETTINGS_DIR") != nullptr ? tr ("{title} (separate copy)", { { "title", title } }) : title;
 }
 
 /** A dialog that asks for words puts the typing in its first box, so a name

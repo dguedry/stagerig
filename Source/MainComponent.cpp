@@ -952,7 +952,7 @@ public:
         {
             // Only in the room the name leaves: a long name keeps it, and the group gives way.
             const int nameEnd = 8 + (int) std::ceil (GlyphArrangement::getStringWidth (FontOptions (13.0f, Font::bold), programTitle (row, prog))) + 10;
-            const auto group = prog.group.toUpperCase();
+            const auto group = i18n::upper (prog.group);
             const Font groupFont (FontOptions (10.5f));
             const int groupWidth = (int) std::ceil (GlyphArrangement::getStringWidth (groupFont, group));
             if (nameEnd + groupWidth <= w - 104)
@@ -4747,7 +4747,7 @@ public:
         const auto& inputs = engine.getSetup().inputs;
         if (input < 0 || input >= (int) inputs.size()) { setEnabled (false); return; }
         const auto& def = inputs[(size_t) input];
-        chainLabel.setText (tr ("EFFECTS ON {toUpperCase}  (the same whatever sound it is on)", { { "toUpperCase", def.name.toUpperCase() } }), dontSendNotification);
+        chainLabel.setText (tr ("EFFECTS ON {toUpperCase}  (the same whatever sound it is on)", { { "toUpperCase", i18n::upper (def.name) } }), dontSendNotification);
         about.setText (def.isAudio()
                          ? tr ("What comes in goes through these first, then through the sound you choose: a noise gate or a compressor "
                            "before the amp. Changing sounds never touches them, so a pedal you switch stays switched.")
@@ -10021,7 +10021,7 @@ void MainComponent::runOption (int r)
             settings.setValue ("look", looks[(size_t) (r - 200)].name);
             settings.saveIfNeeded();
             perf::theme::changeLook (looks[(size_t) (r - 200)]);
-            showStatus (tr ("Colours: {name}. The tablet takes them when its page is opened again.", { { "name", looks[(size_t) (r - 200)].name } }));
+            showStatus (tr ("Colours: {name}. The tablet takes them when its page is opened again.", { { "name", perf::theme::lookName (looks[(size_t) (r - 200)]) } }));
         }
         return;
     }

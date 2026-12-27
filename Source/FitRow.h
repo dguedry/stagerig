@@ -2,7 +2,6 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <algorithm>
-#include <initializer_list>
 #include <vector>
 
 namespace perf
@@ -14,7 +13,7 @@ namespace perf
         room to spare. Call this after setting the row's bounds, left to right: when
         every word fits, nothing moves; when one does not, each button gets what its
         word needs and a share of what is left, and the gaps between them stay. */
-    inline void fitRow (std::initializer_list<juce::TextButton*> row)
+    inline void fitRow (const std::vector<juce::TextButton*>& row)
     {
         std::vector<float> needs;
         float needed = 0.0f, have = 0.0f;

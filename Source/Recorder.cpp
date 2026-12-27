@@ -1,4 +1,5 @@
 #include "Recorder.h"
+#include "I18n.h"
 #include <cstring>
 
 namespace perf
@@ -23,7 +24,7 @@ bool Recorder::start (const File& where, const StringArray& outputNames, const S
     folder = where;
     if (! folder.createDirectory())
     {
-        error = "Could not make " + folder.getFullPathName();
+        error = tr ("Could not make {file}", { { "file", folder.getFullPathName() } });
         return false;
     }
     sampleRate = rate > 0.0 ? rate : 48000.0;
@@ -39,12 +40,12 @@ bool Recorder::start (const File& where, const StringArray& outputNames, const S
         std::unique_ptr<FileOutputStream> os (f.createOutputStream());
         if (os == nullptr || ! os->openedOk())
         {
-            error = "Could not write " + f.getFullPathName();
+            error = tr ("Could not write {file}", { { "file", f.getFullPathName() } });
             writers.clear();
             return false;
         }
         std::unique_ptr<AudioFormatWriter> w (wav.createWriterFor (os.get(), sampleRate, 2, 24, {}, 0));
-        if (w == nullptr) { error = "Could not make a WAV writer"; writers.clear(); return false; }
+        if (w == nullptr) { error = tr ("Could not make a WAV writer"); writers.clear(); return false; }
         os.release();
         // Four seconds of buffer: a disk that pauses for a moment loses nothing.
         writers.push_back (std::make_unique<AudioFormatWriter::ThreadedWriter> (w.release(), thread, (int) (sampleRate * 4.0)));

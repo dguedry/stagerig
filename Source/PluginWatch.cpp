@@ -1,4 +1,5 @@
 #include "PluginWatch.h"
+#include "I18n.h"
 #include "ClapPluginFormat.h"
 
 namespace perf
@@ -118,8 +119,9 @@ void PluginWatch::timerCallback()
         // The status line clears itself after a few seconds: kept up, with how far along, while this takes minutes
         auto& sc = host.getScanner();
         if (sc.isScanning())
-            status ("Looking at the plugins on this computer: " + sc.getFormatName() + " " + String ((int) (sc.getProgress() * 100.0)) + "%"
-                    + (sc.getCurrentFile().isNotEmpty() ? ", " + File (sc.getCurrentFile()).getFileNameWithoutExtension() : String()) + "... Each can be added once it is done.");
+            status (tr ("Looking at the plugins on this computer: {now}... Each can be added once it is done.",
+                        { { "now", sc.getFormatName() + " " + String ((int) (sc.getProgress() * 100.0)) + "%"
+                                       + (sc.getCurrentFile().isNotEmpty() ? ", " + File (sc.getCurrentFile()).getFileNameWithoutExtension() : String()) } }));
         return;
     }
     if (folders.isEmpty()) return;
@@ -133,8 +135,8 @@ void PluginWatch::timerCallback()
     namesBefore.clear();
     for (const auto& d : host.getKnownPlugins().getTypes()) namesBefore.add (d.name);
     scanning = true;
-    status (firstTime ? "Looking at the plugins on this computer, once; each can be added as it is found. This takes a few minutes with many plugins."
-                      : "New plugins were installed (" + pending.joinIntoString (", ") + "): StageRig is looking at them. They can be added once it is done.");
+    status (firstTime ? tr ("Looking at the plugins on this computer, once; each can be added as it is found. This takes a few minutes with many plugins.")
+                      : tr ("New plugins were installed ({formats}): StageRig is looking at them. They can be added once it is done.", { { "formats", pending.joinIntoString (", ") } }));
     scanNext();
 }
 
@@ -163,11 +165,11 @@ void PluginWatch::scanNext()
     for (const auto& d : host.getKnownPlugins().getTypes())
         if (! namesBefore.contains (d.name)) added.addIfNotAlreadyThere (d.name);
     if (added.isEmpty())
-        status ("Looked at the new plugin files: none loaded. Plugins... lists what was tried.");
+        status (tr ("Looked at the new plugin files: none loaded. Plugins... lists what was tried."));
     else if (added.size() > 6)
-        status ("Ready to add: " + String (added.size()) + " plugins, " + added[0] + ", " + added[1] + ", " + added[2] + " and more, now in + Add instrument... and + Add effect...");
+        status (tr ("Ready to add: {n} plugins, {names} and more, now in + Add instrument... and + Add effect...", { { "n", String (added.size()) }, { "names", added[0] + ", " + added[1] + ", " + added[2] } }));
     else
-        status ("Ready to add: " + added.joinIntoString (", ") + (added.size() == 1 ? " is" : " are") + " now in + Add instrument... and + Add effect...");
+        status (trn (added.size(), "Ready to add: {names} is now in + Add instrument... and + Add effect...", "Ready to add: {names} are now in + Add instrument... and + Add effect...", { { "names", added.joinIntoString (", ") } }));
     lastSignature = signature();
     changedAt = Time::getMillisecondCounterHiRes();
 }

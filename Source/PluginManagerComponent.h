@@ -4,6 +4,8 @@
 #include "PluginRatings.h"
 #include "VstenvFlow.h"
 #include "Theme.h"
+#include "FitRow.h"
+#include "I18n.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_gui_extra/juce_gui_extra.h>
 
@@ -23,7 +25,7 @@ public:
     RatedPluginTable (juce::TableListBox& t, juce::KnownPluginList& l, const PluginRatings*& r)
         : table (t), list (l), ratings (r), inner (*t.getModel())
     {
-        table.getHeader().addColumn ("Rating", ratingCol, 90, 70, 120, juce::TableHeaderComponent::defaultFlags, 2);
+        table.getHeader().addColumn (tr ("Rating"), ratingCol, 90, 70, 120, juce::TableHeaderComponent::defaultFlags, 2);
         table.setModel (this);
     }
     ~RatedPluginTable() override { table.setModel (&inner); }
@@ -55,7 +57,7 @@ public:
         const auto r = ratings->of (list.getTypes()[i]);
         const auto mine = ratings->mine (list.getTypes()[i]);
         juce::String text = r.count > 0 ? juce::String (r.stars, 1) + "  (" + juce::String (r.count) + ")" : juce::String ("-");
-        if (mine > 0) text << "  you " << mine;
+        if (mine > 0) text << "  " << tr ("you {n}", { { "n", juce::String (mine) } });
         g.setColour (r.count > 0 ? theme::amber : table.findColour (juce::ListBox::textColourId).withAlpha (0.5f));
         g.setFont (juce::FontOptions ((float) h * 0.65f, juce::Font::bold));
         g.drawFittedText (text, 4, 0, w - 6, h, juce::Justification::centredLeft, 1, 0.9f);
@@ -65,9 +67,9 @@ public:
         const int i = modelRow (row);
         if (col != ratingCol || ratings == nullptr || i < 0 || i >= list.getNumTypes()) return {};
         const auto& d = list.getTypes()[i];
-        auto t = PluginRatings::longText (ratings->of (d)) + " (players of StageRig and VST Environment)";
-        if (const int m = ratings->mine (d); m > 0) t << ". You gave it " << m << ".";
-        return t + " Rate... rates the plugin selected.";
+        auto t = tr ("{rating} (players of StageRig and VST Environment).", { { "rating", PluginRatings::longText (ratings->of (d)) } });
+        if (const int m = ratings->mine (d); m > 0) t << " " << tr ("You gave it {n}.", { { "n", juce::String (m) } });
+        return t + " " + tr ("Rate... rates the plugin selected.");
     }
     void cellClicked (int row, int col, const juce::MouseEvent& e) override { inner.cellClicked (modelRow (row), col, e); }
     void cellDoubleClicked (int row, int col, const juce::MouseEvent& e) override { inner.cellDoubleClicked (modelRow (row), col, e); }
@@ -121,8 +123,8 @@ public:
 
         for (auto* format : host.getFormatManager().getFormats())
         {
-            auto* b = scanButtons.add (new juce::TextButton ("Scan " + format->getName()));
-            b->setTooltip ("Look for new or updated " + format->getName() + " plugins in:\n" + host.getScanPaths (*format).toString().replace (";", "\n"));
+            auto* b = scanButtons.add (new juce::TextButton (tr ("Scan {format}", { { "format", format->getName() } })));
+            b->setTooltip (tr ("Look for new or updated {format} plugins in:", { { "format", format->getName() } }) + "\n" + host.getScanPaths (*format).toString().replace (";", "\n"));
             b->onClick = [this, format] { queue.push_back ({ format, host.getScanPaths (*format) }); startNext(); };
             addAndMakeVisible (b);
         }
@@ -137,27 +139,27 @@ public:
         }
 
         addAndMakeVisible (folderBtn);
-        folderBtn.setTooltip ("Add a folder to the scan paths and scan it for every format");
+        folderBtn.setTooltip (tr ("Add a folder to the scan paths and scan it for every format"));
         folderBtn.onClick = [this] { chooseFolder(); };
 
         addAndMakeVisible (vstenvBtn);
-        vstenvBtn.setTooltip ("Opens VST Environment, a separate free app that installs Windows plugins and makes them appear here by themselves; installs it first if it is not on this computer");
+        vstenvBtn.setTooltip (tr ("Opens VST Environment, a separate free app that installs Windows plugins and makes them appear here by themselves; installs it first if it is not on this computer"));
         vstenvBtn.onClick = [this] { openOrInstallVstenv ([self = juce::Component::SafePointer<PluginManagerComponent> (this)] (const juce::String& s) { if (self != nullptr) self->status (s); }); };
 
         addAndMakeVisible (removeBtn);
-        removeBtn.setTooltip ("Remove the selected plugin: it stays off, out of later scans too. Or switch back on one of the switched-off ones listed below");
+        removeBtn.setTooltip (tr ("Remove the selected plugin: it stays off, out of later scans too. Or switch back on one of the switched-off ones listed below"));
         removeBtn.onClick = [this] { removeSelected(); };
 
         addAndMakeVisible (rateBtn);
-        rateBtn.setTooltip ("Rate the selected plugin, 1 to 5, for other players: shared without your name. The Rating column's heading puts the best rated first");
+        rateBtn.setTooltip (tr ("Rate the selected plugin, 1 to 5, for other players: shared without your name. The Rating column's heading puts the best rated first"));
         rateBtn.onClick = [this] { rateSelected(); };
 
         addAndMakeVisible (clearBtn);
-        clearBtn.setTooltip ("Forget every plugin, including the ones switched off after hanging");
-        clearBtn.onClick = [this] { host.getKnownPlugins().clear(); host.getKnownPlugins().clearBlacklistedFiles(); host.saveKnownPlugins(); status ("List cleared. Scan again to rebuild it."); };
+        clearBtn.setTooltip (tr ("Forget every plugin, including the ones switched off after hanging"));
+        clearBtn.onClick = [this] { host.getKnownPlugins().clear(); host.getKnownPlugins().clearBlacklistedFiles(); host.saveKnownPlugins(); status (tr ("List cleared. Scan again to rebuild it.")); };
 
         addAndMakeVisible (cancelBtn);
-        cancelBtn.onClick = [this] { queue.clear(); host.getScanner().cancel(); status ("Cancelling: waiting for the plugins being tested to finish..."); };
+        cancelBtn.onClick = [this] { queue.clear(); host.getScanner().cancel(); status (tr ("Cancelling: waiting for the plugins being tested to finish...")); };
 
         addAndMakeVisible (progress);
         addAndMakeVisible (statusLabel);
@@ -189,12 +191,21 @@ public:
         for (auto* b : scanButtons) { b->setBounds (buttons.removeFromLeft (110)); buttons.removeFromLeft (6); }
         folderBtn.setBounds (buttons.removeFromLeft (120)); buttons.removeFromLeft (6);
         vstenvBtn.setBounds (buttons.removeFromLeft (190));
+        if (i18n::current() != "en")        // longer words: the row takes the room to its right too
+        {
+            vstenvBtn.setBounds (vstenvBtn.getBounds().withRight (r.getRight()));
+            std::vector<juce::TextButton*> row (scanButtons.begin(), scanButtons.end());
+            row.push_back (&folderBtn);
+            row.push_back (&vstenvBtn);
+            fitRow (row);
+        }
 
         // What is done to the plugin selected, beside Cancel: the row above is the scans'
         cancelBtn.setBounds (bottom.removeFromRight (90)); bottom.removeFromRight (18);
         clearBtn.setBounds (bottom.removeFromRight (90)); bottom.removeFromRight (6);
         removeBtn.setBounds (bottom.removeFromRight (130)); bottom.removeFromRight (6);
         rateBtn.setBounds (bottom.removeFromRight (80)); bottom.removeFromRight (12);
+        fitRow ({ &rateBtn, &removeBtn, &clearBtn, &cancelBtn });
         progress.setBounds (bottom.removeFromLeft (220)); bottom.removeFromLeft (8);
         statusLabel.setBounds (bottom);
     }
@@ -235,13 +246,13 @@ private:
         auto next = queue.front();
         queue.erase (queue.begin());
         if (! host.getScanner().startScan (*next.format, next.paths))
-            status ("A scan is already running.");
+            status (tr ("A scan is already running."));
         updateScanState();
     }
 
     void chooseFolder()
     {
-        chooser = std::make_unique<juce::FileChooser> ("Choose a folder to scan for plugins",
+        chooser = std::make_unique<juce::FileChooser> (tr ("Choose a folder to scan for plugins"),
                                                        juce::File::getSpecialLocation (juce::File::userHomeDirectory));
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
                               [this] (const juce::FileChooser& fc)
@@ -259,7 +270,7 @@ private:
     {
         const int row = rated->modelRow (list.getTableListBox().getSelectedRow());
         const auto types = host.getKnownPlugins().getTypes();
-        if (row < 0 || row >= types.size()) { status ("Select a plugin in the list first."); return; }
+        if (row < 0 || row >= types.size()) { status (tr ("Select a plugin in the list first.")); return; }
         auto self = juce::Component::SafePointer<PluginManagerComponent> (this);
         if (rate) rate (types[row], &rateBtn, [self] { if (self != nullptr) { self->list.getTableListBox().updateContent(); self->list.getTableListBox().repaint(); } });
     }
@@ -268,7 +279,7 @@ private:
     {
         auto& kpl = host.getKnownPlugins();
         const int row = rated->modelRow (list.getTableListBox().getSelectedRow());
-        if (row < 0) { status ("Select a plugin in the list first."); return; }
+        if (row < 0) { status (tr ("Select a plugin in the list first.")); return; }
         const auto types = kpl.getTypes();
         if (row < types.size())
         {
@@ -276,7 +287,7 @@ private:
                -- one with no licence, one that puts up a dialog -- must not
                come back the next time the folder is scanned. It sits in the
                switched-off rows below, where Remove switches it back on. */
-            status ("Removed " + types[row].name + ". It stays off until you select it below and switch it back on.");
+            status (tr ("Removed {name}. It stays off until you select it below and switch it back on.", { { "name", types[row].name } }));
             kpl.addToBlacklist (types[row].fileOrIdentifier);
             for (const auto& t : kpl.getTypes()) if (t.fileOrIdentifier == types[row].fileOrIdentifier) kpl.removeType (t);
         }
@@ -287,7 +298,7 @@ private:
             if (b < files.size())
             {
                 kpl.removeFromBlacklist (files[b]);
-                status ("Re-enabled " + juce::File (files[b]).getFileName() + ". Scan again to pick it up.");
+                status (tr ("Re-enabled {name}. Scan again to pick it up.", { { "name", juce::File (files[b]).getFileName() } }));
             }
         }
         host.saveKnownPlugins();
@@ -309,7 +320,7 @@ private:
         {
             startTimer (100);
             auto current = scanner.getCurrentFile();
-            statusLabel.setText ("Scanning " + scanner.getFormatName() + (current.isNotEmpty() ? ":  " + current : juce::String()), juce::dontSendNotification);
+            statusLabel.setText (tr ("Scanning {format}", { { "format", scanner.getFormatName() } }) + (current.isNotEmpty() ? ":  " + current : juce::String()), juce::dontSendNotification);
             statusLabel.setColour (juce::Label::textColourId, juce::Colours::white);
         }
         else
@@ -318,14 +329,14 @@ private:
             progressValue = 0.0;
             if (wasScanning)
             {
-                juce::String msg = "Scan finished: " + juce::String (host.getKnownPlugins().getNumTypes()) + " plugins known.";
+                juce::String msg = tr ("Scan finished: {n} plugins known.", { { "n", juce::String (host.getKnownPlugins().getNumTypes()) } });
                 auto failed = scanner.getFailedFiles();
                 auto blacklisted = scanner.getNewlyBlacklistedFiles();
                 auto removed = scanner.getRemovedPlugins();
                 if (! removed.isEmpty())
-                    msg << "  Removed (files gone): " << removed.joinIntoString (", ") << ".";
+                    msg << "  " << tr ("Removed (files gone): {names}.", { { "names", removed.joinIntoString (", ") } });
                 if (! blacklisted.isEmpty())
-                    msg << "  Switched off (hung while being tested): " << blacklisted.joinIntoString (", ");
+                    msg << "  " << tr ("Switched off (hung while being tested): {names}", { { "names", blacklisted.joinIntoString (", ") } });
                 if (! failed.isEmpty())
                 {
                     juce::StringArray described;
@@ -333,9 +344,9 @@ private:
                     {
                         const auto missing = PluginHost::brokenBridgeTarget (f);
                         described.add (juce::File (f).getFileName()
-                                       + (missing.isNotEmpty() ? " (yabridge link points to a missing file: " + missing + " -- reinstall the plugin, then run yabridgectl sync)" : juce::String()));
+                                       + (missing.isNotEmpty() ? " " + tr ("(yabridge link points to a missing file: {file} -- reinstall the plugin, then run yabridgectl sync)", { { "file", missing } }) : juce::String()));
                     }
-                    msg << "  Not loadable: " << described.joinIntoString (", ");
+                    msg << "  " << tr ("Not loadable: {names}", { { "names", described.joinIntoString (", ") } });
                 }
                 status (msg);
                 statusLabel.setColour (juce::Label::textColourId, blacklisted.isEmpty() && failed.isEmpty() ? juce::Colours::lightgreen : juce::Colours::orange);
@@ -355,9 +366,9 @@ private:
     std::function<void (const juce::String&)> onStatus;
     juce::PluginListComponent list;
     juce::OwnedArray<juce::TextButton> scanButtons;
-    juce::TextButton folderBtn { "Scan folder..." }, removeBtn { "Remove selected" }, clearBtn { "Clear list" }, cancelBtn { "Cancel" };
-    juce::TextButton vstenvBtn { "Windows plugins (vstenv)..." };
-    juce::TextButton rateBtn { "Rate..." };
+    juce::TextButton folderBtn { tr ("Scan folder...") }, removeBtn { tr ("Remove selected") }, clearBtn { tr ("Clear list") }, cancelBtn { tr ("Cancel") };
+    juce::TextButton vstenvBtn { tr ("Windows plugins (vstenv)...") };
+    juce::TextButton rateBtn { tr ("Rate...") };
     std::unique_ptr<RatedPluginTable> rated;
     double progressValue = 0.0;
     juce::ProgressBar progress { progressValue };

@@ -278,9 +278,9 @@ public:
         perf::unsavedNoteEdits (names);
         if (names.isEmpty()) { quitNow(); return; }
         askingAboutEdits = true;
-        juce::AlertWindow::showYesNoCancelBox (juce::MessageBoxIconType::QuestionIcon, "Save changes?",
-                                               "Not saved yet: " + names.joinIntoString (", ") + ".\nSave before StageRig closes?",
-                                               "Save", "Discard", "Cancel", nullptr,
+        juce::AlertWindow::showYesNoCancelBox (juce::MessageBoxIconType::QuestionIcon, tr ("Save changes?"),
+                                               tr ("Not saved yet: {names}.\nSave before StageRig closes?", { { "names", names.joinIntoString (", ") } }),
+                                               tr ("Save"), tr ("Discard"), tr ("Cancel"), nullptr,
                                                juce::ModalCallbackFunction::create ([this] (int r)
                                                {
                                                    askingAboutEdits = false;

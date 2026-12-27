@@ -77,8 +77,19 @@ def language_file(code):
 def languages():
     return sorted(os.path.splitext(os.path.basename(f))[0] for f in glob.glob(os.path.join(ROOT, "Translations", "*.txt")))
 
-# JUCE's own dialogs translate these through TRANS: kept in the files though no StageRig source names them.
-JUCE_OWN = {"OK", "Cancel", "Yes", "No"}
+# JUCE's own windows (the device lists in Audio, the plugin table, choosing a file, a text box's menu) translate these
+# through TRANS: kept in the files though no StageRig source names them.
+JUCE_OWN = {
+    "OK", "Cancel", "Yes", "No", "none", "Error when trying to open audio device!", "(no audio output channels found)",
+    "Active output channels:", "(no audio input channels found)", "Active input channels:", "Control Panel",
+    "Opens the device's own control panel", "Reset Device", "Output:", "Device:", "Input:", "Test", "Plays a test tone", "Sample rate:",
+    "Audio buffer size:", "Audio device type:", "Show advanced settings...", "Name", "Format", "Category", "Manufacturer", "Description",
+    "Deactivated after failing to initialise correctly", "Remove plug-in from list", "Show folder containing plug-in", "Cut", "Copy", "Paste",
+    "Delete", "Select All", "Undo", "Redo", "(no choices)", "Open", "Save", "Choose", "file:", "Go up to parent directory", "Home folder",
+    "Documents", "Music", "Pictures", "Desktop", "New Folder", "Please enter the name for the folder", "Create Folder",
+    "Couldn't create the folder!", "File already exists", "There's already a file called: FLNM", "Are you sure you want to overwrite it?",
+    "Overwrite",
+}
 
 def unmarked():
     words = re.compile(r'[A-Za-z]{2,}[ ,.:;?!]+[A-Za-z]{2,}')

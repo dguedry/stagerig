@@ -101,6 +101,21 @@ namespace perf::i18n
         return t.replace ("{n}", juce::String (n));
     }
 
+    /** In capitals, for a heading: JUCE's own leaves the accented letters small ("DéMARRAGE") in the locale StageRig runs in. */
+    inline juce::String upper (const juce::String& s)
+    {
+        juce::String out;
+        for (auto p = s.getCharPointer(); ! p.isEmpty(); ++p)
+        {
+            const auto c = *p;
+            if (c == 0xdf)                                     out << "SS";                                          // the German sharp s
+            else if (c == 0x153)                               out << juce::String::charToString (0x152);            // oe, as in choeur
+            else if (c >= 0xe0 && c <= 0xfe && c != 0xf7)      out << juce::String::charToString (c - 0x20);         // Latin-1's small letters
+            else                                               out << juce::String::charToString (juce::CharacterFunctions::toUpperCase (c));
+        }
+        return out;
+    }
+
     /** Every translation in use, for the tablet page: { "English": "translation", ... }, and whether it is the test language. */
     inline juce::var forTablet()
     {

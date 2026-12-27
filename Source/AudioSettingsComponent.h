@@ -3,6 +3,7 @@
 #include "Engine.h"
 #include "Theme.h"
 #include "LowLatency.h"
+#include "I18n.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 
 namespace perf
@@ -26,25 +27,25 @@ public:
         addAndMakeVisible (quantumLabel);
         addAndMakeVisible (quantumBox);
         for (int q : { 32, 64, 128, 256, 512, 1024 })
-            quantumBox.addItem (juce::String (q) + " samples  (" + juce::String (1000.0 * q / 48000.0, 2) + " ms @ 48 kHz)", q);
+            quantumBox.addItem (tr ("{n} samples  ({ms} ms @ 48 kHz)", { { "n", juce::String (q) }, { "ms", juce::String (1000.0 * q / 48000.0, 2) } }), q);
         quantumBox.setSelectedId (settings.getIntValue ("pipewireQuantum", 128), juce::dontSendNotification);
-        quantumBox.setTooltip ("Buffer size StageRig asks PipeWire for. Smaller = lower latency, more CPU headroom needed. 128 is a good live default; 64 if the machine is quiet.");
+        quantumBox.setTooltip (tr ("Buffer size StageRig asks PipeWire for. Smaller = lower latency, more CPU headroom needed. 128 is a good live default; 64 if the machine is quiet."));
 
         addAndMakeVisible (takeover);
         takeover.setToggleState (settings.getBoolValue ("pipewireTakeover", true), juce::dontSendNotification);
-        takeover.setTooltip ("Every audio app on this computer is held at this buffer size and 48 kHz while StageRig is open, and put back when it quits. Turn this on when another app has forced a big buffer and StageRig cannot get a small one.");
+        takeover.setTooltip (tr ("Every audio app on this computer is held at this buffer size and 48 kHz while StageRig is open, and put back when it quits. Turn this on when another app has forced a big buffer and StageRig cannot get a small one."));
 
         addAndMakeVisible (performance);
         performance.setToggleState (settings.getBoolValue ("performanceMode", true), juce::dontSendNotification);
-        performance.setTooltip ("Holds the computer in its performance power mode while StageRig runs, so the processor "
-                                "does not slow down between notes and answer late (a cause of crackle). Put back when StageRig quits.");
+        performance.setTooltip (tr ("Holds the computer in its performance power mode while StageRig runs, so the processor "
+                                    "does not slow down between notes and answer late (a cause of crackle). Put back when StageRig quits."));
         performance.onClick = [this]
         {
             const bool on = performance.getToggleState();
             settings.setValue ("performanceMode", on);
             settings.saveIfNeeded();
             const bool ok = LowLatency::holdPerformanceMode (on);
-            if (on && ! ok && onStatus) onStatus ("This computer has no performance power mode to hold (power-profiles-daemon).");
+            if (on && ! ok && onStatus) onStatus (tr ("This computer has no performance power mode to hold (power-profiles-daemon)."));
             refreshStatus();
         };
 
@@ -55,19 +56,19 @@ public:
         volumeSlider.setTextValueSuffix ("%");
         volumeSlider.setSliderStyle (juce::Slider::LinearHorizontal);
         volumeSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 56, 22);
-        volumeSlider.setTooltip ("Linux's own volume for this interface (the desktop's volume slider), for every program on it, applied after StageRig's levels. "
-                                 "100% passes StageRig through untouched: set loudness with StageRig and your amplifier.");
+        volumeSlider.setTooltip (tr ("Linux's own volume for this interface (the desktop's volume slider), for every program on it, applied after StageRig's levels. "
+                                     "100% passes StageRig through untouched: set loudness with StageRig and your amplifier."));
         volumeSlider.onValueChange = [this] { volumeWanted (juce::roundToInt (volumeSlider.getValue())); };
         addAndMakeVisible (fullBtn);
-        fullBtn.setTooltip ("Pass StageRig's sound through at full level. Turn your speakers or headphones down first: this can be a big jump.");
+        fullBtn.setTooltip (tr ("Pass StageRig's sound through at full level. Turn your speakers or headphones down first: this can be a big jump."));
         fullBtn.onClick = [this] { volumeSlider.setValue (100.0, juce::sendNotificationSync); };
         addAndMakeVisible (volumeNote);
         volumeNote.setFont (juce::FontOptions (12.0f));
         volumeNote.setColour (juce::Label::textColourId, perf::theme::textDim);
 
         addAndMakeVisible (applyBtn);
-        applyBtn.setTooltip ("Close and reopen the audio device. Use it when the sound has stopped: after the computer's "
-                             "sound system restarted, or an audio device came back.");
+        applyBtn.setTooltip (tr ("Close and reopen the audio device. Use it when the sound has stopped: after the computer's "
+                                 "sound system restarted, or an audio device came back."));
         quantumBox.onChange = [this] { whileBusy ([this] { apply(); }); };
         takeover.onClick = [this] { whileBusy ([this] { holdSystem (takeover.getToggleState()); apply(); }); };
         addAndMakeVisible (keptNote);
@@ -209,7 +210,7 @@ private:
         if (takeover.getToggleState()) LowLatency::forceClock (q, 48000);
         engine.reopenAudioAsChosen();
         refreshStatus();
-        if (onStatus) onStatus ("Audio reopened, at " + juce::String (q) + " samples.");
+        if (onStatus) onStatus (tr ("Audio reopened, at {n} samples.", { { "n", juce::String (q) } }));
     }
 
     void refreshStatus()
@@ -221,20 +222,21 @@ private:
             const int smp = engine.getLastBlockSize() > 0 ? engine.getLastBlockSize() : d->getCurrentBufferSizeSamples();
             // By the name it is chosen by below, not the driver's ("SL, USB Audio; Direct hardware device without any conversions").
             const auto chosen = engine.getDeviceManager().getAudioDeviceSetup().outputDeviceName;
-            txt << d->getTypeName() << " / " << (chosen.isNotEmpty() ? chosen : d->getName()) << ":  " << juce::String (sr / 1000.0, 1) << " kHz, "
-                << smp << " samples per block (" << juce::String (1000.0 * smp / sr, 1) << " ms), output latency "
-                << juce::String (1000.0 * d->getOutputLatencyInSamples() / sr, 1) << " ms";
+            txt << tr ("{type} / {device}:  {rate} kHz, {n} samples per block ({ms} ms), output latency {latency} ms",
+                       { { "type", d->getTypeName() }, { "device", chosen.isNotEmpty() ? chosen : d->getName() }, { "rate", juce::String (sr / 1000.0, 1) },
+                         { "n", juce::String (smp) }, { "ms", juce::String (1000.0 * smp / sr, 1) },
+                         { "latency", juce::String (1000.0 * d->getOutputLatencyInSamples() / sr, 1) } });
             if (d->getTypeName() == "JACK")
-                txt << (LowLatency::pipeWireJackLoaded() ? "  (PipeWire graph)" : "  (JACK server)");
+                txt << (LowLatency::pipeWireJackLoaded() ? tr ("  (PipeWire graph)") : tr ("  (JACK server)"));
             else if (d->getTypeName() == "ALSA")
-                txt << "  (direct to the interface; its buffer size is set below)";
+                txt << tr ("  (direct to the interface; its buffer size is set below)");
         }
-        else txt << "no audio device open";
-        for (const auto& w : engine.deviceWarnings()) txt << "\nWARNING: " << w;
+        else txt << tr ("no audio device open");
+        for (const auto& w : engine.deviceWarnings()) txt << "\n" << tr ("WARNING: {warning}", { { "warning", w } });
         txt << "\n" << LowLatency::realtimeSchedulingHint();
         if (settings.getBoolValue ("performanceMode", true))
-            txt << (LowLatency::performanceModeHeld() ? "\nProcessor held at full speed (performance power mode)"
-                                                      : "\nWARNING: the processor could not be held at full speed: no performance power mode here");
+            txt << "\n" << (LowLatency::performanceModeHeld() ? tr ("Processor held at full speed (performance power mode)")
+                                                               : tr ("WARNING: the processor could not be held at full speed: no performance power mode here"));
         // The rest is the computer's sound system's, which StageRig does not play through on ALSA.
         if (! onPipeWire())
         {
@@ -244,13 +246,16 @@ private:
         }
         const auto clock = LowLatency::readClock();
         if (clock.forceQuantum.isNotEmpty() && clock.forceQuantum != "0")
-            txt << "\nSystem buffer forced to " << clock.forceQuantum << " samples" << (clock.forceRate.isNotEmpty() && clock.forceRate != "0" ? " at " + clock.forceRate + " Hz" : juce::String());
+            txt << "\n" << (clock.forceRate.isNotEmpty() && clock.forceRate != "0"
+                                    ? tr ("System buffer forced to {n} samples at {rate} Hz", { { "n", clock.forceQuantum }, { "rate", clock.forceRate } })
+                                    : tr ("System buffer forced to {n} samples", { { "n", clock.forceQuantum } }));
         const int wanted = settings.getBoolValue ("pipewireTakeover", true) ? settings.getIntValue ("pipewireQuantum", 128) : 0;
         if (onPipeWire() && wanted > 0 && engine.getLastBlockSize() > wanted)
-            txt << "\nWARNING: the system is running a " << engine.getLastBlockSize() << "-sample buffer, not the " << wanted
-                << " you asked for. Another application (Bitwig, for example) has forced it: close it, or set its buffer to " << wanted << ".";
+            txt << "\n" << tr ("WARNING: the system is running a {now}-sample buffer, not the {wanted} you asked for. "
+                               "Another application (Bitwig, for example) has forced it: close it, or set its buffer to {wanted2}.",
+                               { { "now", juce::String (engine.getLastBlockSize()) }, { "wanted", juce::String (wanted) }, { "wanted2", juce::String (wanted) } });
         else if (clock.quantum.isNotEmpty())
-            txt << "\nSystem buffer " << clock.quantum << " samples at " << clock.rate << " Hz (not forced)";
+            txt << "\n" << tr ("System buffer {n} samples at {rate} Hz (not forced)", { { "n", clock.quantum }, { "rate", clock.rate } });
         status.setText (txt, juce::dontSendNotification);
         status.setColour (juce::Label::textColourId, LowLatency::realtimeSchedulingAvailable() ? perf::theme::textDim : juce::Colours::orange);
     }
@@ -317,13 +322,13 @@ private:
         fullBtn.setEnabled (known && percent != 100);
         if (! known)
         {
-            volumeNote.setText ("This interface has no Linux volume of its own: StageRig's outputs set the level.", juce::dontSendNotification);
+            volumeNote.setText (tr ("This interface has no Linux volume of its own: StageRig's outputs set the level."), juce::dontSendNotification);
             return;
         }
         if (! volumeSlider.isMouseButtonDown() && pendingVolume < 0)
             volumeSlider.setValue (juce::jmin (100, percent), juce::dontSendNotification);
-        volumeNote.setText (percent >= 100 ? out.second + ": 100%, StageRig's sound untouched. Set the level in StageRig's outputs."
-                                           : out.second + ": turned down by Linux, for every program on it. 100% is best: set the level in StageRig's outputs.",
+        volumeNote.setText (percent >= 100 ? tr ("{device}: 100%, StageRig's sound untouched. Set the level in StageRig's outputs.", { { "device", out.second } })
+                                           : tr ("{device}: turned down by Linux, for every program on it. 100% is best: set the level in StageRig's outputs.", { { "device", out.second } }),
                             juce::dontSendNotification);
     }
 
@@ -396,10 +401,10 @@ private:
             getLookAndFeel().drawSpinningWaitAnimation (g, juce::Colours::white, wheel.getX(), wheel.getY(), wheel.getWidth(), wheel.getHeight());
             g.setColour (juce::Colours::white);
             g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
-            g.drawText ("Reopening audio...", box.removeFromTop (54).withTrimmedTop (22), juce::Justification::centredLeft);
+            g.drawText (tr ("Reopening audio..."), box.removeFromTop (54).withTrimmedTop (22), juce::Justification::centredLeft);
             g.setColour (perf::theme::textDim);
             g.setFont (juce::FontOptions (12.5f));
-            g.drawText ("Getting every plugin ready.", box.withTrimmedBottom (20), juce::Justification::centredLeft);
+            g.drawText (tr ("Getting every plugin ready."), box.withTrimmedBottom (20), juce::Justification::centredLeft);
         }
     };
 
@@ -448,18 +453,18 @@ private:
     Engine& engine;
     juce::PropertiesFile& settings;
     std::function<void (const juce::String&)> onStatus;
-    juce::Label title { {}, "LEVEL AND LATENCY" }, quantumLabel { {}, "Buffer size" }, status;
+    juce::Label title { {}, tr ("LEVEL AND LATENCY") }, quantumLabel { {}, tr ("Buffer size") }, status;
     juce::ComboBox quantumBox;
-    juce::ToggleButton performance { "Keep the processor at full speed while StageRig runs" };
-    juce::ToggleButton takeover { "Make the whole system use this buffer size while StageRig runs" };
-    juce::TextButton applyBtn { "Reopen audio" }, fullBtn { "100%" };
-    juce::Label volumeLabel { {}, "Linux volume" }, volumeNote,
-                keptNote { {}, "Every change here takes effect at once and is kept." },
-                typeNote { {}, "Device type: choose JACK for the least delay. It plays through the computer's sound system, "
+    juce::ToggleButton performance { tr ("Keep the processor at full speed while StageRig runs") };
+    juce::ToggleButton takeover { tr ("Make the whole system use this buffer size while StageRig runs") };
+    juce::TextButton applyBtn { tr ("Reopen audio") }, fullBtn { "100%" };
+    juce::Label volumeLabel { {}, tr ("Linux volume") }, volumeNote,
+                keptNote { {}, tr ("Every change here takes effect at once and is kept.") },
+                typeNote { {}, tr ("Device type: choose JACK for the least delay. It plays through the computer's sound system, "
                                "which keeps little sound waiting and shares the interface with other apps. ALSA gives StageRig "
                                "the interface to itself, with nothing in between, but keeps four buffers of sound waiting: more "
                                "delay at the same buffer size. Use it when the sound system itself is the trouble. Either way "
-                               "StageRig reconnects a device switched off and on." };
+                               "StageRig reconnects a device switched off and on.") };
     juce::Slider volumeSlider;
     std::vector<std::pair<juce::String, juce::String>> sinks;   // { name, description }
     std::vector<int> volumes;

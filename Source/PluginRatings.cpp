@@ -1,4 +1,5 @@
 #include "PluginRatings.h"
+#include "I18n.h"
 
 namespace perf
 {
@@ -105,8 +106,8 @@ String PluginRatings::shortText (Rating r)
 
 String PluginRatings::longText (Rating r)
 {
-    if (r.count <= 0) return "Nobody has rated it yet";
-    return "Rated " + String (r.stars, 1) + " of 5 by " + String (r.count) + (r.count == 1 ? " player" : " players");
+    if (r.count <= 0) return tr ("Nobody has rated it yet");
+    return trn (r.count, "Rated {stars} of 5 by {n} player", "Rated {stars} of 5 by {n} players", { { "stars", String (r.stars, 1) } });
 }
 
 void PluginRatings::setTable (const var& answer, int64 fetchedAt)
@@ -181,10 +182,10 @@ void PluginRatings::rate (const PluginDescription& d, int stars, const String& i
                           std::function<void (const String&)> done)
 {
     const auto format = formatOf (d);
-    if (format.isEmpty() || stars < 0 || stars > 5) { if (done) done ("StageRig's own players are not rated."); return; }
+    if (format.isEmpty() || stars < 0 || stars > 5) { if (done) done (tr ("StageRig's own players are not rated.")); return; }
     if (installId.length() != 32 || ! installId.containsOnly ("0123456789abcdef"))
     {
-        if (done) done ("Ratings go with the update check: turn it on under Options > StageRig, then rate again tomorrow.");
+        if (done) done (tr ("Ratings go with the update check: turn it on under Options > StageRig, then rate again tomorrow."));
         return;
     }
     auto* o = new DynamicObject();
@@ -207,10 +208,10 @@ void PluginRatings::rate (const PluginDescription& d, int stars, const String& i
         MessageManager::callAsync ([st, answer, status, key, stars, done, self]
         {
             String error;
-            if (status == 403) error = "The library does not know this computer yet: ratings go with the update check (Options > StageRig). Try again once it has looked for a new version.";
-            else if (status == 429) error = "That is enough ratings for today. Try again tomorrow.";
+            if (status == 403) error = tr ("The library does not know this computer yet: ratings go with the update check (Options > StageRig). Try again once it has looked for a new version.");
+            else if (status == 429) error = tr ("That is enough ratings for today. Try again tomorrow.");
             else if (status != 200 || ! (bool) answer["ok"])
-                error = answer["error"].toString().isNotEmpty() ? answer["error"].toString() : String ("Could not reach the library. Try again in a minute.");
+                error = answer["error"].toString().isNotEmpty() ? answer["error"].toString() : tr ("Could not reach the library. Try again in a minute.");
             if (error.isEmpty() && st->alive)
             {
                 if (stars > 0) st->mine[key] = stars; else st->mine.erase (key);

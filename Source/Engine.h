@@ -371,7 +371,7 @@ public:
     /** What is wrong with the device setup, if anything, in plain words: a
         buffer too small for a hardware interface, input and output on
         different devices. Empty when all is well. */
-    juce::StringArray deviceWarnings() const;
+    juce::StringArray deviceWarnings (bool withRealtime = true) const;
 
     /** An audio input's level before its trim: the peak on each side, falling
         at 20 dB a second, and whether it clipped within the last two seconds.

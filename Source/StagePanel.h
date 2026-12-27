@@ -76,7 +76,7 @@ public:
             g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
             g.setColour (chosen ? perf::theme::amber : perf::theme::textDim);
             auto nameRow = cell.removeFromTop (16);
-            g.drawText (def.name.toUpperCase() + (chosen ? "   -  " + tr ("THE ON-SCREEN KEYS PLAY THIS ONE") : juce::String()), nameRow, juce::Justification::centredLeft, true);
+            g.drawText (i18n::upper (def.name) + (chosen ? "   -  " + tr ("THE ON-SCREEN KEYS PLAY THIS ONE") : juce::String()), nameRow, juce::Justification::centredLeft, true);
             if (chosen) g.fillRect (column.withHeight (3).reduced (6, 0));
 
             // The number's size: as tall as the cell allows, and no wider than two fifths of it, three digits and all.
@@ -536,7 +536,7 @@ private:
             else
             {
                 p.addAndMakeVisible (p.slotLabel);
-                p.slotLabel.setText (slotName (sd).toUpperCase(), juce::dontSendNotification);
+                p.slotLabel.setText (i18n::upper (slotName (sd)), juce::dontSendNotification);
             }
             const int in = p.input, sl = slot;
             // A shared instrument's level and pan are its own, set in its window: these would move nothing.

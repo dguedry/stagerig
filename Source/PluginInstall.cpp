@@ -1,4 +1,5 @@
 #include "PluginInstall.h"
+#include "I18n.h"
 #include <juce_events/juce_events.h>
 #include <thread>
 
@@ -117,9 +118,9 @@ void runAsAdmin (const StringArray& cmd, std::function<void (bool, String)> done
             p.waitForProcessToFinish (-1);
             const auto code = p.getExitCode();
             ok = code == 0;
-            if (code == 126 || code == 127) output = "The password prompt was cancelled, so nothing was installed.";
+            if (code == 126 || code == 127) output = tr ("The password prompt was cancelled, so nothing was installed.");
         }
-        else output = "Could not start " + cmd.joinIntoString (" ");
+        else output = tr ("Could not start {command}", { { "command", cmd.joinIntoString (" ") } });
         MessageManager::callAsync ([done, ok, output] { done (ok, output); });
     }).detach();
 }
@@ -130,7 +131,7 @@ void PluginInstall::install (const StringArray& packages, std::function<void (bo
     const auto cmd = installCommand (packages);
     if (cmd.isEmpty())
     {
-        done (false, "This computer has no package manager StageRig knows how to drive");
+        done (false, tr ("This computer has no package manager StageRig knows how to drive"));
         return;
     }
     runAsAdmin (cmd, std::move (done));
@@ -187,7 +188,7 @@ void PluginInstall::updateStageRig (std::function<void (bool, String)> done)
     const auto cmd = updateCommand();
     if (cmd.isEmpty())
     {
-        done (false, "This StageRig did not come from its package repository");
+        done (false, tr ("This StageRig did not come from its package repository"));
         return;
     }
     runAsAdmin (cmd, std::move (done));
@@ -224,7 +225,7 @@ void PluginInstall::installVstenv (std::function<void (bool, String)> done)
     if (! hasFlatpak())
     {
         const auto cmd = installCommand ({ "flatpak" });
-        if (cmd.isEmpty()) { done (false, "This computer has no Flatpak, and no package manager StageRig knows how to install it with: see flatpak.org/setup"); return; }
+        if (cmd.isEmpty()) { done (false, tr ("This computer has no Flatpak, and no package manager StageRig knows how to install it with: see flatpak.org/setup")); return; }
         steps.push_back (cmd);
     }
     steps.push_back ({ "/usr/bin/flatpak", "remote-add", "--if-not-exists", "--user", "flathub", "https://dl.flathub.org/repo/flathub.flatpakrepo" });
@@ -237,11 +238,11 @@ void PluginInstall::installVstenv (std::function<void (bool, String)> done)
         for (const auto& cmd : steps)
         {
             ChildProcess p;
-            if (! p.start (cmd, ChildProcess::wantStdOut | ChildProcess::wantStdErr)) { ok = false; output = "Could not start " + cmd.joinIntoString (" "); break; }
+            if (! p.start (cmd, ChildProcess::wantStdOut | ChildProcess::wantStdErr)) { ok = false; output = tr ("Could not start {command}", { { "command", cmd.joinIntoString (" ") } }); break; }
             output = p.readAllProcessOutput();
             p.waitForProcessToFinish (-1);
             const auto code = p.getExitCode();
-            if (code == 126 || code == 127) { ok = false; output = "The password prompt was cancelled, so nothing was installed."; break; }
+            if (code == 126 || code == 127) { ok = false; output = tr ("The password prompt was cancelled, so nothing was installed."); break; }
             if (code != 0) { ok = false; break; }
         }
         MessageManager::callAsync ([done, ok, output] { done (ok, output); });

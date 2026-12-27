@@ -284,7 +284,7 @@ void SongsPanel::refresh()
     if (set >= 0 && set < (int) sets.size())
     {
         const auto& st = sets[(size_t) set];
-        setHeader.setText (tr ("SET LIST: {name}  ({count})", { { "name", st.name.toUpperCase() }, { "count", String ((int) st.songs.size()) } }), dontSendNotification);
+        setHeader.setText (tr ("SET LIST: {name}  ({count})", { { "name", i18n::upper (st.name) }, { "count", String ((int) st.songs.size()) } }), dontSendNotification);
     }
     else
     {

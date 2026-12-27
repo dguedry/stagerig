@@ -2,6 +2,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <functional>
+#include "I18n.h"
 
 namespace perf
 {
@@ -13,7 +14,7 @@ inline void confirm (const juce::String& title, const juce::String& body, const 
 {
     auto* w = new juce::AlertWindow (title, body, juce::MessageBoxIconType::QuestionIcon);
     w->addButton (yes, 1, juce::KeyPress (juce::KeyPress::returnKey));
-    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->addButton (tr ("Cancel"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
     w->enterModalState (true, juce::ModalCallbackFunction::create ([w, then] (int r)
     {
         std::unique_ptr<juce::AlertWindow> owned (w);

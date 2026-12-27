@@ -1,4 +1,5 @@
 #include "SoundsPacks.h"
+#include "I18n.h"
 
 namespace perf::SoundsPacks
 {
@@ -7,15 +8,16 @@ using namespace juce;
 const std::vector<Pack>& packs()
 {
     // The sizes are the zips as released (1.4; World and Percussion 1.11, Plugins 1.17, Organs 1.15, Orchestra 1.18); a little off is fine, they are for choosing.
+    // Their words are in the language StageRig started in: it changes only at a start.
     static const std::vector<Pack> all {
-        { "pianos",             "StageRig Pianos",             "Pianos",             "Grand and upright pianos, sampled",                              992, false },
-        { "electric-pianos",    "StageRig Electric Pianos",    "Electric pianos",    "Rhodes, Wurlitzer and a clavinet",                               120, false },
-        { "band",               "StageRig Band",               "Band",               "Basses, guitars, saxes, steel pan and more for a band",         1361, false },
-        { "drums",              "StageRig Drums",              "Drums",              "Drum kits and percussion",                                      1619, false },
-        { "orchestra",          "StageRig Orchestra",          "Orchestra",          "Strings, solo cello, winds, brass and a choir",                 1143, false },
-        { "organs-and-mallets", "StageRig Organs and Mallets", "Organs and mallets", "Organs, vibes, marimba and bells",                               318, false },
-        { "world-and-percussion", "StageRig World and Percussion", "World and percussion", "Hand percussion, ukulele, banjo, bagpipe, kalimba, folk harp and more", 342, false },
-        { "plugins",            "StageRig Plugins",            "Free plugins",       "Surge XT, Dexed, a Juno, a pipe organ, modelled pianos, setBfree, Guitarix, Dragonfly and more synths and effects", 651, true },
+        { "pianos",             "StageRig Pianos",             tr ("Pianos"),             tr ("Grand and upright pianos, sampled"),                              992, false },
+        { "electric-pianos",    "StageRig Electric Pianos",    tr ("Electric pianos"),    tr ("Rhodes, Wurlitzer and a clavinet"),                               120, false },
+        { "band",               "StageRig Band",               tr ("Band"),               tr ("Basses, guitars, saxes, steel pan and more for a band"),         1361, false },
+        { "drums",              "StageRig Drums",              tr ("Drums"),              tr ("Drum kits and percussion"),                                      1619, false },
+        { "orchestra",          "StageRig Orchestra",          tr ("Orchestra"),          tr ("Strings, solo cello, winds, brass and a choir"),                 1143, false },
+        { "organs-and-mallets", "StageRig Organs and Mallets", tr ("Organs and mallets"), tr ("Organs, vibes, marimba and bells"),                               318, false },
+        { "world-and-percussion", "StageRig World and Percussion", tr ("World and percussion"), tr ("Hand percussion, ukulele, banjo, bagpipe, kalimba, folk harp and more"), 342, false },
+        { "plugins",            "StageRig Plugins",            tr ("Free plugins"),       tr ("Surge XT, Dexed, a Juno, a pipe organ, modelled pianos, setBfree, Guitarix, Dragonfly and more synths and effects"), 651, true },
     };
     return all;
 }
@@ -30,7 +32,7 @@ Pack packFromZip (const String& zip)
     if (p.name.isEmpty()) p.name = p.folder;
     p.id = stem.fromFirstOccurrenceOf ("StageRig-", false, false).toLowerCase();
     if (p.id.isEmpty()) p.id = stem.toLowerCase();
-    p.about = "New in StageRig Sounds";
+    p.about = tr ("New in StageRig Sounds");
     p.plugins = p.id == "plugins";
     return p;
 }

@@ -1,4 +1,5 @@
 #include "LowLatency.h"
+#include "I18n.h"
 #include <pthread.h>
 #include <sched.h>
 #include <dirent.h>
@@ -129,8 +130,8 @@ int raiseBridgedAudioThreads (int priority)
 
 String realtimeSchedulingHint()
 {
-    if (realtimeSchedulingAvailable()) return "realtime scheduling available";
-    return "no realtime scheduling: add your user to the 'pipewire' group (sudo usermod -aG pipewire $USER), then log out and back in";
+    if (realtimeSchedulingAvailable()) return tr ("realtime scheduling available");
+    return tr ("no realtime scheduling: add your user to the 'pipewire' group (sudo usermod -aG pipewire $USER), then log out and back in");
 }
 
 static String pwMetadata (const StringArray& args, int timeoutMs = 3000)

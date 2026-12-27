@@ -30,7 +30,7 @@ namespace
 
         void header (const String& text)
         {
-            auto* l = keep (std::make_unique<Label> (String(), text.toUpperCase()));
+            auto* l = keep (std::make_unique<Label> (String(), i18n::upper (text)));
             l->setColour (Label::textColourId, heading);
             l->setFont (FontOptions (13.0f, Font::bold));
             rows.push_back ({ l, nullptr, rows.empty() ? 22 : 34, true });
@@ -86,6 +86,8 @@ namespace
             int y = 8;
             for (auto& r : rows)
             {
+                if (r.given == 0) r.given = r.height;
+                r.height = jmax (r.given, heightNeeded (r, w));      // from what it was given: the width changes
                 if (r.isHeader) { r.main->setBounds (12, y + r.height - 22, w - 24, 20); y += r.height; continue; }
                 if (r.isToggle)
                 {
@@ -104,7 +106,7 @@ namespace
         }
 
     private:
-        struct Row { Component* main; Label* what; int height; bool isHeader; bool isToggle = false; };
+        struct Row { Component* main; Label* what; int height; bool isHeader; bool isToggle = false; int given = 0; };
 
         template <typename C>
         C* keep (std::unique_ptr<C> c)
@@ -123,6 +125,20 @@ namespace
             l->setJustificationType (Justification::centredLeft);
             l->setMinimumHorizontalScale (1.0f);
             return l;
+        }
+
+        /** A line that needs more room than its row was given, as a longer language's can, gets it. */
+        static int heightNeeded (const Row& r, int w)
+        {
+            if (r.isHeader) return 0;
+            auto* l = r.what != nullptr ? r.what : dynamic_cast<Label*> (r.main);
+            if (l == nullptr) return 0;
+            const int width = (r.isToggle ? w - 52 : r.what != nullptr ? w - 286 : w - 24) - l->getBorderSize().getLeftAndRight();
+            AttributedString words;
+            words.append (l->getText(), l->getFont());
+            TextLayout lines;
+            lines.createLayout (words, (float) jmax (50, width - 2));
+            return roundToInt (std::ceil (lines.getHeight())) + (r.isToggle ? 28 : 6);
         }
 
         void run (int id)
@@ -163,29 +179,29 @@ namespace
         auto& settings = main.getSettings();
         const auto folder = settings.getFile().getParentDirectory();
 
-        p.header ("Get sounds and plugins");
-        p.action ("Download sounds and plugins...",
-                  "StageRig's own free sounds: sampled pianos, keys, a band, drums and an orchestra, and free synths and effects "
-                  "(Surge XT, Dexed, setBfree and more). Also where their updates come from.", 16, true, true);
-        p.action ("Windows plugins...",
+        p.header (tr ("Get sounds and plugins"));
+        p.action (tr ("Download sounds and plugins..."),
+                  tr ("StageRig's own free sounds: sampled pianos, keys, a band, drums and an orchestra, and free synths and effects "
+                  "(Surge XT, Dexed, setBfree and more). Also where their updates come from."), 16, true, true);
+        p.action (tr ("Windows plugins..."),
                   PluginInstall::vstenvInstalled()
-                      ? String ("Opens VST Environment, which installs Windows plugins (Kontakt, Pianoteq, Arturia...) from their makers' own installers. "
-                                "They then appear in StageRig by themselves.")
-                      : String ("Installs VST Environment, a free app that installs Windows plugins (Kontakt, Pianoteq, Arturia...) from their "
+                      ? tr ("Opens VST Environment, which installs Windows plugins (Kontakt, Pianoteq, Arturia...) from their makers' own installers. "
+                            "They then appear in StageRig by themselves.")
+                      : tr ("Installs VST Environment, a free app that installs Windows plugins (Kontakt, Pianoteq, Arturia...) from their "
                                 "makers' own installers. They then appear in StageRig by themselves."),
                   6000, true, true);
         const bool demo = SoundsPacks::demoFile() != File();
-        p.action ("Open the demo",
-                  demo ? String ("A set list of songs made with the free sounds, to play and take apart. What you have open is saved first.")
-                       : String ("Comes with the free plugins: Download sounds and plugins... first."),
+        p.action (tr ("Open the demo"),
+                  demo ? tr ("A set list of songs made with the free sounds, to play and take apart. What you have open is saved first.")
+                       : tr ("Comes with the free plugins: Download sounds and plugins... first."),
                   18, demo);
-        p.toggle ("Tell me when StageRig Sounds has new sounds",
-                  "A button down at the bottom says when there are new or updated packs. It only reads the release's list of packs; it sends nothing.",
+        p.toggle (tr ("Tell me when StageRig Sounds has new sounds"),
+                  tr ("A button down at the bottom says when there are new or updated packs. It only reads the release's list of packs; it sends nothing."),
                   settings.getValue ("soundsNews") != "0", 17);
 
-        p.header ("Your own sample libraries");
-        p.action ("Add a .zip file...", "A sample library you downloaded as a zip (SFZ instruments): StageRig unpacks it and lists its instruments.", 5001);
-        p.action ("Add a folder...", "A folder of SFZ instruments already on this computer, read where it is.", 5000);
+        p.header (tr ("Your own sample libraries"));
+        p.action (tr ("Add a .zip file..."), tr ("A sample library you downloaded as a zip (SFZ instruments): StageRig unpacks it and lists its instruments."), 5001);
+        p.action (tr ("Add a folder..."), tr ("A folder of SFZ instruments already on this computer, read where it is."), 5000);
         const auto libs = SfzSynth::libraries (folder);
         const auto found = SfzSynth::installedInstruments (folder);
         for (int i = 0; i < libs.size(); ++i)
@@ -193,45 +209,48 @@ namespace
             StringArray families;      // instruments, not files: a recorder in four styles is one
             for (const auto& f : found) if (f.file.isAChildOf (libs[i])) families.addIfNotAlreadyThere (f.category + "/" + f.family);
             const int n = families.size();
-            p.action ("Remove " + libs[i].getFileName(),
-                      libs[i].getFullPathName() + "  --  " + String (n) + (n == 1 ? " instrument" : " instruments")
-                          + (libs[i].isDirectory() ? String() : String (", not found")) + ". Removing takes it off StageRig's list; the folder stays.",
+            const auto path = libs[i].getFullPathName();
+            p.action (tr ("Remove {name}", { { "name", libs[i].getFileName() } }),
+                      libs[i].isDirectory()
+                          ? trn (n, "{path}  --  {n} instrument. Removing takes it off StageRig's list; the folder stays.",
+                                    "{path}  --  {n} instruments. Removing takes it off StageRig's list; the folder stays.", { { "path", path } })
+                          : tr ("{path}  --  not found. Removing takes it off StageRig's list; the folder stays.", { { "path", path } }),
                       5100 + i);
         }
 
-        p.header ("Plugins on this computer");
-        p.action ("Plugins...", "Every plugin StageRig has found -- Linux, Windows (through VST Environment) -- to look again, switch one off, or see why one would not load. "
-                                "Also Plugins... in the toolbar.", 6002);
+        p.header (tr ("Plugins on this computer"));
+        p.action (tr ("Plugins..."), tr ("Every plugin StageRig has found -- Linux, Windows (through VST Environment) -- to look again, switch one off, or see why one would not load. "
+                                "Also Plugins... in the toolbar."), 6002);
 
-        p.header ("General MIDI");
+        p.header (tr ("General MIDI"));
         const auto sf = GmSynth::findSoundfont (main.getEngine().getGmSoundfont());
-        p.action ("Choose a soundfont...",
-                  "The sounds of the General MIDI player, which plays MIDI files and the GM sounds: "
-                      + (sf != File() ? sf.getFileName() : String ("none found yet")) + ".",
+        p.action (tr ("Choose a soundfont..."),
+                  sf != File() ? tr ("The sounds of the General MIDI player, which plays MIDI files and the GM sounds: {file}.", { { "file", sf.getFileName() } })
+                               : tr ("The sounds of the General MIDI player, which plays MIDI files and the GM sounds: none found yet."),
                   7);
     }
 
     void keyboardsTab (MainComponent& main, OptionsPage& p)
     {
         const auto& setup = main.getEngine().getSetup();
-        p.header ("What is plugged in");
-        p.action ("Your keyboards...", "Every keyboard connected, and how StageRig talks to each: its screens, lights, knobs and buttons.", 12, true, true);
-        p.action ("Pedals and buttons...", "The Controls panel: teach a pedal or button its job -- next song, next part, start the track, tap tempo, loop.", 13);
-        p.action ("MIDI monitor...", "Every message your inputs hear, as it arrives: which input and device, the channel, what it was and what became of it. For finding out what a pad, a pedal or a knob really sends.", 21);
-        p.action ("Rescan MIDI devices", "Looks again for keyboards and MIDI devices. StageRig notices most by itself.", 3);
+        p.header (tr ("What is plugged in"));
+        p.action (tr ("Your keyboards..."), tr ("Every keyboard connected, and how StageRig talks to each: its screens, lights, knobs and buttons."), 12, true, true);
+        p.action (tr ("Pedals and buttons..."), tr ("The Controls panel: teach a pedal or button its job -- next song, next part, start the track, tap tempo, loop."), 13);
+        p.action (tr ("MIDI monitor..."), tr ("Every message your inputs hear, as it arrives: which input and device, the channel, what it was and what became of it. For finding out what a pad, a pedal or a knob really sends."), 21);
+        p.action (tr ("Rescan MIDI devices"), tr ("Looks again for keyboards and MIDI devices. StageRig notices most by itself."), 3);
 
-        p.header ("How sounds change");
-        p.toggle ("Let held notes ring through a program change",
-                  "Keys you hold and the sustain pedal keep the old sound until you let go, so a change never cuts a note.",
+        p.header (tr ("How sounds change"));
+        p.toggle (tr ("Let held notes ring through a program change"),
+                  tr ("Keys you hold and the sustain pedal keep the old sound until you let go, so a change never cuts a note."),
                   setup.holdAcrossChange, 2);
-        p.choice ({ "Program changes pick a sound", "Program changes pick the part", "Program changes pick the song" },
+        p.choice ({ tr ("Program changes pick a sound"), tr ("Program changes pick the part"), tr ("Program changes pick the song") },
                   (int) setup.programChangesPick,
-                  "What a program change picks, from any input -- a keyboard's patch buttons, a MIDI foot controller. A sound: the sound "
+                  tr ("What a program change picks, from any input -- a keyboard's patch buttons, a MIDI foot controller. A sound: the sound "
                   "of that number, 000-127, on the input it came in on. The part: the part of the song in play, 1 the first, on every "
-                  "input. The song: the song in the set list, 1 the first. The status line says what each one did.",
+                  "input. The song: the song in the set list, 1 the first. The status line says what each one did."),
                   7000);
-        p.toggle ("Free up memory",
-                  "Unload a sound's plugins after changing away from it. Saves memory on a small computer, but changing back waits for them to load.",
+        p.toggle (tr ("Free up memory"),
+                  tr ("Unload a sound's plugins after changing away from it. Saves memory on a small computer, but changing back waits for them to load."),
                   ! setup.preloadAllPrograms, 1);
     }
 
@@ -239,25 +258,25 @@ namespace
     {
         auto& engine = main.getEngine();
         const auto& setup = engine.getSetup();
-        p.header ("Outputs");
-        p.action ("Audio interface...", "Which interface StageRig plays through, its buffer size (lower: less delay, more work) and sample rate. Also Audio... in the toolbar.", 6001, true, true);
-        p.action ("Outputs and master effects...", "Where the sound goes: each pair of your interface's outputs, its volume and its master effects.", 5);
-        p.action ("Mixer...", "Every level in one window, with meters: each instrument of the sounds in play, the send effects and the outputs.", 20);
-        p.toggle ("Show the output's level in the toolbar",
-                  "The Out bar beside the tempo: what is going out of the first output, and a mark when it clips.",
+        p.header (tr ("Outputs"));
+        p.action (tr ("Audio interface..."), tr ("Which interface StageRig plays through, its buffer size (lower: less delay, more work) and sample rate. Also Audio... in the toolbar."), 6001, true, true);
+        p.action (tr ("Outputs and master effects..."), tr ("Where the sound goes: each pair of your interface's outputs, its volume and its master effects."), 5);
+        p.action (tr ("Mixer..."), tr ("Every level in one window, with meters: each instrument of the sounds in play, the send effects and the outputs."), 20);
+        p.toggle (tr ("Show the output's level in the toolbar"),
+                  tr ("The Out bar beside the tempo: what is going out of the first output, and a mark when it clips."),
                   main.getSettings().getBoolValue ("showOutputMeter", true), 6003);
-        p.action ("Send effects...", "A reverb or a delay the whole setup shares: each sound sends to it at its own level, and changing sounds loads nothing.", 19);
+        p.action (tr ("Send effects..."), tr ("A reverb or a delay the whole setup shares: each sound sends to it at its own level, and changing sounds loads nothing."), 19);
 
-        p.header ("MIDI clock to hardware");
+        p.header (tr ("MIDI clock to hardware"));
         const auto devices = engine.midiOutputDevices();
-        if (devices.isEmpty()) p.note ("No MIDI devices found. A drum machine, a synth's arpeggiator or a delay pedal plugged in shows here.");
+        if (devices.isEmpty()) p.note (tr ("No MIDI devices found. A drum machine, a synth's arpeggiator or a delay pedal plugged in shows here."));
         for (int i = 0; i < devices.size(); ++i)
             p.toggle (devices[i].name, String(), engine.sendsClockTo (devices[i].identifier), 100 + i);
         if (! devices.isEmpty())
-            p.note ("A ticked device keeps time with the rig's tempo, and starts and stops with the backing track.");
+            p.note (tr ("A ticked device keeps time with the rig's tempo, and starts and stops with the backing track."));
         (void) setup;
 
-        p.header ("Follow a MIDI clock");
+        p.header (tr ("Follow a MIDI clock"));
         {
             const auto sources = Engine::midiClockSources();
             const auto& from = engine.getClockFrom();
@@ -266,50 +285,50 @@ namespace
             {
                 const bool on = sources[i].name == from.name && from.name.isNotEmpty();
                 listed = listed || on;
-                p.toggle (sources[i].name, on ? String ("Followed. The tempo readout says Clock while its clock runs, and No clock while it does not.") : String(),
+                p.toggle (sources[i].name, on ? tr ("Followed. The tempo readout says Clock while its clock runs, and No clock while it does not.") : String(),
                           on, 3000 + i);
             }
             if (from.name.isNotEmpty() && ! listed)
-                p.toggle (from.name + "  (not plugged in)", "Followed again when it is back. Untick to stop following it.", true, 3999);
+                p.toggle (tr ("{name}  (not plugged in)", { { "name", from.name } }), tr ("Followed again when it is back. Untick to stop following it."), true, 3999);
             if (sources.isEmpty() && from.name.isEmpty())
-                p.note ("No MIDI devices found. A drum machine or a sequencer plugged in shows here.");
+                p.note (tr ("No MIDI devices found. A drum machine or a sequencer plugged in shows here."));
             else
             {
-                p.note ("Tick the one device that keeps the band's time: the rig's tempo follows its clock, and so do the plugins, the arpeggiators and the clock sent to other hardware. "
-                        "It follows the speed, not the bar lines.");
-                p.toggle ("Its Start and Stop also start and stop the backing track", String(), engine.isClockStartStop(), 23, from.name.isNotEmpty());
+                p.note (tr ("Tick the one device that keeps the band's time: the rig's tempo follows its clock, and so do the plugins, the arpeggiators and the clock sent to other hardware. "
+                        "It follows the speed, not the bar lines."));
+                p.toggle (tr ("Its Start and Stop also start and stop the backing track"), String(), engine.isClockStartStop(), 23, from.name.isNotEmpty());
             }
         }
 
-        p.header ("Ableton Link");
+        p.header (tr ("Ableton Link"));
         const int peers = engine.getLinkPeers();
-        p.toggle ("Share the tempo and the beat over the network",
-                  "With Ableton Live, a drum app or another StageRig on the same network. "
-                      + (engine.isLinkEnabled() ? (peers == 0 ? String ("No one else is there yet.")
-                                                              : String (peers) + (peers == 1 ? " other is joined." : " others are joined."))
-                                                : String()),
+        p.toggle (tr ("Share the tempo and the beat over the network"),
+                  ! engine.isLinkEnabled() ? tr ("With Ableton Live, a drum app or another StageRig on the same network.")
+                      : peers == 0          ? tr ("With Ableton Live, a drum app or another StageRig on the same network. No one else is there yet.")
+                                            : trn (peers, "With Ableton Live, a drum app or another StageRig on the same network. {n} other is joined.",
+                                                          "With Ableton Live, a drum app or another StageRig on the same network. {n} others are joined."),
                   engine.isLinkEnabled(), 9);
-        p.toggle ("Link also starts and stops the others", "Play and Stop here start and stop them too, on the shared bar.",
+        p.toggle (tr ("Link also starts and stops the others"), tr ("Play and Stop here start and stop them too, on the shared bar."),
                   engine.isLinkStartStopSync(), 10, engine.isLinkEnabled());
 
-        p.header ("OSC");
-        p.toggle ("Take orders from OSC",
-                  "TouchOSC, Open Stage Control, a lighting desk or a show controller can choose songs, parts and sounds, turn knobs and start the backing track, "
-                  "and is told what is playing.",
+        p.header (tr ("OSC"));
+        p.toggle (tr ("Take orders from OSC"),
+                  tr ("TouchOSC, Open Stage Control, a lighting desk or a show controller can choose songs, parts and sounds, turn knobs and start the backing track, "
+                  "and is told what is playing."),
                   main.isOscOn(), 6010);
-        p.action ("Ports and addresses...", "Which port StageRig listens on, where it sends what is playing, and every address it takes.", 6011);
+        p.action (tr ("Ports and addresses..."), tr ("Which port StageRig listens on, where it sends what is playing, and every address it takes."), 6011);
     }
 
     void showTab (MainComponent& main, OptionsPage& p)
     {
         auto& engine = main.getEngine();
-        p.header ("Before the show");
-        p.action ("Pre-show check...", "Everything that can go wrong, checked before the first song: the interface, missing files, plugins, memory.", 11, true, true);
-        p.action ("Print the sound list...", "Every keyboard's sounds by number, and the set list, on a page for the stand.", 4);
-        p.header ("During the show");
-        p.action (engine.isRecording() ? "Stop recording the gig" : "Record the gig",
-                  engine.isRecording() ? String ("Recording now: every output to WAV, the keyboards to MIDI. Press to stop and keep it.")
-                                       : String ("Every output to WAV and the keyboards to MIDI, from now until you stop it, into a folder beside the setup."),
+        p.header (tr ("Before the show"));
+        p.action (tr ("Pre-show check..."), tr ("Everything that can go wrong, checked before the first song: the interface, missing files, plugins, memory."), 11, true, true);
+        p.action (tr ("Print the sound list..."), tr ("Every keyboard's sounds by number, and the set list, on a page for the stand."), 4);
+        p.header (tr ("During the show"));
+        p.action (engine.isRecording() ? tr ("Stop recording the gig") : tr ("Record the gig"),
+                  engine.isRecording() ? tr ("Recording now: every output to WAV, the keyboards to MIDI. Press to stop and keep it.")
+                                       : tr ("Every output to WAV and the keyboards to MIDI, from now until you stop it, into a folder beside the setup."),
                   8);
     }
 
@@ -317,21 +336,21 @@ namespace
     {
         auto& settings = main.getSettings();
         const auto folder = settings.getFile().getParentDirectory();
-        p.header ("Starting");
-        p.toggle ("Start StageRig when the computer starts",
-                  "StageRig opens by itself as soon as you are logged in, with the setup you had open. For a computer that needs no password either, "
-                  "switch on automatic login in the system's own settings, under Users: then switching it on is all there is to do.",
+        p.header (tr ("Starting"));
+        p.toggle (tr ("Start StageRig when the computer starts"),
+                  tr ("StageRig opens by itself as soon as you are logged in, with the setup you had open. For a computer that needs no password either, "
+                  "switch on automatic login in the system's own settings, under Users: then switching it on is all there is to do."),
                   perf::Autostart::isOn(), 24);
 
-        p.header ("Size");
+        p.header (tr ("Size"));
         {
             const int chosen = roundToInt (Desktop::getInstance().getGlobalScaleFactor() * 100.0f), most = largestUiSizeThatFits();
             StringArray sizes;
             int index = 0;
             for (const int s : uiSizes)
-                if (s <= most) { if (s <= chosen) index = sizes.size(); sizes.add (String (s) + "%" + (s == 100 ? "  (normal)" : "")); }
-            p.choice (sizes, index, "How big everything in StageRig is drawn: words, buttons, lists. Bigger for a small screen, or one that is far away. "
-                                    "Only the sizes this screen has room for are offered. Plugins' own windows keep their size.", 7100);
+                if (s <= most) { if (s <= chosen) index = sizes.size(); sizes.add (s == 100 ? tr ("{percent}%  (normal)", { { "percent", String (s) } }) : String (s) + "%"); }
+            p.choice (sizes, index, tr ("How big everything in StageRig is drawn: words, buttons, lists. Bigger for a small screen, or one that is far away. "
+                                    "Only the sizes this screen has room for are offered. Plugins' own windows keep their size."), 7100);
         }
 
         p.header (tr ("Language"));
@@ -354,15 +373,15 @@ namespace
                                         "Words not translated yet stay in English."), 7200);
         }
 
-        p.header ("Colours");
+        p.header (tr ("Colours"));
         const auto now = findLook (folder, settings.getValue ("look")).name;
         int id = 200;
         for (const auto& l : allLooks (folder))
-            p.toggle (l.name, String(), l.name == now, id++);
+            p.toggle (lookName (l), String(), l.name == now, id++);
 
-        p.header ("Updates");
-        p.toggle ("Check for updates once a day",
-                  "A button down at the bottom says when a newer StageRig is out. Sends the version, your distribution's name, which StageRig sound packs are installed and a random number, nothing else. Untick to stop.",
+        p.header (tr ("Updates"));
+        p.toggle (tr ("Check for updates once a day"),
+                  tr ("A button down at the bottom says when a newer StageRig is out. Sends the version, your distribution's name, which StageRig sound packs are installed and a random number, nothing else. Untick to stop."),
                   UpdateCheck::isOn (settings), 14);
     }
 
@@ -375,11 +394,11 @@ namespace
         {
             tabs.setTabBarDepth (34);
             tabs.setOutline (0);
-            addTab ("Sounds and plugins", soundsTab);
-            addTab ("Inputs",             keyboardsTab);
-            addTab ("Audio and sync",     audioTab);
-            addTab ("The show",           showTab);
-            addTab ("StageRig",           stageRigTab);
+            addTab (tr ("Sounds and plugins"), soundsTab);
+            addTab (tr ("Inputs"),             keyboardsTab);
+            addTab (tr ("Audio and sync"),     audioTab);
+            addTab (tr ("The show"),           showTab);
+            addTab (tr ("StageRig"),           stageRigTab);
             tabs.setCurrentTabIndex (lastTab, false);
             addAndMakeVisible (tabs);
             last = signature();
@@ -435,7 +454,7 @@ namespace
     {
     public:
         explicit OptionsWindow (MainComponent& m)
-            : DocumentWindow (windowTitle ("Options"), bgPanel, DocumentWindow::closeButton)
+            : DocumentWindow (windowTitle (tr ("Options")), bgPanel, DocumentWindow::closeButton)
         {
             auto* c = new OptionsComponent (m);
             c->setSize (860, 600);
