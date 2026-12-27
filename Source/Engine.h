@@ -186,7 +186,7 @@ public:
         from that one, and from an output's volume. */
     enum class Pedal { tapTempo, nextSong, prevSong, transport, section, looper, looperClear, tuner, count };
     static constexpr int numPedals = (int) Pedal::count;
-    static const char* pedalName (Pedal);                   // as the Pedals window says it: "Tap tempo", "Next song"...
+    static juce::String pedalName (Pedal);                  // as the Pedals window says it: "Tap tempo", "Next song"...
     int  getPedalCC (Pedal) const;
     /** What a knob that reports where it is does when the value it turns is
         elsewhere (perf::TakeoverMode as 0 pickup, 1 scale, 2 jump): the rig's,

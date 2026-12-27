@@ -1973,21 +1973,21 @@ String Engine::openPluginWindow (int inputIndex, int program, int slot, int effe
 //==============================================================================
 // The rig's pedals: one table, one learn, one press.
 //==============================================================================
-const char* Engine::pedalName (Pedal p)
+String Engine::pedalName (Pedal p)
 {
     switch (p)
     {
-        case Pedal::tapTempo:    return "Tap tempo";
-        case Pedal::nextSong:    return "Next song";
-        case Pedal::prevSong:    return "Previous song";
-        case Pedal::transport:   return "Start / stop the backing track";
-        case Pedal::section:     return "Next part, or end a vamp";
-        case Pedal::looper:      return "Record, play, stop";
-        case Pedal::looperClear: return "Clear the loop";
-        case Pedal::tuner:       return "Tuner on / off";
+        case Pedal::tapTempo:    return tr ("Tap tempo");
+        case Pedal::nextSong:    return tr ("Next song");
+        case Pedal::prevSong:    return tr ("Previous song");
+        case Pedal::transport:   return tr ("Start / stop the backing track");
+        case Pedal::section:     return tr ("Next part, or end a vamp");
+        case Pedal::looper:      return tr ("Record, play, stop");
+        case Pedal::looperClear: return tr ("Clear the loop");
+        case Pedal::tuner:       return tr ("Tuner on / off");
         case Pedal::count:       break;
     }
-    return "";
+    return {};
 }
 
 int& Engine::pedalField (Pedal p)
@@ -2992,7 +2992,7 @@ std::vector<Engine::ControlUse> Engine::controlUses (int inputIndex) const
     std::map<int, StringArray> jobs;
     if (! validInput (inputIndex)) return {};
     const auto& def = setup.inputs[(size_t) inputIndex];
-    auto soundName = [] (int p, const ProgramDef& pd) { return "sound " + String (p).paddedLeft ('0', 3) + (pd.name.isNotEmpty() ? " " + pd.name : String()); };
+    auto soundName = [] (int p, const ProgramDef& pd) { return tr ("sound {number}", { { "number", String (p).paddedLeft ('0', 3) + (pd.name.isNotEmpty() ? " " + pd.name : String()) } }); };
 
     // The sounds' mappings: one line per controller and target name, counting the sounds.
     std::map<int, std::map<String, StringArray>> mapped;
@@ -3001,25 +3001,26 @@ std::vector<Engine::ControlUse> Engine::controlUses (int inputIndex) const
         const auto& pd = def.programs[(size_t) p];
         for (const auto& m : pd.mappings)
             if (m.source == MappingDef::Source::CC && m.number > 0)
-                mapped[m.number][m.paramName.isNotEmpty() ? m.paramName : String ("a setting")].addIfNotAlreadyThere (soundName (p, pd));
+                mapped[m.number][m.paramName.isNotEmpty() ? m.paramName : tr ("a setting")].addIfNotAlreadyThere (soundName (p, pd));
         for (const auto& k : pd.panel)
-            if (k.cc > 0) jobs[k.cc].add ("the " + k.name + " knob of " + soundName (p, pd));
+            if (k.cc > 0) jobs[k.cc].add (tr ("the {name} knob of {sound}", { { "name", k.name }, { "sound", soundName (p, pd) } }));
     }
     for (const auto& [cc, targets] : mapped)
         for (const auto& [target, sounds] : targets)
-            jobs[cc].add (target + (sounds.size() == 1 ? " in " + sounds[0] : " in " + String (sounds.size()) + " sounds"));
+            jobs[cc].add (sounds.size() == 1 ? tr ("{setting} in {sound}", { { "setting", target }, { "sound", sounds[0] } })
+                                              : tr ("{setting} in {n} sounds", { { "setting", target }, { "n", String (sounds.size()) } }));
 
     for (int k = 0; k < SurfaceControls::numKnobs; ++k)
-        if (const int cc = def.controls.knobCC[(size_t) k]; cc > 0) jobs[cc].add ("keyboard knob " + String (k + 1));
+        if (const int cc = def.controls.knobCC[(size_t) k]; cc > 0) jobs[cc].add (tr ("keyboard knob {knob}", { { "knob", String (k + 1) } }));
     for (int a = 0; a < SurfaceControls::numActions; ++a)
         if (const int cc = SurfaceControls::ccOf (def.controls.buttons[(size_t) a]); cc > 0)
-            jobs[cc].add (String ("the ") + SurfaceControls::actionName (a) + " button");
+            jobs[cc].add (tr ("the {job} button", { { "job", SurfaceControls::actionName (a) } }));
     for (int p = 0; p < numPedals; ++p)
-        if (const int cc = pedalCC[(size_t) p].load(); cc > 0) jobs[cc].add (String ("the ") + pedalName ((Pedal) p) + " pedal");
+        if (const int cc = pedalCC[(size_t) p].load(); cc > 0) jobs[cc].add (tr ("the {job} pedal", { { "job", pedalName ((Pedal) p) } }));
     for (const auto& song : setup.songs)
         for (const auto& mk : song.markers)
             if (mk.trigger.kind == MarkerDef::Trigger::Kind::controller && mk.trigger.input == inputIndex && mk.trigger.number > 0)
-                jobs[mk.trigger.number].add ("part " + mk.name + " of " + song.name);
+                jobs[mk.trigger.number].add (tr ("part {part} of {song}", { { "part", mk.name }, { "song", song.name } }));
     // A controller only named, or only swapped, is listed too: the player asked for it.
     for (const auto& [cc, name] : def.controlNames) jobs[cc];
     for (const auto& [from, to] : def.controlSwaps) jobs[to];
@@ -4595,9 +4596,9 @@ static String describeMidiWhat (SoundMessage::Type type, int data1, int data2, i
         case SoundMessage::Type::patch:
         {
             StringArray parts;
-            if (data1 >= 0) parts.add ("program " + String (data1 + 1));
-            if (bankMsb >= 0) parts.add ("bank MSB " + String (bankMsb));
-            if (bankLsb >= 0) parts.add ("bank LSB " + String (bankLsb));
+            if (data1 >= 0) parts.add (tr ("program {n}", { { "n", String (data1 + 1) } }));
+            if (bankMsb >= 0) parts.add (tr ("bank MSB {n}", { { "n", String (bankMsb) } }));
+            if (bankLsb >= 0) parts.add (tr ("bank LSB {n}", { { "n", String (bankLsb) } }));
             return parts.joinIntoString (", ");
         }
         case SoundMessage::Type::controller:
@@ -4605,15 +4606,16 @@ static String describeMidiWhat (SoundMessage::Type type, int data1, int data2, i
             String name;
             switch (data1)
             {
-                case 1: name = " (mod wheel)"; break;   case 7: name = " (volume)"; break;
-                case 10: name = " (pan)"; break;        case 11: name = " (expression)"; break;
-                case 64: name = " (sustain)"; break;    case 91: name = " (reverb)"; break;
-                case 93: name = " (chorus)"; break;     default: break;
+                case 1: name = tr ("mod wheel"); break;   case 7: name = tr ("volume"); break;
+                case 10: name = tr ("pan"); break;        case 11: name = tr ("expression"); break;
+                case 64: name = tr ("sustain"); break;    case 91: name = tr ("reverb"); break;
+                case 93: name = tr ("chorus"); break;     default: break;
             }
-            return "controller " + String (data1) + name + " set to " + String (data2);
+            if (name.isNotEmpty()) name = " (" + name + ")";
+            return tr ("controller {controller} set to {value}", { { "controller", String (data1) + name }, { "value", String (data2) } });
         }
         case SoundMessage::Type::note:
-            return "note " + MidiMessage::getMidiNoteName (data1, true, true, 4) + " (" + String (data1) + "), velocity " + String (data2);
+            return tr ("note {note} ({number}), velocity {velocity}", { { "note", MidiMessage::getMidiNoteName (data1, true, true, 4) }, { "number", String (data1) }, { "velocity", String (data2) } });
     }
     return {};
 }
@@ -4624,53 +4626,56 @@ String Engine::describeAction (const ActionDef& a) const
     {
         case ActionDef::Kind::program:
         {
-            if (! validInput (a.input)) return "a keyboard that is gone";
+            if (! validInput (a.input)) return tr ("a keyboard that is gone");
             const auto& in = setup.inputs[(size_t) a.input];
             const auto& pn = in.programs[(size_t) jlimit (0, InputDef::numPrograms - 1, a.program)].name;
-            return in.name + " to " + String (a.program).paddedLeft ('0', 3) + (pn.isNotEmpty() ? " " + pn : String());
+            return tr ("{keyboard} to {sound}", { { "keyboard", in.name }, { "sound", String (a.program).paddedLeft ('0', 3) + (pn.isNotEmpty() ? " " + pn : String()) } });
         }
         case ActionDef::Kind::part:
-            return String (a.on ? "Unmute" : "Mute") + " the part on channel " + String (a.channel);
+            return tr (a.on ? "Unmute the part on channel {n}" : "Mute the part on channel {n}", { { "n", String (a.channel) } });
         case ActionDef::Kind::effect:
         {
-            if (! validInput (a.input)) return "an effect on a keyboard that is gone";
+            if (! validInput (a.input)) return tr ("an effect on a keyboard that is gone");
             const auto& in = setup.inputs[(size_t) a.input];
             const auto& prog = in.programs[(size_t) jlimit (0, InputDef::numPrograms - 1, a.program >= 0 ? a.program : in.currentProgram)];
-            String what = "effect " + String (a.effect + 1);
+            String what = tr ("effect {n}", { { "n", String (a.effect + 1) } });
             if (auto* chain = prog.chainFor (a.chain); chain != nullptr && a.effect < (int) chain->size())
                 what = (*chain)[(size_t) a.effect].displayName();
-            const String where = a.chain < 0 ? "the whole sound"
+            const String where = a.chain < 0 ? tr ("the whole sound")
                                : ProgramDef::slotOfChain (a.chain) < (int) prog.slots.size() ? prog.slots[(size_t) ProgramDef::slotOfChain (a.chain)].displayName()
-                                                                                              : String ("an instrument");
-            return String (a.on ? "Turn on " : "Bypass ") + what + " (" + where + ") on " + in.name;
+                                                                                              : tr ("an instrument");
+            return tr (a.on ? "Turn on {effect} ({where}) on {keyboard}" : "Bypass {effect} ({where}) on {keyboard}",
+                       { { "effect", what }, { "where", where }, { "keyboard", in.name } });
         }
         case ActionDef::Kind::instrument:
         {
-            if (! validInput (a.input)) return "an instrument on a keyboard that is gone";
+            if (! validInput (a.input)) return tr ("an instrument on a keyboard that is gone");
             const auto& in = setup.inputs[(size_t) a.input];
             const int p = jlimit (0, InputDef::numPrograms - 1, a.program >= 0 ? a.program : in.currentProgram);
             const auto& prog = in.programs[(size_t) p];
-            const String what = a.slot < (int) prog.slots.size() ? prog.slots[(size_t) a.slot].displayName() : "instrument " + String (a.slot + 1);
-            const String level = a.gainDb <= -59.9f ? String ("silent") : (a.gainDb >= 0.0f ? "+" : "") + String (a.gainDb, 1) + " dB";
-            return a.on ? what + " on " + in.name + " plays at " + level : "Turn off " + what + " on " + in.name;
+            const String what = a.slot < (int) prog.slots.size() ? prog.slots[(size_t) a.slot].displayName() : tr ("instrument {n}", { { "n", String (a.slot + 1) } });
+            const String level = a.gainDb <= -59.9f ? tr ("silent") : (a.gainDb >= 0.0f ? "+" : "") + String (a.gainDb, 1) + " dB";
+            return a.on ? tr ("{instrument} on {keyboard} plays at {level}", { { "instrument", what }, { "keyboard", in.name }, { "level", level } })
+                        : tr ("Turn off {instrument} on {keyboard}", { { "instrument", what }, { "keyboard", in.name } });
         }
         case ActionDef::Kind::tempo:
-            return "Tempo to " + String (a.bpm, a.bpm == std::floor (a.bpm) ? 0 : 1) + " BPM";
+            return tr ("Tempo to {bpm} BPM", { { "bpm", String (a.bpm, a.bpm == std::floor (a.bpm) ? 0 : 1) } });
         case ActionDef::Kind::preset:
         {
-            if (! validInput (a.input)) return "a preset on a keyboard that is gone";
+            if (! validInput (a.input)) return tr ("a preset on a keyboard that is gone");
             const auto& in = setup.inputs[(size_t) a.input];
             const int p = jlimit (0, InputDef::numPrograms - 1, a.program >= 0 ? a.program : in.currentProgram);
             const auto& prog = in.programs[(size_t) p];
-            const String what = a.slot < (int) prog.slots.size() ? prog.slots[(size_t) a.slot].plugin.name : "instrument " + String (a.slot + 1);
-            return what + " on " + in.name + " to its preset " + String (a.data1 + 1) + (a.presetName.isNotEmpty() ? " " + a.presetName : String());
+            const String what = a.slot < (int) prog.slots.size() ? prog.slots[(size_t) a.slot].plugin.name : tr ("instrument {n}", { { "n", String (a.slot + 1) } });
+            return tr ("{instrument} on {keyboard} to its preset {preset}", { { "instrument", what }, { "keyboard", in.name },
+                                                                                  { "preset", String (a.data1 + 1) + (a.presetName.isNotEmpty() ? " " + a.presetName : String()) } });
         }
         case ActionDef::Kind::midi:
         {
             const auto type = a.midiType == ActionDef::MidiType::programChange ? SoundMessage::Type::patch
                             : a.midiType == ActionDef::MidiType::controller    ? SoundMessage::Type::controller
                                                                                : SoundMessage::Type::note;
-            return "Send " + describeMidiWhat (type, a.data1, a.data2, -1, -1) + " on channel " + String (a.channel) + " to " + a.portName;
+            return tr ("Send {message} on channel {channel} to {device}", { { "message", describeMidiWhat (type, a.data1, a.data2, -1, -1) }, { "channel", String (a.channel) }, { "device", a.portName } });
         }
     }
     return {};
@@ -7348,10 +7353,10 @@ std::vector<Engine::OwnDevice> Engine::ownMidiDevices (int inputIndex, int progr
         const auto& sd = def.slots[(size_t) s];
         const int ch = sd.outChannel > 0 ? sd.outChannel : 1;
         if (sd.isExternal())
-            out.push_back ({ s, -1, sd.midiOutName + " (instrument " + String (s + 1) + ")", ch });
+            out.push_back ({ s, -1, tr ("{device} (instrument {n})", { { "device", sd.midiOutName }, { "n", String (s + 1) } }), ch });
         for (int e = 0; e < (int) sd.midiEffects.size(); ++e)
             if (const auto& md = sd.midiEffects[(size_t) e]; md.isSend())
-                out.push_back ({ s, e, md.portName + " (instrument " + String (s + 1) + ", also plays)", md.channel > 0 ? md.channel : ch });
+                out.push_back ({ s, e, tr ("{device} (instrument {n}, also plays)", { { "device", md.portName }, { "n", String (s + 1) } }), md.channel > 0 ? md.channel : ch });
     }
     return out;
 }
@@ -7425,10 +7430,10 @@ String Engine::describeSoundMessage (int inputIndex, int program, const SoundMes
 {
     const String what = describeMidiWhat (m.type, m.data1, m.data2, m.bankMsb, m.bankLsb);
     if (! m.ownDevice())
-        return "Send " + what + " on channel " + String (m.channel) + " to " + (m.portName.isNotEmpty() ? m.portName : String ("(no device)"));
+        return tr ("Send {message} on channel {channel} to {device}", { { "message", what }, { "channel", String (m.channel) }, { "device", m.portName.isNotEmpty() ? m.portName : tr ("(no device)") } });
     for (const auto& d : ownMidiDevices (inputIndex, program))
-        if (d.slot == m.slot && d.effect == m.effect) return "Send " + what + " to " + d.name;
-    return "Send " + what + " to (an instrument no longer here)";
+        if (d.slot == m.slot && d.effect == m.effect) return tr ("Send {message} to {device}", { { "message", what }, { "device", d.name } });
+    return tr ("Send {message} to (an instrument no longer here)", { { "message", what } });
 }
 
 bool Engine::isPluginLoading (int inputIndex, int program, int slot, int effect) const
@@ -7768,7 +7773,7 @@ float Engine::panelValueNow (int inputIndex, int program, const PanelKnob& k) co
 
 String Engine::panelTextNow (int inputIndex, int program, const PanelKnob& k) const
 {
-    if (k.isSwitch) return panelValueNow (inputIndex, program, k) >= 0.5f ? "On" : "Off";
+    if (k.isSwitch) return panelValueNow (inputIndex, program, k) >= 0.5f ? tr ("On") : tr ("Off");
     if (k.targets.size() != 1 || k.targets[0].isOnOff()) return {};
     const auto& t = k.targets[0];
     if (auto* plugin = panelTargetPlugin (inputIndex, program, k.slot, t))
@@ -7987,11 +7992,11 @@ void Engine::handleAsyncUpdate()
                 const auto pedal = (Pedal) e.a;
                 String took;
                 for (int p = 0; p < numPedals; ++p)
-                    if (p != e.a && pedalCC[(size_t) p].load() == e.b) took = String (" (it was ") + pedalName ((Pedal) p) + ")";
+                    if (p != e.a && pedalCC[(size_t) p].load() == e.b) took = " " + tr ("(it was {job})", { { "job", pedalName ((Pedal) p) } });
                 for (const auto& o : setup.outputs)
-                    if (o.volumeCC == e.b) took = " (it was " + o.name + "'s volume)";
+                    if (o.volumeCC == e.b) took = " " + tr ("(it was {job})", { { "job", tr ("{name} volume", { { "name", o.name } }) } });
                 setPedalCC (pedal, e.b);
-                const String msg = String (pedalName (pedal)) + ": CC " + String (e.b) + took;
+                const String msg = tr ("{job}: CC {cc}", { { "job", pedalName (pedal) }, { "cc", String (e.b) } }) + took;
                 listeners.call ([&] (Listener& l) { l.statusMessage (msg); });
                 if (pedal == Pedal::tapTempo) listeners.call ([cc = e.b] (Listener& l) { l.tapTempoLearned (cc); });
                 break;
@@ -8118,12 +8123,12 @@ void Engine::handleAsyncUpdate()
                 if (partLearnPart < 0 || partLearnPart >= (int) markers.size()) break;
                 String took;
                 for (int p = 0; p < (int) markers.size(); ++p)
-                    if (p != partLearnPart && markers[(size_t) p].trigger == t) took = " (it was " + markers[(size_t) p].name + ")";
+                    if (p != partLearnPart && markers[(size_t) p].trigger == t) took = " " + tr ("(it was {job})", { { "job", markers[(size_t) p].name } });
                 if (took.isEmpty() && t.kind == MarkerDef::Trigger::Kind::controller)
                 {
-                    if (t.number == 64) took = ". That is the sustain pedal: it holds no notes on that keyboard while this song is up";
+                    if (t.number == 64) took = ". " + tr ("That is the sustain pedal: it holds no notes on that keyboard while this song is up");
                     for (int p = 0; p < numPedals; ++p)
-                        if (pedalCC[(size_t) p].load() == t.number) took = String (". Its other job, ") + pedalName ((Pedal) p) + ", waits while this song is up";
+                        if (pedalCC[(size_t) p].load() == t.number) took = ". " + tr ("Its other job, {job}, waits while this song is up", { { "job", pedalName ((Pedal) p) } });
                 }
                 const String msg = markers[(size_t) partLearnPart].name + ": " + describeTrigger (t) + took;
                 setPartTrigger (partLearnSong, partLearnPart, t);
@@ -8267,7 +8272,7 @@ void Engine::handleAsyncUpdate()
                 // c: 1 + a keyboard knob; d: 1 + a rig pedal -- a controller with a job already, said and not taken.
                 if (e.d > 0)
                 {
-                    const String msg = "CC " + String (e.b) + " is the " + pedalName ((Pedal) (e.d - 1)) + " pedal (Controls, Everywhere): press another. Still waiting...";
+                    const String msg = tr ("CC {cc} is the {job} pedal (Controls, Everywhere): press another. Still waiting...", { { "cc", String (e.b) }, { "job", pedalName ((Pedal) (e.d - 1)) } });
                     listeners.call ([&] (Listener& l) { l.statusMessage (msg); });
                 }
                 else if (e.c > 0) listeners.call ([&] (Listener& l) { l.learnedKeyboardKnob (e.input, e.c - 1); });

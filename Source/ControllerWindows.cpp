@@ -1,5 +1,6 @@
 #include "ControllerWindows.h"
 #include "Theme.h"
+#include "FitRow.h"
 #include "ParamPicker.h"
 #include "PanelParams.h"
 #include "RemotePlugin.h"
@@ -15,6 +16,8 @@ namespace
     String noteName (int n) { return MidiMessage::getMidiNoteName (n, true, true, 4); }
 
     struct NamedColour { const char* name; uint32 rgb; };
+    /** Named in English, shown through tr(). */
+    const auto keyColourNames = [] { return trNames ("Orange", "Red", "Yellow", "Green", "Teal", "Blue", "Violet", "Pink", "White"); };
     const NamedColour keyColourChoices[] = {
         { "Orange", 0xff8a00 }, { "Red", 0xff3c3c }, { "Yellow", 0xffdc00 }, { "Green", 0x3cdc3c },
         { "Teal", 0x00e6c8 }, { "Blue", 0x00b4ff }, { "Violet", 0x5a64ff }, { "Pink", 0xff3cc8 }, { "White", 0xffffff },
@@ -26,6 +29,32 @@ namespace
         l.setFont (FontOptions (11.0f, Font::bold));
         l.setColour (Label::textColourId, textDim);
         return l;
+    }
+
+    /** How StageRig talks to a keyboard (ControlSurface::getLanguage()): compared and reported in English, shown through this. */
+    String shownLanguage (const String& language)
+    {
+        static const auto known = trNames ("plain MIDI", "standard MIDI-CI", "Novation's published protocol", "Native Instruments' DAW protocol",
+                                           "its USB connection, as StageRig worked it out (experimental)");
+        return known.contains (language) ? tr (language) : language;
+    }
+
+    /** How wide a caption beside a box is: as designed, or as its words need. */
+    int roomFor (const Label& l, int designed)
+    {
+        return i18n::current() == "en" ? designed : jmax (designed, GlyphArrangement::getStringWidthInt (l.getFont(), l.getText()) + 14);
+    }
+    using perf::roomFor;
+
+    /** ... and a button whose words change: room for all of them. */
+    int roomForAny (TextButton& b, const StringArray& words, int designed, int height)
+    {
+        if (i18n::current() == "en") return designed;
+        const auto now = b.getButtonText();
+        int w = designed;
+        for (const auto& t : words) { b.setButtonText (t); w = perf::roomFor (b, w, height); }
+        b.setButtonText (now);
+        return w;
     }
 
     Component* launch (Component* content, const String& title, int w, int h)
@@ -56,13 +85,13 @@ public:
 
         addAndMakeVisible (title);
         title.setFont (FontOptions (18.0f, Font::bold));
-        title.setText ("Knobs for " + plugin.name, dontSendNotification);
+        title.setText (tr ("Knobs for {plugin}", { { "plugin", plugin.name } }), dontSendNotification);
         addAndMakeVisible (subtitle);
         subtitle.setColour (Label::textColourId, textDim);
         subtitle.setJustificationType (Justification::topLeft);
-        subtitle.setText ("How it works: turning knob 1 to 8 on your keyboard turns the parameter in box 1 to 8 here, the same in every sound with " + plugin.name + ". "
+        subtitle.setText (tr ("How it works: turning knob 1 to 8 on your keyboard turns the parameter in box 1 to 8 here, the same in every sound with {plugin}. "
                           "It takes a keyboard StageRig can talk to: a Komplete Kontrol (S MK1, MK2, MK3, A or M), a Launchkey MK4, any MIDI 2.0 keyboard, "
-                          "or one whose eight knobs you taught in the Controls panel. Those with a screen show these names and values.", dontSendNotification);
+                          "or one whose eight knobs you taught in the Controls panel. Those with a screen show these names and values.", { { "plugin", plugin.name } }), dontSendNotification);
 
         for (auto* b : { &knobsTab, &buttonsTab, &keysTab })
         {
@@ -73,14 +102,14 @@ public:
         }
         knobsTab.setToggleState (true, dontSendNotification);
 
-        addAndMakeVisible (caption (layoutCap, "LAYOUT"));
+        addAndMakeVisible (caption (layoutCap, tr ("LAYOUT")));
         addAndMakeVisible (layoutBox);
         layoutBox.onChange = [this] { chooseLayout(); };
         addAndMakeVisible (shareBtn);
         shareBtn.onClick = [this] { shareMenu(); };
 
         addAndMakeVisible (addPageBtn);
-        addPageBtn.setTooltip ("Another page of eight knobs: the keyboard's page buttons step to it");
+        addPageBtn.setTooltip (tr ("Another page of eight knobs: the keyboard's page buttons step to it"));
         addPageBtn.onClick = [this] { makeOwn(); edit.pages.push_back ({ "Page " + String ((int) edit.pages.size() + 1), {} }); page = (int) edit.pages.size() - 1; saveAndShow(); };
         addAndMakeVisible (removePageBtn);
         removePageBtn.onClick = [this]
@@ -94,8 +123,8 @@ public:
         addChildComponent (pageBox);
         pageBox.onChange = [this] { if (pageBox.getSelectedId() > 0 && pageBox.getSelectedId() - 1 != page) { page = pageBox.getSelectedId() - 1; showAll(); } };
         addAndMakeVisible (pageNameEd);
-        pageNameEd.setTextToShowWhenEmpty ("Page name", textDim);
-        pageNameEd.setTooltip ("The page's name, shown when you step to it");
+        pageNameEd.setTextToShowWhenEmpty (tr ("Page name"), textDim);
+        pageNameEd.setTooltip (tr ("The page's name, shown when you step to it"));
         pageNameEd.onReturnKey = pageNameEd.onFocusLost = [this] { renamePage(); };
 
         for (int k = 0; k < ControlPage::numKnobs; ++k)
@@ -110,10 +139,10 @@ public:
         addAndMakeVisible (paramPicker);
         paramPicker.onChange = [this] { pickParam (paramPicker.getSelectedId() - 2); };
         addAndMakeVisible (labelEd);
-        labelEd.setTextToShowWhenEmpty ("Name on the screen (the parameter's own when empty)", textDim);
+        labelEd.setTextToShowWhenEmpty (tr ("Name on the screen (the parameter's own when empty)"), textDim);
         labelEd.onReturnKey = labelEd.onFocusLost = [this] { renameKnob(); };
         addAndMakeVisible (shownAs);
-        shownAs.setText ("Shown as", dontSendNotification);
+        shownAs.setText (tr ("Shown as"), dontSendNotification);
         shownAs.setColour (Label::textColourId, textDim);
         shownAs.setJustificationType (Justification::centredRight);
         for (auto* b : { &asKnobBtn, &asButtonBtn })
@@ -122,9 +151,9 @@ public:
             b->setClickingTogglesState (true);
             b->setRadioGroupId (7301);
             b->setColour (TextButton::buttonOnColourId, accentDim);
-            b->setTooltip ("A knob turns through a range. A button is on or off: the Stage view and the tablet show it as a switch, one tap to flip. "
+            b->setTooltip (tr ("A knob turns through a range. A button is on or off: the Stage view and the tablet show it as a switch, one tap to flip. "
                            "Choose Button for an on/off control the plugin gives as a range (Kontakt's all are); "
-                           "one the plugin says is on or off is a button already.");
+                           "one the plugin says is on or off is a button already."));
             b->onClick = [this, b]
             {
                 if (! b->getToggleState()) return;
@@ -147,19 +176,19 @@ public:
                 knobForEdit() = {};
                 trimPage();
                 saveAndShow();
-                status.setText ((moved.label.isNotEmpty() ? moved.label : moved.paramName) + " is a button now: it is on the Buttons tab, and knob "
-                                + String (selected + 1) + " is free.", dontSendNotification);
+                status.setText (tr ("{name} is a button now: it is on the Buttons tab, and knob {n} is free.",
+                                    { { "name", moved.label.isNotEmpty() ? moved.label : moved.paramName }, { "n", String (selected + 1) } }), dontSendNotification);
             };
         }
         asKnobBtn.setConnectedEdges (Button::ConnectedOnRight);
         asButtonBtn.setConnectedEdges (Button::ConnectedOnLeft);
         addAndMakeVisible (fromWindowBtn);
-        fromWindowBtn.setTooltip ("Opens the plugin's window: move the control you want, and this knob turns it");
+        fromWindowBtn.setTooltip (tr ("Opens the plugin's window: move the control you want, and this knob turns it"));
         fromWindowBtn.onClick = [this] { pickFromWindow(); };
         addAndMakeVisible (clearBtn);
         clearBtn.onClick = [this] { pickParam (-1); };
 
-        addChildComponent (caption (buttonsCap, "BUTTONS: this instrument's on/off controls, the ones wanted most first"));
+        addChildComponent (caption (buttonsCap, tr ("BUTTONS: this instrument's on/off controls, the ones wanted most first")));
         addChildComponent (buttonsList);
         buttonsList.setModel (&buttonsModel);
         buttonsList.setRowHeight (28);
@@ -167,13 +196,13 @@ public:
         addChildComponent (buttonsHelp);
         buttonsHelp.setColour (Label::textColourId, textDim);
         buttonsHelp.setJustificationType (Justification::topLeft);
-        buttonsHelp.setText ("A button is on or off. It is a button to press on the Stage view and on the tablet, above the knobs, and takes none of the "
+        buttonsHelp.setText (tr ("A button is on or off. It is a button to press on the Stage view and on the tablet, above the knobs, and takes none of the "
                              "keyboard's eight knobs. Add one from the list of the plugin's controls, or press it in the plugin's own window. "
-                             "On a knob, Make it a button moves it here.", dontSendNotification);
+                             "On a knob, Make it a button moves it here."), dontSendNotification);
         addChildComponent (buttonPicker);
         buttonPicker.onChange = [this] { addButton (buttonPicker.getSelectedId() - 2); };
         addChildComponent (buttonFromWindow);
-        buttonFromWindow.setTooltip ("Opens the plugin's window: press the button you want there, and it is added here");
+        buttonFromWindow.setTooltip (tr ("Opens the plugin's window: press the button you want there, and it is added here"));
         buttonFromWindow.onClick = [this]
         {
             if (! stillHere() || livePlugin() == nullptr) return;
@@ -185,7 +214,7 @@ public:
             showButtonSelected();
         };
         addChildComponent (buttonNameEd);
-        buttonNameEd.setTextToShowWhenEmpty ("Name on the button (the control's own when empty)", textDim);
+        buttonNameEd.setTextToShowWhenEmpty (tr ("Name on the button (the control's own when empty)"), textDim);
         buttonNameEd.onReturnKey = buttonNameEd.onFocusLost = [this]
         {
             const int row = buttonsList.getSelectedRow();
@@ -208,7 +237,7 @@ public:
             buttonsList.selectRow (jmin (row, (int) edit.buttons.size() - 1));
         };
 
-        addAndMakeVisible (caption (keysCap, "KEY COLOURS: keyswitches, a kit's pads, the range that plays"));
+        addAndMakeVisible (caption (keysCap, tr ("KEY COLOURS: keyswitches, a kit's pads, the range that plays")));
         addAndMakeVisible (keysView);
         keysView.setViewedComponent (&keysList, false);
         keysView.setScrollBarsShown (true, false);
@@ -235,18 +264,18 @@ public:
     {
         auto r = getLocalBounds().reduced (14);
         auto top = r.removeFromTop (26);
-        keysTab.setBounds (top.removeFromRight (110));
+        keysTab.setBounds (top.removeFromRight (roomFor (keysTab, 110, 26)));
         top.removeFromRight (4);
-        buttonsTab.setBounds (top.removeFromRight (80));
+        buttonsTab.setBounds (top.removeFromRight (roomForAny (buttonsTab, { tr ("Buttons ({n})", { { "n", "88" } }) }, 80, 26)));
         top.removeFromRight (4);
-        knobsTab.setBounds (top.removeFromRight (80));
+        knobsTab.setBounds (top.removeFromRight (roomFor (knobsTab, 80, 26)));
         title.setBounds (top);
-        subtitle.setBounds (r.removeFromTop (50));
+        subtitle.setBounds (r.removeFromTop (i18n::current() == "en" ? 50 : 66));      // a line more where words are longer
         r.removeFromTop (6);
 
         auto row = r.removeFromTop (26);
-        layoutCap.setBounds (row.removeFromLeft (56));
-        shareBtn.setBounds (row.removeFromRight (90));
+        layoutCap.setBounds (row.removeFromLeft (roomFor (layoutCap, 56)));
+        shareBtn.setBounds (row.removeFromRight (roomFor (shareBtn, 90, 26)));
         row.removeFromRight (8);
         layoutBox.setBounds (row);
         r.removeFromTop (12);
@@ -259,9 +288,9 @@ public:
         // Knobs: the pages, the eight boxes, and the chosen one's editor.
         auto knobsArea = r;
         row = knobsArea.removeFromTop (26);
-        removePageBtn.setBounds (row.removeFromRight (110));
+        removePageBtn.setBounds (row.removeFromRight (roomFor (removePageBtn, 110, 26)));
         row.removeFromRight (4);
-        addPageBtn.setBounds (row.removeFromRight (80));
+        addPageBtn.setBounds (row.removeFromRight (roomFor (addPageBtn, 80, 26)));
         row.removeFromRight (8);
         pageNameEd.setBounds (row.removeFromRight (160));
         row.removeFromRight (8);
@@ -275,16 +304,16 @@ public:
         knobsArea.removeFromTop (12);
         editCap.setBounds (knobsArea.removeFromTop (18));
         row = knobsArea.removeFromTop (28);
-        clearBtn.setBounds (row.removeFromRight (70));
+        clearBtn.setBounds (row.removeFromRight (roomFor (clearBtn, 70, 28)));
         row.removeFromRight (4);
-        fromWindowBtn.setBounds (row.removeFromRight (190));
+        fromWindowBtn.setBounds (row.removeFromRight (roomForAny (fromWindowBtn, { tr ("Move it in the plugin now..."), tr ("Pick it in the plugin's window") }, 190, 28)));
         row.removeFromRight (8);
         paramPicker.setBounds (row);
         knobsArea.removeFromTop (6);
         row = knobsArea.removeFromTop (26);
-        asButtonBtn.setBounds (row.removeFromRight (130));
-        asKnobBtn.setBounds (row.removeFromRight (70));
-        shownAs.setBounds (row.removeFromRight (74));
+        asButtonBtn.setBounds (row.removeFromRight (roomFor (asButtonBtn, 130, 26)));
+        asKnobBtn.setBounds (row.removeFromRight (roomFor (asKnobBtn, 70, 26)));
+        shownAs.setBounds (row.removeFromRight (roomFor (shownAs, 74)));
         row.removeFromRight (4);
         labelEd.setBounds (row);
 
@@ -293,14 +322,14 @@ public:
             auto b = r;
             buttonsCap.setBounds (b.removeFromTop (22));
             auto add = b.removeFromBottom (28);
-            buttonFromWindow.setBounds (add.removeFromRight (220));
+            buttonFromWindow.setBounds (add.removeFromRight (roomForAny (buttonFromWindow, { tr ("Press it in the plugin now..."), tr ("Pick it in the plugin's window") }, 220, 28)));
             add.removeFromRight (8);
             buttonPicker.setBounds (add);
             b.removeFromBottom (6);
             auto acts = b.removeFromBottom (26);
-            buttonRemove.setBounds (acts.removeFromRight (80)); acts.removeFromRight (4);
-            buttonLater.setBounds (acts.removeFromRight (70)); acts.removeFromRight (4);
-            buttonEarlier.setBounds (acts.removeFromRight (70)); acts.removeFromRight (8);
+            buttonRemove.setBounds (acts.removeFromRight (roomFor (buttonRemove, 80, 26))); acts.removeFromRight (4);
+            buttonLater.setBounds (acts.removeFromRight (roomFor (buttonLater, 70, 26))); acts.removeFromRight (4);
+            buttonEarlier.setBounds (acts.removeFromRight (roomFor (buttonEarlier, 70, 26))); acts.removeFromRight (8);
             buttonNameEd.setBounds (acts);
             b.removeFromBottom (6);
             buttonsHelp.setBounds (b.removeFromBottom (48));
@@ -311,7 +340,7 @@ public:
         // Keys.
         auto keysArea = r;
         row = keysArea.removeFromTop (26);
-        addKeysBtn.setBounds (row.removeFromRight (110));
+        addKeysBtn.setBounds (row.removeFromRight (roomFor (addKeysBtn, 110, 26)));
         keysCap.setBounds (row);
         keysArea.removeFromTop (4);
         keysView.setBounds (keysArea);
@@ -339,7 +368,7 @@ private:
             auto inner = getLocalBounds().reduced (6);
             g.setColour (textDim);
             g.setFont (FontOptions (10.5f));
-            g.drawText ("KNOB " + String (number), inner.removeFromTop (14), Justification::centred);
+            g.drawText (tr ("KNOB {n}", { { "n", String (number) } }), inner.removeFromTop (14), Justification::centred);
 
             auto dial = inner.removeFromTop (46).toFloat().withSizeKeepingCentre (40.0f, 40.0f);
             if (isSwitch)
@@ -353,7 +382,7 @@ private:
                 g.drawRoundedRectangle (pill, 6.0f, 1.5f);
                 g.setColour (Colours::white);
                 g.setFont (FontOptions (12.0f, Font::bold));
-                g.drawText (level < 0.0f ? String ("button") : String (on ? "ON" : "OFF"), pill.toNearestInt(), Justification::centred);
+                g.drawText (level < 0.0f ? tr ("button") : tr (on ? "ON" : "OFF"), pill.toNearestInt(), Justification::centred);
             }
             else
             {
@@ -374,7 +403,7 @@ private:
 
             g.setColour (empty ? textDim : Colours::white);
             g.setFont (FontOptions (13.5f, Font::bold));
-            g.drawFittedText (empty ? String ("(nothing)") : name, inner.removeFromTop (20), Justification::centred, 1, 0.8f);
+            g.drawFittedText (empty ? tr ("(nothing)") : name, inner.removeFromTop (20), Justification::centred, 1, 0.8f);
             g.setColour (textDim);
             g.setFont (FontOptions (11.5f));
             g.drawFittedText (value.isNotEmpty() ? value : param, inner.removeFromTop (16), Justification::centred, 1, 0.8f);
@@ -392,10 +421,10 @@ private:
         KeyRow()
         {
             for (auto* c : std::initializer_list<Component*> { &low, &high, &label, &colour, &remove }) addAndMakeVisible (c);
-            low.setTooltip ("The lowest key, as a note (C1, F#2) or a number, as the plugin hears it");
-            high.setTooltip ("The highest key");
-            label.setTextToShowWhenEmpty ("What these keys are (\"Articulations\")", textDim);
-            for (int i = 0; i < (int) std::size (keyColourChoices); ++i) colour.addItem (keyColourChoices[i].name, i + 1);
+            low.setTooltip (tr ("The lowest key, as a note (C1, F#2) or a number, as the plugin hears it"));
+            high.setTooltip (tr ("The highest key"));
+            label.setTextToShowWhenEmpty (tr ("What these keys are (\"Articulations\")"), textDim);
+            for (int i = 0; i < (int) std::size (keyColourChoices); ++i) colour.addItem (tr (keyColourChoices[i].name), i + 1);
         }
         void resized() override
         {
@@ -451,9 +480,9 @@ private:
         auto* p = livePlugin();
         params = p != nullptr ? p->getParameters() : ParamInfoList();
         paramPicker.clear (dontSendNotification);
-        paramPicker.addItem ("(nothing)", 1);
+        paramPicker.addItem (tr ("(nothing)"), 1);
         buttonPicker.clear (dontSendNotification);
-        buttonPicker.addItem ("Add a button: choose the control...", 1);
+        buttonPicker.addItem (tr ("Add a button: choose the control..."), 1);
         for (const auto& prm : params)
             if (prm.midiController < 0) { paramPicker.addItem (prm, prm.index + 2); buttonPicker.addItem (prm, prm.index + 2); }
         buttonPicker.setSelectedId (1, dontSendNotification);
@@ -482,7 +511,7 @@ private:
 
         layoutBox.clear (dontSendNotification);
         layoutBox.addItem (automaticName(), 1);
-        for (int i = 0; i < names.size(); ++i) layoutBox.addItem ("Yours: " + names[i], 10 + i);
+        for (int i = 0; i < names.size(); ++i) layoutBox.addItem (tr ("Yours: {name}", { { "name", names[i] } }), 10 + i);
         layoutBox.setSelectedId (own ? 10 + jmax (0, names.indexOf (edit.name, true)) : 1, dontSendNotification);
         page = jlimit (0, jmax (0, (int) edit.pages.size() - 1), page);
         showAll();
@@ -492,10 +521,10 @@ private:
     {
         // The sound it was given has pages of its own (a Kontakt instrument's): those, by its name.
         if (const auto* sd = slotDef(); sd != nullptr && library.nksOfFile (sd->soundFile) != nullptr)
-            return "Automatic: the maker's pages for " + (sd->soundName.isNotEmpty() ? sd->soundName : String ("this sound"));
+            return sd->soundName.isNotEmpty() ? tr ("Automatic: the maker's pages for {sound}", { { "sound", sd->soundName } }) : tr ("Automatic: the maker's pages for this sound");
         if (const auto* nks = library.findNks (plugin))
-            return "Automatic: " + (nks->vendor.isNotEmpty() ? nks->vendor + "'s" : String ("the maker's")) + " own pages";
-        return "Automatic: StageRig's picks, then every parameter";
+            return nks->vendor.isNotEmpty() ? tr ("Automatic: {maker}'s own pages", { { "maker", nks->vendor } }) : tr ("Automatic: the maker's own pages");
+        return tr ("Automatic: StageRig's picks, then every parameter");
     }
 
     ControlMap automaticLayout() const
@@ -534,9 +563,9 @@ private:
             engine.setSlotControlMap (input, program, slot, edit.name);
             hub.libraryChanged();
             if (changed) changed();
-            status.setText (madeOwn ? "Saved as your layout \"" + edit.name + "\": every sound with " + plugin.name + " now uses it. "
-                                      "Automatic is still there in Layout."
-                                    : "Saved.", dontSendNotification);
+            status.setText (madeOwn ? tr ("Saved as your layout \"{name}\": every sound with {plugin} now uses it. "
+                                          "Automatic is still there in Layout.", { { "name", edit.name }, { "plugin", plugin.name } })
+                                    : tr ("Saved."), dontSendNotification);
             madeOwn = false;
         }
         const int keepPage = page, keepSel = selected;
@@ -556,7 +585,7 @@ private:
         if (changed) changed();
         page = 0;
         load();
-        status.setText (id >= 10 ? String() : String ("Automatic: StageRig works the pages out. Change a knob to make them yours."), dontSendNotification);
+        status.setText (id >= 10 ? String() : tr ("Automatic: StageRig works the pages out. Change a knob to make them yours."), dontSendNotification);
     }
 
     void showAll()
@@ -567,7 +596,7 @@ private:
         // Page tabs: made again only when the pages change, never from inside a tab's own click.
         StringArray tabNames;
         for (int i = 0; i < (int) edit.pages.size(); ++i)
-            tabNames.add (edit.pages[(size_t) i].name.isNotEmpty() ? edit.pages[(size_t) i].name : "Page " + String (i + 1));
+            tabNames.add (shownPageName (edit.pages[(size_t) i].name, i));
         bool sameTabs = tabNames.size() == (int) pageTabs.size();
         for (int i = 0; sameTabs && i < tabNames.size(); ++i)
             sameTabs = pageTabs[(size_t) i]->getButtonText() == tabNames[i];
@@ -592,10 +621,10 @@ private:
         showTabStates();
         pageBox.clear (dontSendNotification);
         for (int i = 0; i < (int) edit.pages.size(); ++i)
-            pageBox.addItem ("Page " + String (i + 1) + " of " + String ((int) edit.pages.size()) + ": " + edit.pages[(size_t) i].name, i + 1);
+            pageBox.addItem (tr ("Page {page} of {pages}: {name}", { { "page", String (i + 1) }, { "pages", String ((int) edit.pages.size()) }, { "name", shownPageName (edit.pages[(size_t) i].name, i) } }), i + 1);
         pageBox.setSelectedId (page + 1, dontSendNotification);
         layoutPageTabs();
-        pageNameEd.setText (page < (int) edit.pages.size() ? edit.pages[(size_t) page].name : String(), dontSendNotification);
+        pageNameEd.setText (page < (int) edit.pages.size() ? shownPageName (edit.pages[(size_t) page].name, page) : String(), dontSendNotification);
         removePageBtn.setEnabled (edit.pages.size() > 1);
         shareBtn.setEnabled (true);
 
@@ -611,22 +640,25 @@ private:
             else if (k.plain || ! k.knobsByThemselves) (k.knobsByThemselves ? taught : untaught).add (k.name);
             else (k.screen ? shown : turned).add (k.name);
         }
-        String text;
-        if (! shown.isEmpty()) text << "Shown on " << shown.joinIntoString (", ") << ". ";
-        if (! turned.isEmpty()) text << "Turned by " << turned.joinIntoString (", ") << ", which " << (turned.size() == 1 ? "has" : "have") << " no screen for the names. ";
-        if (! taught.isEmpty()) text << "Turned by the taught knobs of " << taught.joinIntoString (", ") << ". ";
-        if (! untaught.isEmpty()) text << untaught.joinIntoString (", ") << " plays this input as plain MIDI: teach its knobs in the Controls panel (Everywhere, and each keyboard). ";
-        if (! silent.isEmpty()) text << silent.joinIntoString (", ") << " plays this input as plain MIDI, and its knobs send no MIDI at all: "
-                                        "untick Plain MIDI for it in Options > Inputs > Your keyboards and they turn these. ";
-        if (text.isEmpty()) text = "No keyboard plays this input yet: choose its MIDI device in the Inputs list.";
+        StringArray text;
+        auto named = [] (const StringArray& keyboards) { return keyboards.joinIntoString (", "); };
+        if (! shown.isEmpty())    text.add (tr ("Shown on {keyboards}.", { { "keyboards", named (shown) } }));
+        if (! turned.isEmpty())   text.add (trn (turned.size(), "Turned by {keyboards}, which has no screen for the names.",
+                                                 "Turned by {keyboards}, which have no screen for the names.", { { "keyboards", named (turned) } }));
+        if (! taught.isEmpty())   text.add (tr ("Turned by the taught knobs of {keyboards}.", { { "keyboards", named (taught) } }));
+        if (! untaught.isEmpty()) text.add (tr ("{keyboards} plays this input as plain MIDI: teach its knobs in the Controls panel (Everywhere, and each keyboard).",
+                                                { { "keyboards", named (untaught) } }));
+        if (! silent.isEmpty())   text.add (tr ("{keyboards} plays this input as plain MIDI, and its knobs send no MIDI at all: "
+                                                "untick Plain MIDI for it in Options > Inputs > Your keyboards and they turn these.", { { "keyboards", named (silent) } }));
+        if (text.isEmpty()) text.add (tr ("No keyboard plays this input yet: choose its MIDI device in the Inputs list."));
         // The other kind of control, in this program only: a pedal or wheel mapped to this plugin.
         StringArray mapped;
         for (const auto& m : engine.getSetup().inputs[(size_t) input].programs[(size_t) program].mappings)
             if (m.slot == slot && m.effect < 0)
-                mapped.add (m.sourceDescription() + " turns " + (m.paramName.isNotEmpty() ? m.paramName : m.paramId));
-        if (! mapped.isEmpty()) text << " In this sound " << mapped.joinIntoString (", ") << " (MIDI mappings).";
-        where.setText (text, dontSendNotification);
-        if (livePlugin() == nullptr) status.setText ("The plugin is not running, so its parameters cannot be listed. Load the sound first.", dontSendNotification);
+                mapped.add (tr ("{control} turns {parameter}", { { "control", m.sourceDescription() }, { "parameter", m.paramName.isNotEmpty() ? m.paramName : m.paramId } }));
+        if (! mapped.isEmpty()) text.add (tr ("In this sound {mappings} (MIDI mappings).", { { "mappings", mapped.joinIntoString (", ") } }));
+        where.setText (text.joinIntoString (" "), dontSendNotification);
+        if (livePlugin() == nullptr) status.setText (tr ("The plugin is not running, so its parameters cannot be listed. Load the sound first."), dontSendNotification);
     }
 
     void showTabStates()
@@ -674,7 +706,7 @@ private:
                 const auto& prm = p->getParameters()[(size_t) idx];
                 t.level = jlimit (0.0f, 1.0f, p->getCachedParameterValue (idx));
                 t.isSwitch = prm.boolean || prm.numSteps == 2 || knob.isSwitch;
-                t.value = t.isSwitch ? String (t.level >= 0.5f ? "On" : "Off") : String (roundToInt (t.level * 100.0f)) + "%";
+                t.value = t.isSwitch ? tr (t.level >= 0.5f ? "On" : "Off") : String (roundToInt (t.level * 100.0f)) + "%";
             }
             t.selected = k == selected;
             t.repaint();
@@ -694,14 +726,14 @@ private:
         const ControlPage* pg = page < (int) edit.pages.size() ? &edit.pages[(size_t) page] : nullptr;
         ControlKnob knob;
         if (pg != nullptr && selected < (int) pg->knobs.size()) knob = pg->knobs[(size_t) selected];
-        editCap.setText ("KNOB " + String (selected + 1) + " TURNS", dontSendNotification);
+        editCap.setText (tr ("KNOB {n} TURNS", { { "n", String (selected + 1) } }), dontSendNotification);
         const int idx = paramIndexOf (knob);
         paramPicker.setSelectedId (idx >= 0 ? idx + 2 : 1, dontSendNotification);
         labelEd.setText (knob.label, dontSendNotification);
         const bool running = livePlugin() != nullptr;
         paramPicker.setEnabled (running);
         fromWindowBtn.setEnabled (running);
-        fromWindowBtn.setButtonText (waitingForWindow ? "Move it in the plugin now..." : "Pick it in the plugin's window");
+        fromWindowBtn.setButtonText (tr (waitingForWindow ? "Move it in the plugin now..." : "Pick it in the plugin's window"));
         clearBtn.setEnabled (idx >= 0 || knob.label.isNotEmpty());
         // On or off: as the plugin says where it does, else as set here.
         const bool byPlugin = idx >= 0 && idx < (int) params.size() && (params[(size_t) idx].boolean || params[(size_t) idx].numSteps == 2);
@@ -752,7 +784,8 @@ private:
     void renamePage()
     {
         const auto text = pageNameEd.getText().trim();
-        if (page >= (int) edit.pages.size() || text.isEmpty() || text == edit.pages[(size_t) page].name) return;
+        if (page >= (int) edit.pages.size() || text.isEmpty() || text == edit.pages[(size_t) page].name
+            || text == shownPageName (edit.pages[(size_t) page].name, page)) return;
         makeOwn();
         edit.pages[(size_t) page].name = text;
         saveAndShow();
@@ -780,7 +813,9 @@ private:
         }
         if (! waitingForWindow || in != input || prog != program || sl != slot || effect >= 0) return;
         pickParam (paramIndex);
-        status.setText ("Knob " + String (selected + 1) + " turns " + (paramIndex >= 0 && paramIndex < (int) params.size() ? params[(size_t) paramIndex].name : String ("it")) + ".",
+        status.setText (paramIndex >= 0 && paramIndex < (int) params.size()
+                            ? tr ("Knob {n} turns {parameter}.", { { "n", String (selected + 1) }, { "parameter", params[(size_t) paramIndex].name } })
+                            : tr ("Knob {n} turns it.", { { "n", String (selected + 1) } }),
                         dontSendNotification);
     }
 
@@ -824,8 +859,8 @@ private:
         const bool running = livePlugin() != nullptr;
         buttonPicker.setEnabled (running);
         buttonFromWindow.setEnabled (running);
-        buttonFromWindow.setButtonText (waitingForButton ? "Press it in the plugin now..." : "Pick it in the plugin's window");
-        buttonsTab.setButtonText (n > 0 ? "Buttons (" + String (n) + ")" : String ("Buttons"));
+        buttonFromWindow.setButtonText (tr (waitingForButton ? "Press it in the plugin now..." : "Pick it in the plugin's window"));
+        buttonsTab.setButtonText (n > 0 ? tr ("Buttons ({n})", { { "n", String (n) } }) : tr ("Buttons"));
     }
 
     void addButton (int idx)
@@ -838,11 +873,11 @@ private:
             if (paramIndexOf (edit.buttons[i]) == idx)
             {
                 buttonsList.selectRow ((int) i);
-                status.setText (prm.name + " is a button already.", dontSendNotification);
+                status.setText (tr ("{name} is a button already.", { { "name", prm.name } }), dontSendNotification);
                 showButtonSelected();
                 return;
             }
-        if ((int) edit.buttons.size() >= ControlMap::maxButtons) { status.setText ("There is no room for another button.", dontSendNotification); return; }
+        if ((int) edit.buttons.size() >= ControlMap::maxButtons) { status.setText (tr ("There is no room for another button."), dontSendNotification); return; }
         makeOwn();
         edit.buttons.push_back ({ prm.id, prm.name, {}, true });
         saveAndShow();
@@ -927,11 +962,11 @@ private:
     void shareMenu()
     {
         PopupMenu m;
-        m.addItem (1, "Import a layout someone shared...");
-        m.addItem (2, "Export this layout, to share...", own);
+        m.addItem (1, tr ("Import a layout someone shared..."));
+        m.addItem (2, tr ("Export this layout, to share..."), own);
         m.addSeparator();
-        m.addItem (3, "Rename this layout...", own);
-        m.addItem (4, "Delete this layout", own);
+        m.addItem (3, tr ("Rename this layout..."), own);
+        m.addItem (4, tr ("Delete this layout"), own);
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (shareBtn), [sp = SafePointer<ControlMapEditor> (this)] (int r)
         {
             if (sp == nullptr) return;
@@ -944,18 +979,18 @@ private:
 
     void renameLayout()
     {
-        auto* w = new AlertWindow ("Rename the layout", "What it is for: the plugin, or the instrument inside it (\"Alicia's Keys\").", MessageBoxIconType::NoIcon);
+        auto* w = new AlertWindow (tr ("Rename the layout"), tr ("What it is for: the plugin, or the instrument inside it (\"Alicia's Keys\")."), MessageBoxIconType::NoIcon);
         w->addTextEditor ("name", edit.name);
         perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
-        w->addButton ("Rename", 1, KeyPress (KeyPress::returnKey));
-        w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+        w->addButton (tr ("Rename"), 1, KeyPress (KeyPress::returnKey));
+        w->addButton (tr ("Cancel"), 0, KeyPress (KeyPress::escapeKey));
         w->enterModalState (true, ModalCallbackFunction::create ([sp = SafePointer<ControlMapEditor> (this), w] (int r)
         {
             std::unique_ptr<AlertWindow> owned (w);
             if (sp == nullptr || r == 0) return;
             const auto name = w->getTextEditorContents ("name").trim();
             if (name.isEmpty() || name.equalsIgnoreCase (sp->edit.name)) return;
-            if (sp->library.find (sp->plugin, name) != nullptr) { sp->status.setText ("There is already a layout called " + name + ".", dontSendNotification); return; }
+            if (sp->library.find (sp->plugin, name) != nullptr) { sp->status.setText (tr ("There is already a layout called {name}.", { { "name", name } }), dontSendNotification); return; }
             const auto old = sp->edit;
             sp->edit.name = name;
             sp->library.remove (old);
@@ -966,8 +1001,8 @@ private:
     void deleteLayout()
     {
         const auto doomed = edit;
-        AlertWindow::showOkCancelBox (AlertWindow::WarningIcon, "Delete the layout", "Delete your layout " + doomed.name + " for " + plugin.name
-                                      + "? The knobs go back to automatic. There is no undo.", "Delete", "Keep", nullptr,
+        AlertWindow::showOkCancelBox (AlertWindow::WarningIcon, tr ("Delete the layout"), tr ("Delete your layout {name} for {plugin}? The knobs go back to automatic. There is no undo.",
+                                                                                                             { { "name", doomed.name }, { "plugin", plugin.name } }), tr ("Delete"), tr ("Keep"), nullptr,
                                       ModalCallbackFunction::create ([sp = SafePointer<ControlMapEditor> (this), doomed] (int r)
         {
             if (sp == nullptr || r == 0) return;
@@ -981,7 +1016,7 @@ private:
 
     void importLayout()
     {
-        chooser = std::make_unique<FileChooser> ("Import a layout", File::getSpecialLocation (File::userHomeDirectory).getChildFile ("Downloads"),
+        chooser = std::make_unique<FileChooser> (tr ("Import a layout"), File::getSpecialLocation (File::userHomeDirectory).getChildFile ("Downloads"),
                                                  String ("*") + ControlMap::fileExtension + ";*.json");
         chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [sp = SafePointer<ControlMapEditor> (this)] (const FileChooser& fc)
         {
@@ -991,20 +1026,20 @@ private:
             sp->hub.libraryChanged();
             if (! m.appliesTo (sp->plugin))
             {
-                sp->status.setText ("Imported " + m.name + ", a layout for " + m.pluginName + ": it is there for that plugin.", dontSendNotification);
+                sp->status.setText (tr ("Imported {name}, a layout for {plugin}: it is there for that plugin.", { { "name", m.name }, { "plugin", m.pluginName } }), dontSendNotification);
                 return;
             }
             sp->engine.setSlotControlMap (sp->input, sp->program, sp->slot, m.name);
             if (sp->changed) sp->changed();
             sp->load();
-            sp->status.setText ("Imported " + m.name + (m.author.isNotEmpty() ? ", made by " + m.author : String()) + ".", dontSendNotification);
+            sp->status.setText (m.author.isNotEmpty() ? tr ("Imported {name}, made by {author}.", { { "name", m.name }, { "author", m.author } }) : tr ("Imported {name}.", { { "name", m.name } }), dontSendNotification);
         });
     }
 
     void exportLayout()
     {
         if (! own) return;
-        chooser = std::make_unique<FileChooser> ("Export the layout", File::getSpecialLocation (File::userDocumentsDirectory).getChildFile (library.fileFor (edit).getFileName()),
+        chooser = std::make_unique<FileChooser> (tr ("Export the layout"), File::getSpecialLocation (File::userDocumentsDirectory).getChildFile (library.fileFor (edit).getFileName()),
                                                  String ("*") + ControlMap::fileExtension);
         chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::warnAboutOverwriting, [sp = SafePointer<ControlMapEditor> (this)] (const FileChooser& fc)
         {
@@ -1012,7 +1047,7 @@ private:
             auto f = fc.getResult();
             if (! f.hasFileExtension (ControlMap::fileExtension)) f = f.withFileExtension (ControlMap::fileExtension);
             const auto r = sp->edit.saveToFile (f);
-            sp->status.setText (r.wasOk() ? "Exported to " + f.getFullPathName() + ". Whoever has " + sp->plugin.name + " can import it." : r.getErrorMessage(), dontSendNotification);
+            sp->status.setText (r.wasOk() ? tr ("Exported to {file}. Whoever has {plugin} can import it.", { { "file", f.getFullPathName() }, { "plugin", sp->plugin.name } }) : r.getErrorMessage(), dontSendNotification);
         });
     }
 
@@ -1029,7 +1064,7 @@ private:
     int page = 0, selected = 0;
 
     Label title, subtitle, layoutCap, editCap, keysCap, where, status;
-    TextButton knobsTab { "Knobs" }, buttonsTab { "Buttons" }, keysTab { "Key colours" };
+    TextButton knobsTab { tr ("Knobs") }, buttonsTab { tr ("Buttons") }, keysTab { tr ("Key colours") };
 
     /** The Buttons tab: the instrument's on/off controls, in the order they are shown. */
     struct ButtonsModel : public ListBoxModel
@@ -1048,7 +1083,7 @@ private:
             g.drawText (String (row + 1) + ".   " + (b.label.isNotEmpty() ? b.label : param), 10, 0, w / 2, h, Justification::centredLeft);
             g.setColour (idx >= 0 ? textDim : Colours::orange);
             g.setFont (FontOptions (12.0f));
-            g.drawText (idx >= 0 ? (b.label.isNotEmpty() ? "presses " + param : String()) : "not in this plugin: " + param, w / 2, 0, w / 2 - 10, h, Justification::centredRight);
+            g.drawText (idx >= 0 ? (b.label.isNotEmpty() ? tr ("presses {parameter}", { { "parameter", param } }) : String()) : tr ("not in this plugin: {parameter}", { { "parameter", param } }), w / 2, 0, w / 2 - 10, h, Justification::centredRight);
         }
         void selectedRowsChanged (int) override { owner.showButtonSelected(); }
         ControlMapEditor& owner;
@@ -1058,13 +1093,13 @@ private:
     Label buttonsCap, buttonsHelp;
     ParamPicker buttonPicker;
     TextEditor buttonNameEd;
-    TextButton buttonEarlier { "Earlier" }, buttonLater { "Later" }, buttonRemove { "Remove" }, buttonFromWindow { "Pick it in the plugin's window" };
+    TextButton buttonEarlier { tr ("Earlier") }, buttonLater { tr ("Later") }, buttonRemove { tr ("Remove") }, buttonFromWindow { tr ("Pick it in the plugin's window") };
     bool waitingForButton = false;
     ComboBox layoutBox, pageBox;
-    TextButton shareBtn { "Share..." }, addPageBtn { "+ Page" }, removePageBtn { "Remove page" }, fromWindowBtn, clearBtn { "Clear" }, addKeysBtn { "+ Keys" };
+    TextButton shareBtn { tr ("Share...") }, addPageBtn { tr ("+ Page") }, removePageBtn { tr ("Remove page") }, fromWindowBtn, clearBtn { tr ("Clear") }, addKeysBtn { tr ("+ Keys") };
     TextEditor pageNameEd, labelEd;
     Label shownAs;
-    TextButton asKnobBtn { "Knob" }, asButtonBtn { "Make it a button" };
+    TextButton asKnobBtn { tr ("Knob") }, asButtonBtn { tr ("Make it a button") };
     std::vector<std::unique_ptr<TextButton>> pageTabs;
     Rectangle<int> pageTabsArea;
     std::array<Tile, ControlPage::numKnobs> tiles;
@@ -1087,7 +1122,7 @@ class ControllersView : public Component, private Timer
 public:
     ControllersView (Engine& e, SurfaceHub& h, std::function<void()> ch) : engine (e), hub (h), changed (std::move (ch))
     {
-        addAndMakeVisible (caption (foundCap, "YOUR KEYBOARDS"));
+        addAndMakeVisible (caption (foundCap, tr ("YOUR KEYBOARDS")));
         addAndMakeVisible (keyboardsView);
         keyboardsView.setViewedComponent (&keyboardsList, false);
         keyboardsView.setScrollBarsShown (true, false);
@@ -1095,20 +1130,20 @@ public:
         none.setColour (Label::textColourId, textDim);
         none.setJustificationType (Justification::topLeft);
         addAndMakeVisible (reportBtn);
-        reportBtn.setTooltip ("Copies what StageRig knows about your keyboards and MIDI ports, and what they have said to it lately, "
-                              "to paste into a message when something does not work.");
+        reportBtn.setTooltip (tr ("Copies what StageRig knows about your keyboards and MIDI ports, and what they have said to it lately, "
+                              "to paste into a message when something does not work."));
         reportBtn.onClick = [this]
         {
             SystemClipboard::copyTextToClipboard (hub.getReport());
-            reportBtn.setButtonText ("Copied");
-            Timer::callAfterDelay (1500, [sp = SafePointer<ControllersView> (this)] { if (sp != nullptr) sp->reportBtn.setButtonText ("Copy report"); });
+            reportBtn.setButtonText (tr ("Copied"));
+            Timer::callAfterDelay (1500, [sp = SafePointer<ControllersView> (this)] { if (sp != nullptr) sp->reportBtn.setButtonText (tr ("Copy report")); });
         };
         addAndMakeVisible (explain);
         explain.setColour (Label::textColourId, textDim);
         explain.setJustificationType (Justification::topLeft);
-        explain.setText ("StageRig talks to a keyboard the most standard way it knows -- MIDI-CI, else its maker's own protocol -- and plays any other "
+        explain.setText (tr ("StageRig talks to a keyboard the most standard way it knows -- MIDI-CI, else its maker's own protocol -- and plays any other "
                          "as plain MIDI. What a keyboard's pedals, buttons and knobs do is set in the Controls panel of the main window, where its own jobs "
-                         "are listed under its name; what its knobs turn on an instrument is that instrument's Knobs window.", dontSendNotification);
+                         "are listed under its name; what its knobs turn on an instrument is that instrument's Knobs window."), dontSendNotification);
         showKeyboards();
         startTimer (500);
     }
@@ -1117,10 +1152,10 @@ public:
     {
         auto r = getLocalBounds().reduced (12);
         auto head = r.removeFromTop (22);
-        reportBtn.setBounds (head.removeFromRight (110));
+        reportBtn.setBounds (head.removeFromRight (roomForAny (reportBtn, { tr ("Copied"), tr ("Copy report") }, 110, 22)));
         foundCap.setBounds (head);
         r.removeFromTop (4);
-        explain.setBounds (r.removeFromBottom (52));
+        explain.setBounds (r.removeFromBottom (i18n::current() == "en" ? 52 : 68));
         r.removeFromBottom (8);
         keyboardsView.setBounds (r);
         none.setBounds (r);
@@ -1134,7 +1169,7 @@ private:
     struct KeyboardRow : public Component
     {
         Label name, detail;
-        ToggleButton plain { "Plain MIDI" }, midi1 { "Hear as MIDI 1.0" };
+        ToggleButton plain { tr ("Plain MIDI") }, midi1 { tr ("Hear as MIDI 1.0") };
         KeyboardRow()
         {
             addAndMakeVisible (name);
@@ -1142,12 +1177,12 @@ private:
             addAndMakeVisible (detail);
             detail.setColour (Label::textColourId, textDim);
             addAndMakeVisible (plain);
-            plain.setTooltip ("Only a plain MIDI keyboard: its keys, pedals and taught knobs, and StageRig sends it nothing. "
-                              "For a keyboard that misbehaves when StageRig talks to it.");
+            plain.setTooltip (tr ("Only a plain MIDI keyboard: its keys, pedals and taught knobs, and StageRig sends it nothing. "
+                              "For a keyboard that misbehaves when StageRig talks to it."));
             addChildComponent (midi1);
-            midi1.setTooltip ("This keyboard speaks MIDI 2.0, so StageRig hears its knobs, pedals and pressure at full resolution "
+            midi1.setTooltip (tr ("This keyboard speaks MIDI 2.0, so StageRig hears its knobs, pedals and pressure at full resolution "
                               "instead of in 128 steps: a slow sweep of a mapped knob moves the plugin smoothly. Tick this to hear it "
-                              "as MIDI 1.0 instead, for a keyboard that misbehaves. The plugins get MIDI 1.0 either way.");
+                              "as MIDI 1.0 instead, for a keyboard that misbehaves. The plugins get MIDI 1.0 either way."));
         }
         void paint (Graphics& g) override { g.setColour (bgRow); g.fillRoundedRectangle (getLocalBounds().toFloat().reduced (0, 2), 4.0f); }
         void resized() override
@@ -1195,18 +1230,18 @@ private:
             StringArray playing;
             for (int i : k.inputs) if (i >= 0 && i < (int) inputs.size()) playing.add (inputs[(size_t) i].name);
             if (playing.isEmpty() && k.input >= 0 && k.input < (int) inputs.size()) playing.add (inputs[(size_t) k.input].name);
-            const auto plays = playing.isEmpty() ? String ("plays no input") : "plays " + playing.joinIntoString (" and ");
+            const auto plays = playing.isEmpty() ? tr ("plays no input") : tr ("plays {inputs}", { { "inputs", playing.joinIntoString (" " + tr ("and") + " ") } });
             row->name.setText (k.name + "   " + plays, dontSendNotification);
             StringArray what;
-            if (k.plain) what.add (k.more.isNotEmpty() ? "plain MIDI" : "plain MIDI, as set here");
-            else         what.add (k.language);
-            if (k.screen) what.add ("names on its screen");
-            if (k.lights) what.add ("its keys lit");
-            what.add (k.knobsByThemselves && k.language == "plain MIDI" ? "its knobs taught in the Controls panel"
-                      : k.knobsByThemselves ? "its knobs work by themselves"
-                      : k.knobsSilent    ? "its knobs send no MIDI, so they cannot be taught"
-                                         : "teach its knobs in the Controls panel");
-            if (k.plain && k.more.isNotEmpty()) what.add ("untick Plain MIDI for " + k.more);
+            if (k.plain) what.add (tr (k.more.isNotEmpty() ? "plain MIDI" : "plain MIDI, as set here"));
+            else         what.add (shownLanguage (k.language));
+            if (k.screen) what.add (tr ("names on its screen"));
+            if (k.lights) what.add (tr ("its keys lit"));
+            what.add (k.knobsByThemselves && k.language == "plain MIDI" ? tr ("its knobs taught in the Controls panel")
+                      : k.knobsByThemselves ? tr ("its knobs work by themselves")
+                      : k.knobsSilent    ? tr ("its knobs send no MIDI, so they cannot be taught")
+                                         : tr ("teach its knobs in the Controls panel"));
+            if (k.plain && k.more.isNotEmpty()) what.add (tr ("untick Plain MIDI for {what}", { { "what", k.more } }));
             row->detail.setText (what.joinIntoString ("  -  "), dontSendNotification);
             row->plain.setToggleState (k.plain, dontSendNotification);
             row->plain.setEnabled (k.port.isNotEmpty());
@@ -1230,8 +1265,8 @@ private:
         String text;
         for (const auto& p : hub.getProblems()) text << p << "\n";
         if (keyboardRows.empty())
-            text = "No keyboard an input plays from is plugged in. Choose each input's MIDI device in the Inputs list; any keyboard plays, "
-                   "and StageRig talks to one that can show names or light its keys by itself.\n" + text;
+            text = tr ("No keyboard an input plays from is plugged in. Choose each input's MIDI device in the Inputs list; any keyboard plays, "
+                   "and StageRig talks to one that can show names or light its keys by itself.") + "\n" + text;
         none.setText (text.trimEnd(), dontSendNotification);
         none.setVisible (keyboardRows.empty());
         layoutKeyboards();
@@ -1250,7 +1285,7 @@ private:
     SurfaceHub& hub;
     std::function<void()> changed;
     Label foundCap, none, explain;
-    TextButton reportBtn { "Copy report" };
+    TextButton reportBtn { tr ("Copy report") };
     Viewport keyboardsView;
     Component keyboardsList;
     std::vector<std::unique_ptr<KeyboardRow>> keyboardRows;
@@ -1272,8 +1307,8 @@ public:
         addAndMakeVisible (explain);
         explain.setColour (Label::textColourId, textDim);
         explain.setJustificationType (Justification::topLeft);
-        explain.setText ("Press Learn, then press the pedal or button. The jobs at the top work from any keyboard, in every sound; "
-                         "a keyboard's own jobs are under its name, and on a keyboard StageRig talks to can be one of its buttons.", dontSendNotification);
+        explain.setText (tr ("Press Learn, then press the pedal or button. The jobs at the top work from any keyboard, in every sound; "
+                         "a keyboard's own jobs are under its name, and on a keyboard StageRig talks to can be one of its buttons."), dontSendNotification);
         addAndMakeVisible (view);
         view.setViewedComponent (&list, false);
         view.setScrollBarsShown (true, false);
@@ -1299,7 +1334,7 @@ public:
     void resized() override
     {
         auto r = getLocalBounds().reduced (12);
-        explain.setBounds (r.removeFromTop (34));
+        explain.setBounds (r.removeFromTop (i18n::current() == "en" ? 34 : 66));     // longer words take more lines in the narrow panel
         r.removeFromTop (4);
         view.setBounds (r);
         layoutRows();
@@ -1309,7 +1344,6 @@ private:
     struct Row : public Component
     {
         enum Kind { job, header, note, toggle, choice } kind = job;   // a Learn/Forget row; a section heading; a line of text; a tick; a list to pick from
-        String where;
         std::function<int()> get;                     // the controller taught, 0 for none (rig-wide jobs)
         std::function<String()> describe;             // a keyboard's own job: what it is, in words, or empty
         std::function<void()> arm, forget;
@@ -1320,7 +1354,7 @@ private:
         std::function<void (int)> setChoice;
         bool learning = false;
         Label name, what;
-        TextButton learn { "Learn" }, forgetBtn { "Forget" };
+        TextButton learn { tr ("Learn") }, forgetBtn { tr ("Forget") };
         ToggleButton tick;
         ComboBox box;
 
@@ -1354,9 +1388,9 @@ private:
                 name.setBounds (r);
                 return;
             }
-            forgetBtn.setBounds (r.removeFromRight (64)); r.removeFromRight (4);
-            learn.setBounds (r.removeFromRight (70)); r.removeFromRight (8);
-            name.setBounds (r.removeFromLeft (jmin (300, r.getWidth() / 2)));
+            forgetBtn.setBounds (r.removeFromRight (roomFor (forgetBtn, 64, 26))); r.removeFromRight (4);
+            learn.setBounds (r.removeFromRight (roomForAny (learn, { tr ("Learn"), tr ("Cancel") }, 70, 26))); r.removeFromRight (8);
+            name.setBounds (r.removeFromLeft (jmin (300, i18n::current() == "en" ? r.getWidth() / 2 : r.getWidth() * 5 / 8)));
             what.setBounds (r);
         }
         void paint (Graphics& g) override
@@ -1369,7 +1403,7 @@ private:
         {
             if (describe) return describe();
             const int cc = get ? get() : 0;
-            return cc > 0 ? "CC " + String (cc) + where : String();
+            return cc > 0 ? tr ("CC {cc}, on any keyboard", { { "cc", String (cc) } }) : String();
         }
         void show()
         {
@@ -1377,9 +1411,9 @@ private:
             if (kind == choice) { if (getChoice) box.setSelectedId (getChoice(), dontSendNotification); return; }
             if (kind != job) return;
             const auto t = taught();
-            what.setText (learning ? String ("Waiting: press it now...") : t.isNotEmpty() ? t : String ("not taught"), dontSendNotification);
+            what.setText (learning ? tr ("Waiting: press it now...") : t.isNotEmpty() ? t : tr ("not taught"), dontSendNotification);
             what.setColour (Label::textColourId, learning ? Colours::orange : textDim);
-            learn.setButtonText (learning ? "Cancel" : "Learn");
+            learn.setButtonText (tr (learning ? "Cancel" : "Learn"));
             forgetBtn.setEnabled (t.isNotEmpty());
         }
     };
@@ -1411,49 +1445,48 @@ private:
         auto rig = [this] (const String& job, std::function<int()> get, std::function<void()> arm, std::function<void()> forget, std::function<bool()> armed)
         {
             auto& r = add (job);
-            r.where = ", on any keyboard";
             r.get = std::move (get); r.arm = std::move (arm); r.forget = std::move (forget); r.armed = std::move (armed);
             wire (r);
         };
         auto& e = engine;
-        addHeader ("SET LIST");
-        rig ("Next song",     [&e] { return e.getNextSongCC(); }, [&e] { e.armSongLearn (true); },  [&e] { e.setNextSongCC (0); }, [&e] { return e.isSongLearnArmed (true); });
-        rig ("Previous song", [&e] { return e.getPrevSongCC(); }, [&e] { e.armSongLearn (false); }, [&e] { e.setPrevSongCC (0); }, [&e] { return e.isSongLearnArmed (false); });
-        addHeader ("SONG");
-        rig ("Next part, or end a vamp", [&e] { return e.getSectionCC(); }, [&e] { e.armSectionLearn(); }, [&e] { e.setSectionCC (0); }, [&e] { return e.isSectionLearnArmed(); });
-        rig ("Start / stop the backing track", [&e] { return e.getTransportCC(); }, [&e] { e.armTransportLearn(); }, [&e] { e.setTransportCC (0); }, [&e] { return e.isTransportLearnArmed(); });
-        addHeader ("TEMPO");
-        rig ("Tap tempo", [&e] { return e.getTapTempoCC(); }, [&e] { e.armTapTempoLearn (true); }, [&e] { e.setTapTempoCC (0); }, [&e] { return e.isTapTempoLearnArmed(); });
-        addHeader ("LOOP A PASSAGE  (on the keyboard the pedal is pressed on)");
-        rig ("Record, play, stop", [&e] { return e.getLooperCC(); }, [&e] { e.armLooperLearn (false); }, [&e] { e.setLooperCC (0); }, [&e] { return e.isLooperLearnArmed (false); });
-        rig ("Clear the loop",     [&e] { return e.getLooperClearCC(); }, [&e] { e.armLooperLearn (true); }, [&e] { e.setLooperClearCC (0); }, [&e] { return e.isLooperLearnArmed (true); });
-        addHeader ("TUNER  (an audio input's: the one the pedal is pressed on, or the first)");
-        rig ("Tuner on / off", [&e] { return e.getPedalCC (Engine::Pedal::tuner); }, [&e] { e.armPedalLearn (Engine::Pedal::tuner); },
+        addHeader (tr ("SET LIST"));
+        rig (tr ("Next song"),     [&e] { return e.getNextSongCC(); }, [&e] { e.armSongLearn (true); },  [&e] { e.setNextSongCC (0); }, [&e] { return e.isSongLearnArmed (true); });
+        rig (tr ("Previous song"), [&e] { return e.getPrevSongCC(); }, [&e] { e.armSongLearn (false); }, [&e] { e.setPrevSongCC (0); }, [&e] { return e.isSongLearnArmed (false); });
+        addHeader (tr ("SONG"));
+        rig (tr ("Next part, or end a vamp"), [&e] { return e.getSectionCC(); }, [&e] { e.armSectionLearn(); }, [&e] { e.setSectionCC (0); }, [&e] { return e.isSectionLearnArmed(); });
+        rig (tr ("Start / stop the backing track"), [&e] { return e.getTransportCC(); }, [&e] { e.armTransportLearn(); }, [&e] { e.setTransportCC (0); }, [&e] { return e.isTransportLearnArmed(); });
+        addHeader (tr ("TEMPO"));
+        rig (tr ("Tap tempo"), [&e] { return e.getTapTempoCC(); }, [&e] { e.armTapTempoLearn (true); }, [&e] { e.setTapTempoCC (0); }, [&e] { return e.isTapTempoLearnArmed(); });
+        addHeader (tr ("LOOP A PASSAGE  (on the keyboard the pedal is pressed on)"));
+        rig (tr ("Record, play, stop"), [&e] { return e.getLooperCC(); }, [&e] { e.armLooperLearn (false); }, [&e] { e.setLooperCC (0); }, [&e] { return e.isLooperLearnArmed (false); });
+        rig (tr ("Clear the loop"),     [&e] { return e.getLooperClearCC(); }, [&e] { e.armLooperLearn (true); }, [&e] { e.setLooperClearCC (0); }, [&e] { return e.isLooperLearnArmed (true); });
+        addHeader (tr ("TUNER  (an audio input's: the one the pedal is pressed on, or the first)"));
+        rig (tr ("Tuner on / off"), [&e] { return e.getPedalCC (Engine::Pedal::tuner); }, [&e] { e.armPedalLearn (Engine::Pedal::tuner); },
              [&e] { e.setPedalCC (Engine::Pedal::tuner, 0); }, [&e] { return e.isPedalLearnArmed (Engine::Pedal::tuner); });
         const auto& outputs = engine.getSetup().outputs;
         if (! outputs.empty())
         {
-            addHeader ("OUTPUT VOLUME  (a pedal or knob)");
+            addHeader (tr ("OUTPUT VOLUME  (a pedal or knob)"));
             for (int o = 0; o < (int) outputs.size(); ++o)
-                rig (outputs[(size_t) o].name + " volume",
+                rig (tr ("{name} volume", { { "name", outputs[(size_t) o].name } }),
                      [&e, o] { const auto& outs = e.getSetup().outputs; return o < (int) outs.size() ? outs[(size_t) o].volumeCC : 0; },
                      [&e, o] { e.armOutputVolumeLearn (o); }, [&e, o] { e.setOutputVolumeCC (o, 0); }, [&e] { return e.isOutputVolumeLearnArmed(); });
         }
         /* A knob or fader that reports where it is, when the value it turns is
            somewhere else: after a change of sound or page, or a move on the screen. */
-        addHeader ("KNOBS AND FADERS  (that send where they are)");
+        addHeader (tr ("KNOBS AND FADERS  (that send where they are)"));
         auto takeoverRow = [this] (const String& job, bool rigs, std::function<int()> get, std::function<void (int)> set)
         {
             auto& r = add (job);
             r.kind = Row::choice;
-            if (rigs) r.box.addItem ("As the rig's", 1);
-            r.box.addItem ("Pickup: wait until the knob reaches the value", 2);
-            r.box.addItem ("Scale: the gap closes as the knob turns", 3);
-            r.box.addItem ("Jump: the value goes where the knob is", 4);
+            if (rigs) r.box.addItem (tr ("As the rig's"), 1);
+            r.box.addItem (tr ("Pickup: wait until the knob reaches the value"), 2);
+            r.box.addItem (tr ("Scale: the gap closes as the knob turns"), 3);
+            r.box.addItem (tr ("Jump: the value goes where the knob is"), 4);
             r.getChoice = std::move (get);
             r.setChoice = [this, set = std::move (set)] (int id) { set (id); if (changed) changed(); };
         };
-        takeoverRow ("When a knob is not where the value is", false,
+        takeoverRow (tr ("When a knob is not where the value is"), false,
                      [&e] { return e.getKnobTakeover() + 2; }, [&e] (int id) { e.setKnobTakeover (id - 2); });
 
         // Each keyboard's own jobs.
@@ -1461,7 +1494,8 @@ private:
         for (int i = 0; i < (int) inputs.size(); ++i)
         {
             if (inputs[(size_t) i].kind != InputDef::Kind::midi) continue;
-            addHeader ("ON " + inputs[(size_t) i].name.toUpperCase() + "  (" + (inputs[(size_t) i].midiDeviceName.isNotEmpty() ? inputs[(size_t) i].midiDeviceName : String ("no MIDI device yet")) + ")");
+            addHeader (tr ("ON {keyboard}  ({device})", { { "keyboard", i18n::upper (inputs[(size_t) i].name) },
+                                                            { "device", inputs[(size_t) i].midiDeviceName.isNotEmpty() ? inputs[(size_t) i].midiDeviceName : tr ("no MIDI device yet") } }));
 
             /* Its eight knobs. Taught here only for a plain MIDI keyboard whose knobs send controllers: a keyboard
                StageRig talks to needs no teaching, and a Komplete Kontrol MK1 left as plain MIDI sends nothing from
@@ -1476,13 +1510,13 @@ private:
                 }
             bool anyTaught = false;
             for (int cc : inputs[(size_t) i].controls.knobCC) if (cc > 0) anyTaught = true;
-            if (byItself.isNotEmpty())    addNote ("Its knobs work by themselves: what they turn is each instrument's Knobs window.");
-            else if (silent.isNotEmpty()) addNote ("Its knobs send no MIDI while it is plain MIDI: untick Plain MIDI in Options > Inputs > Your keyboards and they work by themselves.");
+            if (byItself.isNotEmpty())    addNote (tr ("Its knobs work by themselves: what they turn is each instrument's Knobs window."));
+            else if (silent.isNotEmpty()) addNote (tr ("Its knobs send no MIDI while it is plain MIDI: untick Plain MIDI in Options > Inputs > Your keyboards and they work by themselves."));
             if ((silent.isEmpty() && byItself.isEmpty()) || anyTaught)
             {
                 for (int k = 0; k < SurfaceControls::numKnobs; ++k)
                 {
-                    auto& r = add ("Knob " + String (k + 1));
+                    auto& r = add (tr ("Knob {n}", { { "n", String (k + 1) } }));
                     r.describe = [&e, i, k]
                     {
                         const auto& ins = e.getSetup().inputs;
@@ -1508,7 +1542,7 @@ private:
                     };
                     wire (r);
                 }
-                auto& t = add ("The knobs are endless: they send steps around 64, not where they are");
+                auto& t = add (tr ("The knobs are endless: they send steps around 64, not where they are"));
                 t.kind = Row::toggle;
                 t.tick.setButtonText (t.name.getText());
                 t.getTick = [&e, i] { const auto& ins = e.getSetup().inputs; return i < (int) ins.size() && ins[(size_t) i].controls.knobsRelative; };
@@ -1520,7 +1554,7 @@ private:
                     if (changed) changed();
                 };
             }
-            takeoverRow ("When its knob is not where the value is", true,
+            takeoverRow (tr ("When its knob is not where the value is"), true,
                          [&e, i] { const auto& ins = e.getSetup().inputs; return i < (int) ins.size() ? ins[(size_t) i].controls.takeover + 2 : 1; },
                          [&e, i] (int id)
                          {
@@ -1634,12 +1668,12 @@ Component* showControlMapEditor (Engine& engine, SurfaceHub& hub, ControlMapLibr
     const auto& prog = inputs[(size_t) input].programs[(size_t) program];
     if (slot < 0 || slot >= (int) prog.slots.size() || ! prog.slots[(size_t) slot].isPlugin()) return nullptr;
     return launch (new ControlMapEditor (engine, hub, library, input, program, slot, std::move (changed)),
-            "Knobs: " + prog.slots[(size_t) slot].plugin.name, 900, 502);
+            tr ("Knobs: {name}", { { "name", prog.slots[(size_t) slot].plugin.name } }), 900, i18n::current() == "en" ? 502 : 518);
 }
 
 Component* showControllers (Engine& engine, SurfaceHub& hub, std::function<void()> changed)
 {
-    return launch (new ControllersView (engine, hub, std::move (changed)), "Your keyboards", 860, 340);
+    return launch (new ControllersView (engine, hub, std::move (changed)), tr ("Your keyboards"), 860, i18n::current() == "en" ? 340 : 356);
 }
 
 Component* createPedalsView (Engine& engine, SurfaceHub& hub, std::function<void()> changed)

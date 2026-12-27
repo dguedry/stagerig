@@ -1,6 +1,7 @@
 #include "SectionActions.h"
 #include "MidiMessageEditor.h"
 #include "Theme.h"
+#include "FitRow.h"
 #include <memory>
 #include <vector>
 
@@ -13,6 +14,12 @@ namespace
 {
     using namespace perf::theme;
 
+    /** A keyboard in a menu of what its sound in play has. */
+    String itsSoundNow (const InputDef& in, const ProgramDef& prog)
+    {
+        return tr ("{keyboard}  (its sound now: {sound})", { { "keyboard", in.name }, { "sound", String (in.currentProgram).paddedLeft ('0', 3) + " " + prog.name } });
+    }
+
     class ActionsComponent : public Component
     {
     public:
@@ -23,14 +30,14 @@ namespace
             intro.setColour (Label::textColourId, textDim);
             intro.setFont (FontOptions (12.5f));
             intro.setJustificationType (Justification::topLeft);
-            intro.setText ("On going to this part -- with Next part, Go, a jump, or the backing track playing into it -- these happen, "
-                           "in this order. A vamp going round does not fire them again. Go on the part does them all now; Send sends one cue to its device.", dontSendNotification);
+            intro.setText (tr ("On going to this part -- with Next part, Go, a jump, or the backing track playing into it -- these happen, "
+                           "in this order. A vamp going round does not fire them again. Go on the part does them all now; Send sends one cue to its device."), dontSendNotification);
             addAndMakeVisible (addBtn);
             addBtn.onClick = [this] { showAddMenu(); };
             addAndMakeVisible (empty);
             empty.setColour (Label::textColourId, textDim);
             empty.setJustificationType (Justification::centred);
-            empty.setText ("Nothing yet. + Add... puts a keyboard on a sound, turns an instrument off or on, mutes a backing-track part, bypasses an effect, or cues a lighting desk.", dontSendNotification);
+            empty.setText (tr ("Nothing yet. + Add... puts a keyboard on a sound, turns an instrument off or on, mutes a backing-track part, bypasses an effect, or cues a lighting desk."), dontSendNotification);
             rebuild();
         }
 
@@ -53,15 +60,17 @@ namespace
         void resized() override
         {
             auto r = getLocalBounds().reduced (12);
-            intro.setBounds (r.removeFromTop (44));
+            intro.setBounds (r.removeFromTop (introHeight()));
             r.removeFromTop (6);
             for (auto& row : rows) { row->setBounds (r.removeFromTop (30)); r.removeFromTop (4); }
             if (rows.empty()) empty.setBounds (r.removeFromTop (60));
             r.removeFromTop (6);
-            addBtn.setBounds (r.removeFromTop (28).removeFromLeft (120));
+            addBtn.setBounds (r.removeFromTop (28).removeFromLeft (roomFor (addBtn, 120, 28)));
         }
 
-        int preferredHeight() const { return 12 + 44 + 6 + (rows.empty() ? 60 : (int) rows.size() * 34) + 6 + 28 + 12; }
+        int preferredHeight() const { return 12 + introHeight() + 6 + (rows.empty() ? 60 : (int) rows.size() * 34) + 6 + 28 + 12; }
+
+        static int introHeight() { return i18n::current() == "en" ? 44 : 60; }     // a line more where words are longer
 
     private:
         struct Row : public Component
@@ -77,13 +86,13 @@ namespace
                 // Go on the part does the rest; a cue to a device is worth sending alone, to check it answers.
                 addChildComponent (tryBtn);
                 tryBtn.setVisible (a.kind == ActionDef::Kind::midi);
-                tryBtn.setTooltip ("Send this to the device now, to check the lighting desk or synth answers");
+                tryBtn.setTooltip (tr ("Send this to the device now, to check the lighting desk or synth answers"));
                 tryBtn.onClick = [this] { owner.engine.performAction (owner.songIndex, def); };
                 addChildComponent (editBtn);
                 editBtn.setVisible (a.kind == ActionDef::Kind::midi);
                 editBtn.onClick = [this] { owner.askMidiAction (index); };
                 addAndMakeVisible (remove);
-                remove.setTooltip ("Take this off the part");
+                remove.setTooltip (tr ("Take this off the part"));
                 remove.onClick = [this] { owner.removeAction (index); };
             }
             void paint (Graphics& g) override { g.setColour (bgRow); g.fillRoundedRectangle (getLocalBounds().toFloat(), 4.0f); }
@@ -92,15 +101,15 @@ namespace
                 auto r = getLocalBounds().reduced (6, 2);
                 num.setBounds (r.removeFromLeft (26));
                 remove.setBounds (r.removeFromRight (28));  r.removeFromRight (6);
-                if (editBtn.isVisible()) { editBtn.setBounds (r.removeFromRight (56)); r.removeFromRight (6); }
-                tryBtn.setBounds (r.removeFromRight (50));  r.removeFromRight (8);
+                if (editBtn.isVisible()) { editBtn.setBounds (r.removeFromRight (roomFor (editBtn, 56, 26))); r.removeFromRight (6); }
+                tryBtn.setBounds (r.removeFromRight (roomFor (tryBtn, 50, 26)));  r.removeFromRight (8);
                 text.setBounds (r);
             }
             ActionsComponent& owner;
             int index;
             ActionDef def;
             Label num, text;
-            TextButton tryBtn { "Send" }, editBtn { "Edit..." }, remove { "X" };
+            TextButton tryBtn { tr ("Send") }, editBtn { tr ("Edit...") }, remove { "X" };
         };
 
         const MarkerDef* marker() const
@@ -168,12 +177,12 @@ namespace
                     const auto& pd = in.programs[(size_t) p];
                     if (pd.name.isEmpty() && pd.slots.empty() && pd.effects.empty()) continue;
                     ActionDef a; a.kind = ActionDef::Kind::program; a.input = i; a.program = p;
-                    add (progs, String (p).paddedLeft ('0', 3) + "  " + (pd.name.isNotEmpty() ? pd.name : String ("(unnamed)")), a, p == in.currentProgram);
+                    add (progs, String (p).paddedLeft ('0', 3) + "  " + (pd.name.isNotEmpty() ? pd.name : tr ("(unnamed)")), a, p == in.currentProgram);
                 }
-                if (progs.getNumItems() == 0) progs.addItem (-1, "No sounds yet", false);
+                if (progs.getNumItems() == 0) progs.addItem (-1, tr ("No sounds yet"), false);
                 programs.addSubMenu (in.name, progs);
             }
-            menu.addSubMenu ("Put a keyboard on a sound", programs);
+            menu.addSubMenu (tr ("Put a keyboard on a sound"), programs);
 
             // Parts of the MIDI files, by channel.
             {
@@ -182,7 +191,7 @@ namespace
                 PopupMenu mute, unmute;
                 for (int ch = 1; ch <= 16; ++ch)
                 {
-                    String label = "Channel " + String (ch);
+                    String label = tr ("Channel {n}", { { "n", String (ch) } });
                     if (track >= 0 && prog >= 0)
                         if (const int sl = engine.partInstrument (track, prog, ch); sl >= 0)
                             label += "   " + setup.inputs[(size_t) track].programs[(size_t) prog].slots[(size_t) sl].displayName();
@@ -190,8 +199,8 @@ namespace
                     a.on = false; add (mute, label, a);
                     a.on = true;  add (unmute, label, a);
                 }
-                menu.addSubMenu ("Mute a part of the MIDI files", mute, song.stems.size() > 0);
-                menu.addSubMenu ("Unmute a part of the MIDI files", unmute, song.stems.size() > 0);
+                menu.addSubMenu (tr ("Mute a part of the MIDI files"), mute, song.stems.size() > 0);
+                menu.addSubMenu (tr ("Unmute a part of the MIDI files"), unmute, song.stems.size() > 0);
             }
 
             // Effects of each keyboard's current program.
@@ -213,19 +222,19 @@ namespace
                                 a.on = true;  add (ons, label, a);
                             }
                     };
-                    chainItems (-1, "whole sound");
+                    chainItems (-1, tr ("whole sound"));
                     for (int sl = 0; sl < (int) prog.slots.size(); ++sl)
                     {
                         chainItems (sl, prog.slots[(size_t) sl].displayName());
-                        chainItems (ProgramDef::midiChainOf (sl), "MIDI chain of " + prog.slots[(size_t) sl].displayName());
+                        chainItems (ProgramDef::midiChainOf (sl), tr ("MIDI chain of {instrument}", { { "instrument", prog.slots[(size_t) sl].displayName() } }));
                     }
                     if (offs.getNumItems() == 0) continue;
-                    const String title = in.name + "  (its sound now: " + String (in.currentProgram).paddedLeft ('0', 3) + " " + prog.name + ")";
+                    const String title = itsSoundNow (in, prog);
                     bypass.addSubMenu (title, offs);
                     enable.addSubMenu (title, ons);
                 }
-                menu.addSubMenu ("Bypass an effect", bypass, bypass.getNumItems() > 0);
-                menu.addSubMenu ("Turn an effect on", enable, enable.getNumItems() > 0);
+                menu.addSubMenu (tr ("Bypass an effect"), bypass, bypass.getNumItems() > 0);
+                menu.addSubMenu (tr ("Turn an effect on"), enable, enable.getNumItems() > 0);
             }
 
             // Instruments of each keyboard's current program: off, or on at the level they play at now.
@@ -243,15 +252,15 @@ namespace
                         a.gainDb = engine.slotGainDbNow (i, in.currentProgram, sl);
                         const String name = prog.slots[(size_t) sl].displayName();
                         a.on = false; add (offs, name, a);
-                        a.on = true;  add (ons, name + "   (at " + String (a.gainDb, 1) + " dB, as it plays now)", a);
+                        a.on = true;  add (ons, tr ("{instrument}   (at {level} dB, as it plays now)", { { "instrument", name }, { "level", String (a.gainDb, 1) } }), a);
                     }
                     if (offs.getNumItems() == 0) continue;
-                    const String title = in.name + "  (its sound now: " + String (in.currentProgram).paddedLeft ('0', 3) + " " + prog.name + ")";
+                    const String title = itsSoundNow (in, prog);
                     offMenu.addSubMenu (title, offs);
                     onMenu.addSubMenu (title, ons);
                 }
-                menu.addSubMenu ("Turn an instrument off", offMenu, offMenu.getNumItems() > 0);
-                menu.addSubMenu ("Turn an instrument on", onMenu, onMenu.getNumItems() > 0);
+                menu.addSubMenu (tr ("Turn an instrument off"), offMenu, offMenu.getNumItems() > 0);
+                menu.addSubMenu (tr ("Turn an instrument on"), onMenu, onMenu.getNumItems() > 0);
             }
 
             // An instrument's level, typed in; and a plugin's own presets.
@@ -270,7 +279,7 @@ namespace
                         a.gainDb = engine.slotGainDbNow (i, in.currentProgram, sl);
                         levels.push_back (a);
                         const String name = prog.slots[(size_t) sl].displayName();
-                        lv.addItem (20000 + (int) levels.size() - 1, name + "   (now " + String (a.gainDb, 1) + " dB)...");
+                        lv.addItem (20000 + (int) levels.size() - 1, tr ("{instrument}   (now {level} dB)...", { { "instrument", name }, { "level", String (a.gainDb, 1) } }));
 
                         auto* plugin = engine.getPlugin (i, in.currentProgram, sl);
                         if (plugin == nullptr || ! plugin->isAlive()) continue;
@@ -285,17 +294,17 @@ namespace
                         }
                         if (presets.getNumItems() > 1) pr.addSubMenu (name, presets);   // one is the plugin's only sound: nothing to switch to
                     }
-                    const String title = in.name + "  (its sound now: " + String (in.currentProgram).paddedLeft ('0', 3) + " " + prog.name + ")";
+                    const String title = itsSoundNow (in, prog);
                     if (lv.getNumItems() > 0) levelMenu.addSubMenu (title, lv);
                     if (pr.getNumItems() > 0) presetMenu.addSubMenu (title, pr);
                 }
-                menu.addSubMenu ("Set an instrument's level", levelMenu, levelMenu.getNumItems() > 0);
-                menu.addSubMenu ("Switch an instrument to one of its presets", presetMenu, presetMenu.getNumItems() > 0);
+                menu.addSubMenu (tr ("Set an instrument's level"), levelMenu, levelMenu.getNumItems() > 0);
+                menu.addSubMenu (tr ("Switch an instrument to one of its presets"), presetMenu, presetMenu.getNumItems() > 0);
             }
 
-            menu.addItem (10001, "Change the tempo...");
+            menu.addItem (10001, tr ("Change the tempo..."));
             menu.addSeparator();
-            menu.addItem (10000, "Send MIDI to a device (lights, a hardware synth)...");
+            menu.addItem (10000, tr ("Send MIDI to a device (lights, a hardware synth)..."));
 
             SafePointer<ActionsComponent> self (this);
             menu.showMenuAsync (PopupMenu::Options().withTargetComponent (addBtn), [self, choices, levels] (int r)
@@ -315,8 +324,8 @@ namespace
             auto* w = new AlertWindow (title, message, MessageBoxIconType::NoIcon);
             w->addTextEditor ("value", String (now, decimals), label);
             perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
-            w->addButton ("Add", 1, KeyPress (KeyPress::returnKey));
-            w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+            w->addButton (tr ("Add"), 1, KeyPress (KeyPress::returnKey));
+            w->addButton (tr ("Cancel"), 0, KeyPress (KeyPress::escapeKey));
             SafePointer<ActionsComponent> self (this);
             w->enterModalState (true, ModalCallbackFunction::create ([self, w, fill, a] (int r) mutable
             {
@@ -330,20 +339,20 @@ namespace
 
         void askLevelAction (const ActionDef& a)
         {
-            askNumber ("Set an instrument's level",
-                       "The level it plays at in this part, in dB: 0 is as loud as it comes, -6 about half as loud, -60 silent. "
-                       "It is turned on, too.",
-                       "Level in dB (-60 to +12)", a.gainDb, 1,
+            askNumber (tr ("Set an instrument's level"),
+                       tr ("The level it plays at in this part, in dB: 0 is as loud as it comes, -6 about half as loud, -60 silent. "
+                       "It is turned on, too."),
+                       tr ("Level in dB (-60 to +12)"), a.gainDb, 1,
                        [] (ActionDef& d, double v) { d.gainDb = (float) jlimit (-60.0, 12.0, v); d.on = true; }, a);
         }
 
         void askTempoAction()
         {
             ActionDef a; a.kind = ActionDef::Kind::tempo;
-            askNumber ("Change the tempo",
-                       "The tempo from this part on, in beats per minute: for delays, arpeggios and anything else that follows the tempo. "
-                       "Parts without a tempo of their own go back to the song's.",
-                       "Tempo in BPM (20 to 300)", engine.getTempoBpm(), 0,
+            askNumber (tr ("Change the tempo"),
+                       tr ("The tempo from this part on, in beats per minute: for delays, arpeggios and anything else that follows the tempo. "
+                       "Parts without a tempo of their own go back to the song's."),
+                       tr ("Tempo in BPM (20 to 300)"), engine.getTempoBpm(), 0,
                        [] (ActionDef& d, double v) { d.bpm = jlimit (20.0, 300.0, v); }, a);
         }
 
@@ -355,7 +364,7 @@ namespace
             const auto devices = engine.midiOutputDevices();
 
             MidiEditorOptions o;
-            o.title = index >= 0 ? "Change what is sent" : "Send MIDI to a device";
+            o.title = tr (index >= 0 ? "Change what is sent" : "Send MIDI to a device");
             for (const auto& d : devices) o.targets.push_back ({ d.name, 0 });
             o.banks = false;
             o.editing = index >= 0;
@@ -407,7 +416,7 @@ namespace
         const int songIndex, markerIndex;
         std::function<void()> changed;
         Label intro, empty;
-        TextButton addBtn { "+ Add..." };
+        TextButton addBtn { tr ("+ Add...") };
         std::vector<std::unique_ptr<Row>> rows;
     };
 }
@@ -421,7 +430,8 @@ void showSectionActions (Engine& engine, int songIndex, int markerIndex, std::fu
 
     auto* content = new ActionsComponent (engine, songIndex, markerIndex, std::move (changed));
     content->setSize (640, jmax (260, content->preferredHeight()));
-    perf::theme::launchDialog (content, "On going to " + (markers[(size_t) markerIndex].name.isNotEmpty() ? markers[(size_t) markerIndex].name : "this part"), 0, 0);
+    perf::theme::launchDialog (content, markers[(size_t) markerIndex].name.isNotEmpty()
+                                             ? tr ("On going to {part}", { { "part", markers[(size_t) markerIndex].name } }) : tr ("On going to this part"), 0, 0);
 }
 
 } // namespace perf

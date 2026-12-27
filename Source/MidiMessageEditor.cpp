@@ -1,5 +1,6 @@
 #include "MidiMessageEditor.h"
 #include "Theme.h"
+#include "FitRow.h"
 #include <optional>
 
 namespace perf
@@ -29,7 +30,7 @@ namespace
                 else texts[was.type == SoundMessage::Type::note ? 2 : 1] = StringArray (String (was.data1), String (was.data2), String());
             }
 
-            setupLabel (deviceL, "Send to");
+            setupLabel (deviceL, tr ("Send to"));
             bool fixedBefore = false;
             for (int i = 0; i < (int) opts.targets.size(); ++i)
             {
@@ -42,15 +43,15 @@ namespace
             device.onChange = [this] { refresh(); };
             addAndMakeVisible (device);
 
-            setupLabel (channelL, "Channel");
+            setupLabel (channelL, tr ("Channel"));
             setupBox (channel, 2);
             channel.setText (String (jlimit (1, 16, was.channel)), dontSendNotification);
             setupHint (channelHint);
 
-            setupLabel (typeL, "What to send");
-            type.addItem ("Choose a sound on it (program change)", 1);
-            type.addItem ("Set a knob, slider or switch (controller)", 2);
-            type.addItem ("Play a note", 3);
+            setupLabel (typeL, tr ("What to send"));
+            type.addItem (tr ("Choose a sound on it (program change)"), 1);
+            type.addItem (tr ("Set a knob, slider or switch (controller)"), 2);
+            type.addItem (tr ("Play a note"), 3);
             shownType = (int) was.type;
             type.setSelectedId (shownType + 1, dontSendNotification);
             type.onChange = [this] { switchType(); };
@@ -69,10 +70,10 @@ namespace
             preview.setMinimumHorizontalScale (0.7f);
 
             addAndMakeVisible (tryBtn);
-            tryBtn.setTooltip ("Send it to the device now, to check it answers");
+            tryBtn.setTooltip (tr ("Send it to the device now, to check it answers"));
             tryBtn.onClick = [this] { if (auto m = current(); m && opts.tryIt) opts.tryIt (target(), *m); };
             addAndMakeVisible (okBtn);
-            okBtn.setButtonText (opts.editing ? "OK" : "Add");
+            okBtn.setButtonText (tr (opts.editing ? "OK" : "Add"));
             okBtn.onClick = [this]
             {
                 const auto m = current();
@@ -113,11 +114,11 @@ namespace
             auto buttons = bottom.removeFromBottom (30);
             bottom.removeFromBottom (8);
             preview.setBounds (bottom.removeFromBottom (24));
-            cancelBtn.setBounds (buttons.removeFromRight (90));
+            cancelBtn.setBounds (buttons.removeFromRight (roomFor (cancelBtn, 90, 30)));
             buttons.removeFromRight (8);
-            okBtn.setBounds (buttons.removeFromRight (90));
+            okBtn.setBounds (buttons.removeFromRight (roomFor (okBtn, 90, 30)));
             buttons.removeFromRight (8);
-            tryBtn.setBounds (buttons.removeFromRight (110));
+            tryBtn.setBounds (buttons.removeFromRight (roomFor (tryBtn, 110, 30)));
         }
 
         bool keyPressed (const KeyPress& k) override
@@ -172,23 +173,23 @@ namespace
         {
             const int fixed = fixedChannel();
             channel.setVisible (fixed == 0);
-            channelHint.setText (fixed > 0 ? "Channel " + String (fixed) + ", the one this instrument plays on" : String ("1-16"), dontSendNotification);
+            channelHint.setText (fixed > 0 ? tr ("Channel {n}, the one this instrument plays on", { { "n", String (fixed) } }) : String ("1-16"), dontSendNotification);
 
-            struct Field { const char* label; const char* hint; };
-            static const Field fields[3][3] = {
-                { { "Program",    "1-128, the number your device shows for the sound" },
-                  { "Bank MSB",   "0-127, or empty: only if your device has banks (sent as CC 0)" },
-                  { "Bank LSB",   "0-127, or empty: some devices need this one too (CC 32)" } },
-                { { "Controller", "0-127: 1 mod wheel, 7 volume, 11 expression, 64 sustain" },
-                  { "Value",      "0-127: for a switch, 0 is off and 127 on" },
-                  { "", "" } },
-                { { "Note",       "0-127: 60 is middle C. Held for a moment, then let go" },
-                  { "Velocity",   "1-127" },
-                  { "", "" } } };
+            struct Field { String label, hint; };
+            const Field fields[3][3] = {
+                { { tr ("Program"),    tr ("1-128, the number your device shows for the sound") },
+                  { tr ("Bank MSB"),   tr ("0-127, or empty: only if your device has banks (sent as CC 0)") },
+                  { tr ("Bank LSB"),   tr ("0-127, or empty: some devices need this one too (CC 32)") } },
+                { { tr ("Controller"), tr ("0-127: 1 mod wheel, 7 volume, 11 expression, 64 sustain") },
+                  { tr ("Value"),      tr ("0-127: for a switch, 0 is off and 127 on") },
+                  { {}, {} } },
+                { { tr ("Note"),       tr ("0-127: 60 is middle C. Held for a moment, then let go") },
+                  { tr ("Velocity"),   "1-127" },
+                  { {}, {} } } };
             for (int i = 0; i < 3; ++i)
             {
                 const auto& f = fields[shownType][i];
-                const bool used = *f.label != 0 && (opts.banks || shownType != 0 || i == 0);
+                const bool used = f.label.isNotEmpty() && (opts.banks || shownType != 0 || i == 0);
                 fieldL[i].setText (f.label, dontSendNotification);
                 fieldHint[i].setText (f.hint, dontSendNotification);
                 fieldL[i].setVisible (used);
@@ -198,7 +199,7 @@ namespace
 
             const auto m = current();
             preview.setText (m ? (opts.describe ? opts.describe (target(), *m) : String())
-                               : String (shownType == 0 ? "Type a program number" : "Type a number in each box"), dontSendNotification);
+                               : tr (shownType == 0 ? "Type a program number" : "Type a number in each box"), dontSendNotification);
             okBtn.setEnabled (m.has_value());
             tryBtn.setEnabled (m.has_value());
             resized();
@@ -244,7 +245,7 @@ namespace
         Label deviceL, channelL, channelHint, typeL, fieldL[3], fieldHint[3], preview;
         ComboBox device, type;
         TextEditor channel, field[3];
-        TextButton tryBtn { "Send now" }, okBtn, cancelBtn { "Cancel" };
+        TextButton tryBtn { tr ("Send now") }, okBtn, cancelBtn { tr ("Cancel") };
     };
 }
 
@@ -252,8 +253,8 @@ void showMidiMessageEditor (MidiEditorOptions o)
 {
     if (o.targets.empty())
     {
-        AlertWindow::showMessageBoxAsync (MessageBoxIconType::NoIcon, "No MIDI devices found",
-                                          "Connect a MIDI device to this computer, and it is offered here.");
+        AlertWindow::showMessageBoxAsync (MessageBoxIconType::NoIcon, tr ("No MIDI devices found"),
+                                          tr ("Connect a MIDI device to this computer, and it is offered here."));
         return;
     }
     const auto title = o.title;

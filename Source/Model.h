@@ -519,10 +519,10 @@ struct SurfaceControls
     int takeover = -1;
 
     enum Action { programUp, programDown, pageUp, pageDown, instrumentNext, programBankUp, programBankDown, numActions };
-    static const char* actionName (int a)
+    static juce::String actionName (int a)
     {
-        static const char* const names[] = { "Next sound", "Previous sound", "Next knob page", "Previous knob page", "Next instrument", "Next 8 sounds", "Previous 8 sounds" };
-        return a >= 0 && a < numActions ? names[a] : "";
+        static const auto names = trNames ("Next sound", "Previous sound", "Next knob page", "Previous knob page", "Next instrument", "Next 8 sounds", "Previous 8 sounds");
+        return a >= 0 && a < numActions ? tr (names[a]) : juce::String();
     }
     std::array<juce::String, numActions> buttons;   // a control id, or empty
 

@@ -48,6 +48,11 @@ struct KeyZone
     juce::String label;
 };
 
+/** A page of knobs' name as it is shown: the names StageRig gives a page itself ("Front panel", "Parameters 2",
+    "Page 3") in the language in use, any other as it is. Kept in a layout's file in English. An empty name is
+    page `index`'s (from 0). */
+juce::String shownPageName (const juce::String& name, int index);
+
 /** What a keyboard's knobs, screen and lights do for one plugin, or for one
     instrument inside a plugin that holds many (a Kontakt instrument): pages
     of named knobs, and coloured runs of keys. A setup is a small file, made

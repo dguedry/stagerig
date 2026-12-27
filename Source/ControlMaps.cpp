@@ -1,4 +1,5 @@
 #include "ControlMaps.h"
+#include "I18n.h"
 #include "ClapPluginFormat.h"
 #include <algorithm>
 #include <array>
@@ -100,17 +101,29 @@ var ControlMap::toVar() const
     return var (o.get());
 }
 
+String shownPageName (const String& name, int index)
+{
+    static const auto own = trNames ("Front panel", "Sound");
+    if (name.isEmpty()) return tr ("Page {n}", { { "n", String (index + 1) } });
+    if (own.contains (name)) return tr (name);
+    auto numbered = [&name] (const char* word) { const auto n = name.fromFirstOccurrenceOf (word, false, false);
+                                                 return name.startsWith (word) && n.isNotEmpty() && n.containsOnly ("0123456789") ? n : String(); };
+    if (const auto n = numbered ("Page "); n.isNotEmpty())       return tr ("Page {n}", { { "n", n } });
+    if (const auto n = numbered ("Parameters "); n.isNotEmpty()) return tr ("Parameters {n}", { { "n", n } });
+    return name;
+}
+
 bool ControlMap::fromVar (const var& v, ControlMap& out, String& error)
 {
     auto* o = v.getDynamicObject();
     if (o == nullptr || o->getProperty ("format").toString() != formatTag)
     {
-        error = "This is not a StageRig controller setup.";
+        error = tr ("This is not a StageRig controller setup.");
         return false;
     }
     if ((int) o->getProperty ("version") > formatVersion)
     {
-        error = "This setup was made by a newer StageRig. Update StageRig to use it.";
+        error = tr ("This setup was made by a newer StageRig. Update StageRig to use it.");
         return false;
     }
     ControlMap m;
@@ -121,7 +134,7 @@ bool ControlMap::fromVar (const var& v, ControlMap& out, String& error)
     m.notes              = str (v, "notes");
     if (m.pluginName.isEmpty())
     {
-        error = "The setup does not say which plugin it is for.";
+        error = tr ("The setup does not say which plugin it is for.");
         return false;
     }
     if (m.name.isEmpty()) m.name = m.pluginName;
@@ -172,25 +185,25 @@ bool ControlMap::fromVar (const var& v, ControlMap& out, String& error)
 
 Result ControlMap::saveToFile (const File& f) const
 {
-    if (! f.getParentDirectory().createDirectory()) return Result::fail ("Could not make the folder " + f.getParentDirectory().getFullPathName());
+    if (! f.getParentDirectory().createDirectory()) return Result::fail (tr ("Could not make the folder {folder}", { { "folder", f.getParentDirectory().getFullPathName() } }));
     const auto tmp = f.getSiblingFile (f.getFileName() + ".tmp");
     if (! tmp.replaceWithText (JSON::toString (toVar(), false)))
-        return Result::fail ("Could not write " + tmp.getFullPathName());
+        return Result::fail (tr ("Could not write {file}", { { "file", tmp.getFullPathName() } }));
     if (! tmp.moveFileTo (f))
     {
         tmp.deleteFile();
-        return Result::fail ("Could not write " + f.getFullPathName());
+        return Result::fail (tr ("Could not write {file}", { { "file", f.getFullPathName() } }));
     }
     return Result::ok();
 }
 
 Result ControlMap::loadFromFile (const File& f, ControlMap& out)
 {
-    if (! f.existsAsFile()) return Result::fail ("There is no file " + f.getFullPathName());
-    if (f.getSize() > 4 * 1024 * 1024) return Result::fail (f.getFileName() + " is too big to be a controller setup.");
+    if (! f.existsAsFile()) return Result::fail (tr ("There is no file {file}", { { "file", f.getFullPathName() } }));
+    if (f.getSize() > 4 * 1024 * 1024) return Result::fail (tr ("{file} is too big to be a controller setup.", { { "file", f.getFileName() } }));
     var v;
     if (const auto r = JSON::parse (f.loadFileAsString(), v); r.failed())
-        return Result::fail (f.getFileName() + " is not a controller setup: " + r.getErrorMessage());
+        return Result::fail (tr ("{file} is not a controller setup: {problem}", { { "file", f.getFileName() }, { "problem", r.getErrorMessage() } }));
     String error;
     if (! fromVar (v, out, error)) return Result::fail (f.getFileName() + ": " + error);
     return Result::ok();
@@ -278,7 +291,7 @@ File ControlMapLibrary::fileFor (const ControlMap& m) const
 
 Result ControlMapLibrary::save (const ControlMap& m)
 {
-    if (m.pluginName.isEmpty()) return Result::fail ("A setup needs a plugin.");
+    if (m.pluginName.isEmpty()) return Result::fail (tr ("A setup needs a plugin."));
     // The same setup kept under another file name (imported as "copy of...") goes: one file per setup.
     for (const auto& e : maps)
         if (e.map.isSameAs (m) && e.file != fileFor (m)) e.file.deleteFile();
@@ -293,7 +306,7 @@ Result ControlMapLibrary::remove (const ControlMap& m)
     for (const auto& e : maps)
         if (e.map.isSameAs (m)) gone = e.file.deleteFile() || gone;
     reload();
-    return gone ? Result::ok() : Result::fail ("That setup was not found.");
+    return gone ? Result::ok() : Result::fail (tr ("That setup was not found."));
 }
 
 Result ControlMapLibrary::importFile (const File& f, ControlMap* imported)
@@ -439,9 +452,9 @@ namespace
 
 Result NksPreset::read (const File& f, NksPreset& out)
 {
-    if (f.getSize() > 64 * 1024 * 1024) return Result::fail (f.getFileName() + " is too big to be an NKS preset.");
+    if (f.getSize() > 64 * 1024 * 1024) return Result::fail (tr ("{file} is too big to be an NKS preset.", { { "file", f.getFileName() } }));
     MemoryBlock data;
-    if (! f.loadFileAsData (data)) return Result::fail ("Could not read " + f.getFullPathName());
+    if (! f.loadFileAsData (data)) return Result::fail (tr ("Could not read {file}", { { "file", f.getFullPathName() } }));
     return parse (data.getData(), data.getSize(), out);
 }
 
@@ -449,7 +462,7 @@ Result NksPreset::parse (const void* data, size_t size, NksPreset& out)
 {
     const auto* d = static_cast<const uint8*> (data);
     if (size < 12 || std::memcmp (d, "RIFF", 4) != 0 || std::memcmp (d + 8, "NIKS", 4) != 0)
-        return Result::fail ("This is not an NKS preset.");
+        return Result::fail (tr ("This is not an NKS preset."));
     NksPreset n;
     var info, controls, plugin;
     for (size_t at = 12; at + 8 <= size;)
@@ -503,7 +516,7 @@ Result NksPreset::parse (const void* data, size_t size, NksPreset& out)
             n.pages.push_back (std::move (page));
             if (n.pages.size() >= 64) break;
         }
-    if (n.pages.empty()) return Result::fail ("This NKS preset has no knob pages.");
+    if (n.pages.empty()) return Result::fail (tr ("This NKS preset has no knob pages."));
     out = std::move (n);
     return Result::ok();
 }
@@ -554,10 +567,10 @@ Result NksSound::read (const File& f, NksSound& out)
     /* Only the description and the plugin's id, which come before the sound:
        read a chunk header at a time and the sound passed over. */
     FileInputStream in (f);
-    if (! in.openedOk()) return Result::fail ("Could not read " + f.getFullPathName());
+    if (! in.openedOk()) return Result::fail (tr ("Could not read {file}", { { "file", f.getFullPathName() } }));
     char head[12];
     if (in.read (head, 12) != 12 || std::memcmp (head, "RIFF", 4) != 0 || std::memcmp (head + 8, "NIKS", 4) != 0)
-        return Result::fail ("This is not an NKS preset.");
+        return Result::fail (tr ("This is not an NKS preset."));
     var info, plugin;
     for (int n = 0; n < 16 && ! in.isExhausted(); ++n)
     {
@@ -577,7 +590,7 @@ Result NksSound::read (const File& f, NksSound& out)
         else if (! in.setPosition (in.getPosition() + (int64) len + (len & 1))) break;
         if (! info.isVoid() && ! plugin.isVoid()) break;
     }
-    if (info.isVoid()) return Result::fail ("This NKS preset has no description.");
+    if (info.isVoid()) return Result::fail (tr ("This NKS preset has no description."));
 
     NksSound s;
     s.file = f;
@@ -691,10 +704,10 @@ namespace
         and the controller's ("Cont") by place and size. */
     Result vstPresetToState (const uint8* d, size_t n, MemoryBlock& out)
     {
-        if (n < 48 || std::memcmp (d, "VST3", 4) != 0) return Result::fail ("This is not a VST3 preset.");
+        if (n < 48 || std::memcmp (d, "VST3", 4) != 0) return Result::fail (tr ("This is not a VST3 preset."));
         XmlElement state ("VST3PluginState");
         const auto listAt = le64 (d + 40);
-        if (listAt + 8 > n || std::memcmp (d + listAt, "List", 4) != 0) return Result::fail ("This preset's sound is damaged.");
+        if (listAt + 8 > n || std::memcmp (d + listAt, "List", 4) != 0) return Result::fail (tr ("This preset's sound is damaged."));
         const auto count = le32 (d + listAt + 4);
         bool comp = false;
         for (uint32 i = 0; i < count && i < 64; ++i)
@@ -709,7 +722,7 @@ namespace
                      ->addTextElement (MemoryBlock (d + offset, (size_t) size).toBase64Encoding());
             comp = comp || isComp;
         }
-        if (! comp) return Result::fail ("This preset's sound is damaged.");
+        if (! comp) return Result::fail (tr ("This preset's sound is damaged."));
         AudioProcessor::copyXmlToBinary (state, out);
         return Result::ok();
     }
@@ -815,9 +828,9 @@ std::vector<File> vst3PresetFilesFor (const PluginDescription& d)
 
 Result vst3PresetState (const File& f, MemoryBlock& out)
 {
-    if (f.getSize() > 256 * 1024 * 1024) return Result::fail (f.getFileName() + " is too big to be a preset.");
+    if (f.getSize() > 256 * 1024 * 1024) return Result::fail (tr ("{file} is too big to be a preset.", { { "file", f.getFileName() } }));
     MemoryBlock data;
-    if (! f.loadFileAsData (data)) return Result::fail ("Could not read " + f.getFullPathName());
+    if (! f.loadFileAsData (data)) return Result::fail (tr ("Could not read {file}", { { "file", f.getFullPathName() } }));
     return vstPresetToState (static_cast<const uint8*> (data.getData()), data.getSize(), out);
 }
 
@@ -881,7 +894,7 @@ Result rawSoundToState (const uint8* d, size_t n, const MemoryBlock& current, Me
            takes the sound out of the file as it is; whether this is one is
            read off the sound it has now, which must begin as the file's does.
            Any other is left alone: a sound it cannot read could do anything. */
-        const auto wrongKind = Result::fail ("The maker's sounds load into the VST3 version of this plugin only.");
+        const auto wrongKind = Result::fail (tr ("The maker's sounds load into the VST3 version of this plugin only."));
         const uint8* sound = d;
         size_t size = n;
         if (n >= 48 && std::memcmp (d, "VST3", 4) == 0 && ! vstPresetPart (d, n, "Comp", sound, size)) return wrongKind;
@@ -980,13 +993,13 @@ Result nksStateFor (const File& f, const MemoryBlock& current, MemoryBlock& out)
 {
     auto head = AudioProcessor::getXmlFromBinary (current.getData(), (int) current.getSize());
     const bool vst3 = head != nullptr && head->hasTagName ("VST3PluginState");
-    if (f.getSize() > 256 * 1024 * 1024) return Result::fail (f.getFileName() + " is too big to be an NKS preset.");
+    if (f.getSize() > 256 * 1024 * 1024) return Result::fail (tr ("{file} is too big to be an NKS preset.", { { "file", f.getFileName() } }));
     MemoryBlock data;
-    if (! f.loadFileAsData (data)) return Result::fail ("Could not read " + f.getFullPathName());
+    if (! f.loadFileAsData (data)) return Result::fail (tr ("Could not read {file}", { { "file", f.getFullPathName() } }));
     std::map<String, std::pair<size_t, size_t>> chunks;
-    if (! nksChunks (data, chunks)) return Result::fail ("This is not an NKS preset.");
+    if (! nksChunks (data, chunks)) return Result::fail (tr ("This is not an NKS preset."));
     const auto pchk = chunks.find ("PCHK");
-    if (pchk == chunks.end()) return Result::fail ("This NKS preset holds no sound.");
+    if (pchk == chunks.end()) return Result::fail (tr ("This NKS preset holds no sound."));
     const auto* d = static_cast<const uint8*> (data.getData()) + pchk->second.first;
     const auto n = pchk->second.second;
     if (vst3)
@@ -1098,13 +1111,13 @@ namespace
        carries neither). */
     Result odinState (const File& f, const MemoryBlock& current, MemoryBlock& out)
     {
-        if (f.getSize() > 16 * 1024 * 1024 || ! odinFile (f)) return Result::fail (f.getFileName() + " is not an Odin 2 preset.");
+        if (f.getSize() > 16 * 1024 * 1024 || ! odinFile (f)) return Result::fail (tr ("{file} is not an Odin 2 preset.", { { "file", f.getFileName() } }));
         FileInputStream in (f);
         const auto tree = ValueTree::readFromStream (in);
         auto xml = tree.isValid() ? tree.createXml() : nullptr;
-        if (xml == nullptr) return Result::fail ("Could not read " + f.getFileName() + ".");
+        if (xml == nullptr) return Result::fail (tr ("Could not read {file}", { { "file", f.getFileName() } }) + ".");
         const auto now = soundXml (current);
-        if (now == nullptr || ! now->hasTagName ("Odin")) return Result::fail ("This plugin does not keep its sound as Odin 2 does.");
+        if (now == nullptr || ! now->hasTagName ("Odin")) return Result::fail (tr ("This plugin does not keep its sound as Odin 2 does."));
         for (auto* c : now->getChildIterator())
             if (c->hasTagName ("tuning_scl") || c->hasTagName ("tuning_kbm") || c->hasTagName ("midi_learn"))
                 xml->addChildElement (new XmlElement (*c));
@@ -1116,10 +1129,10 @@ namespace
     // The chunk inside an .fxp (FPCh: the plugin's own bytes), or 0 with why not
     size_t fxpChunk (const uint8* p, size_t n, const char* fxId, String& why)
     {
-        if (n < 60 || std::memcmp (p, "CcnK", 4) != 0 || std::memcmp (p + 8, "FPCh", 4) != 0) { why = "not a patch file holding the plugin's own sound (FPCh)"; return 0; }
-        if (fxId != nullptr && std::memcmp (p + 16, fxId, 4) != 0) { why = "another plugin's patch"; return 0; }
+        if (n < 60 || std::memcmp (p, "CcnK", 4) != 0 || std::memcmp (p + 8, "FPCh", 4) != 0) { why = tr ("not a patch file holding the plugin's own sound (FPCh)"); return 0; }
+        if (fxId != nullptr && std::memcmp (p + 16, fxId, 4) != 0) { why = tr ("another plugin's patch"); return 0; }
         const auto chunk = (size_t) be32 (p + 56);
-        if (chunk == 0 || 60 + chunk > n) { why = "cut short"; return 0; }
+        if (chunk == 0 || 60 + chunk > n) { why = tr ("cut short"); return 0; }
         return chunk;
     }
 }
@@ -1167,9 +1180,9 @@ std::vector<FxpPatch> fxpPatchFilesFor (const PluginDescription& d)
 Result fxpState (const File& f, const MemoryBlock& current, MemoryBlock& out)
 {
     if (f.hasFileExtension ("odin")) return odinState (f, current, out);
-    if (f.getSize() > 64 * 1024 * 1024) return Result::fail (f.getFileName() + " is too big to be a patch.");
+    if (f.getSize() > 64 * 1024 * 1024) return Result::fail (tr ("{file} is too big to be a patch.", { { "file", f.getFileName() } }));
     MemoryBlock data;
-    if (! f.loadFileAsData (data)) return Result::fail ("Could not read " + f.getFullPathName());
+    if (! f.loadFileAsData (data)) return Result::fail (tr ("Could not read {file}", { { "file", f.getFullPathName() } }));
     String why;
     const auto chunk = fxpChunk (static_cast<const uint8*> (data.getData()), data.getSize(), nullptr, why);
     if (chunk == 0) return Result::fail (f.getFileName() + ": " + why + ".");
@@ -1181,7 +1194,7 @@ Result fxpState (const File& f, const MemoryBlock& current, MemoryBlock& out)
     {
         auto now = soundXml (current);
         auto* program = now != nullptr && now->hasTagName ("OB-Xf") ? now->getChildByName ("program") : nullptr;
-        if (program == nullptr) return Result::fail ("This plugin does not keep its sound as OB-Xf does.");
+        if (program == nullptr) return Result::fail (tr ("This plugin does not keep its sound as OB-Xf does."));
         auto* made = new XmlElement ("program");
         for (int i = 0; i < patch->getNumAttributes(); ++i)
             if (patch->getAttributeName (i) != "ob-xf_version")
@@ -1284,7 +1297,7 @@ Result dexedVoiceState (const File& f, int index, const MemoryBlock& current, Me
 {
     MemoryBlock b;
     if (f.getSize() < kDx7Cartridge || f.getSize() > kDx7FileMax || ! f.loadFileAsData (b) || ! dx7Cartridge (b))
-        return Result::fail (f.getFileName() + " is not a DX7 cartridge (a 32-voice bulk dump, 4104 bytes).");
+        return Result::fail (tr ("{file} is not a DX7 cartridge (a 32-voice bulk dump, 4104 bytes).", { { "file", f.getFileName() } }));
     b.setSize ((size_t) kDx7Cartridge);     // the first bank; Dexed's state holds one
     /* Dexed's 1.0 state, which every Dexed since reads (1.1 through its legacy
        loader): the cartridge as a binary attribute (JUCE spells those
@@ -1375,7 +1388,7 @@ Result dw8000PatchState (const File& f, int index, const MemoryBlock& current, M
 {
     Dw8kBank bank;
     if (! dw8000Bank (f, bank))
-        return Result::fail (f.getFileName() + " is not a DW-8000 bank (64 patch dumps).");
+        return Result::fail (tr ("{file} is not a DW-8000 bank (64 patch dumps).", { { "file", f.getFileName() } }));
     /* WJ-8000's state is its parameters ("DW8000State") and a "PresetBank" of 64
        slots, each its 51 patch bytes as hex; on loading it plays the bank's
        currentPreset. The state it has now is kept but for the bank, so its

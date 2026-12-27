@@ -1,5 +1,6 @@
 #pragma once
 
+#include "I18n.h"
 #include "ParamInfo.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <functional>
@@ -150,7 +151,7 @@ private:
         explicit Popup (ParamPicker& o) : owner (o)
         {
             addAndMakeVisible (search);
-            search.setTextToShowWhenEmpty ("Search " + juce::String (owner.items.size()) + " parameters...", juce::Colours::grey);
+            search.setTextToShowWhenEmpty (tr ("Search {n} parameters...", { { "n", juce::String (owner.items.size()) } }), juce::Colours::grey);
             search.setEscapeAndReturnKeysConsumed (true);
             search.setSelectAllWhenFocused (true);
             search.addListener (this);
@@ -198,8 +199,8 @@ private:
                 if (numSecondary > 0)
                 {
                     addAndMakeVisible (showAll);
-                    showAll.setButtonText ("Show the other MIDI channels too (" + juce::String (numSecondary) + " parameters; this input plays on ch " + juce::String (pref) + ")");
-                    showAll.setTooltip ("Each MIDI controller exists once per channel. Only the channel this input sends on affects what you hear, unless the plugin is set up multi-timbrally.");
+                    showAll.setButtonText (tr ("Show the other MIDI channels too ({n} parameters; this input plays on ch {channel})", { { "n", juce::String (numSecondary) }, { "channel", juce::String (pref) } }));
+                    showAll.setTooltip (tr ("Each MIDI controller exists once per channel. Only the channel this input sends on affects what you hear, unless the plugin is set up multi-timbrally."));
                     showAll.setToggleState (showAllChannels, juce::dontSendNotification);
                     showAll.onClick = [this] { showAllChannels = showAll.getToggleState(); filter(); };
                 }
@@ -221,8 +222,8 @@ private:
             if (numSecondary > 0)
             {
                 addAndMakeVisible (showAll);
-                showAll.setButtonText ("Show repeated parameters (" + juce::String (numSecondary) + " copies of " + juce::String (countRuns()) + " names)");
-                showAll.setTooltip ("Plugins usually list each MIDI controller once per channel. This plugin did not say which copy is which channel, so the repeats are folded away here.");
+                showAll.setButtonText (tr ("Show repeated parameters ({n} copies of {names} names)", { { "n", juce::String (numSecondary) }, { "names", juce::String (countRuns()) } }));
+                showAll.setTooltip (tr ("Plugins usually list each MIDI controller once per channel. This plugin did not say which copy is which channel, so the repeats are folded away here."));
                 showAll.setToggleState (showRepeated, juce::dontSendNotification);
                 showAll.onClick = [this] { showRepeated = showAll.getToggleState(); filter(); };
             }
@@ -278,7 +279,7 @@ private:
             }
             list.updateContent();
             count.setText (juce::String (rows.size()) + " / " + juce::String (owner.items.size())
-                           + (hiddenMatches > 0 ? " (+" + juce::String (hiddenMatches) + " hidden)" : juce::String()), juce::dontSendNotification);
+                           + (hiddenMatches > 0 ? " " + tr ("(+{n} hidden)", { { "n", juce::String (hiddenMatches) } }) : juce::String()), juce::dontSendNotification);
             const int cur = rows.indexOf (selectedIndex);
             list.selectRow (cur >= 0 ? cur : (rows.isEmpty() ? -1 : 0));
             if (cur >= 0) list.scrollToEnsureRowIsOnscreen (cur);

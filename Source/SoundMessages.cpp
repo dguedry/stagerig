@@ -1,6 +1,7 @@
 #include "SoundMessages.h"
 #include "MidiMessageEditor.h"
 #include "Theme.h"
+#include "FitRow.h"
 #include <memory>
 #include <vector>
 
@@ -25,20 +26,20 @@ namespace
             intro.setColour (Label::textColourId, textDim);
             intro.setFont (FontOptions (12.5f));
             intro.setJustificationType (Justification::topLeft);
-            intro.setText ("These happen as the sound changes -- from the keyboard, a footswitch, the tablet, a song or the set list: "
+            intro.setText (tr ("These happen as the sound changes -- from the keyboard, a footswitch, the tablet, a song or the set list: "
                            "a pedal board's effect on, and off again as you move on; a lighting cue; a hardware synth's volume after its patch. "
-                           "Send sends one now, to check the device answers.", dontSendNotification);
+                           "Send sends one now, to check the device answers."), dontSendNotification);
             for (int w = 0; w < 2; ++w)
             {
                 auto& s = sections[w];
                 s.header.setFont (FontOptions (14.0f, Font::bold));
                 s.header.setColour (Label::textColourId, Colours::white);
-                s.header.setText (w == 0 ? "WHEN THIS SOUND IS CHOSEN" : "WHEN ANOTHER SOUND TAKES OVER", dontSendNotification);
+                s.header.setText (tr (w == 0 ? "WHEN THIS SOUND IS CHOSEN" : "WHEN ANOTHER SOUND TAKES OVER"), dontSendNotification);
                 addAndMakeVisible (s.header);
                 s.empty.setColour (Label::textColourId, textDim);
-                s.empty.setText ("Nothing yet.", dontSendNotification);
+                s.empty.setText (tr ("Nothing yet."), dontSendNotification);
                 addAndMakeVisible (s.empty);
-                s.add.setButtonText ("+ Add...");
+                s.add.setButtonText (tr ("+ Add..."));
                 s.add.onClick = [this, w] { showAddMenu (w == 1); };
                 addAndMakeVisible (s.add);
             }
@@ -66,7 +67,7 @@ namespace
         void resized() override
         {
             auto r = getLocalBounds().reduced (12);
-            intro.setBounds (r.removeFromTop (48));
+            intro.setBounds (r.removeFromTop (introHeight()));
             for (auto& s : sections)
             {
                 r.removeFromTop (10);
@@ -75,16 +76,18 @@ namespace
                 for (auto& row : s.rows) { row->setBounds (r.removeFromTop (30)); r.removeFromTop (4); }
                 if (s.rows.empty()) s.empty.setBounds (r.removeFromTop (24));
                 r.removeFromTop (2);
-                s.add.setBounds (r.removeFromTop (26).removeFromLeft (120));
+                s.add.setBounds (r.removeFromTop (26).removeFromLeft (roomFor (s.add, 120, 26)));
             }
         }
 
         int preferredHeight() const
         {
-            int h = 12 + 48 + 12;
+            int h = 12 + introHeight() + 12;
             for (auto& s : sections) h += 10 + 22 + 4 + (s.rows.empty() ? 24 : (int) s.rows.size() * 34) + 2 + 26;
             return h;
         }
+
+        static int introHeight() { return i18n::current() == "en" ? 48 : 64; }     // a line more where words are longer
 
     private:
         struct Row : public Component
@@ -98,12 +101,12 @@ namespace
                 text.setText (owner.engine.describeSoundMessage (owner.input, owner.program, m), dontSendNotification);
                 text.setMinimumHorizontalScale (0.8f);
                 addAndMakeVisible (tryBtn);
-                tryBtn.setTooltip ("Send this to the device now, to check it answers");
+                tryBtn.setTooltip (tr ("Send this to the device now, to check it answers"));
                 tryBtn.onClick = [this] { owner.engine.sendSoundMessageNow (owner.input, owner.program, msg); };
                 addAndMakeVisible (editBtn);
                 editBtn.onClick = [this] { owner.edit (index, msg.whenLeft); };
                 addAndMakeVisible (remove);
-                remove.setTooltip ("Take this off the sound");
+                remove.setTooltip (tr ("Take this off the sound"));
                 remove.onClick = [this] { owner.removeAt (index); };
             }
             void paint (Graphics& g) override { g.setColour (bgRow); g.fillRoundedRectangle (getLocalBounds().toFloat(), 4.0f); }
@@ -112,15 +115,15 @@ namespace
                 auto r = getLocalBounds().reduced (6, 2);
                 num.setBounds (r.removeFromLeft (26));
                 remove.setBounds (r.removeFromRight (28));  r.removeFromRight (6);
-                editBtn.setBounds (r.removeFromRight (56)); r.removeFromRight (6);
-                tryBtn.setBounds (r.removeFromRight (50));  r.removeFromRight (8);
+                editBtn.setBounds (r.removeFromRight (roomFor (editBtn, 56, 26))); r.removeFromRight (6);
+                tryBtn.setBounds (r.removeFromRight (roomFor (tryBtn, 50, 26)));  r.removeFromRight (8);
                 text.setBounds (r);
             }
             SoundActionsComponent& owner;
             int index;
             SoundMessage msg;
             Label num, text;
-            TextButton tryBtn { "Send" }, editBtn { "Edit..." }, remove { "X" };
+            TextButton tryBtn { tr ("Send") }, editBtn { tr ("Edit...") }, remove { "X" };
         };
 
         struct Section
@@ -151,7 +154,7 @@ namespace
         void showAddMenu (bool whenLeft)
         {
             PopupMenu menu;
-            menu.addItem (1, "Send MIDI to a device (a pedal board, lights, a hardware synth)...");
+            menu.addItem (1, tr ("Send MIDI to a device (a pedal board, lights, a hardware synth)..."));
             SafePointer<SoundActionsComponent> self (this);
             menu.showMenuAsync (PopupMenu::Options().withTargetComponent (&sections[whenLeft ? 1 : 0].add), [self, whenLeft] (int r)
             {
@@ -208,7 +211,7 @@ namespace
             const auto ts = targets();
 
             MidiEditorOptions o;
-            o.title = index >= 0 ? "Change what is sent" : (whenLeft ? "Send MIDI when another sound takes over" : "Send MIDI when this sound is chosen");
+            o.title = tr (index >= 0 ? "Change what is sent" : whenLeft ? "Send MIDI when another sound takes over" : "Send MIDI when this sound is chosen");
             for (const auto& d : ts.own) o.targets.push_back ({ d.name, jmax (1, d.channel) });
             for (const auto& p : ts.ports) o.targets.push_back ({ p.name, 0 });
             o.start = was;
@@ -257,7 +260,7 @@ void showSoundMessages (Engine& engine, int inputIndex, int program, std::functi
     const auto& pd = inputs[(size_t) inputIndex].programs[(size_t) program];
     auto* content = new SoundActionsComponent (engine, inputIndex, program, std::move (changed));
     content->setSize (680, jmax (300, content->preferredHeight()));
-    perf::theme::launchDialog (content, "On choosing " + String (program).paddedLeft ('0', 3) + (pd.name.isNotEmpty() ? " " + pd.name : String()), 0, 0);
+    perf::theme::launchDialog (content, tr ("On choosing {sound}", { { "sound", String (program).paddedLeft ('0', 3) + (pd.name.isNotEmpty() ? " " + pd.name : String()) } }), 0, 0);
 }
 
 } // namespace perf

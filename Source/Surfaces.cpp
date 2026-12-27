@@ -1,4 +1,5 @@
 #include "Surfaces.h"
+#include "I18n.h"
 #include "PropertyExchange.h"
 #include "PanelParams.h"
 #include "RemotePlugin.h"
@@ -17,6 +18,22 @@
 namespace perf
 {
 using namespace juce;
+
+namespace
+{
+    /** A letter for a keyboard's screen that takes plain ASCII: an accented one as its plain one, anything else as a question mark. */
+    char plainLetter (juce_wchar c)
+    {
+        if (c >= 0x20 && c <= 0x7e) return (char) c;
+        static const char32_t accented[] = U"\u00c0\u00c1\u00c2\u00c3\u00c4\u00c5\u00e0\u00e1\u00e2\u00e3\u00e4\u00e5\u00c7\u00e7\u00c8\u00c9\u00ca\u00cb"
+                                             U"\u00e8\u00e9\u00ea\u00eb\u00cc\u00cd\u00ce\u00cf\u00ec\u00ed\u00ee\u00ef\u00d1\u00f1\u00d2\u00d3\u00d4\u00d5"
+                                             U"\u00d6\u00d8\u00f2\u00f3\u00f4\u00f5\u00f6\u00f8\u00d9\u00da\u00db\u00dc\u00f9\u00fa\u00fb\u00fc\u00dd\u00fd\u00ff\u00df";
+        static const char* plain = "AAAAAAaaaaaaCcEEEEeeeeIIIIiiiiNnOOOOOOooooooUUUUuuuuYyys";
+        for (int i = 0; accented[i] != 0; ++i)
+            if ((char32_t) c == accented[i]) return plain[i];
+        return '?';
+    }
+}
 
 //==============================================================================
 SurfaceHub::SurfaceHub (Engine& e, ControlMapLibrary& lib, PropertiesFile& s, bool lookForKeyboards)
@@ -244,11 +261,11 @@ bool SurfaceHub::knobIsSwitchByPlugin (int input, int knob)
 String SurfaceHub::changeLayout (int input, const std::function<String (ControlMap&, int page)>& change)
 {
     const auto& inputs = engine.getSetup().inputs;
-    if (input < 0 || input >= (int) inputs.size()) return "That keyboard is not there.";
+    if (input < 0 || input >= (int) inputs.size()) return tr ("That keyboard is not there.");
     const int program = inputs[(size_t) input].currentProgram, slot = getFocusSlot (input), page = getFocusPage (input);
     const auto& prog = inputs[(size_t) input].programs[(size_t) program];
-    if (slot < 0 || slot >= (int) prog.slots.size() || ! prog.slots[(size_t) slot].isPlugin()) return "That instrument has no knobs or buttons to change.";
-    if (! engine.isPluginAlive (input, program, slot)) return "The plugin is not running.";
+    if (slot < 0 || slot >= (int) prog.slots.size() || ! prog.slots[(size_t) slot].isPlugin()) return tr ("That instrument has no knobs or buttons to change.");
+    if (! engine.isPluginAlive (input, program, slot)) return tr ("The plugin is not running.");
     const auto& sd = prog.slots[(size_t) slot];
 
     ControlMap map;
@@ -271,9 +288,9 @@ String SurfaceHub::setKnobIsSwitch (int input, int knob, bool isSwitch)
 {
     return changeLayout (input, [knob, isSwitch] (ControlMap& map, int page) -> String
     {
-        if (page < 0 || page >= (int) map.pages.size()) return "That page has no knobs to change.";
+        if (page < 0 || page >= (int) map.pages.size()) return tr ("That page has no knobs to change.");
         auto& knobs = map.pages[(size_t) page].knobs;
-        if (knob < 0 || knob >= (int) knobs.size() || knobs[(size_t) knob].isEmpty()) return "That knob turns nothing yet.";
+        if (knob < 0 || knob >= (int) knobs.size() || knobs[(size_t) knob].isEmpty()) return tr ("That knob turns nothing yet.");
         knobs[(size_t) knob].isSwitch = isSwitch;
         return {};
     });
@@ -283,10 +300,10 @@ String SurfaceHub::knobToButton (int input, int knob)
 {
     return changeLayout (input, [knob] (ControlMap& map, int page) -> String
     {
-        if (page < 0 || page >= (int) map.pages.size()) return "That page has no knobs to change.";
+        if (page < 0 || page >= (int) map.pages.size()) return tr ("That page has no knobs to change.");
         auto& knobs = map.pages[(size_t) page].knobs;
-        if (knob < 0 || knob >= (int) knobs.size() || knobs[(size_t) knob].isEmpty()) return "That knob turns nothing yet.";
-        if ((int) map.buttons.size() >= ControlMap::maxButtons) return "There is no room for another button.";
+        if (knob < 0 || knob >= (int) knobs.size() || knobs[(size_t) knob].isEmpty()) return tr ("That knob turns nothing yet.");
+        if ((int) map.buttons.size() >= ControlMap::maxButtons) return tr ("There is no room for another button.");
         auto b = knobs[(size_t) knob];
         b.isSwitch = true;
         for (const auto& have : map.buttons)
@@ -301,16 +318,16 @@ String SurfaceHub::knobToButton (int input, int knob)
 String SurfaceHub::addButton (int input, int paramIndex)
 {
     const auto& inputs = engine.getSetup().inputs;
-    if (input < 0 || input >= (int) inputs.size()) return "That keyboard is not there.";
+    if (input < 0 || input >= (int) inputs.size()) return tr ("That keyboard is not there.");
     const int program = inputs[(size_t) input].currentProgram, slot = getFocusSlot (input);
     auto* p = engine.isPluginAlive (input, program, slot) ? engine.getPlugin (input, program, slot) : nullptr;
-    if (p == nullptr || paramIndex < 0 || paramIndex >= (int) p->getParameters().size()) return "That control is not there.";
+    if (p == nullptr || paramIndex < 0 || paramIndex >= (int) p->getParameters().size()) return tr ("That control is not there.");
     const auto prm = p->getParameters()[(size_t) paramIndex];
     return changeLayout (input, [prm] (ControlMap& map, int) -> String
     {
-        if ((int) map.buttons.size() >= ControlMap::maxButtons) return "There is no room for another button.";
+        if ((int) map.buttons.size() >= ControlMap::maxButtons) return tr ("There is no room for another button.");
         for (const auto& have : map.buttons)
-            if (have.paramId == prm.id && have.paramName == prm.name) return prm.name + " is a button already.";
+            if (have.paramId == prm.id && have.paramName == prm.name) return tr ("{name} is a button already.", { { "name", prm.name } });
         map.buttons.push_back ({ prm.id, prm.name, {}, true });
         return {};
     });
@@ -320,7 +337,7 @@ String SurfaceHub::removeButton (int input, int button)
 {
     return changeLayout (input, [button] (ControlMap& map, int) -> String
     {
-        if (button < 0 || button >= (int) map.buttons.size()) return "That button is not there.";
+        if (button < 0 || button >= (int) map.buttons.size()) return tr ("That button is not there.");
         map.buttons.erase (map.buttons.begin() + button);
         return {};
     });
@@ -331,7 +348,7 @@ String SurfaceHub::moveButton (int input, int button, int delta)
     return changeLayout (input, [button, delta] (ControlMap& map, int) -> String
     {
         const int to = button + delta;
-        if (button < 0 || button >= (int) map.buttons.size() || to < 0 || to >= (int) map.buttons.size()) return "It is at the end already.";
+        if (button < 0 || button >= (int) map.buttons.size() || to < 0 || to >= (int) map.buttons.size()) return tr ("It is at the end already.");
         std::swap (map.buttons[(size_t) button], map.buttons[(size_t) to]);
         return {};
     });
@@ -341,7 +358,7 @@ String SurfaceHub::renameButton (int input, int button, const String& label)
 {
     return changeLayout (input, [button, label] (ControlMap& map, int) -> String
     {
-        if (button < 0 || button >= (int) map.buttons.size()) return "That button is not there.";
+        if (button < 0 || button >= (int) map.buttons.size()) return tr ("That button is not there.");
         map.buttons[(size_t) button].label = label.trim();
         return {};
     });
@@ -432,10 +449,10 @@ SurfaceView SurfaceHub::viewFor (int input)
     v.inputName = in.name;
     v.channel = in.channel;
     v.program = program;
-    v.programName = prog.name.isNotEmpty() ? prog.name : "Sound " + String (program).paddedLeft ('0', 3);
+    v.programName = prog.name.isNotEmpty() ? prog.name : tr ("Sound {n}", { { "n", String (program).paddedLeft ('0', 3) } });
     for (int p = 0; p < InputDef::numPrograms; ++p)
         if (p == program || ! in.programs[(size_t) p].isEmpty())
-            v.programs.emplace_back (p, in.programs[(size_t) p].name.isNotEmpty() ? in.programs[(size_t) p].name : "Sound " + String (p).paddedLeft ('0', 3));
+            v.programs.emplace_back (p, in.programs[(size_t) p].name.isNotEmpty() ? in.programs[(size_t) p].name : tr ("Sound {n}", { { "n", String (p).paddedLeft ('0', 3) } }));
     // What each knob is heard on -- the same answer the engine listens for (SurfaceControls::heardCC).
     const auto heard = in.controls.heardCC (true);
     for (int k = 0; k < SurfaceView::numKnobs; ++k) v.knobControllers[(size_t) k] = heard[(size_t) k];
@@ -444,7 +461,7 @@ SurfaceView SurfaceHub::viewFor (int input)
     {
         const int p = v.bankFirst + i;
         if (p < InputDef::numPrograms && ! in.programs[(size_t) p].isEmpty())
-            v.bankNames[(size_t) i] = in.programs[(size_t) p].name.isNotEmpty() ? in.programs[(size_t) p].name : "Sound " + String (p).paddedLeft ('0', 3);
+            v.bankNames[(size_t) i] = in.programs[(size_t) p].name.isNotEmpty() ? in.programs[(size_t) p].name : tr ("Sound {n}", { { "n", String (p).paddedLeft ('0', 3) } });
     }
     for (int p = 0; p < InputDef::numPrograms; ++p)
         if (p != program && ! in.programs[(size_t) p].isEmpty())
@@ -481,7 +498,7 @@ SurfaceView SurfaceHub::viewFor (int input)
     if (v.page < v.pageCount)
     {
         const auto& page = layout.pages[(size_t) v.page];
-        v.pageName = page.name;
+        v.pageName = shownPageName (page.name, v.page);
         auto* plugin = slot >= 0 && engine.isPluginAlive (input, program, slot) ? engine.getPlugin (input, program, slot) : nullptr;
         for (int k = 0; k < SurfaceView::numKnobs; ++k)
         {
@@ -493,14 +510,14 @@ SurfaceView SurfaceHub::viewFor (int input)
                 const auto& p = plugin->getParameters()[(size_t) knob.paramIndex];
                 v.knobLevels[(size_t) k] = jlimit (0.0f, 1.0f, value);
                 v.knobSwitches[(size_t) k] = p.boolean || p.numSteps == 2 || knob.isSwitch;
-                v.knobValues[(size_t) k] = v.knobSwitches[(size_t) k] ? String (value >= 0.5f ? "On" : "Off")
+                v.knobValues[(size_t) k] = v.knobSwitches[(size_t) k] ? tr (value >= 0.5f ? "On" : "Off")
                                                                         : String (roundToInt (value * 100.0f)) + "%";
                 // The keyboard's knob, waiting to reach the value: which way to turn it.
                 if (auto h = holds.find ({ input, k }); h != holds.end() && h->second.takeover.waiting() && ! v.knobSwitches[(size_t) k]
                     && h->second.program == program && h->second.slot == slot && h->second.paramIndex == knob.paramIndex)
                 {
                     v.knobHeld[(size_t) k] = h->second.takeover.prev;
-                    v.knobValues[(size_t) k] = (h->second.takeover.prev < value ? "up to " : "down to ") + v.knobValues[(size_t) k];
+                    v.knobValues[(size_t) k] = tr (h->second.takeover.prev < value ? "up to {value}" : "down to {value}", { { "value", v.knobValues[(size_t) k] } });
                 }
             }
         }
@@ -669,14 +686,14 @@ void SurfaceHub::doAction (int input, int action)
 String SurfaceHub::describeControl (const String& id)
 {
     if (id.startsWith ("cc:"))   return "CC " + id.substring (3);
-    if (id.startsWith ("kk:b"))  return "Komplete Kontrol button " + id.substring (4);
-    if (id.startsWith ("lk:n"))  return "Launchkey pad " + id.substring (4);
-    if (id.startsWith ("lk:"))   return "Launchkey button " + id.substring (3);
-    if (id.startsWith ("ni:mute")) return "Komplete Kontrol mute button " + String (id.substring (7).getIntValue() + 1) + " (DAW)";
-    if (id.startsWith ("ni:solo")) return "Komplete Kontrol solo button " + String (id.substring (7).getIntValue() + 1) + " (DAW)";
+    if (id.startsWith ("kk:b"))  return tr ("Komplete Kontrol button {n}", { { "n", id.substring (4) } });
+    if (id.startsWith ("lk:n"))  return tr ("Launchkey pad {n}", { { "n", id.substring (4) } });
+    if (id.startsWith ("lk:"))   return tr ("Launchkey button {n}", { { "n", id.substring (3) } });
+    if (id.startsWith ("ni:mute")) return tr ("Komplete Kontrol mute button {n} (DAW)", { { "n", String (id.substring (7).getIntValue() + 1) } });
+    if (id.startsWith ("ni:solo")) return tr ("Komplete Kontrol solo button {n} (DAW)", { { "n", String (id.substring (7).getIntValue() + 1) } });
     if (id.startsWith ("ni:") && (id.endsWith ("+") || id.endsWith ("-")))
-        return "Komplete Kontrol wheel " + id.substring (3, id.length() - 1) + (id.endsWith ("+") ? " forward" : " back") + " (DAW)";
-    if (id.startsWith ("ni:"))   return "Komplete Kontrol button " + id.substring (3) + " (DAW)";
+        return tr (id.endsWith ("+") ? "Komplete Kontrol wheel {n} forward (DAW)" : "Komplete Kontrol wheel {n} back (DAW)", { { "n", id.substring (3, id.length() - 1) } });
+    if (id.startsWith ("ni:"))   return tr ("Komplete Kontrol button {n} (DAW)", { { "n", id.substring (3) } });
     return id;
 }
 
@@ -897,7 +914,7 @@ std::vector<SurfaceHub::KeyboardInfo> SurfaceHub::getKeyboards() const
                 k.name = String ("Komplete Kontrol ") + d.model->name + " MK1";
                 k.plain = ! isKompleteKontrolEnabled();
                 k.knobsSilent = true;    // the MK1's knobs and buttons never reach its MIDI port
-                k.more = "its screens, light guide and knobs (experimental: worked out from the keyboard itself)";
+                k.more = tr ("its screens, light guide and knobs (experimental: worked out from the keyboard itself)");
             }
         list.push_back (k);
     }
@@ -992,7 +1009,7 @@ void SurfaceHub::lookForKeyboards()
         if (have || isPlainKeys (p.keysName) || answersMidiCi (p.keysName)) continue;
         auto lk = std::make_unique<LaunchkeyMk4> (p);
         if (lk->opened()) { surfaces.push_back (std::move (lk)); changed = true; }
-        else problems.add ("Could not open the Launchkey's DAW port, " + p.out.name + ".");
+        else problems.add (tr ("Could not open the Launchkey's DAW port, {port}.", { { "port", p.out.name } }));
     }
 
     for (const auto& p : KompleteKontrolDaw::find())
@@ -1003,7 +1020,7 @@ void SurfaceHub::lookForKeyboards()
         if (have || isPlainKeys (p.keysName) || answersMidiCi (p.keysName)) continue;
         auto ni = std::make_unique<KompleteKontrolDaw> (p);
         if (ni->opened()) { surfaces.push_back (std::move (ni)); changed = true; }
-        else problems.add ("Could not open the " + p.name + "'s DAW port, " + p.out.name + ".");
+        else problems.add (tr ("Could not open the DAW port of the {keyboard}, {port}.", { { "keyboard", p.name }, { "port", p.out.name } }));
     }
 
     /* Every keyboard an input plays from is asked, once, whether it speaks
@@ -1140,11 +1157,8 @@ namespace
     {
         std::vector<uint8> d { 0x00, 0x20, 0x29, 0x02, (uint8) (mini ? 0x13 : 0x14) };
         d.insert (d.end(), body);
-        for (auto c : text.toStdString())
-        {
-            const auto u = (uint8) c;
-            d.push_back (u >= 0x20 && u <= 0x7e ? u : (uint8) '?');
-        }
+        for (auto c = text.getCharPointer(); ! c.isEmpty(); ++c)
+            d.push_back ((uint8) plainLetter (*c));
         return MidiMessage::createSysExMessage (d.data(), (int) d.size());
     }
 
@@ -1339,11 +1353,8 @@ namespace
     /** The keyboard's screen takes plain ASCII. */
     void addText (std::vector<uint8>& d, const String& text)
     {
-        for (auto c : text.toStdString())
-        {
-            const auto u = (uint8) c;
-            d.push_back (u >= 0x20 && u <= 0x7e ? u : (uint8) '?');
-        }
+        for (auto c = text.getCharPointer(); ! c.isEmpty(); ++c)
+            d.push_back ((uint8) plainLetter (*c));
     }
 
     MidiMessage niSysEx (uint8 command, int value, int index, const std::vector<uint8>& info = {})
@@ -1762,13 +1773,7 @@ namespace
     {
         if (c >= 32 && c < 128) return mk1Font[c];
         // Accented letters as their plain ones; anything else as a question mark.
-        static const char32_t accented[] = U"\u00c0\u00c1\u00c2\u00c3\u00c4\u00c5\u00e0\u00e1\u00e2\u00e3\u00e4\u00e5\u00c7\u00e7\u00c8\u00c9\u00ca\u00cb"
-                                             U"\u00e8\u00e9\u00ea\u00eb\u00cc\u00cd\u00ce\u00cf\u00ec\u00ed\u00ee\u00ef\u00d1\u00f1\u00d2\u00d3\u00d4\u00d5"
-                                             U"\u00d6\u00d8\u00f2\u00f3\u00f4\u00f5\u00f6\u00f8\u00d9\u00da\u00db\u00dc\u00f9\u00fa\u00fb\u00fc\u00dd\u00fd\u00ff\u00df";
-        static const char* plain = "AAAAAAaaaaaaCcEEEEeeeeIIIIiiiiNnOOOOOOooooooUUUUuuuuYyys";
-        for (int i = 0; accented[i] != 0; ++i)
-            if ((char32_t) c == accented[i]) return mk1Font[(uint8) plain[i]];
-        return mk1Font[(uint8) '?'];
+        return mk1Font[(uint8) plainLetter (c)];
     }
 
     void putMk1Text (uint8* screen, const String& text)
@@ -1851,7 +1856,7 @@ std::array<std::vector<uint8>, KompleteKontrolMk1::numScreenLines> KompleteKontr
         String first, second;
         wrapMk1Name (v.programName, first, second);
         if (second.isEmpty() && v.pageCount > 1)
-            second = fitWords (v.pageName.isNotEmpty() ? v.pageName : "Page " + String (v.page + 1), screenLetters);
+            second = fitWords (v.pageName.isNotEmpty() ? v.pageName : tr ("Page {n}", { { "n", String (v.page + 1) } }), screenLetters);
         putMk1Text (screen (1, 0), first);
         putMk1Text (screen (2, 0), second);
         if (v.pageCount > 1)
@@ -1891,9 +1896,10 @@ KompleteKontrolMk1::KompleteKontrolMk1 (const Device& d, String& error) : device
     fd = ::open (device.path.toRawUTF8(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0)
     {
-        error = "Could not open the Komplete Kontrol's lights and knobs (" + device.path + "): " + String (std::strerror (errno))
-              + (errno == EACCES ? ". This user is not allowed to use the device: StageRig's packages install a rule for it, "
-                                   "and a keyboard plugged in before StageRig was installed needs plugging in again." : ".");
+        const bool notAllowed = errno == EACCES;
+        error = tr ("Could not open the Komplete Kontrol's lights and knobs ({device}): {problem}.", { { "device", device.path }, { "problem", String (std::strerror (errno)) } })
+              + (notAllowed ? " " + tr ("This user is not allowed to use the device: StageRig's packages install a rule for it, "
+                                        "and a keyboard plugged in before StageRig was installed needs plugging in again.") : String());
         return;
     }
     reader = std::thread ([this] { read(); });
@@ -1924,8 +1930,8 @@ KompleteKontrolMk1::~KompleteKontrolMk1()
 String KompleteKontrolMk1::getProblem() const
 {
     if (! stalled.load()) return {};
-    return getName() + " stopped answering (its lights and knobs; the keys still play). Unplug it for ten seconds and plug it "
-           "back in -- into a port on the computer itself, not a hub, if it keeps happening.";
+    return tr ("{keyboard} stopped answering (its lights and knobs; the keys still play). Unplug it for ten seconds and plug it "
+           "back in -- into a port on the computer itself, not a hub, if it keeps happening.", { { "keyboard", getName() } });
 }
 
 void KompleteKontrolMk1::write()
@@ -2034,7 +2040,7 @@ void KompleteKontrolMk1::show (const SurfaceView& v)
 }
 #else
 std::vector<KompleteKontrolMk1::Device> KompleteKontrolMk1::find()                     { return {}; }
-KompleteKontrolMk1::KompleteKontrolMk1 (const Device& d, String& error) : device (d)  { error = "The Komplete Kontrol's lights and knobs work on Linux only."; }
+KompleteKontrolMk1::KompleteKontrolMk1 (const Device& d, String& error) : device (d)  { error = tr ("The Komplete Kontrol's lights and knobs work on Linux only."); }
 KompleteKontrolMk1::~KompleteKontrolMk1()                                             {}
 String KompleteKontrolMk1::getProblem() const                                         { return {}; }
 void KompleteKontrolMk1::write()                                                      {}

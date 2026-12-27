@@ -6854,8 +6854,8 @@ String MainComponent::keyboardKnobsSummary() const
     if (! layout.pages.empty())
     {
         const int page = program == in.currentProgram ? jlimit (0, (int) layout.pages.size() - 1, surfaceHub->getFocusPage (selectedInput)) : 0;
-        text << ", " << (layout.pages.size() > 1 ? tr ("page \"{name}\" of {n}", { { "name", layout.pages[(size_t) page].name }, { "n", String ((int) layout.pages.size()) } })
-                                                 : tr ("page \"{name}\"", { { "name", layout.pages[(size_t) page].name } }));
+        text << ", " << (layout.pages.size() > 1 ? tr ("page \"{name}\" of {n}", { { "name", shownPageName (layout.pages[(size_t) page].name, page) }, { "n", String ((int) layout.pages.size()) } })
+                                                 : tr ("page \"{name}\"", { { "name", shownPageName (layout.pages[(size_t) page].name, page) } }));
     }
     text << (layout.map.has_value() ? " " + tr ("(your layout \"{name}\")", { { "name", layout.map->name } }) : layout.fromNks ? " " + tr ("(the maker's pages)") : " " + tr ("(automatic)"));
     return text;

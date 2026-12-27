@@ -45,7 +45,8 @@ inline juce::String favoriteKey (const SoundChoice& c)
 /** Where a sound sits, as it is shown: the groups StageRig names itself in the language in use, a maker's own as they are. */
 inline juce::StringArray shownGroups (const SoundChoice& c)
 {
-    static const auto own = trNames ("Kept by you", "The plugin's own presets", "Built-in programs", "VST3 presets", "The maker's sounds");
+    static const auto own = trNames ("Kept by you", "The plugin's own presets", "Built-in programs", "VST3 presets", "The maker's sounds",
+                                     "Factory patches", "Third-party patches", "Your patches", "DX7 cartridges", "DW-8000 banks", "Other");
     static const auto gm = trNames ("Drum kits", "Piano", "Chromatic percussion", "Organ", "Guitar", "Bass", "Strings", "Ensemble", "Brass",
                                     "Reed", "Pipe", "Synth lead", "Synth pad", "Synth effects", "Ethnic", "Percussive", "Sound effects");
     auto group = c.group;
