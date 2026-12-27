@@ -1,4 +1,5 @@
 #include "SoundIndex.h"
+#include "I18n.h"
 #include "ControlMaps.h"
 #include "PluginHost.h"
 #include "SamplerPluginFormat.h"
@@ -32,6 +33,8 @@ void finish (FoundSound& s)
 {
     if (s.kind.isEmpty()) s.kind = kindFor (s.name, StringArray::fromTokens (s.where, ",>", {}), s.desc.category);
     s.words = (s.name + " " + s.plugin + " " + s.kind + " " + s.where + " " + s.also + " " + s.desc.manufacturerName).toLowerCase();
+    // The kind and what plays it are read in the language in use, so they are found by those words too.
+    if (i18n::current() != "en") s.words << " " << (tr (s.kind) + " " + shownPlayer (s.plugin)).toLowerCase();
 }
 
 static int typeRank (FoundSound::Type t) { return t == FoundSound::Type::ready ? 2 : t == FoundSound::Type::sampled ? 1 : 0; }
@@ -127,9 +130,10 @@ std::vector<FoundSound> readyAndSampled (const File& settingsFolder, PluginHost&
             s.name = g.name;
             s.plugin = "General MIDI player";
             s.kind = g.kind;
-            s.where = g.isKit() ? String ("Drum kits") : gmFamilyName (g.program);
-            if (sf.isNotEmpty()) s.where << ", " << sf;
             s.choice.from = SoundChoice::From::gm;
+            s.choice.group.add (g.isKit() ? String ("Drum kits") : gmFamilyName (g.program));
+            s.where = shownGroups (s.choice)[0];
+            if (sf.isNotEmpty()) s.where << ", " << sf;
             s.choice.name = g.name;
             s.choice.program = g.program;
             s.also = "general midi gm built in";
@@ -149,7 +153,7 @@ static FoundSound preset (const PluginDescription& d, const SoundChoice& c, cons
     s.desc = d;
     s.choice = c;
     s.kind = kind;
-    auto where = c.group.joinIntoString ("  >  ");
+    auto where = shownGroups (c).joinIntoString ("  >  ");
     if (c.detail.isNotEmpty()) where = where.isEmpty() ? c.detail : where + ", " + c.detail;
     s.where = where;
     if (s.kind.isEmpty()) s.kind = kindFor (c.name, c.group, d.category);
@@ -210,10 +214,10 @@ std::vector<FoundSound> presetFiles (const std::vector<PluginDescription>& plugi
         // The cartridge or bank is the last group already: the line says only which voice of it.
         for (const auto& v : dexedVoicesFor (d))
             if (! isBlankPresetName (v.name))
-                out.push_back (preset (d, { SoundChoice::From::dexed, oneSpaced (v.name), "voice " + String (v.index + 1), v.file, v.index, v.group }));
+                out.push_back (preset (d, { SoundChoice::From::dexed, oneSpaced (v.name), tr ("voice {index}", { { "index", String (v.index + 1) } }), v.file, v.index, v.group }));
         for (const auto& v : dw8000PatchesFor (d))
             if (! isBlankPresetName (v.name))
-                out.push_back (preset (d, { SoundChoice::From::dw8000, v.name, "program " + String (v.index / 8 + 1) + String (v.index % 8 + 1),
+                out.push_back (preset (d, { SoundChoice::From::dw8000, v.name, tr ("program {index}", { { "index", String (v.index / 8 + 1) + String (v.index % 8 + 1) } }),
                                             v.file, v.index, v.group }));
     }
     return out;
@@ -246,7 +250,7 @@ std::vector<FoundSound> programSounds (const PluginDescription& d, const StringA
         StringArray group { "Built-in programs" };
         tidyProgramName (name, group);
         if (name.isEmpty()) name = names[i];
-        out.push_back (preset (d, { SoundChoice::From::program, name, "program " + String (i + 1), {}, i, group }));
+        out.push_back (preset (d, { SoundChoice::From::program, name, tr ("program {index}", { { "index", String (i + 1) } }), {}, i, group }));
     }
     return out;
 }
@@ -485,8 +489,9 @@ bool SoundReader::read (const Array<PluginDescription>& known)
                 after = st->queue.size();
             }
             while (st->held.load() && ! st->stop.load()) Thread::sleep (250);
-            const auto what = "Reading " + item.desc.name + "'s own sounds" + (item.windows ? String (" (a Windows plugin: slower)") : String())
-                            + (after > 0 ? ", " + String ((int) after) + " more after it" : String());
+            auto what = item.windows ? tr ("Reading {name}'s own sounds (a Windows plugin: slower)", { { "name", item.desc.name } })
+                                     : tr ("Reading {name}'s own sounds", { { "name", item.desc.name } });
+            if (after > 0) what = tr ("{reading}, {n} more after it", { { "reading", what }, { "n", String ((int) after) } });
             onReader (w, [what] (SoundReader& r) { if (r.looking) r.looking (what); });
 
             StringArray names;

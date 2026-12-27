@@ -6,6 +6,12 @@
 
 namespace perf
 {
+    /** How wide a button is: as designed, or as wide as its words need in another language. */
+    inline int roomFor (juce::TextButton& b, int designed, int height)
+    {
+        return juce::jmax (designed, b.getBestWidthForHeight (height) - height + 14);
+    }
+
     /** Shares a row of buttons out again when a word in it has no room.
 
         The widths a row is laid out with suit the English. In another language a

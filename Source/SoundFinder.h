@@ -4,6 +4,8 @@
 #include "SoundFiles.h"
 #include "SfzSynth.h"
 #include "Theme.h"
+#include "FitRow.h"
+#include "I18n.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <functional>
 #include <map>
@@ -35,27 +37,27 @@ public:
     SoundFinder()
     {
         addAndMakeVisible (search);
-        search.setTextToShowWhenEmpty ("Type a sound, a plugin or a kind: \"warm pad\", \"dx7 bass\", \"surge keys\"", theme::textDim);
+        search.setTextToShowWhenEmpty (tr ("Type a sound, a plugin or a kind: \"warm pad\", \"dx7 bass\", \"surge keys\""), theme::textDim);
         search.onTextChange = [this] { filter(); };   // a new search starts at its best
         search.addKeyListener (this);
 
         addAndMakeVisible (kindBox);
-        kindBox.addItem ("Every kind", 1);
-        const auto kinds = SfzSynth::categories();
+        kindBox.addItem (tr ("Every kind"), 1);
+        const auto kinds = trAll (SfzSynth::categories());
         for (int i = 0; i < kinds.size(); ++i) kindBox.addItem (kinds[i], i + 2);
         kindBox.setSelectedId (1, juce::dontSendNotification);
         kindBox.onChange = [this] { filter(); };
 
         // One plugin's sounds (or the ready sounds, or the sampled instruments), filled in as they are found.
         addAndMakeVisible (pluginBox);
-        pluginBox.setTooltip ("Only the sounds one plugin plays, or only the ready sounds or the sampled instruments");
+        pluginBox.setTooltip (tr ("Only the sounds one plugin plays, or only the ready sounds or the sampled instruments"));
         pluginBox.onChange = [this] { filter(); };
         fillPlugins();
 
         addAndMakeVisible (favBtn);
         favBtn.setClickingTogglesState (true);
         favBtn.setColour (juce::TextButton::buttonOnColourId, theme::amber.withAlpha (0.35f));
-        favBtn.setTooltip ("Only your favorite ready sounds. Click the star at the end of a ready sound's line (or press Ctrl+D) to make it one");
+        favBtn.setTooltip (tr ("Only your favorite ready sounds. Click the star at the end of a ready sound's line (or press Ctrl+D) to make it one"));
         favBtn.onClick = [this] { filter(); };
 
         addAndMakeVisible (list);
@@ -66,8 +68,8 @@ public:
         list.setColour (juce::ListBox::backgroundColourId, theme::bgDark);
 
         addAndMakeVisible (addBtn);
-        addBtn.setTooltip ("Puts the sound chosen into the sound you are editing: a ready sound as Ready sound does, "
-                           "anything else as a new instrument playing it (remove the ones you do not want)");
+        addBtn.setTooltip (tr ("Puts the sound chosen into the sound you are editing: a ready sound as Ready sound does, "
+                           "anything else as a new instrument playing it (remove the ones you do not want)"));
         addBtn.onClick = [this] { addChosen(); };
 
         addAndMakeVisible (hint);
@@ -114,7 +116,7 @@ public:
     {
         auto r = getLocalBounds().reduced (10);
         auto top = r.removeFromTop (28);
-        favBtn.setBounds (top.removeFromRight (94));
+        favBtn.setBounds (top.removeFromRight (roomFor (favBtn, 94, 28)));
         top.removeFromRight (6);
         kindBox.setBounds (top.removeFromRight (170));
         top.removeFromRight (6);
@@ -123,7 +125,7 @@ public:
         search.setBounds (top);
         r.removeFromTop (6);
         auto bottom = r.removeFromBottom (30);
-        addBtn.setBounds (bottom.removeFromRight (200));
+        addBtn.setBounds (bottom.removeFromRight (roomFor (addBtn, 200, 30)));
         r.removeFromBottom (4);
         hint.setBounds (r.removeFromBottom (50));        // two lines of what was found, one of what is not listed
         list.setBounds (r);
@@ -210,7 +212,7 @@ private:
         g.drawText (SoundFiles::withEngine (s.name, s.engine), 10, 2, w - 20, 17, juce::Justification::centredLeft);
         // What plays it, in amber for the finished ones.
         g.setFont (juce::FontOptions (12.0f));
-        const auto who = s.plugin + "  -  " + s.kind;
+        const auto who = shownPlayer (s.plugin) + "  -  " + tr (s.kind);
         const int whoW = juce::jmin (w / 2, juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), who) + 16);
         g.setColour (s.type == FoundSound::Type::ready ? theme::amber : theme::textDim.brighter (0.3f));
         g.drawText (who, 10, 19, whoW, 14, juce::Justification::centredLeft);
@@ -252,11 +254,11 @@ private:
         plugins = order;
         pluginCounts = counts;
         pluginBox.clear (juce::dontSendNotification);
-        pluginBox.addItem ("Every plugin", 1);
+        pluginBox.addItem (tr ("Every plugin"), 1);
         for (int i = 0; i < plugins.size(); ++i)
         {
             const auto& p = plugins[i];
-            const auto label = p == "Ready sound" ? juce::String ("Ready sounds") : p == "Sampled instrument" ? juce::String ("Sampled instruments") : p;
+            const auto label = p == "Ready sound" ? tr ("Ready sounds") : p == "Sampled instrument" ? tr ("Sampled instruments") : shownPlayer (p);
             pluginBox.addItem (label + "  (" + juce::String (counts[p]) + ")", i + 2);
             if (i == firsts - 1) pluginBox.addSeparator();             // the plugins after the ready sounds and sampled instruments
         }
@@ -276,7 +278,7 @@ private:
     void filter (int keep = -1)
     {
         const int id = kindBox.getSelectedId();
-        const auto kind = id > 1 ? kindBox.getItemText (id - 1) : juce::String();
+        const auto kind = id > 1 ? SfzSynth::categories()[id - 2] : juce::String();      // the box shows it in the language in use
         shown = SoundIndex::search (sounds, search.getText(), kind, pluginOf (pluginBox.getSelectedId()));
         const bool favorites = favBtn.getToggleState();
         if (favorites) shown.erase (std::remove_if (shown.begin(), shown.end(), [this] (int i) { return ! sounds[(size_t) i].favorite; }), shown.end());
@@ -292,15 +294,16 @@ private:
         for (const auto& s : sounds) presets += s.type == FoundSound::Type::preset ? 1 : 0;
         if (favorites && std::none_of (sounds.begin(), sounds.end(), [] (const FoundSound& s) { return s.favorite; }))
         {
-            hint.setText ("No favorites yet. Click the star at the end of a ready sound's line (or press Ctrl+D) to make it one; "
-                          "click Favorites again to see every sound.", juce::dontSendNotification);
+            hint.setText (tr ("No favorites yet. Click the star at the end of a ready sound's line (or press Ctrl+D) to make it one; "
+                          "click Favorites again to see every sound."), juce::dontSendNotification);
             return;
         }
-        juce::String text = juce::String ((int) shown.size()) + " of " + juce::String ((int) sounds.size()) + " sounds";
-        if (pending > 0) text << ", still looking" << (lookingAt.isNotEmpty() ? ": " + lookingAt : juce::String ("...")) << ".";
-        else text << " (" << presets << " of them plugins' sounds).";
-        text << " Return or a double click puts the one chosen into this sound.\n"
-                "Not every sound is listed: some plugins (Kontakt, Serum 2) show theirs only in their own window.";
+        const juce::String listed (shown.size()), total (sounds.size());
+        juce::String text = pending <= 0           ? tr ("{listed} of {total} sounds ({presets} of them plugins' sounds).", { { "listed", listed }, { "total", total }, { "presets", juce::String (presets) } })
+                          : lookingAt.isNotEmpty() ? tr ("{listed} of {total} sounds, still looking: {what}.", { { "listed", listed }, { "total", total }, { "what", lookingAt } })
+                                                   : tr ("{listed} of {total} sounds, still looking...", { { "listed", listed }, { "total", total } });
+        text << " " << tr ("Return or a double click puts the one chosen into this sound.") << "\n"
+             << tr ("Not every sound is listed: some plugins (Kontakt, Serum 2) show theirs only in their own window.");
         hint.setText (text, juce::dontSendNotification);
     }
 
@@ -314,8 +317,8 @@ private:
     std::map<juce::String, int> pluginCounts;
     juce::ListBox list;
     juce::Label hint;
-    juce::TextButton favBtn { "Favorites" };
-    juce::TextButton addBtn { "Add to this sound" };
+    juce::TextButton favBtn { tr ("Favorites") };
+    juce::TextButton addBtn { tr ("Add to this sound") };
 };
 
 } // namespace perf

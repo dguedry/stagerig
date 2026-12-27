@@ -20,12 +20,6 @@ namespace perf
 using namespace juce;
 using namespace theme;
 
-/** How wide a button is: as designed, or as wide as its words need in another language. */
-static int roomFor (TextButton& b, int designed, int height)
-{
-    return jmax (designed, b.getBestWidthForHeight (height) - height + 14);
-}
-
 /** A day as the language in use writes it; the month's name is English, so elsewhere it is a number. */
 static String dateFormat()
 {

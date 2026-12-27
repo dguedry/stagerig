@@ -34,6 +34,13 @@ struct FoundSound
     juce::String words;                    // everything searched, in lower case
 };
 
+/** What plays a sound, as it is shown: StageRig's own ("Ready sound") in the language in use, a plugin by its name. */
+inline juce::String shownPlayer (const juce::String& plugin)
+{
+    static const auto own = trNames ("Ready sound", "Sampled instrument", "General MIDI player");
+    return own.contains (plugin) ? tr (plugin) : plugin;
+}
+
 namespace SoundIndex
 {
     /** The kind of sound a name says, else the first hint that says one (its

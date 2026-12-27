@@ -3,6 +3,8 @@
 #include "SoundBrowser.h"
 #include "PluginIcons.h"
 #include "Theme.h"
+#include "FitRow.h"
+#include "I18n.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <algorithm>
@@ -77,22 +79,22 @@ public:
         for (const auto& d : types) stars.push_back (starredKeys.contains (pluginFavoriteKey (d)));
 
         addAndMakeVisible (search);
-        search.setTextToShowWhenEmpty (instruments ? "Type an instrument or its maker: \"surge\", \"dexed\", \"u-he\""
-                                                   : "Type an effect, its maker or its kind: \"reverb\", \"calf comp\", \"valhalla\"", theme::textDim);
+        search.setTextToShowWhenEmpty (instruments ? tr ("Type an instrument or its maker: \"surge\", \"dexed\", \"u-he\"")
+                                                   : tr ("Type an effect, its maker or its kind: \"reverb\", \"calf comp\", \"valhalla\""), theme::textDim);
         search.onTextChange = [this] { filter(); };
         search.addKeyListener (this);
 
         addAndMakeVisible (favBtn);
         favBtn.setClickingTogglesState (true);
         favBtn.setColour (juce::TextButton::buttonOnColourId, theme::amber.withAlpha (0.35f));
-        favBtn.setTooltip ("Only your favorite plugins. Click the star at the end of a line (or press Ctrl+D) to make it one: favorites head the Add menus");
+        favBtn.setTooltip (tr ("Only your favorite plugins. Click the star at the end of a line (or press Ctrl+D) to make it one: favorites head the Add menus"));
         favBtn.onClick = [this] { filter(); };
 
         addAndMakeVisible (bestBtn);
         bestBtn.setClickingTogglesState (true);
         bestBtn.setColour (juce::TextButton::buttonOnColourId, theme::amber.withAlpha (0.35f));
-        bestBtn.setTooltip ("The best rated first, by what players gave them in StageRig and VST Environment: "
-                            "a plugin rated by many counts for more than one rated once. Again: by name");
+        bestBtn.setTooltip (tr ("The best rated first, by what players gave them in StageRig and VST Environment: "
+                            "a plugin rated by many counts for more than one rated once. Again: by name"));
         bestBtn.onClick = [this] { if (sortChanged) sortChanged (bestBtn.getToggleState()); filter(); };
 
         addAndMakeVisible (list);
@@ -103,11 +105,11 @@ public:
         list.setColour (juce::ListBox::backgroundColourId, theme::bgDark);
 
         addAndMakeVisible (rateBtn);
-        rateBtn.setTooltip ("Rate the plugin chosen, 1 to 5, for other players (a right click on a line does too)");
+        rateBtn.setTooltip (tr ("Rate the plugin chosen, 1 to 5, for other players (a right click on a line does too)"));
         rateBtn.onClick = [this] { rateChosen (&rateBtn); };
 
         addAndMakeVisible (addBtn);
-        addBtn.setButtonText (instruments ? "Add to this sound" : "Add this effect");
+        addBtn.setButtonText (instruments ? tr ("Add to this sound") : tr ("Add this effect"));
         addBtn.onClick = [this] { addChosen(); };
 
         addAndMakeVisible (hint);
@@ -127,18 +129,18 @@ public:
     {
         auto r = getLocalBounds().reduced (10);
         auto top = r.removeFromTop (28);
-        favBtn.setBounds (top.removeFromRight (94));
+        favBtn.setBounds (top.removeFromRight (roomFor (favBtn, 94, 28)));
         top.removeFromRight (6);
-        bestBtn.setBounds (top.removeFromRight (100));
+        bestBtn.setBounds (top.removeFromRight (roomFor (bestBtn, 100, 28)));
         top.removeFromRight (6);
         search.setBounds (top);
         r.removeFromTop (6);
         auto bottom = r.removeFromBottom (30);
-        addBtn.setBounds (bottom.removeFromRight (200));
+        addBtn.setBounds (bottom.removeFromRight (roomFor (addBtn, 200, 30)));
         bottom.removeFromRight (6);
-        rateBtn.setBounds (bottom.removeFromRight (90));
+        rateBtn.setBounds (bottom.removeFromRight (roomFor (rateBtn, 90, 30)));
         r.removeFromBottom (4);
-        hint.setBounds (r.removeFromBottom (34));
+        hint.setBounds (r.removeFromBottom (i18n::current() == "en" ? 34 : 50));     // a line more where words are longer
         list.setBounds (r);
     }
 
@@ -244,7 +246,7 @@ private:
         second.add (d.pluginFormatName);
         if (d.category.isNotEmpty()) second.add (d.category.replace ("|", ", "));
         if (ratingText)
-            if (const auto r = ratingText (d); r.isNotEmpty()) second.add ("rated " + r);
+            if (const auto r = ratingText (d); r.isNotEmpty()) second.add (tr ("rated {rating}", { { "rating", r } }));
         g.drawText (second.joinIntoString ("  -  "), x, 19, w - x - 10, 14, juce::Justification::centredLeft);
     }
 
@@ -285,12 +287,12 @@ private:
         list.repaint();
         if (favorites && std::none_of (stars.begin(), stars.end(), [] (bool s) { return s; }))
         {
-            hint.setText ("No favorites yet. Click the star at the end of a line (or press Ctrl+D) to make it one; click Favorites again to see every plugin.",
+            hint.setText (tr ("No favorites yet. Click the star at the end of a line (or press Ctrl+D) to make it one; click Favorites again to see every plugin."),
                           juce::dontSendNotification);
             return;
         }
-        hint.setText (juce::String ((int) shown.size()) + " of " + juce::String (types.size()) + " plugins. Return or a double click adds the one chosen.\n"
-                      "A star makes a plugin a favorite: favorites come first in the Add menus. Rate... (or a right click) rates one for other players.", juce::dontSendNotification);
+        hint.setText (tr ("{listed} of {total} plugins. Return or a double click adds the one chosen.", { { "listed", juce::String (shown.size()) }, { "total", juce::String (types.size()) } }) + "\n"
+                      + tr ("A star makes a plugin a favorite: favorites come first in the Add menus. Rate... (or a right click) rates one for other players."), juce::dontSendNotification);
     }
 
     juce::Array<juce::PluginDescription> types;
@@ -300,10 +302,10 @@ private:
     juce::TextEditor search;
     juce::ListBox list;
     juce::Label hint;
-    juce::TextButton favBtn { "Favorites" };
-    juce::TextButton bestBtn { "Best rated" };
-    juce::TextButton addBtn { "Add" };
-    juce::TextButton rateBtn { "Rate..." };
+    juce::TextButton favBtn { tr ("Favorites") };
+    juce::TextButton bestBtn { tr ("Best rated") };
+    juce::TextButton addBtn { tr ("Add") };
+    juce::TextButton rateBtn { tr ("Rate...") };
 };
 
 } // namespace perf

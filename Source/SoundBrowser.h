@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Theme.h"
+#include "FitRow.h"
+#include "I18n.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <algorithm>
 #include <functional>
@@ -40,6 +42,20 @@ inline juce::String favoriteKey (const SoundChoice& c)
     return juce::String ((int) c.from) + "|" + c.file.getFullPathName() + "|" + juce::String (c.program)
          + "|" + c.key + "|" + c.name;
 }
+/** Where a sound sits, as it is shown: the groups StageRig names itself in the language in use, a maker's own as they are. */
+inline juce::StringArray shownGroups (const SoundChoice& c)
+{
+    static const auto own = trNames ("Kept by you", "The plugin's own presets", "Built-in programs", "VST3 presets", "The maker's sounds");
+    static const auto gm = trNames ("Drum kits", "Piano", "Chromatic percussion", "Organ", "Guitar", "Bass", "Strings", "Ensemble", "Brass",
+                                    "Reed", "Pipe", "Synth lead", "Synth pad", "Synth effects", "Ethnic", "Percussive", "Sound effects");
+    auto group = c.group;
+    if (group.isEmpty()) return group;
+    // A sampled instrument's outermost group is its kind (SfzSynth::categories()).
+    if (own.contains (group[0]) || c.from == SoundChoice::From::instrument || (c.from == SoundChoice::From::gm && gm.contains (group[0])))
+        group.set (0, tr (group[0]));
+    return group;
+}
+
 /** The star at the end of a sound's line, where a click makes it a favorite: lit, or an outline. */
 constexpr int favoriteStarWidth = 32;
 inline void paintFavoriteStar (juce::Graphics& g, juce::Rectangle<float> area, bool lit)
@@ -108,14 +124,16 @@ public:
                   bool hideBlankPresets = false)
         : sounds (std::move (all)), plugin (pluginName), callbacks (std::move (cb)), hideBlanks (hideBlankPresets)
     {
+        for (auto& s : sounds) s.group = shownGroups (s);      // only shown and browsed by here
+
         SoundChoice before;
         before.from = SoundChoice::From::before;
-        before.name = "The preset before";
-        before.detail = "What " + plugin + " had when this list was opened";
+        before.name = tr ("The preset before");
+        before.detail = tr ("What {plugin} had when this list was opened", { { "plugin", plugin } });
         sounds.insert (sounds.begin(), before);
 
         addAndMakeVisible (search);
-        search.setTextToShowWhenEmpty ("Search every group: name, bank or kind (\"pad warm\")", theme::textDim);
+        search.setTextToShowWhenEmpty (tr ("Search every group: name, bank or kind (\"pad warm\")"), theme::textDim);
         search.onTextChange = [this] { filter(); };
         search.addKeyListener (this);
 
@@ -128,16 +146,16 @@ public:
         list.setColour (juce::ListBox::backgroundColourId, theme::bgDark);
 
         addAndMakeVisible (keepBtn);
-        keepBtn.setTooltip ("Adds the preset " + plugin + " is playing now to this list, to choose in any sound: "
-                            "pick one in the plugin's own window first (a Kontakt instrument, say)");
+        keepBtn.setTooltip (tr ("Adds the preset {plugin} is playing now to this list, to choose in any sound: "
+                                "pick one in the plugin's own window first (a Kontakt instrument, say)", { { "plugin", plugin } }));
         keepBtn.onClick = [this] { askToKeep(); };
 
         // Only where there are blank presets to hide.
         addChildComponent (hideBtn);
         hideBtn.setVisible (std::any_of (sounds.begin(), sounds.end(), hiddenAsBlank));
         hideBtn.setToggleState (hideBlanks, juce::dontSendNotification);
-        hideBtn.setTooltip ("Leaves out presets named INIT (a DX7's INIT VOICE): the blank sound a synth starts from. "
-                            "For every plugin; ones you kept stay");
+        hideBtn.setTooltip (tr ("Leaves out presets named INIT (a DX7's INIT VOICE): the blank sound a synth starts from. "
+                            "For every plugin; ones you kept stay"));
         hideBtn.onClick = [this]
         {
             hideBlanks = hideBtn.getToggleState();
@@ -149,8 +167,8 @@ public:
         addAndMakeVisible (favBtn);
         favBtn.setClickingTogglesState (true);
         favBtn.setColour (juce::TextButton::buttonOnColourId, theme::amber.withAlpha (0.35f));
-        favBtn.setTooltip ("Shows only your favorite presets, from every group at once. "
-                           "Click the star at the end of a line (or Ctrl+D) to make one a favorite");
+        favBtn.setTooltip (tr ("Shows only your favorite presets, from every group at once. "
+                           "Click the star at the end of a line (or Ctrl+D) to make one a favorite"));
         favBtn.onClick = [this]
         {
             chosen = -1;
@@ -179,15 +197,15 @@ public:
     {
         auto r = getLocalBounds().reduced (10);
         auto top = r.removeFromTop (28);
-        favBtn.setBounds (top.removeFromRight (110));
+        favBtn.setBounds (top.removeFromRight (roomFor (favBtn, 110, 28)));
         top.removeFromRight (6);
         search.setBounds (top);
         r.removeFromTop (6);
         auto bottom = r.removeFromBottom (30);
-        keepBtn.setBounds (bottom.removeFromRight (230));
-        hideBtn.setBounds (bottom.removeFromLeft (160));
+        keepBtn.setBounds (bottom.removeFromRight (roomFor (keepBtn, 230, 30)));
+        hideBtn.setBounds (bottom.removeFromLeft (i18n::current() == "en" ? 160 : bottom.getWidth() - 6));
         r.removeFromBottom (4);
-        hint.setBounds (r.removeFromBottom (34));
+        hint.setBounds (r.removeFromBottom (i18n::current() == "en" ? 34 : 50));     // a line more where words are longer
         list.setBounds (r);
     }
 
@@ -401,18 +419,19 @@ private:
 
     void askToKeep()
     {
-        auto* w = new juce::AlertWindow ("Keep this preset",
-                                         "A name for the preset " + plugin + " is playing now. It is added to this list, "
-                                         "to choose in any sound with " + plugin + ".", juce::MessageBoxIconType::NoIcon, this);
-        w->addTextEditor ("name", playing, "Name");
-        w->addButton ("Keep", 1, juce::KeyPress (juce::KeyPress::returnKey));
-        w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        auto* w = new juce::AlertWindow (tr ("Keep this preset"),
+                                         tr ("A name for the preset {plugin} is playing now. It is added to this list, "
+                                             "to choose in any sound with {plugin}.", { { "plugin", plugin } }), juce::MessageBoxIconType::NoIcon, this);
+        w->addTextEditor ("name", playing, tr ("Name"));
+        w->addButton (tr ("Keep"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+        w->addButton (tr ("Cancel"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
         w->enterModalState (true, juce::ModalCallbackFunction::create ([sp = juce::Component::SafePointer<SoundBrowser> (this), w] (int r)
         {
             const auto name = w->getTextEditorContents ("name").trim();
             if (sp == nullptr || r != 1 || name.isEmpty() || ! sp->callbacks.keep) return;
             if (auto added = sp->callbacks.keep (name))
             {
+                added->group = shownGroups (*added);
                 auto& all = sp->sounds;
                 // A sound kept under a name already there replaces it.
                 all.erase (std::remove_if (all.begin(), all.end(), [&] (const SoundChoice& c)
@@ -435,8 +454,8 @@ private:
         if (index <= 0) return;
         const auto& s = sounds[(size_t) index];
         juce::PopupMenu m;
-        m.addItem (2, s.favorite ? "Remove from favorites" : "Add to favorites");
-        if (s.from == SoundChoice::From::kept) m.addItem (1, "Remove \"" + s.name + "\" from the list");
+        m.addItem (2, s.favorite ? tr ("Remove from favorites") : tr ("Add to favorites"));
+        if (s.from == SoundChoice::From::kept) m.addItem (1, tr ("Remove \"{name}\" from the list", { { "name", s.name } }));
         m.showMenuAsync (juce::PopupMenu::Options(), [sp = juce::Component::SafePointer<SoundBrowser> (this), index, row] (int r)
         {
             if (sp == nullptr) return;
@@ -530,7 +549,7 @@ private:
             {
                 auto above = at; above.remove (above.size() - 1);
                 while (above.size() > floor.size() && passesThrough (above)) above.remove (above.size() - 1);
-                rows.push_back ({ -1, true, above.size() > floor.size() ? above[above.size() - 1] : juce::String ("All presets"), 0, at.joinIntoString ("  >  ") });
+                rows.push_back ({ -1, true, above.size() > floor.size() ? above[above.size() - 1] : tr ("All presets"), 0, at.joinIntoString ("  >  ") });
             }
             for (const auto& name : groupsUnder (at))
             {
@@ -547,14 +566,15 @@ private:
         list.updateContent();
         list.deselectAllRows();
         list.repaint();
-        const juce::String how = " Click a preset, or use Up and Down, to hear it while you play (Right goes into a group, Left back out):"
-                                 " the sound keeps the last one chosen.";
-        hint.setText (total == 0 ? "No presets for " + plugin + " were found to list. Choose one in its own window, then Keep it here."
-                      : favorites && starredCount == 0 ? "No favorites yet. Click the star at the end of a preset's line (or press Ctrl+D) "
-                                                         "to make it one; click Favorites again to see every preset."
-                      : favorites ? juce::String (listed) + " of " + juce::String (starredCount) + " favorites, from every group." + how
-                      : searching || ! grouped ? juce::String (listed) + " of " + juce::String (total) + " presets." + how
-                      : juce::String (total) + " presets, in groups: click a group to go into it, or type to search them all." + how,
+        const auto how = " " + tr ("Click a preset, or use Up and Down, to hear it while you play (Right goes into a group, Left back out):"
+                                   " the sound keeps the last one chosen.");
+        const juce::String some (listed), all (total);
+        hint.setText (total == 0 ? tr ("No presets for {plugin} were found to list. Choose one in its own window, then Keep it here.", { { "plugin", plugin } })
+                      : favorites && starredCount == 0 ? tr ("No favorites yet. Click the star at the end of a preset's line (or press Ctrl+D) "
+                                                             "to make it one; click Favorites again to see every preset.")
+                      : favorites ? tr ("{listed} of {total} favorites, from every group.", { { "listed", some }, { "total", juce::String (starredCount) } }) + how
+                      : searching || ! grouped ? tr ("{listed} of {total} presets.", { { "listed", some }, { "total", all } }) + how
+                      : tr ("{total} presets, in groups: click a group to go into it, or type to search them all.", { { "total", all } }) + how,
                       juce::dontSendNotification);
     }
 
@@ -580,9 +600,9 @@ private:
     juce::TextEditor search;
     juce::ListBox list;
     juce::Label hint;
-    juce::TextButton keepBtn { "Keep the preset playing now..." };
-    juce::ToggleButton hideBtn { "Hide INIT presets" };
-    juce::TextButton favBtn { "Favorites" };
+    juce::TextButton keepBtn { tr ("Keep the preset playing now...") };
+    juce::ToggleButton hideBtn { tr ("Hide INIT presets") };
+    juce::TextButton favBtn { tr ("Favorites") };
     bool hideBlanks = false;
 };
 

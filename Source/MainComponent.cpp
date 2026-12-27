@@ -5681,7 +5681,7 @@ std::vector<SoundChoice> MainComponent::soundChoicesFor (int input, int program,
     {
         // The General MIDI player: its 128 instruments by family, the kits when it plays channel 10.
         const auto& def = slots[(size_t) slot];
-        all.push_back ({ SoundChoice::From::gm, "As the notes say", "Program changes choose, as a MIDI file's do", {}, -1, {} });
+        all.push_back ({ SoundChoice::From::gm, "As the notes say", tr ("Program changes choose, as a MIDI file's do"), {}, -1, {} });
         bool pitched = false;
         for (int c = 1; c <= 16; ++c) pitched = pitched || (c != 10 && def.hears (c));
         const File font = def.gmSoundfont.isNotEmpty() && File::isAbsolutePath (def.gmSoundfont) && File (def.gmSoundfont).existsAsFile() ? File (def.gmSoundfont) : File();
@@ -5733,7 +5733,7 @@ std::vector<SoundChoice> MainComponent::soundChoicesFor (int input, int program,
     const auto programs = plugin->getProgramNames();
     for (int i = 0; i < programs.size(); ++i)
         if (programs[i].isNotEmpty())
-            all.push_back ({ SoundChoice::From::program, programs[i], "Preset " + String (i + 1), {}, i, { "The plugin's own presets" } });
+            all.push_back ({ SoundChoice::From::program, programs[i], tr ("Preset {index}", { { "index", String (i + 1) } }), {}, i, { "The plugin's own presets" } });
     for (const auto& f : vst3PresetFilesFor (desc))
     {
         const auto bank = f.getParentDirectory().getFileName();
@@ -7785,7 +7785,7 @@ bool MainComponent::startRemote()
             if (slot < 0 || slot >= (int) slots.size() || ! (slots[(size_t) slot].isPlugin() || slots[(size_t) slot].isGm())) return var (o.get());
             const auto& sd = slots[(size_t) slot];
             const auto gmNow = gmSlotSoundName (sd);
-            o->setProperty ("plugin", sd.isGm() ? String ("General MIDI player") : sd.plugin.name);
+            o->setProperty ("plugin", sd.isGm() ? tr ("General MIDI player") : sd.plugin.name);
             // What it plays now: a sampler with no kept sound chosen is playing its instrument.
             o->setProperty ("current", sd.isGm() ? gmNow.substring (0, 1).toUpperCase() + gmNow.substring (1)
                                                  : sd.soundName.isNotEmpty() ? sd.soundName : sd.plugin.name);
@@ -7802,7 +7802,7 @@ bool MainComponent::startRemote()
                 if (favorites.contains (favoriteKey (c))) e->setProperty ("favorite", true);
                 e->setProperty ("detail", c.detail);
                 Array<var> group;
-                for (const auto& g : c.group) group.add (g);
+                for (const auto& g : shownGroups (c)) group.add (g);
                 e->setProperty ("group", group);
                 list.add (var (e.get()));
             }

@@ -133,7 +133,7 @@ void addGmInstrumentsToMenu (PopupMenu& menu, int idBase, int selected, const Fi
             for (int v : gmVariations (p, sf))       // a GS soundfont's variations, under the instrument they vary
                 fam.addItem (idBase + v, "      " + gmInstrumentName (v, sf), true, v == selected);
         }
-        menu.addSubMenu (familyNames[f], fam, true, nullptr, selectedProgram >= f * 8 && selectedProgram < f * 8 + 8);
+        menu.addSubMenu (tr (familyNames[f]), fam, true, nullptr, selectedProgram >= f * 8 && selectedProgram < f * 8 + 8);
     }
 }
 
