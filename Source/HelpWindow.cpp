@@ -239,10 +239,13 @@ private:
         {
             if (src[i] == '*' && i + 1 < src.length() && src[i + 1] == '*')
             {
-                const auto end = src.indexOf (i + 2, "**");
+                auto end = src.indexOf (i + 2, "**");
                 if (end > 0)
                 {
-                    const auto inner = src.substring (i + 2, end);
+                    // Italic words inside bold ones ("***N dropouts***"): bold is enough, without their stars.
+                    auto inner = src.substring (i + 2, end);
+                    if (src[end + 2] == '*' && inner.retainCharacters ("*").length() == 1) inner = src.substring (i + 2, ++end);
+                    if (inner.retainCharacters ("*").length() == 2) inner = inner.removeCharacters ("*");
                     b.bold.add (Range<int>::withStartAndLength (out.length(), inner.length()));
                     out << inner;
                     i = end + 2;
@@ -326,10 +329,10 @@ public:
             if (at >= 0 && ! isChosen (at)) { anchor = last = at; repaint(); }
 
             PopupMenu m;
-            m.addItem (1, "Copy", anchor >= 0);
-            m.addItem (2, "Copy this whole section", at >= 0);
+            m.addItem (1, tr ("Copy"), anchor >= 0);
+            m.addItem (2, tr ("Copy this whole section"), at >= 0);
             m.addSeparator();
-            m.addItem (3, "Select everything");
+            m.addItem (3, tr ("Select everything"));
             m.showMenuAsync (PopupMenu::Options().withMousePosition(),
                              [safe = Component::SafePointer<ManualView> (this), at] (int choice)
             {
@@ -441,7 +444,7 @@ public:
         {
             g.setColour (textDim);
             g.setFont (FontOptions (15.0f));
-            g.drawFittedText ("Nothing in the manual matches \"" + filter + "\".",
+            g.drawFittedText (tr ("Nothing in the manual matches \"{words}\".", { { "words", filter } }),
                               getLocalBounds().withTrimmedTop (40), Justification::centredTop, 2);
         }
     }
@@ -541,7 +544,7 @@ private:
         if (b.header) font = Font (FontOptions (12.5f, Font::bold));
 
         AttributedString as;
-        appendStyled (as, b.header ? b.cells[c].toUpperCase() : b.cells[c],
+        appendStyled (as, b.header ? i18n::upper (b.cells[c]) : b.cells[c],
                       c < b.cellBold.size() ? b.cellBold[c] : none,
                       c < b.cellMono.size() ? b.cellMono[c] : none,
                       c < b.cellItalic.size() ? b.cellItalic[c] : none,
@@ -847,7 +850,11 @@ public:
     HelpComponent()
     {
         setComponentID ("helpContent");
-        const auto markdown = String::createStringFromData (BinaryData::MANUAL_md, BinaryData::MANUAL_mdSize);
+        // The manual in the language in use (docs/MANUAL.fr.md, MANUAL.de.md); the English where there is none.
+        int size = 0;
+        const char* data = BinaryData::getNamedResource (("MANUAL_" + i18n::current() + "_md").toRawUTF8(), size);
+        const auto markdown = data != nullptr ? String::fromUTF8 (data, size)
+                                              : String::createStringFromData (BinaryData::MANUAL_md, BinaryData::MANUAL_mdSize);
 
         view = std::make_unique<ManualView> (ManualParser::parse (markdown));
         viewport.setViewedComponent (view.get(), false);

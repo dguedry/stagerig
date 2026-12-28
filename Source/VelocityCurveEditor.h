@@ -33,6 +33,7 @@ private:
     bool fromText();                            // false: the text has a problem, shown
     void showProblem (const juce::String&);     // empty = the typing example
     std::vector<Point> seedFromBar() const;
+    static int helpRoom();
     float barBend() const;                      // the instrument's curve bar, bending what is drawn
     float sentFor (float played) const;         // the points, then the bend: what the synth gets     // the bar's curve as points, to start a drawing from
     juce::Rectangle<float> graphArea() const;
@@ -48,6 +49,6 @@ private:
     juce::Point<float> hover { -1.0f, -1.0f };
     juce::Label title, help, problem;
     juce::TextEditor text;
-    juce::TextButton straight { "Straight line" }, useBar { "Remove the drawn curve" }, done { "Done" };
+    juce::TextButton straight { tr ("Straight line") }, useBar { tr ("Remove the drawn curve") }, done { tr ("Done") };
 };
 }

@@ -252,10 +252,10 @@ is remembered.
 
 **Options ▸ StageRig ▸ Language** is the language of StageRig's windows and
 the tablet: **Automatic** (the computer's own, when StageRig has it),
-**English**, **Français** or **Deutsch**. It takes over the next time
-StageRig starts. The translations are being written now: words not
-translated yet stay in English, and this manual is in English for the time
-being. To help translate, see `Translations/README.md` in StageRig's source.
+**English**, **Français** or **Deutsch**. It takes over
+at once, in this manual too, and what is playing goes on. A chart or notes
+not saved yet are asked about first. To help translate, or to put a wrong
+word right, see `Translations/README.md` in StageRig's source.
 
 **Options ▸ StageRig ▸ Start StageRig when the computer starts** makes the
 computer an instrument you switch on: StageRig opens by itself as soon as
@@ -602,7 +602,7 @@ loads its sounds. Windows plugins come last, since each one starts Wine and
 takes longer. The answers are kept in *Program names.json* beside the
 settings, so Find a sound has them at once; opened while plugins are still
 being read, the line under the list says whose, and their sounds come in as
-each is done. A CLAP plugin's sounds are in its **Sounds...** too. Plugin sounds
+each is done. A CLAP plugin's sounds are in its **Presets...** too. Plugin sounds
 are not set to one loudness as ready sounds are: click **Match** beside the
 instrument's level once it is in, and play for a few seconds.
 
@@ -833,14 +833,14 @@ transpose, curve and channels decide which notes enter at all. Left to right:
 | **X** | Removes the instrument, and asks first. |
 | **LEVEL** | Level of this instrument, applied after its effects, from -60 to +12 dB. Double-click for 0 dB. A MIDI device shows it (with **PAN**, **TO OUTPUT** and its effects) only once its audio comes back on interface inputs (see *MIDI devices*). |
 | **Match** | Beside the level: brings this instrument to the same loudness as your other sounds. Click it and play as you would in a song; after about five seconds of sound it is turned up or down, by up to 30 dB, and the level stays at 0 for you to set by taste. Lit once it is matched: click again to match it again or put it back as it came. A sampled instrument is matched by itself, from its files, a moment after you add it. Sounds saved before this are left as they are. |
-| **PAN** | Stereo position, `centre`, `L 40`, `R 25`. Double-click for centre. |
+| **PAN** | Stereo position, *centre*, `L 40`, `R 25`. Double-click for centre. |
 | **TRANSPOSE** | Shifts this instrument's incoming notes in semitones, up to three octaves either way; `+12 st` is an octave up. (A song's **Transpose** is a different thing: it shifts every keyboard for that number. See *Making a song*.) |
 | **FROM CHANNEL** | Which MIDI channels this instrument takes notes from: *All channels*, normally, or any set of them: the first channel you pick means that one alone, each pick after it adds or removes one, and unticking the last goes back to all. With the input on *All channels*, one sound can give each channel its own instruments -- see *Routing by channel* below. |
 | **TO CHANNEL** | Which channel the instrument itself is on: *Same channel* as the notes came in on, normally. Set one for a hardware synth, or a multitimbral plugin such as Kontakt with a sound per channel. A shared instrument is always on a channel of its own. |
 | **TO OUTPUT** | Shown when the setup has more than one output. Which output the instrument plays on: *The keyboard's*, normally, or one of its own -- the piano on 1-2 and the organ on 3-4 from one keyboard, so the desk balances them. On its own output it goes there straight after its own effects, level and pan: the sound's effects and the keyboard's input effects are not on it, though its sends still reach the send effects. |
 | **KEY RANGE** | Two handles: the lowest and highest key that reach this instrument. The caption spells the range out. |
 | **VELOCITY** | Two handles: the softest and loudest note-on that reach this instrument. |
-| **VELOCITY CURVE** | Reshapes how hard your playing appears to the plugin, from `100 % softer` through `linear` to `+100 % louder`. **Draw...** beside it draws the curve by points (see below); the bar then bends that drawing, for a quick softer or harder, and its middle reads `drawn curve` instead of `linear`. |
+| **VELOCITY CURVE** | Reshapes how hard your playing appears to the plugin, from *100 % softer* through *linear* to *+100 % louder*. **Draw...** beside it draws the curve by points (see below); the bar then bends that drawing, for a quick softer or harder, and its middle reads *drawn curve* instead of *linear*. |
 
 ### A plugin's own presets
 
@@ -877,7 +877,7 @@ A plugin with only a few presets shows them all. One with many shows them a
 group at a time, as its maker groups them: a library (one Kontakt plays
 several), then its banks, and a bank too long to read through by kind
 (*Piano / Keys*, *Bass*). Click a group to go into it; the line at the top
-(`<  All presets`) comes back out. Each group says how many presets it holds,
+(*<  All presets*) comes back out. Each group says how many presets it holds,
 and the list opens in the group of the preset playing now.
 
 Type to search every group at once (`pad warm`, `bass analog`); each preset
@@ -922,7 +922,7 @@ programs (11 to 88) and gives them no names, so its own list is empty in
 `~/.local/share/stagerig/DW-8000 banks` (under `$XDG_DATA_HOME` when that is
 set), in subfolders if you like, and **Presets...** lists every patch under
 **DW-8000 banks** by its bank and number -- *Bank A 11* to *Bank A 88* -- the
-next time you open it; an empty slot is called *INIT*, which **Hide INIT**
+next time you open it; an empty slot is called *INIT*, which **Hide INIT presets**
 leaves out. Picking a patch gives WJ-8000 that whole bank, in place of the 64
 it had, with that patch playing, and the sound keeps it, so it plays the same
 on a computer without the file.
@@ -998,7 +998,7 @@ chosen per sound).
 
 - **Effect on the sound** -- reverb, EQ, an amp: after the instrument.
 - **MIDI effect on the notes** -- an arpeggiator, a chord generator: before it.
-  Eight are built in, under **Built in** at the top of that list, with
+  Several are built in, under **Built in** at the top of that list, with
   nothing to install and nothing to open: **Arpeggiator** plays the notes you
   hold one at a time, in time with the rig's tempo (rate, pattern, octaves,
   note length and latch under **Settings...**); **Chord** makes every note a
@@ -1249,7 +1249,7 @@ piano-and-strings sound, and changing between them loads nothing.
    Shared instrument ▸ Kontakt 8 ▸ Channel 2**. Each channel in that menu
    says which sounds already play it, so the piano on 1 is easy to find again.
 
-The row reads `Kontakt 8  [shared, channel 2]`. Which notes reach it is the
+The row reads *Kontakt 8  [shared, channel 2]*. Which notes reach it is the
 row's own business, as on any instrument: key range, velocity range,
 transpose, curve, from channel, its MIDI chain (an arpeggiator), and on or
 off from a footswitch. **TO CHANNEL** is the channel it plays. What it
@@ -3193,7 +3193,7 @@ the active one.
 Songs that are not in the current set list are listed underneath, under
 **SONGS NOT IN THIS SET LIST**, A to Z. Tap one and it plays -- it lights up
 there, with its key and notes -- while the set keeps its place, so the
-footswitches go on from where they were. It is a song you have captured but not yet ordered
+footswitches go on from where they were. A song you have captured but not yet ordered
 is still one you may want to play. Tapping one loads it without changing the
 set list or where the footswitches step from.
 
@@ -3470,7 +3470,7 @@ for private networks.
 ### When the venue has no usable wifi
 
 Guest networks often stop devices from seeing each other, and plenty of stages
-have no wifi at all. **Create a wifi network** in the Tablet dialog makes this
+have no wifi at all. **Create a wifi network** in the Tablets window makes this
 computer serve its own network instead, so the tablet joins the laptop directly
 and needs nothing from the venue.
 
@@ -3714,7 +3714,7 @@ device and channel, and by group within the input. Tape it to the keyboard and
 you never have to remember that the Rhodes is 001.
 
 If tablet control is running when you print, the sheet also carries the square
-code from the Tablet dialog, so the page on the keyboard doubles as the way onto
+code from the Tablets window, so the page on the keyboard doubles as the way onto
 the tablet.
 
 ![The code as printed](images/qr-example.png)

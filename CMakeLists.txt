@@ -105,7 +105,7 @@ juce_add_binary_data(StageRigAssets
     SOURCES ${_manual_images}
             Resources/stagerig-512.png Resources/stagerig-256.png Resources/stagerig-64.png
             Resources/stagerig-32.png
-            docs/MANUAL.md
+            docs/MANUAL.md docs/MANUAL.fr.md docs/MANUAL.de.md
             Translations/fr.txt Translations/de.txt
             # alphaTab draws Guitar Pro charts: StageRig runs it in QuickJS (Source/TabEngine.cpp, Resources/alphatab/README.md),
             # with driver.js around it, and turns its music signs into outlines from Bravura.

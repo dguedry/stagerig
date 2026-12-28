@@ -8,7 +8,7 @@ using namespace juce;
 VelocityCurveEditor::VelocityCurveEditor (Engine& e, int inputIndex, int prog, int s, std::function<void()> onChanged)
     : engine (e), input (inputIndex), program (prog), slotIndex (s), changed (std::move (onChanged))
 {
-    title.setText ("VELOCITY CURVE", dontSendNotification);
+    title.setText (tr ("VELOCITY CURVE"), dontSendNotification);
     title.setFont (FontOptions (12.0f, Font::bold));
     title.setColour (Label::textColourId, theme::textDim);
     help.setFont (FontOptions (12.5f));
@@ -16,26 +16,29 @@ VelocityCurveEditor::VelocityCurveEditor (Engine& e, int inputIndex, int prog, i
     help.setJustificationType (Justification::topLeft);
     problem.setFont (FontOptions (12.5f));
     text.setFont (FontOptions (14.0f));
-    text.setTextToShowWhenEmpty ("Type played,sent pairs, e.g. 0,0; 60,60; 100,85; 127,100", theme::textDim);
+    text.setTextToShowWhenEmpty (tr ("Type played,sent pairs, e.g. 0,0; 60,60; 100,85; 127,100"), theme::textDim);
     text.onReturnKey = [this] { fromText(); };
     text.onFocusLost = [this] { fromText(); };
     text.onTextChange = [this] { showProblem ({}); };
-    done.setTooltip ("Close this box. Every change is already in use; save the setup as usual to keep it");
+    done.setTooltip (tr ("Close this box. Every change is already in use; save the setup as usual to keep it"));
     done.onClick = [this]
     {
         if (! fromText()) return;              // typed points with a problem: say so, stay open
         if (auto* box = findParentComponentOfClass<CallOutBox>()) box->dismiss();
     };
-    straight.setTooltip ("Two points, 0,0 and 127,127: every velocity as played, to draw from");
+    straight.setTooltip (tr ("Two points, 0,0 and 127,127: every velocity as played, to draw from"));
     straight.onClick = [this] { apply ({ { 0, 0 }, { 127, 127 } }); };
-    useBar.setTooltip ("Take the drawn points away: only the instrument's curve bar shapes the velocity again");
+    useBar.setTooltip (tr ("Take the drawn points away: only the instrument's curve bar shapes the velocity again"));
     useBar.onClick = [this] { apply ({}); };
     for (auto* c : std::initializer_list<Component*> { &title, &help, &problem, &text, &straight, &useBar, &done })
         addAndMakeVisible (c);
     showProblem ({});
     load();
-    setSize (360, 506);
+    setSize (360, 506 + helpRoom() - 34);
 }
+
+/** The help's lines: other languages take one more than English does. */
+int VelocityCurveEditor::helpRoom() { return i18n::current() == "en" ? 34 : 50; }
 
 const SlotDef* VelocityCurveEditor::slot() const
 {
@@ -51,9 +54,9 @@ void VelocityCurveEditor::load()
 {
     if (const auto* s = slot()) points = s->velocityPoints;
     text.setText (SlotDef::velocityPointsText (points), dontSendNotification);
-    help.setText (points.empty() ? "No drawn curve: the line is the curve bar's bend. Press on the graph and drag to draw your own, or type points below."
-                  : barBend() != 0.0f ? "Drag a point; double-click to add one or take one away. The dashed line is yours; the curve bar bends it into the solid one."
-                                      : "Drag a point; double-click to add one or take one away. The curve bar on the row bends it further, softer or harder.",
+    help.setText (points.empty() ? tr ("No drawn curve: the line is the curve bar's bend. Press on the graph and drag to draw your own, or type points below.")
+                  : barBend() != 0.0f ? tr ("Drag a point; double-click to add one or take one away. The dashed line is yours; the curve bar bends it into the solid one.")
+                                      : tr ("Drag a point; double-click to add one or take one away. The curve bar on the row bends it further, softer or harder."),
                   dontSendNotification);
     useBar.setEnabled (! points.empty());
     repaint();
@@ -113,7 +116,7 @@ void VelocityCurveEditor::showProblem (const String& why)
 {
     // Under the box: what was wrong with the typed points, or else how they are typed.
     problem.setColour (Label::textColourId, why.isEmpty() ? theme::textDim : Colours::orangered);
-    problem.setText (why.isEmpty() ? String ("Typed: played,sent pairs, e.g. 0,0; 60,60; 100,85; 127,100") : why, dontSendNotification);
+    problem.setText (why.isEmpty() ? tr ("Typed: played,sent pairs, e.g. 0,0; 60,60; 100,85; 127,100") : why, dontSendNotification);
 }
 
 std::vector<SlotDef::VelocityPoint> VelocityCurveEditor::seedFromBar() const
@@ -210,9 +213,9 @@ void VelocityCurveEditor::paint (Graphics& g)
     g.setFont (FontOptions (11.0f));
     const auto under = r.withTrimmedTop (r.getHeight() + 2).withHeight (14);
     g.drawText ("0", under, Justification::centredLeft);
-    g.drawText (String::fromUTF8 ("played \xe2\x86\x92"), under, Justification::centred);
+    g.drawText (tr ("played") + String::fromUTF8 (" \xe2\x86\x92"), under, Justification::centred);
     g.drawText ("127", under, Justification::centredRight);
-    g.drawText (String::fromUTF8 ("sent \xe2\x86\x91 127"), r.withY (r.getY() - 16.0f).withHeight (14), Justification::centredRight);
+    g.drawText (tr ("sent") + String::fromUTF8 (" \xe2\x86\x91 127"), r.withY (r.getY() - 16.0f).withHeight (14), Justification::centredRight);
     if (graphArea().contains (hover))
     {
         // Where the pointer is: what that played velocity is sent as.
@@ -222,7 +225,7 @@ void VelocityCurveEditor::paint (Graphics& g)
                                        : (curve == 0.0f ? SlotDef::velocityThrough (points, in) : Engine::curveVelocity (SlotDef::velocityThrough (points, in), curve));
         g.setColour (Colours::white);
         g.setFont (FontOptions (12.0f, Font::bold));
-        g.drawText ("played " + String (in) + String::fromUTF8 ("  \xe2\x86\x92  sent ") + String (out), r.reduced (6).removeFromTop (16), Justification::topLeft);
+        g.drawText (tr ("played") + " " + String (in) + String::fromUTF8 ("  \xe2\x86\x92  ") + tr ("sent") + " " + String (out), r.reduced (6).removeFromTop (16), Justification::topLeft);
     }
 }
 
@@ -233,7 +236,7 @@ void VelocityCurveEditor::resized()
     r.removeFromTop (4);
     r.removeFromTop (300);
     r.removeFromTop (20);
-    help.setBounds (r.removeFromTop (34));
+    help.setBounds (r.removeFromTop (helpRoom()));
     text.setBounds (r.removeFromTop (26));
     problem.setBounds (r.removeFromTop (18));
     r.removeFromTop (4);

@@ -6,7 +6,7 @@ namespace perf
 
 /** The user manual, inside the app.
 
-    The manual is embedded from docs/MANUAL.md, so there is one source of truth
+    The manual is embedded from docs/MANUAL.md (and its translations beside it), so there is one source of truth
     and the help can never drift from the file in the repository. That matters
     most for the parts people need on stage -- a tablet that will not connect, a
     venue with no wifi -- where going and finding a web page is exactly what

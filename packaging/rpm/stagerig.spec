@@ -136,7 +136,7 @@ xvfb-run -a ctest --test-dir %{__cmake_builddir} --output-on-failure
 
 %files
 %license LICENSE
-%doc README.md docs/MANUAL.md
+%doc README.md docs/MANUAL.md docs/MANUAL.fr.md docs/MANUAL.de.md
 %{_bindir}/StageRig
 %{_bindir}/stagerig-plugin-host
 %{_datadir}/applications/io.github.dguedry.StageRig.desktop

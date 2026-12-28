@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Whether the manual's translations still follow the English (docs/MANUAL.md; docs/MANUAL.fr.md, MANUAL.de.md).
+
+    scripts/manual-check          both languages: the first place each one parts from the English, and links that lead nowhere
+    scripts/manual-check fr       one of them
+
+A translation has the same pieces in the same order: headings, paragraphs, list items, steps, table rows, pictures, code.
+After a change to the English, change the same piece in each of the others. Exits 1 when something does not match.
+A paragraph reworded in the English alone is not noticed: git log docs/MANUAL.md says what changed since."""
+import os, re, sys
+
+DOCS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs")
+
+def pieces(path):
+    out, code, held, gap = [], False, [], True
+    for number, line in enumerate(open(path, encoding="utf-8").read().split("\n"), 1):
+        s = line.strip()
+        if s.startswith("```"):
+            if code: out.append(["code", number, "\n".join(held)]); held = []
+            code = not code; gap = True
+            continue
+        if code: held.append(line); continue
+        if not s: gap = True; continue
+        heading = re.match(r"(#+) ", line)
+        kind = ("heading %d" % len(heading[1]) if heading else "picture" if s.startswith("![")
+                else "table row of %d" % (s.count("|") - 1) if s.startswith("|") else "list item" if re.match(r"[-*] ", s)
+                else "step" if re.match(r"\d+\. ", s) else "line" if re.fullmatch("-{3,}", s) else "paragraph")
+        if kind == "paragraph" and out and out[-1][0] in ("paragraph", "list item", "step") and not gap: out[-1][2] += " " + s
+        else: out.append([kind, number, s])
+        gap = False
+    return out
+
+def anchors(found):
+    names, seen = [], {}
+    for kind, _, text in found:
+        if not kind.startswith("heading"): continue
+        text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text.lstrip("#").strip()).lower()
+        name = re.sub(r"[^\w\- ]", "", text).replace(" ", "-")
+        n = seen.get(name, 0); seen[name] = n + 1
+        names.append(name if n == 0 else "%s-%d" % (name, n))
+    return names
+
+def links(text): return re.findall(r"\]\(([^)]*)\)", text)
+def words(text): return sorted(re.findall(r"`([^`]+)`", text))
+
+def check(language):
+    english, other = pieces(os.path.join(DOCS, "MANUAL.md")), pieces(os.path.join(DOCS, "MANUAL.%s.md" % language))
+    here, there = anchors(english), anchors(other)
+    said = []
+    for (kind, at, text), (kind2, at2, text2) in zip(english, other):
+        if kind != kind2:
+            said.append("line %d is a %s, where the English (line %d) has a %s" % (at2, kind2, at, kind)); break
+        wanted = sorted(l if not l.startswith("#") or l[1:] not in here else "#" + there[here.index(l[1:])]
+                        for l in links(text)) if len(here) == len(there) else None
+        if wanted is not None and sorted(links(text2)) != wanted: said.append("line %d: its links are not those of the English line %d" % (at2, at))
+        if words(text) != words(text2): said.append("line %d: its `code` is not that of the English line %d" % (at2, at))
+    if len(english) != len(other): said.append("%d pieces, the English has %d" % (len(other), len(english)))
+    for found, names in ((english, here), (other, there)):
+        for _, at, text in found:
+            for l in links(text):
+                if l.startswith("#") and l[1:] not in names: said.append("line %d: %s leads nowhere" % (at, l))
+    print("%s: %s" % (language, "follows the English, %d pieces" % len(other) if not said else "%d to look at" % len(said)))
+    for s in said[:30]: print("    " + s)
+    return not said
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"): print(__doc__); sys.exit(0)
+    ok = [check(l) for l in (sys.argv[1:] or ["fr", "de"])]
+    sys.exit(0 if all(ok) else 1)

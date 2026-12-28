@@ -629,6 +629,22 @@ int main()
         // UTF-8 must survive the round trip through BinaryData: the manual uses
         // typographic punctuation, and mojibake here would be very visible.
         check (! manual.contains ("â€"), "the manual is not mojibake");
+
+        // In other languages: each whole, with as many headings and tables as the English (scripts/manual-check says where they part).
+        auto count = [] (const String& text, const char* start)
+        {
+            int n = 0;
+            for (const auto& l : StringArray::fromLines (text)) n += l.startsWith (start) ? 1 : 0;
+            return n;
+        };
+        for (const char* name : { "MANUAL_fr_md", "MANUAL_de_md" })
+        {
+            int size = 0;
+            const auto* data = BinaryData::getNamedResource (name, size);
+            const auto other = data != nullptr ? String::fromUTF8 (data, size) : String();
+            check (count (manual, "#") > 50 && count (other, "#") == count (manual, "#"), String (name) + " has every heading of the English manual");
+            check (count (other, "|") == count (manual, "|"), String (name) + " has every table row of the English manual");
+        }
     }
 
     /* Charts: what the stand can show, and how a PDF's pages are found. */

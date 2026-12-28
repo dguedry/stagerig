@@ -1330,7 +1330,7 @@ function showTransport(t) {
   list.forEach((x, i) => {
     const b = document.createElement("button");
     const here = i === t.section, next = i === t.queued && !here;
-    b.textContent = (x.vamp ? "↻ " : "") + x.name + (next ? " · next" : "");
+    b.textContent = (x.vamp ? "↻ " : "") + x.name + (next ? " · " + T("next") : "");
     if (t.scenes) b.className = here ? "on" : "";
     else if (!t.running) b.className = here ? "cue" : "";
     else b.className = here ? "on" + (x.vamp && t.vamping ? " vamp" : "") : next ? "queued" : i < t.section ? "past" : "";
