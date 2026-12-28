@@ -294,12 +294,13 @@ static int benchBlocks (const String& list)
     }
     if (items.empty()) { std::printf ("bench: nothing to load\n"); return 1; }
 
+    std::vector<int> benchInputs { 0 };
     auto run = [&] (const String& label, int block, int blocks)
     {
         const double period = block / 48000.0;
         AudioBuffer<float> buf (2, block);
         // Playing: a chord held throughout
-        for (const int n : { 48, 55, 64 }) engine.injectMidi (0, MidiMessage::noteOn (1, n, (uint8) 100));
+        for (const int i : benchInputs) for (const int n : { 48, 55, 64 }) engine.injectMidi (i, MidiMessage::noteOn (1, n, (uint8) 100));
         for (int b = 0; b < 50; ++b) { buf.clear(); engine.renderBlockForTesting (buf.getArrayOfWritePointers(), 2, block); std::this_thread::sleep_for (std::chrono::duration<double> (period)); }
         const int lateBefore = engine.getLateBlockCount();
         std::vector<double> us; us.reserve ((size_t) blocks);
@@ -313,7 +314,7 @@ static int benchBlocks (const String& list)
             us.push_back (std::chrono::duration<double, std::micro> (std::chrono::steady_clock::now() - t0).count());
             std::this_thread::sleep_until (next);
         }
-        for (const int n : { 48, 55, 64 }) engine.injectMidi (0, MidiMessage::noteOff (1, n));
+        for (const int i : benchInputs) for (const int n : { 48, 55, 64 }) engine.injectMidi (i, MidiMessage::noteOff (1, n));
         for (int b = 0; b < 20; ++b) { buf.clear(); engine.renderBlockForTesting (buf.getArrayOfWritePointers(), 2, block); }
         std::sort (us.begin(), us.end());
         auto at = [&] (double q) { return us[(size_t) jlimit (0, (int) us.size() - 1, (int) (q * (double) us.size()))]; };
@@ -343,6 +344,16 @@ static int benchBlocks (const String& list)
         for (const auto& item : items) engine.addSlot (0, 0, item.second, err);
         settle();
         for (const int block : { 64, 128 }) run ("all of them, one program, layered", block, 1500);
+
+        // The same instruments, one to an input: three keyboards, each with its own sound
+        engine.clearProgram (0, 0); engine.selectProgram (0, 0); settle();
+        std::vector<int> ins { 0 };
+        while (ins.size() < items.size()) ins.push_back (engine.addInput ("Bench " + String ((int) ins.size() + 1)));
+        for (size_t i = 0; i < items.size(); ++i) { engine.selectProgram (ins[i], 0); engine.addSlot (ins[i], 0, items[i].second, err); }
+        settle();
+        benchInputs = ins;
+        for (const int block : { 64, 128 }) run ("all of them, one input each", block, 1500);
+        benchInputs = { 0 };
     }
     engine.clearProgram (0, 0);
     return 0;
@@ -8557,10 +8568,8 @@ int main()
            in it, as a broken plugin or a feedback squeal might send. */
         {
             engine.setProgramInputGainDb (ai, 0, 0.0f);
-            const int limitedBefore = engine.getGuardLimitedBlocks(), silencedBefore = engine.getGuardSilencedBlocks();
+            const int limitedBefore = engine.getGuardLimitedBlocks();
             for (int i = 0; i < kBlock; ++i) tone.setSample (0, i, i % 2 ? 4.0f : -4.0f);
-            tone.setSample (0, 10, std::numeric_limits<float>::quiet_NaN());
-            tone.setSample (0, 11, std::numeric_limits<float>::infinity());
             float worst = 0.0f;
             bool finite = true;
             for (int b = 0; b < 4; ++b)
@@ -8575,12 +8584,43 @@ int main()
                         else worst = jmax (worst, std::abs (v));
                     }
             }
-            std::printf ("     safety guard: 4x full scale with NaN and inf in, peak %.3f out, all finite %d\n", worst, (int) finite);
+            std::printf ("     safety guard: 4x full scale in, peak %.3f out, all finite %d\n", worst, (int) finite);
             CHECK (finite);
             CHECK (worst <= Engine::safetyCeiling + 1e-5f);
             CHECK (worst > 0.9f);                                   // turned down, not shut off
             CHECK (engine.getGuardLimitedBlocks() > limitedBefore);
-            CHECK (engine.getGuardSilencedBlocks() > silencedBefore);
+
+            /* What is not a number never gets as far as the guard from a device
+               channel: the block it comes in is taken as silence, so it cannot
+               settle in a notch or an effect and stay. With a notch on the input,
+               the very next clean block is heard. */
+            engine.addInputNotch (ai, 1000.0f);
+            tone.setSample (0, 10, std::numeric_limits<float>::quiet_NaN());
+            tone.setSample (0, 11, std::numeric_limits<float>::infinity());
+            bool badFinite = true; float badPeak = 0.0f;
+            for (int b = 0; b < 4; ++b)
+            {
+                outBuf.clear();
+                engine.renderBlockForTesting (tone.getArrayOfReadPointers(), 1, outBuf.getArrayOfWritePointers(), 2, kBlock);
+                for (int c = 0; c < 2; ++c)
+                    for (int i = 0; i < kBlock; ++i)
+                    {
+                        const float v = outBuf.getSample (c, i);
+                        if (! std::isfinite (v)) badFinite = false; else badPeak = jmax (badPeak, std::abs (v));
+                    }
+            }
+            for (int i = 0; i < kBlock; ++i) tone.setSample (0, i, i % 2 ? 0.5f : -0.5f);
+            float afterPeak = 0.0f; bool afterFinite = true;
+            for (int b = 0; b < 2; ++b)
+            {
+                outBuf.clear();
+                engine.renderBlockForTesting (tone.getArrayOfReadPointers(), 1, outBuf.getArrayOfWritePointers(), 2, kBlock);
+                for (int i = 0; i < kBlock; ++i) { const float v = outBuf.getSample (0, i); if (! std::isfinite (v)) afterFinite = false; else afterPeak = jmax (afterPeak, std::abs (v)); }
+            }
+            std::printf ("     NaN and inf on a device channel: peak %.3f out while they come, %.3f from the clean block after\n", badPeak, afterPeak);
+            CHECK (badFinite && afterFinite);
+            CHECK (afterPeak > 0.2f);                               // the notch still works: it was never given the bad block
+            while (! engine.getSetup().inputs[(size_t) ai].notches.empty()) engine.removeInputNotch (ai, 0);
 
             tone.clear();
             for (int b = 0; b < 48000 / kBlock; ++b)             // a second of silence: the guard lets go

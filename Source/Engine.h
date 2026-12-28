@@ -1285,6 +1285,7 @@ private:
 
     // audio thread
     void refreshNotesFrom();       // InputDef::notesFromName to the runtimes' indices, after inputs come, go or are renamed
+    void beginInput (InputRuntime&, const float* const* in, int numIn, int numSamples, bool panic);
     void processInput (InputRuntime&, const float* const* in, int numIn, float* const* out, int numOut, int numSamples, bool panic);
     /** `inL`/`inR` carry an audio input's signal into the program; null for a keyboard. */
     /** `fromTrack`: the input is the backing track, whose files' program
@@ -1293,6 +1294,8 @@ private:
         this block, which is played but never passed on again (no echoes
         between two keyboards that each layer the other). May be null. */
     bool applyMappings (ProgramRuntime&, const juce::MidiMessage&);
+    void beginProgram (ProgramRuntime&, const juce::MidiBuffer& in, const juce::MidiBuffer* received, int numSamples, bool panic, bool fromTrack);
+    void sendToInput (SlotRuntime&);
     void processProgram (ProgramRuntime&, const juce::MidiBuffer& in, const juce::MidiBuffer* received, const float* inL, const float* inR,
                          float* const* out, int numOut, int numSamples, bool panic, bool fromTrack);
     /** The GM player's view of a slot's MIDI: its mixer's choices over the file's. */

@@ -356,6 +356,7 @@ struct ExactValues
 struct Engine::ProgramRuntime
 {
     int program = 0;
+    bool begun = false;                    // audio thread: beginProgram has run this block, processProgram has not yet
     std::atomic<int> address { 0 };        // the input it belongs to (or its address): kept up as inputs are removed
     const ExactValues* exact = nullptr;    // its input's, for its mappings; none for an output's chain
     std::vector<std::unique_ptr<SlotRuntime>> slots;
@@ -425,6 +426,11 @@ struct Engine::ProgramRuntime
 
 struct Engine::InputRuntime
 {
+    /* Audio thread, between beginInput and processInput in one block: that it
+       was begun, and an audio input's signal as its sound will get it. */
+    bool begun = false;
+    const float* sigL = nullptr;
+    const float* sigR = nullptr;
     String deviceIdentifier;                  // guarded by Engine::lock
     StringArray extraIdentifiers;             // its extra controllers' ports (InputDef::extraDeviceNames), guarded by Engine::lock
     /* Its device went away or was reconnected: whatever it was holding will
@@ -3441,9 +3447,15 @@ StringArray Engine::getInputExtraDevicesHeard (int inputIndex) const
 {
     StringArray names;
     if (! validInput (inputIndex)) return names;
-    const ScopedLock sl (lock);
+    /* The ports are asked for with the audio lock free: listing them talks to
+       the system's sequencer, and the audio would wait for its answer. */
+    StringArray wanted;
+    {
+        const ScopedLock sl (lock);
+        wanted = runtimes[(size_t) inputIndex]->extraIdentifiers;
+    }
     for (const auto& d : MidiInput::getAvailableDevices())
-        if (runtimes[(size_t) inputIndex]->extraIdentifiers.contains (d.identifier)) names.addIfNotAlreadyThere (d.name);
+        if (wanted.contains (d.identifier)) names.addIfNotAlreadyThere (d.name);
     return names;
 }
 
@@ -9396,6 +9408,10 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
        output latency from now. */
     const double callbackStartMs = Time::getMillisecondCounterHiRes();
 
+    /* Numbers too small to hear cost many times an ordinary one to work with:
+       a filter or a ramp dying away could make a quiet moment the busiest.
+       Taken as zero on this thread, for the length of the callback. */
+    const ScopedNoDenormals noDenormals;
     const ScopedLock sl (lock);
     if (longGap)
         for (auto& rt : runtimes) rt->deviceLost.store (true, std::memory_order_release);
@@ -9419,7 +9435,19 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
         for (int c = 0; c < numOut; ++c)
             chunk[c] = out[c] != nullptr ? out[c] + start : nullptr;
         for (int c = 0; c < numIn; ++c)
+        {
             inChunk[c] = in[c] != nullptr ? in[c] + start : nullptr;
+            /* Not a number, or infinite, on a device channel (another program
+               feeding it, a driver gone wrong): taken as silence for this block.
+               Let in, it would stay for good in a notch filter and in every
+               effect's delay lines. x * 0 is 0 for every real number only. */
+            if (inChunk[c] != nullptr)
+            {
+                float poison = 0.0f;
+                for (int i = 0; i < n; ++i) poison += inChunk[c][i] * 0.0f;
+                if (poison != 0.0f) inChunk[c] = nullptr;
+            }
+        }
         chunkIn = inChunk;
         chunkNumIn = numIn;
         chunkStartMs = callbackStartMs + outputLatencyMs + start * 1000.0 / sampleRate;
@@ -9534,6 +9562,11 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
                                 && soloMix.getNumSamples() >= n;
         if (soloListen) soloMix.clear (0, n);
         const int recordInputs = recordInputsFrom.load (std::memory_order_relaxed);
+        /* Every input's instruments are started before any is waited for: three
+           keyboards' sounds take as long as the slowest, not as long as all three. */
+        if (! outputs.empty())
+            for (auto& rt : runtimes)
+                beginInput (*rt, inChunk, numIn, n, panicNow);
         for (auto& rt : runtimes)
         {
             if (outputs.empty()) break;
@@ -9701,8 +9734,13 @@ void Engine::guardOutputs (float* const* out, int numOut, int numSamples)
     if (silenced) guardSilenced.fetch_add (1, std::memory_order_relaxed);
 }
 
-void Engine::processInput (InputRuntime& in, const float* const* audioIn, int numIn,
-                           float* const* out, int numOut, int numSamples, bool panicNow)
+/* An input's block in two steps, so that every input's instruments work at the
+   same time, each in its own process: beginInput gathers its MIDI, hears an
+   audio input's signal and starts its sound's instruments; processInput
+   collects them, runs the effects and mixes. The callback begins every input
+   before it finishes the first. Nothing in the first step waits for a plugin
+   but a sound's MIDI effects. */
+void Engine::beginInput (InputRuntime& in, const float* const* audioIn, int numIn, int numSamples, bool panicNow)
 {
     in.block.clear();
     in.collector.removeNextBlockOfMessages (in.block, numSamples);
@@ -9852,8 +9890,6 @@ void Engine::processInput (InputRuntime& in, const float* const* audioIn, int nu
         }
         in.block.swapWith (in.rackPassed);
     }
-    const bool rackEffects = rack != nullptr && ! rack->effects.empty() && in.rackSound.getNumSamples() >= numSamples;
-    static const MidiBuffer emptyMidi;
 
     /* An audio input's signal goes to the program that is current. One left
        behind by a change gets silence instead and rings out: a delay or
@@ -9934,6 +9970,26 @@ void Engine::processInput (InputRuntime& in, const float* const* audioIn, int nu
             if (in.tuneMuted.load (std::memory_order_relaxed)) inL = inR = nullptr;
         }
     }
+
+    in.sigL = inL;
+    in.sigR = inR;
+    in.begun = true;
+    /* The sound's instruments start now, ahead of the input's own effects and
+       of every other input's: they need only the notes. */
+    if (in.active != nullptr)
+        beginProgram (*in.active, in.block, &in.received, numSamples, panicNow, in.track.load (std::memory_order_relaxed));
+}
+
+void Engine::processInput (InputRuntime& in, const float* const* audioIn, int numIn,
+                           float* const* out, int numOut, int numSamples, bool panicNow)
+{
+    if (! in.begun) beginInput (in, audioIn, numIn, numSamples, panicNow);
+    in.begun = false;
+    const float* inL = in.sigL;
+    const float* inR = in.sigR;
+    ProgramRuntime* rack = in.rack != nullptr && (! in.rack->effects.empty() || ! in.rack->mappings.empty()) ? in.rack.get() : nullptr;
+    const bool rackEffects = rack != nullptr && ! rack->effects.empty() && in.rackSound.getNumSamples() >= numSamples;
+    static const MidiBuffer emptyMidi;
 
     /* The input's effects: an audio input's signal goes through them first,
        and the sound gets what comes out (a gate before the amp). A keyboard's
@@ -10373,9 +10429,40 @@ bool Engine::applyMappings (ProgramRuntime& prog, const MidiMessage& m)
     return consumed;
 }
 
-void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const MidiBuffer* received, const float* inL, const float* inR,
-                             float* const* out, int numOut, int numSamples, bool panicNow, bool fromTrack)
+/* A row that plays another input's sound: its notes go to that input, heard
+   in that input's next block (or this one, if it comes later) -- by its
+   current program, or by the program named here when that is a different one.
+   Sent as the block begins, so an input further down has them before it starts. */
+void Engine::sendToInput (SlotRuntime& slot)
 {
+    if (const int t = slot.targetInput.load (std::memory_order_relaxed); t >= 0 && t < (int) runtimes.size() && ! slot.midi.isEmpty())
+    {
+        auto& target = *runtimes[(size_t) t];
+        const int p = slot.targetProgram.load (std::memory_order_relaxed);
+        MidiBuffer* dest = nullptr;
+        if (p < 0 || (target.active != nullptr && target.active->program == p))
+            dest = &target.sentMidi;
+        else if (auto it = target.loaded.find (p); it != target.loaded.end())
+            dest = &it->second->sentMidi;
+        /* On that keyboard's own channel, so they play as its keys
+           would -- unless this row names a channel of its own. */
+        const int ch = target.channel.load (std::memory_order_relaxed);
+        if (dest == nullptr) {}
+        else if (ch <= 0 || slot.outChannel.load (std::memory_order_relaxed) > 0)
+            dest->addEvents (slot.midi, 0, -1, 0);
+        else
+            for (const auto meta : slot.midi)
+            {
+                auto m = meta.getMessage();
+                if (m.getChannel() > 0) m.setChannel (ch);
+                dest->addEvent (m, meta.samplePosition);
+            }
+    }
+}
+
+void Engine::beginProgram (ProgramRuntime& prog, const MidiBuffer& in, const MidiBuffer* received, int numSamples, bool panicNow, bool fromTrack)
+{
+    prog.begun = true;
     for (auto& slot : prog.slots)
         slot->midi.clear();
     prog.programMidi.clear();
@@ -10512,6 +10599,21 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
     // Each slot's MIDI chain, then its sound hears what comes out of it.
     runMidiChains (prog, numSamples, notesOffNow, panicNow);
 
+    for (auto& slot : prog.slots)
+    {
+        if (slot->stereo.getNumSamples() < numSamples) slot->stereo.setSize (2, numSamples, false, false, true);
+        if (slot->isInputSlot) sendToInput (*slot);
+        else if (slot->alive())
+            slot->plugin->beginProcess (nullptr, nullptr, slot->midi, numSamples);
+    }
+}
+
+void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const MidiBuffer* received, const float* inL, const float* inR,
+                             float* const* out, int numOut, int numSamples, bool panicNow, bool fromTrack)
+{
+    if (! prog.begun) beginProgram (prog, in, received, numSamples, panicNow, fromTrack);
+    prog.begun = false;
+
     // Render each slot through its chain and sum into the program mix. Instruments run
     // in parallel (one process each); each slot's effect chain then runs in order.
     if (prog.mix.getNumSamples() < numSamples) prog.mix.setSize (2, numSamples, false, false, true);
@@ -10526,13 +10628,6 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
         mix.addFrom (1, 0, inR != nullptr ? inR : inL, numSamples, g);
     }
 
-    for (auto& slot : prog.slots)
-    {
-        if (slot->stereo.getNumSamples() < numSamples) slot->stereo.setSize (2, numSamples, false, false, true);
-        if (slot->alive())
-            slot->plugin->beginProcess (nullptr, nullptr, slot->midi, numSamples);
-    }
-
     const uint32 mixNowMs = callbackCount;       // which callback this is: a slot not mixed in the last one was not playing
     for (auto& slot : prog.slots)
     {
@@ -10545,36 +10640,7 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
             stereo.clear();
             slot->gm->renderAdding (slot->gmMidi, stereo.getWritePointer (0), stereo.getWritePointer (1), numSamples, 1.0f, 1.0f);
         }
-        else if (slot->isInputSlot)
-        {
-            /* Its notes go to another input, heard in that input's next
-               block (or this one, if it comes later): by its current program,
-               or by the program named here when that is a different one. */
-            if (const int t = slot->targetInput.load (std::memory_order_relaxed); t >= 0 && t < (int) runtimes.size() && ! slot->midi.isEmpty())
-            {
-                auto& target = *runtimes[(size_t) t];
-                const int p = slot->targetProgram.load (std::memory_order_relaxed);
-                MidiBuffer* dest = nullptr;
-                if (p < 0 || (target.active != nullptr && target.active->program == p))
-                    dest = &target.sentMidi;
-                else if (auto it = target.loaded.find (p); it != target.loaded.end())
-                    dest = &it->second->sentMidi;
-                /* On that keyboard's own channel, so they play as its keys
-                   would -- unless this row names a channel of its own. */
-                const int ch = target.channel.load (std::memory_order_relaxed);
-                if (dest == nullptr) {}
-                else if (ch <= 0 || slot->outChannel.load (std::memory_order_relaxed) > 0)
-                    dest->addEvents (slot->midi, 0, -1, 0);
-                else
-                    for (const auto meta : slot->midi)
-                    {
-                        auto m = meta.getMessage();
-                        if (m.getChannel() > 0) m.setChannel (ch);
-                        dest->addEvent (m, meta.samplePosition);
-                    }
-            }
-            continue;
-        }
+        else if (slot->isInputSlot) continue;        // its notes went out as the block began (sendToInput)
         else if (slot->isSharedSlot)
         {
             /* Its notes go to the shared instrument, heard there this block
