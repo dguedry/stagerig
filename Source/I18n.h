@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_core/juce_core.h>
+#include <atomic>
 #include <initializer_list>
 #include <utility>
 
@@ -31,13 +32,14 @@ namespace perf::i18n
 
     namespace detail
     {
-        inline bool& pseudo()                 { static bool p = false; return p; }
-        inline juce::String& code()           { static juce::String c { "en" }; return c; }
+        // Read from any thread (a tablet's request) while Options changes the language on the window's own.
+        inline std::atomic<const char*>& code()    { static std::atomic<const char*> c { "en" }; return c; }
+        inline juce::CriticalSection& mappings()   { static juce::CriticalSection l; return l; }
     }
 
     /** The language in use: "en", "fr", "de", or "xx" for the test language. */
-    inline juce::String current()            { return detail::code(); }
-    inline bool isTestLanguage()             { return detail::pseudo(); }
+    inline juce::String current()            { return detail::code().load(); }
+    inline bool isTestLanguage()             { return detail::code().load() == testLanguage; }
 
     /** The language a setting names: itself, or for "" (automatic) the computer's own when there is a file for it, else English. */
     inline juce::String resolve (const juce::String& setting)
@@ -52,8 +54,10 @@ namespace perf::i18n
     /** From now on, strings are in `language`, from the text of its file (nothing for English or the test language). */
     inline void use (const juce::String& language, const juce::String& fileText)
     {
-        detail::code() = language;
-        detail::pseudo() = language == testLanguage;
+        const juce::ScopedLock sl (detail::mappings());
+        const char* code = language == testLanguage ? testLanguage : languages[0].code;
+        for (const auto& l : languages) if (language == l.code) code = l.code;
+        detail::code() = code;
         juce::LocalisedStrings::setCurrentMappings (fileText.isNotEmpty() ? new juce::LocalisedStrings (fileText, false) : nullptr);
     }
 
@@ -82,7 +86,7 @@ namespace perf::i18n
     inline juce::String tr (const juce::String& english)
     {
         const auto t = juce::translate (english);
-        return detail::pseudo() ? pseudo (t) : t;
+        return isTestLanguage() ? pseudo (t) : t;
     }
 
     /** A sentence with named places filled in: tr ("Sound {from} is now {to}", { { "from", "005" }, { "to", "030" } }). */
@@ -135,6 +139,7 @@ namespace perf::i18n
         o->setProperty ("language", current());
         if (isTestLanguage()) o->setProperty ("pseudo", true);
         auto* map = new juce::DynamicObject();
+        const juce::ScopedLock sl (detail::mappings());
         if (auto* m = juce::LocalisedStrings::getCurrentMappings())
         {
             const auto& pairs = m->getMappings();

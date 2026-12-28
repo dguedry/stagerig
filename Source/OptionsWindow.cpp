@@ -261,7 +261,7 @@ namespace
         p.header (tr ("Outputs"));
         p.action (tr ("Audio interface..."), tr ("Which interface StageRig plays through, its buffer size (lower: less delay, more work) and sample rate. Also Audio... in the toolbar."), 6001, true, true);
         p.action (tr ("Outputs and master effects..."), tr ("Where the sound goes: each pair of your interface's outputs, its volume and its master effects."), 5);
-        p.action (tr ("Mixer..."), tr ("Every level in one window, with meters: each instrument of the sounds in play, the send effects and the outputs."), 20);
+        p.action (tr ("Mixer..."), tr ("The rig as a mixing desk, in a window: a fader, mute and pan for every input, groups, the click, the send effects and the outputs."), 20);
         p.toggle (tr ("Show the output's level in the toolbar"),
                   tr ("The Out bar beside the tempo: what is going out of the first output, and a mark when it clips."),
                   main.getSettings().getBoolValue ("showOutputMeter", true), 6003);
@@ -369,7 +369,7 @@ namespace
             }
             if (chosen == perf::i18n::testLanguage) index = items.size();
             items.add (tr ("Test language: shows the words not yet translated"));
-            p.choice (items, index, tr ("The language StageRig's windows and the tablet speak, from the next start. "
+            p.choice (items, index, tr ("The language StageRig's windows and the tablets speak. It changes at once, and what is sounding plays on. "
                                         "Words not translated yet stay in English."), 7200);
         }
 

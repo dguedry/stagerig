@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""A pretend 18-in, 20-out audio interface, for trying StageRig's outputs,
+monitor mixes and inputs without the hardware. It lives in the running PipeWire
+until "stop" (or until PipeWire restarts); nothing is installed.
+
+  fake-interface start              add the interface
+  fake-interface listen 3-4         hear outputs 3-4 on the computer's own output
+  fake-interface listen 5           hear one output in both ears
+  fake-interface listen off         stop listening
+  fake-interface feed 1 mic         the computer's own input into input 1
+  fake-interface feed 2 song.wav    a sound file, looped, into input 2
+  fake-interface feed 3 440         a quiet tone of that many Hz into input 3
+  fake-interface feed 2 off         nothing into input 2
+  fake-interface levels             one second's level on each output
+  fake-interface status
+  fake-interface stop               remove it, and everything feeding it
+"""
+import array, json, math, os, subprocess, sys
+
+INS, OUTS, RATE = 18, 20, 48000
+TITLE = "Fake 18i20"
+# Two names, or each side would show the other's ports as well; "Pro" before the
+# last word is what tells StageRig that both are one card (sameCard, Engine.cpp).
+OUT_TITLE, IN_TITLE = TITLE + " Pro Outputs", TITLE + " Pro Inputs"
+SINK, SOURCE, FEED = "fake1820.out", "fake1820.in", "fake1820-feed-"
+
+
+def run(*cmd, check=True):
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if check and r.returncode != 0:
+        sys.exit(f"{cmd[0]} failed: {(r.stderr or r.stdout).strip()}")
+    return r.stdout
+
+
+def nodes():
+    found = {}
+    for o in json.loads(run("pw-dump")):
+        if o.get("type") == "PipeWire:Interface:Node":
+            name = o["info"]["props"].get("node.name", "")
+            if name.startswith("fake1820"):
+                found.setdefault(name, []).append(o["id"])
+    return found
+
+
+def need_running():
+    if not {SINK, SOURCE} <= nodes().keys():
+        sys.exit("The fake interface is not there: run 'fake-interface start' first.")
+
+
+def links():
+    """Every (from, to) pair of linked ports."""
+    out, port = [], None
+    for line in run("pw-link", "-l").splitlines():
+        if not line.startswith(" "):
+            port = line.strip()
+        elif "|->" in line:
+            out.append((port, line.split("|->")[1].strip()))
+    return out
+
+
+def unlink(wanted):
+    for a, b in links():
+        if wanted(a, b):
+            run("pw-link", "-d", a, b)
+
+
+def aux(n):
+    return ",".join(f"AUX{i}" for i in range(n))
+
+
+def start():
+    have = nodes()
+    for name, title, cls, n in ((SINK, OUT_TITLE, "Audio/Sink", OUTS), (SOURCE, IN_TITLE, "Audio/Source/Virtual", INS)):
+        if name in have:
+            continue
+        # Lowest priority, so the desktop never picks it as its own output.
+        run("pw-cli", "create-node", "adapter",
+            "{ factory.name=support.null-audio-sink"
+            f' node.name="{name}" node.description="{title}" node.nick="{title}"'
+            f" media.class={cls} audio.channels={n} audio.rate={RATE}"
+            f" audio.position=[{aux(n)}] monitor.channel-volumes=false"
+            " priority.session=0 priority.driver=1 object.linger=true }")
+    need_running_soon()
+    print(f'Added. In StageRig choose JACK, output "{OUT_TITLE}" and input "{IN_TITLE}".')
+
+
+def need_running_soon():
+    import time
+    for _ in range(20):
+        ports = run("pw-link", "-io")
+        if f"{SINK}:playback_AUX{OUTS - 1}" in ports and f"{SOURCE}:input_AUX{INS - 1}" in ports:
+            return
+        time.sleep(0.1)
+    sys.exit("PipeWire did not make the ports.")
+
+
+def channel(text, top):
+    if not text.isdigit() or not 1 <= int(text) <= top:
+        sys.exit(f"'{text}' is not a channel from 1 to {top}.")
+    return int(text)
+
+
+def listen(what):
+    need_running()
+    pair = None
+    if what != "off":
+        pair = [channel(c, OUTS) for c in what.split("-")]
+        if len(pair) > 2:
+            sys.exit("One output, or a pair such as 3-4.")
+    unlink(lambda a, b: a.startswith(SINK + ":monitor_"))
+    if pair is None:
+        return print("Not listening.")
+    card = run("pactl", "get-default-sink").strip()
+    if card == SINK:
+        sys.exit("The fake interface is the computer's default output; choose the real one in the sound settings first.")
+    for ear, ch in (("FL", pair[0]), ("FR", pair[-1])):
+        run("pw-link", f"{SINK}:monitor_AUX{ch - 1}", f"{card}:playback_{ear}")
+    print(f"Listening to output {what} on {card}.")
+
+
+def stop_feed(n):
+    subprocess.run(["systemctl", "--user", "stop", f"{FEED}{n}.service"], capture_output=True)
+
+
+def feed(ch, what):
+    need_running()
+    n = channel(ch, INS)
+    into = f"{SOURCE}:input_AUX{n - 1}"
+    tone = what.replace(".", "", 1).isdigit()
+    if what not in ("off", "mic") and not tone and not os.path.isfile(what):
+        sys.exit(f"No such file: {what}")
+    stop_feed(n)
+    unlink(lambda a, b: b == into)
+    if what == "off":
+        return print(f"Nothing into input {n}.")
+    if what == "mic":
+        real = [p for p in run("pw-link", "-o").split() if p.startswith("alsa_input.") and ":capture_" in p]
+        default = run("pactl", "get-default-source").strip() + ":"
+        if not real:
+            sys.exit("This computer has no audio input PipeWire can use.")
+        source = next((p for p in real if p.startswith(default)), real[0])
+        run("pw-link", source, into)
+        return print(f"{source} into input {n}.")
+    media = (["-f", "lavfi", "-i", f"sine=frequency={what}:sample_rate={RATE}"] if tone
+             else ["-stream_loop", "-1", "-i", os.path.abspath(what)])
+    name = f"{FEED}{n}"
+    play = ('name=$1; shift; ffmpeg -nostdin -v error "$@" -vn -ac 1 -ar %d -f f32le - | '
+            'pw-play --raw --rate %d --channels 1 --channel-map mono --format f32 '
+            '-P "{ node.name=$name node.autoconnect=false }" -' % (RATE, RATE))
+    run("systemd-run", "--user", "--collect", "--quiet", "--unit", name, "sh", "-c", play, "sh", name, *media)
+    import time
+    for _ in range(50):
+        if f"{name}:output_MONO" in run("pw-link", "-o"):
+            run("pw-link", f"{name}:output_MONO", into)
+            return print(f"{what} into input {n}.")
+        time.sleep(0.1)
+    log = run("journalctl", "--user", "-u", name, "-n", "5", "--no-pager", "-o", "cat", check=False)
+    stop_feed(n)
+    sys.exit(f"Could not play {what}: {log.strip()}")
+
+
+def levels():
+    need_running()
+    cmd = ["pw-record", "--raw", "--target", SINK, "-P", "{ stream.capture.sink=true }",
+           "--rate", str(RATE), "--channels", str(OUTS), "--channel-map", aux(OUTS), "--format", "f32", "-"]
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE)
+    want = RATE * OUTS * 4
+    p.stdout.read(want // 4)          # the links settling
+    data = p.stdout.read(want)
+    p.terminate()
+    p.stdout.close()
+    p.wait()
+    s = array.array("f", data)
+    for c in range(OUTS):
+        x = s[c::OUTS]
+        rms = math.sqrt(sum(v * v for v in x) / max(1, len(x)))
+        db = 20 * math.log10(rms) if rms > 1e-5 else None
+        print(f"output {c + 1:2}  " + ("silent" if db is None else f"{db:6.1f} dB  " + "#" * max(0, int((db + 60) / 2))))
+
+
+def status():
+    if not {SINK, SOURCE} <= nodes().keys():
+        return print("Not there.")
+    print(f'"{TITLE}" is there. Linked:')
+    for a, b in links():
+        if SINK in a + b or SOURCE in a + b:
+            print(f"  {a} -> {b}")
+
+
+def stop():
+    for n in range(1, INS + 1):
+        if f"{FEED}{n}" in nodes():
+            stop_feed(n)
+    for name, ids in nodes().items():
+        if name in (SINK, SOURCE):
+            for i in ids:
+                run("pw-cli", "destroy", str(i))
+    print("Removed.")
+
+
+commands = {"start": (start, 0), "stop": (stop, 0), "status": (status, 0), "levels": (levels, 0),
+            "listen": (listen, 1), "feed": (feed, 2)}
+args = sys.argv[1:]
+if not args or args[0] not in commands or len(args) - 1 != commands[args[0]][1]:
+    sys.exit(__doc__)
+commands[args[0]][0](*args[1:])

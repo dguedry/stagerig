@@ -7,6 +7,8 @@
 #include "ChartViewer.h"
 #include "MidiEditor.h"
 #include "HelpWindow.h"
+#include "LibraryWindow.h"
+#include "OptionsWindow.h"
 #include "LowLatency.h"
 #include "Theme.h"
 #include "BarLook.h"
@@ -121,13 +123,7 @@ public:
         }
         settings = std::make_unique<juce::PropertiesFile> (opts);
 
-        // The language chosen in Options (or the computer's), before any window is made: every word is read once, as it is made.
-        {
-            const auto language = perf::i18n::resolve (settings->getValue ("language"));
-            int size = 0;
-            const char* data = BinaryData::getNamedResource ((language + "_txt").toRawUTF8(), size);
-            perf::i18n::use (language, data != nullptr ? juce::String::fromUTF8 (data, size) : juce::String());
-        }
+        useChosenLanguage();        // before any window is made: a window's words are read as it is made
 
         // The look the player chose (Options), before any window is made.
         perf::theme::applyLook (perf::theme::findLook (settings->getFile().getParentDirectory(), settings->getValue ("look")));
@@ -181,7 +177,7 @@ public:
         engine = std::make_unique<perf::Engine> (*host, *settings);
         // The size the player chose for everything on screen, never more than this screen has room for.
         perf::theme::applyUiSize (juce::jmin (settings->getIntValue ("uiSize", 100), perf::theme::largestUiSizeThatFits()));
-        mainWindow = std::make_unique<MainWindow> (getApplicationName(), *engine, *settings, initialSetup);
+        mainWindow = std::make_unique<MainWindow> (getApplicationName(), *engine, *settings, initialSetup, [this] { languageChosen(); });
 
         std::signal (SIGTERM, onQuitSignal);
         std::signal (SIGINT,  onQuitSignal);
@@ -293,6 +289,48 @@ public:
                                                }));
     }
 
+    /** The language chosen in Options, or the computer's. */
+    void useChosenLanguage()
+    {
+        const auto language = perf::i18n::resolve (settings->getValue ("language"));
+        int size = 0;
+        const char* data = BinaryData::getNamedResource ((language + "_txt").toRawUTF8(), size);
+        perf::i18n::use (language, data != nullptr ? juce::String::fromUTF8 (data, size) : juce::String());
+    }
+
+    /** Another language chosen in Options: everything on screen is made again in it, while the engine plays on.
+        A chart or notes being typed are in a window that closes, so they are asked about first, as on quitting. */
+    void languageChosen()
+    {
+        if (askingAboutEdits || mainWindow == nullptr || perf::i18n::resolve (settings->getValue ("language")) == perf::i18n::current()) return;
+        if (mainWindow->mustNotRebuild()) { mainWindow->say (tr ("The new language takes over the next time StageRig starts.")); return; }
+        juce::StringArray names;
+        perf::unsavedChartEdits (names);
+        perf::unsavedNoteEdits (names);
+        if (names.isEmpty()) { changeLanguage(); return; }
+        askingAboutEdits = true;
+        juce::AlertWindow::showYesNoCancelBox (juce::MessageBoxIconType::QuestionIcon, tr ("Save changes?"),
+                                               tr ("Not saved yet: {names}.\nSave before the language changes? Its windows close.", { { "names", names.joinIntoString (", ") } }),
+                                               tr ("Save"), tr ("Discard"), tr ("Cancel"), nullptr,
+                                               juce::ModalCallbackFunction::create ([this] (int r)
+                                               {
+                                                   askingAboutEdits = false;
+                                                   if (r == 1)
+                                                   {
+                                                       const bool charts = perf::saveChartEdits(), notes = perf::saveNoteEdits();
+                                                       if (! charts || ! notes) r = 0;        // one could not be written: its window says so, and stays
+                                                   }
+                                                   if (r == 1 || r == 2) juce::MessageManager::callAsync ([this] { changeLanguage(); });
+                                                   else if (mainWindow != nullptr) mainWindow->say (tr ("The new language takes over the next time StageRig starts."));
+                                               }));
+    }
+
+    void changeLanguage()
+    {
+        if (mainWindow == nullptr) return;
+        mainWindow->rebuild ([this] { useChosenLanguage(); });
+    }
+
     void quitNow()
     {
         if (auto* l = perf::liveness) l->quitting.store (1);
@@ -303,11 +341,13 @@ public:
     class MainWindow : public juce::DocumentWindow
     {
     public:
-        MainWindow (const juce::String& name, perf::Engine& engine, juce::PropertiesFile& settings, const juce::File& initialSetup)
-            : DocumentWindow (perf::theme::windowTitle (name), perf::theme::bgDark, DocumentWindow::allButtons), appSettings (settings)
+        MainWindow (const juce::String& name, perf::Engine& e, juce::PropertiesFile& settings, const juce::File& initialSetup, std::function<void()> languageChosen)
+            : DocumentWindow (perf::theme::windowTitle (name), perf::theme::bgDark, DocumentWindow::allButtons), appSettings (settings), engine (e),
+              onLanguageChosen (std::move (languageChosen))
         {
             setUsingNativeTitleBar (true);
             content = new perf::MainComponent (engine, settings, initialSetup);
+            content->onLanguageChosen = onLanguageChosen;
             setContentOwned (content, true);
             setResizable (true, false);
             setResizeLimits (960, 600, 10000, 10000);
@@ -349,6 +389,33 @@ public:
             if (content != nullptr) content->saveOnQuit();
         }
 
+        void say (const juce::String& s)         { if (content != nullptr) content->showStatus (s); }
+        bool mustNotRebuild() const              { return content == nullptr || content->mustNotRebuild(); }
+
+        /** Everything in the window made again, `between` run while there is nothing in it: for another language. The engine
+            and its plugins, the tablets and the keyboards' knobs carry on; the other windows close, and Options opens again. */
+        void rebuild (const std::function<void()>& between)
+        {
+            perf::HelpWindow::close();
+            perf::LibraryWindow::close();
+            std::vector<juce::Component::SafePointer<juce::Component>> others;
+            auto& desktop = juce::Desktop::getInstance();
+            for (int k = 0; k < desktop.getNumComponents(); ++k)
+                if (auto* w = dynamic_cast<juce::TopLevelWindow*> (desktop.getComponent (k)); w != nullptr && w != this && w->isVisible())     // a hidden one is already on its way out
+                    others.push_back (w);
+            for (auto& w : others) if (w != nullptr) delete w.getComponent();
+
+            auto kept = content->handOver();
+            content = nullptr;
+            clearContentComponent();
+            between();
+            setName (perf::theme::windowTitle (juce::JUCEApplication::getInstance()->getApplicationName()));
+            content = new perf::MainComponent (engine, appSettings, {}, std::move (kept));
+            content->onLanguageChosen = onLanguageChosen;
+            setContentOwned (content, false);
+            perf::showOptionsWindow (*content);
+        }
+
         void closeButtonPressed() override
         {
             JUCEApplication::getInstance()->systemRequestedQuit();
@@ -365,6 +432,8 @@ public:
             void mouseDown (const juce::MouseEvent&) override { later(); }
         } songWindowsForward;
         juce::PropertiesFile& appSettings;
+        perf::Engine& engine;
+        std::function<void()> onLanguageChosen;
         perf::MainComponent* content = nullptr;
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainWindow)
     };

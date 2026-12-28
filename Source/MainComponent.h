@@ -56,8 +56,17 @@ class MainComponent : public juce::Component,
 {
 public:
     /** @param initialSetup  a setup file to open instead of the last one (may be empty). */
-    MainComponent (Engine&, juce::PropertiesFile& settings, const juce::File& initialSetup = {});
+    /** What one window leaves to the next when it is made again in another language: the open file and whether it is
+        saved, the tablets' server, the keyboards' knobs. The setup itself is the engine's, and stays there. */
+    struct HandOver;
+    MainComponent (Engine&, juce::PropertiesFile& settings, const juce::File& initialSetup = {}, std::shared_ptr<HandOver> from = {});
     ~MainComponent() override;
+    /** Takes those out of this one, which is then only good for deleting. */
+    std::shared_ptr<HandOver> handOver();
+    /** Something is under way that a new window would not hear the end of (StageRig's own update installing). */
+    bool mustNotRebuild() const             { return updateInstalling; }
+    /** Another language was chosen in Options, and is in the settings. */
+    std::function<void()> onLanguageChosen;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -74,6 +83,7 @@ public:
     /** The send effects window; `select` picks one, or 0 with none makes the first. -1: as it is. */
     void showSends (int select);
     void showMixer();
+    void showOutputs();
     void showMidiMonitor();
     /** The tuner, listening to an audio input. */
     void showTuner (int input);
@@ -222,7 +232,6 @@ private:
     juce::File getAutosaveFile() const;
 
     void showAudioSettings();
-    void showOutputs();
     void showShowCheck();
     void printProgramMap();
     void chooseGmSoundfont();
@@ -240,6 +249,7 @@ private:
         when it is listening. Used at startup to restore the previous session's
         choice, where a dialog would be an unwanted interruption. */
     bool startRemote();
+    void wireRemote();
     void chooseHotspotAdapter (std::function<void (bool)> done);
     void startHotspot();
     void showPluginManager();
@@ -295,6 +305,9 @@ private:
                      panicBtn { tr ("PANIC") };
     juce::TextButton optionsBtn { tr ("Options") };
     juce::TextButton keyboardBtn { tr ("Keys") };
+    juce::TextButton mixerBtn { tr ("Mixer") };
+    std::unique_ptr<juce::Component> mixerPane;           // the mixer along the bottom (showMixerPane)
+    void showMixerPane (bool show);
     juce::TextButton stageBtn { tr ("Stage") };
     juce::TextButton performBtn { tr ("Perform") };
     juce::String lastLivePosition;                        // what the settings last heard of where the show is

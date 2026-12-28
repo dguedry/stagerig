@@ -98,7 +98,7 @@ var EffectDef::toVar() const
     if (isBuiltIn())
     {
         o->setProperty ("kind", kind == Kind::arpeggio ? "arpeggio" : kind == Kind::chord ? "chord" : kind == Kind::scale ? "scale" : kind == Kind::bigBand ? "bigBand"
-                              : kind == Kind::humanize ? "humanize" : kind == Kind::phrase ? "phrase" : kind == Kind::voice ? "voice" : kind == Kind::controller ? "controller" : "run");
+                              : kind == Kind::humanize ? "humanize" : kind == Kind::phrase ? "phrase" : kind == Kind::voice ? "voice" : kind == Kind::controller ? "controller" : kind == Kind::falls ? "falls" : "run");
         if (kind == Kind::arpeggio)
         {
             o->setProperty ("rate", arpRate);
@@ -112,6 +112,13 @@ var EffectDef::toVar() const
         {
             o->setProperty ("timing", humanTimingMs);
             o->setProperty ("velocity", humanVelocity);
+        }
+        else if (kind == Kind::falls)
+        {
+            o->setProperty ("fall", fallSteps);
+            o->setProperty ("shake", shakeSemitones);
+            if (voiceLow > 0)     o->setProperty ("lowest", voiceLow);
+            if (voiceHigh < 127)  o->setProperty ("highest", voiceHigh);
         }
         else if (kind == Kind::controller)
         {
@@ -190,10 +197,17 @@ EffectDef EffectDef::fromVar (const var& v)
         e.bypassed = prop<bool> (v, "bypassed", false);
         return e;
     }
-    if (const auto kind = propStr (v, "kind"); kind == "arpeggio" || kind == "chord" || kind == "scale" || kind == "run" || kind == "bigBand" || kind == "humanize" || kind == "phrase" || kind == "voice" || kind == "controller")
+    if (const auto kind = propStr (v, "kind"); kind == "arpeggio" || kind == "chord" || kind == "scale" || kind == "run" || kind == "bigBand" || kind == "humanize" || kind == "phrase" || kind == "voice" || kind == "controller" || kind == "falls")
     {
         e.kind = kind == "arpeggio" ? Kind::arpeggio : kind == "chord" ? Kind::chord : kind == "scale" ? Kind::scale : kind == "bigBand" ? Kind::bigBand
-               : kind == "humanize" ? Kind::humanize : kind == "phrase" ? Kind::phrase : kind == "voice" ? Kind::voice : kind == "controller" ? Kind::controller : Kind::run;
+               : kind == "humanize" ? Kind::humanize : kind == "phrase" ? Kind::phrase : kind == "voice" ? Kind::voice : kind == "controller" ? Kind::controller : kind == "falls" ? Kind::falls : Kind::run;
+        if (e.kind == Kind::falls)
+        {
+            e.fallSteps = jlimit (3, 24, prop<int> (v, "fall", 8));
+            e.shakeSemitones = jlimit (1, 12, prop<int> (v, "shake", 3));
+            e.voiceLow = jlimit (0, 127, prop<int> (v, "lowest", 0));
+            e.voiceHigh = jlimit (e.voiceLow, 127, prop<int> (v, "highest", 127));
+        }
         if (e.kind == Kind::controller)
         {
             e.ctrlFrom = jlimit (0, 127, prop<int> (v, "from", 1));
@@ -678,6 +692,7 @@ var OutputDef::toVar() const
         o->setProperty ("monitor", true);
         if (monitorTrackDb != 0.0f)   o->setProperty ("monitorTrackDb", monitorTrackDb);
         if (monitorEffectsDb != 0.0f) o->setProperty ("monitorEffectsDb", monitorEffectsDb);
+        if (monitorClickDb > -60.0f)  o->setProperty ("monitorClickDb", monitorClickDb);
     }
     o->setProperty ("effects", effectsToVar (chain.effects));
     panelToVar (*o, chain.panel);
@@ -696,6 +711,7 @@ OutputDef OutputDef::fromVar (const var& v)
     d.monitor = prop<bool> (v, "monitor", false);
     d.monitorTrackDb   = jlimit (-60.0f, 12.0f, (float) prop<double> (v, "monitorTrackDb", 0.0));
     d.monitorEffectsDb = jlimit (-60.0f, 12.0f, (float) prop<double> (v, "monitorEffectsDb", 0.0));
+    d.monitorClickDb = jlimit (-60.0f, 12.0f, (float) prop<double> (v, "monitorClickDb", -60.0));
     d.chain.effects = effectsFromVar (v);
     d.chain.panel = panelFromVar (v);
     return d;
@@ -783,6 +799,22 @@ var InputDef::toVar() const
         Array<var> a;
         for (float d : monitorDb) a.add (d);
         o->setProperty ("monitorDb", a);
+    }
+    if (levelDb != 0.0f) o->setProperty ("levelDb", levelDb);
+    if (muted)           o->setProperty ("muted", true);
+    if (pan != 0.0f)     o->setProperty ("pan", pan);
+    if (groups != 0)     o->setProperty ("groups", groups);
+    if (! notches.empty())
+    {
+        Array<var> a;
+        for (const auto& n : notches)
+        {
+            auto* e = new DynamicObject();
+            e->setProperty ("hz", n.hz);
+            e->setProperty ("db", n.db);
+            a.add (var (e));
+        }
+        o->setProperty ("notches", a);
     }
     if (midi1Only) o->setProperty ("midi1Only", true);
     o->setProperty ("programChangeChannel", programChangeChannel);
@@ -878,6 +910,15 @@ InputDef InputDef::fromVar (const var& v)
     in.notesMuted = prop<bool> (v, "notesMuted", false);
     if (auto* a = v["monitorDb"].getArray())
         for (auto& d : *a) in.monitorDb.push_back (jlimit (-60.0f, 12.0f, (float) (double) d));
+    in.levelDb = jlimit (-60.0f, 12.0f, (float) prop<double> (v, "levelDb", 0.0));
+    in.muted   = prop<bool> (v, "muted", false);
+    in.pan     = jlimit (-1.0f, 1.0f, (float) prop<double> (v, "pan", 0.0));
+    in.groups  = prop<int> (v, "groups", 0) & ((1 << Setup::maxMixGroups) - 1);
+    if (auto* a = v["notches"].getArray())
+        for (auto& e : *a)
+            if ((int) in.notches.size() < maxNotches)
+                in.notches.push_back ({ jlimit (40.0f, 16000.0f, (float) (double) e.getProperty ("hz", 1000.0)),
+                                        jlimit (-36.0f, -3.0f, (float) (double) e.getProperty ("db", -12.0)) });
     in.midi1Only              = prop<bool> (v, "midi1Only", false);
     in.programChangeChannel   = juce::jlimit (-1, 16, prop<int> (v, "programChangeChannel", InputDef::pcChannelSameAsNotes));
     in.currentProgram         = jlimit (0, numPrograms - 1, prop<int> (v, "currentProgram", 0));
@@ -1149,10 +1190,51 @@ StemDef StemDef::fromVar (const var& v)
     return d;
 }
 
+var DeskMix::toVar() const
+{
+    auto list = [] (const std::vector<Chan>& v)
+    {
+        Array<var> a;
+        for (const auto& c : v)
+        {
+            auto* e = new DynamicObject();
+            e->setProperty ("db", c.levelDb);
+            if (c.muted) e->setProperty ("mute", true);
+            a.add (var (e));
+        }
+        return a;
+    };
+    auto* o = new DynamicObject();
+    o->setProperty ("inputs", list (inputs));
+    if (! groups.empty()) o->setProperty ("groups", list (groups));
+    return var (o);
+}
+
+DeskMix DeskMix::fromVar (const var& v)
+{
+    DeskMix m;
+    auto read = [&v] (const char* key, std::vector<Chan>& into)
+    {
+        if (auto* a = v[key].getArray())
+            for (const auto& e : *a)
+            {
+                Chan c;
+                c.levelDb = jlimit (-60.0f, 12.0f, (float) (double) e["db"]);
+                c.muted = (bool) e["mute"];
+                into.push_back (c);
+                if (into.size() >= 64) break;
+            }
+    };
+    read ("inputs", m.inputs);
+    read ("groups", m.groups);
+    return m;
+}
+
 var SongDef::toVar() const
 {
     auto* o = new DynamicObject();
     o->setProperty ("name", name);
+    if (ownMix) o->setProperty ("mix", mix.toVar());
     Array<var> progArr;
     for (int p : programs) progArr.add (p);
     o->setProperty ("programs", progArr);
@@ -1201,6 +1283,7 @@ SongDef SongDef::fromVar (const var& v)
     if (auto* o = v.getDynamicObject())
     {
         s.name     = o->getProperty ("name").toString();
+        if (o->hasProperty ("mix")) { s.ownMix = true; s.mix = DeskMix::fromVar (o->getProperty ("mix")); }
         s.tempoBpm = (double) o->getProperty ("tempoBpm");
         s.transpose = (int) o->getProperty ("transpose");
         s.notes    = o->getProperty ("notes").toString();
@@ -1270,6 +1353,11 @@ int Setup::neededFormatVersion() const
         return false;
     };
     auto hasVoice = [&has] (const std::vector<ProgramDef>& programs) { return has (programs, EffectDef::Kind::voice); };
+    if (! mixGroups.empty() || clickDb != 0.0f) return 8;                          // the mixing desk
+    for (auto& in : inputs) if (! in.channelIsPlain()) return 8;
+    for (auto& sg : songs) if (sg.ownMix) return 8;                                // a song's own mix
+    for (auto& in : inputs) if (has (in.programs, EffectDef::Kind::falls)) return 7;         // Falls and shakes
+    if (has (shared, EffectDef::Kind::falls)) return 7;
     for (auto& in : inputs) if (has (in.programs, EffectDef::Kind::controller)) return 6;    // the Controller effect
     if (has (shared, EffectDef::Kind::controller)) return 6;
     for (auto& in : inputs) if (hasVoice (in.programs)) return 5;                  // the Voice effect
@@ -1362,6 +1450,27 @@ var Setup::toVar() const
     if (looperCC > 0)    o->setProperty ("looperCC", looperCC);
     if (looperClearCC > 0) o->setProperty ("looperClearCC", looperClearCC);
     if (tunerCC > 0)     o->setProperty ("tunerCC", tunerCC);
+    if (! mixGroups.empty())
+    {
+        Array<var> a;
+        for (const auto& g : mixGroups)
+        {
+            auto* e = new DynamicObject();
+            e->setProperty ("name", g.name);
+            if (g.levelDb != 0.0f) e->setProperty ("levelDb", g.levelDb);
+            if (g.muted) e->setProperty ("muted", true);
+            a.add (var (e));
+        }
+        o->setProperty ("mixGroups", a);
+    }
+    if (clickDb != 0.0f) o->setProperty ("clickDb", clickDb);
+    if (mixSong >= 0 && mixSong < (int) songs.size() && songs[(size_t) mixSong].ownMix)
+    {
+        o->setProperty ("mixSong", mixSong);
+        o->setProperty ("baseMix", baseMix.toVar());
+    }
+    if (soloOutput >= 0) o->setProperty ("soloOutput", soloOutput);
+    if (recordInputs)    o->setProperty ("recordInputs", true);
     if (! bookmarks.empty())
     {
         Array<var> arr;
@@ -1426,6 +1535,7 @@ Setup Setup::fromVar (const var& v)
     if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("sends").getArray() : nullptr)
         for (auto& sv : *arr)
             if ((int) s.sends.size() < maxSends) s.sends.push_back (SendDef::fromVar (sv));
+    if (s.soloOutput >= (int) s.outputs.size()) s.soloOutput = -1;
     // An input on an output that is not there lands on the first one rather than nowhere.
     for (auto& in : s.inputs)
         if (in.output >= (int) s.outputs.size()) in.output = 0;
@@ -1445,6 +1555,21 @@ Setup Setup::fromVar (const var& v)
     s.looperCC    = jlimit (0, 127, prop<int> (v, "looperCC", 0));
     s.looperClearCC = jlimit (0, 127, prop<int> (v, "looperClearCC", 0));
     s.tunerCC     = jlimit (0, 127, prop<int> (v, "tunerCC", 0));
+    if (auto* a = v["mixGroups"].getArray())
+        for (auto& e : *a)
+        {
+            if ((int) s.mixGroups.size() >= maxMixGroups) break;
+            MixGroup g;
+            g.name = e.getProperty ("name", "Group").toString();
+            g.levelDb = jlimit (-60.0f, 12.0f, (float) (double) e.getProperty ("levelDb", 0.0));
+            g.muted = (bool) e.getProperty ("muted", false);
+            s.mixGroups.push_back (g);
+        }
+    s.clickDb = jlimit (-60.0f, 12.0f, (float) prop<double> (v, "clickDb", 0.0));
+    s.mixSong = prop<int> (v, "mixSong", -1);
+    if (s.mixSong >= 0) s.baseMix = DeskMix::fromVar (v["baseMix"]);
+    s.recordInputs = prop<bool> (v, "recordInputs", false);
+    s.soloOutput = prop<int> (v, "soloOutput", -1);
     if (auto* o = obj (v))
     {
         if (auto* arr = o->getProperty ("songs").getArray())

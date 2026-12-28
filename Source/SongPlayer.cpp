@@ -470,23 +470,23 @@ float SongPlayer::clickSample (int64 inBeat, bool accent) const
     if (inBeat < 0 || inBeat >= clickLen) return 0.0f;
     const double freq = accent ? 1600.0 : 1000.0;
     const float env = 1.0f - (float) inBeat / (float) clickLen;
-    return 0.5f * env * (float) std::sin (MathConstants<double>::twoPi * freq * (double) inBeat / sampleRate);
+    return 0.5f * clickGain.load (std::memory_order_relaxed) * env * (float) std::sin (MathConstants<double>::twoPi * freq * (double) inBeat / sampleRate);
 }
 
-void SongPlayer::addCountInClicks (float* l, float* r, int n)
+void SongPlayer::addCountInClicks (float* l, float* r, int n, float gain)
 {
     for (int i = 0; i < n; ++i)
     {
         const int64 t = countInDone + i;
         const int64 beat = t / beatSamples;
         if (beat >= countInTotalBeats) continue;
-        const float v = clickSample (t % beatSamples, beat == 0);
+        const float v = gain * clickSample (t % beatSamples, beat == 0);
         if (l != nullptr) l[i] += v;
         if (r != nullptr) r[i] += v;
     }
 }
 
-void SongPlayer::addClickRun (float* l, float* r, int at, int64 from, int count)
+void SongPlayer::addClickRun (float* l, float* r, int at, int64 from, int count, float gain)
 {
     /* The click through the song: a beat every `beatSamples` from the first
        beat, accented every bar. Follows the position, so a vamp or a jump
@@ -501,7 +501,7 @@ void SongPlayer::addClickRun (float* l, float* r, int at, int64 from, int count)
         if (rel < 0 && k * beatSamples != rel) --k;                 // floor, for a beat before the first
         const int64 inBeat = rel - k * beatSamples;
         if (inBeat >= clickLen) { i += (int) jmin ((int64) (count - i - 1), beatSamples - inBeat - 1); continue; }
-        const float v = clickSample (inBeat, ((k % bpb) + bpb) % bpb == 0);
+        const float v = gain * clickSample (inBeat, ((k % bpb) + bpb) % bpb == 0);
         if (l != nullptr) l[at + i] += v;
         if (r != nullptr) r[at + i] += v;
     }
@@ -562,8 +562,12 @@ SongPlayer::Happened SongPlayer::render (float* (*outputs)[2], int numOutputs, M
     if (st == State::countIn)
     {
         const int now = (int) jmin ((int64) n, countInRemaining);
-        if (const int o = countInOutput.load(); o >= 0 && o < numOutputs)
-            addCountInClicks (outputs[o][0], outputs[o][1], now);
+        const int clickOut = countInOutput.load();
+        if (clickOut >= 0 && clickOut < numOutputs)
+            addCountInClicks (outputs[clickOut][0], outputs[clickOut][1], now);
+        for (int m = 0; m < numOutputs && m < maxClickOutputs; ++m)      // and in each in-ear mix that asks for it
+            if (const float g = clickTo[m].load (std::memory_order_relaxed); g > 0.0f && m != clickOut)
+                addCountInClicks (outputs[m][0], outputs[m][1], now, g);
         countInDone += now;
         countInRemaining -= now;
         offset = now;
@@ -690,9 +694,16 @@ SongPlayer::Happened SongPlayer::render (float* (*outputs)[2], int numOutputs, M
     }
 
     if (clickOn.load (std::memory_order_relaxed) && st != State::stopping)
-        if (const int o = countInOutput.load(); o >= 0 && o < numOutputs)
+    {
+        const int o = countInOutput.load();
+        if (o >= 0 && o < numOutputs)
             for (int r = 0; r < numRuns; ++r)
                 addClickRun (outputs[o][0], outputs[o][1], runs[r].at, runs[r].from, runs[r].count);
+        for (int m = 0; m < numOutputs && m < maxClickOutputs; ++m)      // and in each in-ear mix that asks for it
+            if (const float g = clickTo[m].load (std::memory_order_relaxed); g > 0.0f && m != o)
+                for (int r = 0; r < numRuns; ++r)
+                    addClickRun (outputs[m][0], outputs[m][1], runs[r].at, runs[r].from, runs[r].count, g);
+    }
 
     if (numRuns > 0) lastRunEnd = runs[numRuns - 1].from + runs[numRuns - 1].count;
 

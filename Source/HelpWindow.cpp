@@ -1,5 +1,6 @@
 #include "HelpWindow.h"
 #include "Theme.h"
+#include "I18n.h"
 #include "BinaryData.h"
 
 using namespace juce;
@@ -854,7 +855,7 @@ public:
         addAndMakeVisible (viewport);
 
         search.setComponentID ("helpSearch");
-        search.setTextToShowWhenEmpty ("Search the manual", textDim);
+        search.setTextToShowWhenEmpty (tr ("Search the manual"), textDim);
         search.setColour (TextEditor::backgroundColourId, bgCode);
         search.setColour (TextEditor::outlineColourId, Colours::white.withAlpha (0.12f));
         search.onTextChange = [this]
@@ -867,7 +868,7 @@ public:
 
         // The how-to videos: the one thing in the help that needs a connection.
         videos.setComponentID ("helpVideos");
-        videos.setTooltip ("Twelve short videos, in order, from a first sound to a full band show (opens YouTube in your browser)");
+        videos.setTooltip (tr ("Twelve short videos, in order, from a first sound to a full band show (opens YouTube in your browser)"));
         videos.onClick = [] { URL ("https://www.youtube.com/playlist?list=PLOYzvuJDQU0g").launchInDefaultBrowser(); };
         addAndMakeVisible (videos);
 
@@ -946,7 +947,7 @@ private:
     std::unique_ptr<ManualView> view;
     Viewport viewport;
     TextEditor search;
-    TextButton videos { "How-to videos" };
+    TextButton videos { tr ("How-to videos") };
     ListBox contents;
     ContentsModel model { *this };
 };
@@ -955,7 +956,7 @@ private:
 class HelpDocumentWindow : public DocumentWindow
 {
 public:
-    HelpDocumentWindow() : DocumentWindow ("StageRig manual", bgDark, DocumentWindow::allButtons)
+    HelpDocumentWindow() : DocumentWindow (tr ("StageRig manual"), bgDark, DocumentWindow::allButtons)
     {
         setUsingNativeTitleBar (true);
         auto* c = new HelpComponent();

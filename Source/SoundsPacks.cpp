@@ -8,8 +8,12 @@ using namespace juce;
 const std::vector<Pack>& packs()
 {
     // The sizes are the zips as released (1.4; World and Percussion 1.11, Plugins 1.17, Organs 1.15, Orchestra 1.18); a little off is fine, they are for choosing.
-    // Their words are in the language StageRig started in: it changes only at a start.
-    static const std::vector<Pack> all {
+    // Kept for each language used: a list handed out stays as it was, and other threads read it too.
+    static CriticalSection lock;
+    static std::map<String, std::vector<Pack>> byLanguage;
+    const ScopedLock sl (lock);
+    auto& all = byLanguage[i18n::current()];
+    if (all.empty()) all = {
         { "pianos",             "StageRig Pianos",             tr ("Pianos"),             tr ("Grand and upright pianos, sampled"),                              992, false },
         { "electric-pianos",    "StageRig Electric Pianos",    tr ("Electric pianos"),    tr ("Rhodes, Wurlitzer and a clavinet"),                               120, false },
         { "band",               "StageRig Band",               tr ("Band"),               tr ("Basses, guitars, saxes, steel pan and more for a band"),         1361, false },

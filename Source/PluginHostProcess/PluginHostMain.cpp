@@ -1022,6 +1022,8 @@ private:
 
         const std::lock_guard<std::mutex> l (processMutex);
         if (instance == nullptr || instance->isSuspended()) return;
+        // A plugin that leaves tiny numbers in its filters as a sound dies away would work hardest when silent.
+        const ScopedNoDenormals noDenormals;
 
         midi.clear();
         for (uint32_t i = 0; i < shm->midiCount && i < ipc::kMaxMidi; ++i)

@@ -258,6 +258,255 @@ namespace
     };
 
     //==========================================================================
+    /** A horn player's falls and shakes, on the pitch wheel. Pulled down, the
+        note falls: a quick slurred run down the semitones, dying away, and
+        then silence whether or not the key is still held. Pushed up, it
+        shakes: slurred up to a higher note and back for as long as the wheel
+        is up, faster further up. After Voice, each horn does it on its own
+        note. The wheel goes no further; everything else passes. */
+    class Falls : public MidiFx
+    {
+    public:
+        Falls() { reset(); }
+        void configure (const EffectDef& d) override
+        {
+            steps.store (jlimit (3, 24, d.fallSteps));
+            interval.store (jlimit (1, 12, d.shakeSemitones));
+            lowest.store (jlimit (0, 127, d.voiceLow));
+            highest.store (jlimit (0, 127, d.voiceHigh));
+        }
+        void reset() override { for (auto& c : chans) c = {}; }
+
+        void process (const MidiBuffer& in, MidiBuffer& out, int numSamples, double sampleRate, double) override
+        {
+            rate = sampleRate;
+            for (const auto meta : in)
+            {
+                const auto m = meta.getMessage();
+                const int at = meta.samplePosition;
+                const int ch = jlimit (1, 16, jmax (1, m.getChannel()));
+                auto& c = chans[ch - 1];
+                for (int i = 1; i <= 16; ++i) fireDue (out, i, at);
+                if (m.isNoteOn())        keyDown (out, ch, at, m.getNoteNumber(), m.getVelocity());
+                else if (m.isNoteOff())  { if (! keyUp (out, ch, at, m.getNoteNumber())) out.addEvent (m, at); }
+                else if (m.isPitchWheel())
+                {
+                    c.wheel = (float) (m.getPitchWheelValue() - 8192) / 8192.0f;
+                    if (c.wheel > -0.3f) c.armed = true;                                          // let back up: the next pull is another fall
+                    if (c.wheel < -0.5f && c.armed) { c.armed = false; fall (out, ch, at); }
+                    else if (c.wheel > 0.35f && c.mode == Mode::plain) shake (out, ch, at);
+                    else if (c.wheel < 0.25f && c.mode == Mode::shaking)
+                    {
+                        if (c.sounding != c.main) slurTo (out, ch, at, c.main, c.velocity[c.main]);
+                        plain (out, ch, at);
+                    }
+                }
+                else if (m.isController() && m.getControllerNumber() == 64)
+                {
+                    c.pedal = m.getControllerValue();
+                    if (c.mode == Mode::plain) out.addEvent (m, at);                              // sent when the fall or shake is over
+                }
+                else if (m.isAllNotesOff() || m.isAllSoundOff())
+                {
+                    for (int n = 0; n < 128; ++n) if (c.on[n]) out.addEvent (MidiMessage::noteOff (ch, n), at);
+                    const auto wheel = c.wheel; const auto armed = c.armed; const auto pedal = c.pedal; const auto mode = c.mode;
+                    c = {};
+                    c.wheel = wheel; c.armed = armed; c.pedal = pedal; c.mode = mode;
+                    plain (out, ch, at);
+                    out.addEvent (m, at);
+                }
+                else out.addEvent (m, at);
+            }
+            for (int ch = 1; ch <= 16; ++ch)
+            {
+                fireDue (out, ch, numSamples);
+                auto& c = chans[ch - 1];
+                if (c.due >= 0)    c.due -= numSamples;       // still ahead of us, or it would have fired
+                if (c.offDue >= 0) c.offDue -= numSamples;
+                c.onAt = jmax (-(1 << 28), c.onAt - numSamples);
+            }
+        }
+
+    private:
+        enum class Mode { plain, shaking, falling };
+        struct Chan
+        {
+            bool on[128] {};                      // what the instrument has been told to play
+            uint8 count[128] {}, velocity[128] {};
+            uint32 pressed[128] {}, presses = 0;  // which key came last
+            int main = -1, sounding = -1;         // the last key still held, and the note it is on now
+            int ending = -1, offDue = -1;         // the note slurred away from, for a moment longer
+            int due = -1, step = 0, onAt = 0;
+            float wheel = 0.0f, pace = 1.0f;
+            int pedal = 0;
+            bool armed = true;
+            Mode mode = Mode::plain;
+        };
+
+        int samples (double ms) const { return jmax (1, roundToInt (ms * 0.001 * rate)); }
+        void start (MidiBuffer& out, int ch, int at, int note, int velocity)
+        {
+            auto& c = chans[ch - 1];
+            stop (out, ch, at, note);
+            out.addEvent (MidiMessage::noteOn (ch, note, (uint8) jlimit (1, 127, velocity)), at);
+            c.on[note] = true;
+        }
+        void stop (MidiBuffer& out, int ch, int at, int note)
+        {
+            auto& c = chans[ch - 1];
+            if (note < 0) return;
+            if (note == c.ending) c.ending = c.offDue = -1;
+            if (! c.on[note]) return;
+            out.addEvent (MidiMessage::noteOff (ch, note), at);
+            c.on[note] = false;
+        }
+        /** Ends `note` a moment from now: the next has started, or it has only just begun itself. */
+        void stopSoon (MidiBuffer& out, int ch, int at, int note)
+        {
+            auto& c = chans[ch - 1];
+            if (note < 0 || note == c.ending) return;
+            stop (out, ch, at, c.ending);
+            c.ending = note; c.offDue = at + samples (overlapMs);
+        }
+        void slurTo (MidiBuffer& out, int ch, int at, int note, int velocity)
+        {
+            auto& c = chans[ch - 1];
+            const int was = c.sounding;
+            if (note == was) return;
+            if (note == c.ending) c.ending = c.offDue = -1;                                       // it has not stopped yet: it plays on
+            else start (out, ch, at, note, velocity);
+            stopSoon (out, ch, at, was);
+            c.sounding = note; c.onAt = at;
+        }
+        void silence (MidiBuffer& out, int ch, int at)
+        {
+            auto& c = chans[ch - 1];
+            if (c.sounding >= 0 && at - c.onAt < samples (overlapMs)) stopSoon (out, ch, at, c.sounding);
+            else { stop (out, ch, at, c.ending); stop (out, ch, at, c.sounding); }
+            c.sounding = -1;
+        }
+
+        /** A sustain pedal would hold every note of the run: it is up until the gesture is over. */
+        void gesture (MidiBuffer& out, int ch, int at, Mode mode)
+        {
+            auto& c = chans[ch - 1];
+            if (c.mode == Mode::plain && c.pedal > 0) out.addEvent (MidiMessage::controllerEvent (ch, 64, 0), at);
+            c.mode = mode;
+        }
+        void plain (MidiBuffer& out, int ch, int at)
+        {
+            auto& c = chans[ch - 1];
+            if (c.mode != Mode::plain && c.pedal > 0) out.addEvent (MidiMessage::controllerEvent (ch, 64, c.pedal), at);
+            c.mode = Mode::plain; c.due = -1;
+        }
+
+        void keyDown (MidiBuffer& out, int ch, int at, int key, int velocity)
+        {
+            auto& c = chans[ch - 1];
+            if (c.mode == Mode::falling) { silence (out, ch, at); plain (out, ch, at); }           // the next note is tongued
+            if (c.count[key] < 255) ++c.count[key];
+            c.velocity[key] = (uint8) velocity;
+            c.pressed[key] = ++c.presses;
+            if (c.mode == Mode::shaking)
+            {
+                slurTo (out, ch, at, key, velocity);
+                c.due = at + turn (c);
+            }
+            else { start (out, ch, at, key, velocity); c.sounding = key; c.onAt = at; }
+            c.main = key;
+            if (c.mode == Mode::plain && c.wheel > 0.35f) shake (out, ch, at);
+        }
+
+        /** False for a key it never saw go down. */
+        bool keyUp (MidiBuffer& out, int ch, int at, int key)
+        {
+            auto& c = chans[ch - 1];
+            if (c.count[key] == 0) return false;
+            if (--c.count[key] > 0) return true;
+            if (c.mode == Mode::falling) return true;                                             // the fall ends by itself
+            if (key == c.main)
+            {
+                if (c.mode == Mode::shaking) { silence (out, ch, at); plain (out, ch, at); }
+                stop (out, ch, at, key);
+                c.main = -1;
+                for (int k = 0; k < 128; ++k)
+                    if (c.count[k] > 0 && c.on[k] && (c.main < 0 || c.pressed[k] > c.pressed[c.main])) c.main = k;
+                c.sounding = c.main;
+                if (c.main >= 0 && c.wheel > 0.35f) shake (out, ch, at);
+            }
+            else if (c.mode == Mode::plain || key != c.sounding) stop (out, ch, at, key);
+            return true;
+        }
+
+        void shake (MidiBuffer& out, int ch, int at)
+        {
+            auto& c = chans[ch - 1];
+            if (c.main < 0) return;
+            gesture (out, ch, at, Mode::shaking);
+            c.due = jmax (at, c.onAt + samples (90.0));                                           // the note is heard first
+        }
+        /** Half a shake: 85 ms with the wheel just up, 60 all the way, and never two quite the same -- the horns are four players. */
+        int turn (const Chan& c)
+        {
+            const float up = jlimit (0.0f, 1.0f, (c.wheel - 0.35f) / 0.65f);
+            return samples ((85.0 - 25.0 * up) * (0.94 + 0.12 * player.nextFloat()));
+        }
+
+        void fall (MidiBuffer& out, int ch, int at)
+        {
+            auto& c = chans[ch - 1];
+            if (c.main < 0 || c.mode == Mode::falling) return;
+            gesture (out, ch, at, Mode::falling);
+            for (int n = 0; n < 128; ++n) if (n != c.sounding && n != c.ending) stop (out, ch, at, n);      // no key held under it is left behind
+            c.step = 0;
+            c.pace = 0.92f + 0.16f * player.nextFloat();
+            c.due = jmax (at + samples (12.0 * player.nextFloat()), c.onAt + samples (30.0));
+        }
+
+        void fireDue (MidiBuffer& out, int ch, int before)
+        {
+            auto& c = chans[ch - 1];
+            for (;;)
+            {
+                const bool off = c.offDue >= 0 && c.offDue < before && (c.due < 0 || c.offDue <= c.due);
+                if (off) { stop (out, ch, c.offDue, c.ending); continue; }
+                if (c.due < 0 || c.due >= before) return;
+                const int at = c.due;
+                if (c.mode == Mode::shaking)
+                {
+                    // At the top of its range it shakes with the note below
+                    const int up = c.main + interval.load(), other = up <= highest.load() ? up : jmax (0, c.main - interval.load());
+                    const bool away = c.sounding == c.main;
+                    slurTo (out, ch, at, away ? other : c.main, c.velocity[c.main]);
+                    c.due = at + turn (c);
+                }
+                else
+                {
+                    const int total = steps.load();
+                    const int next = c.sounding - 1;
+                    if (c.step >= total || next < lowest.load())
+                    {
+                        silence (out, ch, at);
+                        c.main = -1;
+                        plain (out, ch, at);
+                        continue;
+                    }
+                    const float done = (float) (c.step + 1) / (float) total;
+                    slurTo (out, ch, at, next, roundToInt ((float) c.velocity[c.main] * (1.0f - 0.8f * done)));
+                    c.due = at + samples ((65.0 - 27.0 * c.step / jmax (1, total - 1)) * c.pace);
+                    ++c.step;
+                }
+            }
+        }
+
+        static constexpr double overlapMs = 10.0;                                                 // long enough for the instrument to hear a slur
+        std::atomic<int> steps { 8 }, interval { 3 }, lowest { 0 }, highest { 127 };
+        double rate = 48000.0;
+        Random player;
+        Chan chans[16];
+    };
+
+    //==========================================================================
     class Scale : public MidiFx
     {
     public:
@@ -1581,6 +1830,7 @@ std::unique_ptr<MidiFx> MidiFx::create (const EffectDef& def)
         case EffectDef::Kind::phrase:   fx = std::make_unique<Phrase>(); break;
         case EffectDef::Kind::voice:    fx = std::make_unique<Voice>(); break;
         case EffectDef::Kind::controller: fx = std::make_unique<Controller>(); break;
+        case EffectDef::Kind::falls:    fx = std::make_unique<Falls>(); break;
         default: return nullptr;
     }
     fx->configure (def);
@@ -1681,6 +1931,11 @@ String MidiFx::describe (const EffectDef& d)
                     chords.add (bandChordName ((major + step) % 12, d.bandChords[(size_t) step], flats));
             return keyName (d.scaleRoot, d.scaleMode) + ": " + (chords.isEmpty() ? tr ("no chords") : chords.joinIntoString (" "));
         }
+        case EffectDef::Kind::falls:
+            return trn (jlimit (1, 12, d.shakeSemitones), "wheel down falls {fall} semitones, wheel up shakes {n} semitone", "wheel down falls {fall} semitones, wheel up shakes {n} semitones",
+                        { { "fall", String (jlimit (3, 24, d.fallSteps)) } })
+                   + (d.voiceLow > 0 || d.voiceHigh < 127 ? ", " + tr ("{low} to {high}", { { "low", MidiMessage::getMidiNoteName (d.voiceLow, true, true, 4) },
+                                                                                            { "high", MidiMessage::getMidiNoteName (d.voiceHigh, true, true, 4) } }) : String());
         case EffectDef::Kind::controller:
         {
             const int lo = jlimit (0, 127, d.ctrlLow), hi = jlimit (0, 127, d.ctrlHigh);
