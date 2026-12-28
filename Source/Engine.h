@@ -68,6 +68,8 @@ public:
         virtual void outputsChanged() {}
         /** The send effects changed: added, removed, renamed, their effects. */
         virtual void sendsChanged() {}
+        /** The mixing desk: a channel's level, mute, pan or groups, a group, or the click's level changed. */
+        virtual void deskChanged() {}
         /** An input's own effects (InputDef::rack) changed: added, removed, moved, bypassed, loaded. */
         virtual void inputEffectsChanged (int /*input*/) {}
         virtual void outputVolumeLearned (int output, int cc) { juce::ignoreUnused (output, cc); }
@@ -346,10 +348,67 @@ public:
         of its own in this mix. Never the first output. */
     void setOutputMonitor (int output, bool monitor);
     /** What a monitor mix is made of besides the inputs. */
-    enum MonitorSource { monitorTrack = -1, monitorEffects = -2 };
+    enum MonitorSource { monitorTrack = -1, monitorEffects = -2, monitorClick = -3 };
     /** A source's level in a monitor mix, -60 (off) to +12 dB: an input's number, or a MonitorSource. */
     void setMonitorLevel (int output, int source, float dB);
+    /** An in-ear mix listening to the house instead: while on, the output plays what
+        leaves the first output (after its master effects and volume), at its own
+        volume, and not its mix -- to check the house sound from the stage. For now,
+        never saved. */
+    void setOutputHearsHouse (int output, bool on);
+    bool outputHearsHouse (int output) const;
+    /** The loudest the input has been since last asked, ahead of its fader: what the in-ear mixes are given. */
+    float takeInputPrePeak (int inputIndex);
     float getMonitorLevel (int output, int source) const;
+    /** The mixing desk. An input is a channel: its level in the house whatever
+        sound it is on (-60 off to +12 dB; what it sends to the send effects
+        follows it), its mute, its place left to right, and the groups it is in
+        (a bit each). The monitor mixes hear the input ahead of its level and its
+        mute: neither reaches them. */
+    void setInputLevelDb (int inputIndex, float dB);
+    void setInputMuted (int inputIndex, bool muted);
+    void setInputPan (int inputIndex, float pan);
+    void setInputGroups (int inputIndex, int mask);
+    /** Solo: hear these channels alone. With a listening output chosen (an output
+        for the engineer's headphones) that output plays the soloed channels by
+        themselves, as they are ahead of their faders, and the house is untouched.
+        With none (-1) it is in place: the other channels go quiet in the house.
+        Solos are for now, never saved; where they are listened to is. */
+    void setInputSolo (int inputIndex, bool solo);
+    bool isInputSolo (int inputIndex) const;
+    bool anySolo() const                            { return soloCount.load() > 0; }
+    void clearSolos();
+    void setSoloOutput (int output);
+    /** A song's own mix: on, the song takes the house faders and mutes as
+        they are now and brings them back whenever it is chosen; off, it
+        plays on the setup's mix again. */
+    void setSongOwnMix (int songIndex, bool on);
+    bool songHasOwnMix (int songIndex) const;
+    /** The loudest the input has been in the house since last asked, after its level (1 = full scale). */
+    float takeInputPeak (int inputIndex);
+    /** A group: one fader and one mute over the inputs in it. The new one's number, or -1 at the limit. */
+    int addMixGroup (const juce::String& name);
+    void removeMixGroup (int group);
+    void setMixGroupName (int group, const juce::String&);
+    void setMixGroupLevelDb (int group, float dB);
+    void setMixGroupMuted (int group, bool muted);
+    /** Finding feedback. While it is on, every audio input is listened to for a
+        ring: one steady, narrow tone standing well clear of everything around
+        it. `ringing()` is the one heard now (input -1: none). A notch is a
+        narrow cut at that frequency on that input, ahead of its effects; one
+        added where there is one already makes that one deeper. */
+    struct Ringing { int input = -1; float hz = 0.0f; };
+    void setFindFeedback (bool on);
+    bool isFindingFeedback() const                  { return findFeedback.load(); }
+    Ringing ringing() const                         { return heardRinging; }
+    /** One look at every audio input, now: the clearest ring, heard for however short a time. Message thread. */
+    Ringing listenForRinging();
+    void addInputNotch (int inputIndex, float hz);
+    void removeInputNotch (int inputIndex, int notch);
+    /** The click's and the count-in's level, -60 (off) to +12 dB. */
+    void setClickDb (float dB);
+    /** Whether a recording keeps each input on its own as well (from the next one started). */
+    void setRecordInputs (bool on)                  { setup.recordInputs = on; }
     /** For the mixer's meters: the loudest an instrument, a send effect's
         return or an output has been since last asked (1 = full scale). */
     float takeSlotPeak (int inputIndex, int program, int slot);
@@ -1090,6 +1149,29 @@ private:
     static constexpr int maxMonitorOutputs = 16;
     /** The monitor mixes' levels, from the setup onto the runtimes. */
     void syncMonitorMix();
+    /** The desk's levels, from the setup onto the runtimes. */
+    void syncDesk();
+    /* Audio thread: the channel being played's level, at the start and the end of this
+       block (deskFrom, deskTo: what its sends and instruments on outputs of their own
+       take), and its mute alone (deskPreFrom, deskPreTo: what the monitor mixes take). */
+    float deskFrom = 1.0f, deskTo = 1.0f, deskPreFrom = 1.0f, deskPreTo = 1.0f;
+    std::atomic<float> clickGainNow { 1.0f };
+    std::atomic<int> soloCount { 0 }, soloOut { -1 };        // how many channels are soloed, and the output they are listened to on (-1: in place)
+    juce::AudioBuffer<float> houseMix;                       // audio thread: the first output as it left this block, for an in-ear mix listening to it
+    juce::AudioBuffer<float> soloMix;                        // audio thread: the soloed channels this block, for that output
+    std::atomic<bool> findFeedback { false };
+    Ringing heardRinging, ringCandidate;                     // message thread: what is shown, and what is being made sure of
+    int ringSeen = 0, ringGone = 0;
+    void feedbackTick();
+    struct FeedbackTimer final : juce::Timer
+    {
+        explicit FeedbackTimer (Engine& e) : engine (e) {}
+        void timerCallback() override { engine.feedbackTick(); }
+        Engine& engine;
+    } feedbackTimer { *this };
+    /** The input's notches, from the setup onto its filters. Under the lock. */
+    void syncNotches (int inputIndex);
+    std::atomic<int> recordInputsFrom { -1 };                // the recorder's first input file, or -1: inputs are not being kept
     std::atomic<bool> anyMonitor { false };
     juce::AudioBuffer<float> tapMix;                         // audio thread: one input's sound, on its way to several outputs
     juce::AudioBuffer<float> trackSide;                      // audio thread: the backing track's audio this block, for sidechains (EffectDef::sidechainTrack)
@@ -1424,6 +1506,10 @@ private:
     juce::StringArray heardAsMidi2;           // message thread
     /** Every loaded Scale and Run that follows the song's key is told the key in play. */
     void applySongKey();
+    DeskMix deskNow() const;
+    void putDesk (const DeskMix&);
+    void keepDesk();                    // a fader moved: the song whose mix is up keeps it
+    void recallSongMix (int songIndex);
     Recorder recorder;
     std::unique_ptr<ableton::Link> link;
     std::atomic<int> linkPeers { 0 };

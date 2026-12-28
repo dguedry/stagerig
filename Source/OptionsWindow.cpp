@@ -242,7 +242,7 @@ namespace
         p.header ("Outputs");
         p.action ("Audio interface...", "Which interface StageRig plays through, its buffer size (lower: less delay, more work) and sample rate. Also Audio... in the toolbar.", 6001, true, true);
         p.action ("Outputs and master effects...", "Where the sound goes: each pair of your interface's outputs, its volume and its master effects.", 5);
-        p.action ("Mixer...", "Every level in one window, with meters: each instrument of the sounds in play, the send effects and the outputs.", 20);
+        p.action ("Mixer...", "The rig as a mixing desk, in a window: a fader, mute and pan for every input, groups, the click, the send effects and the outputs.", 20);
         p.toggle ("Show the output's level in the toolbar",
                   "The Out bar beside the tempo: what is going out of the first output, and a mark when it clips.",
                   main.getSettings().getBoolValue ("showOutputMeter", true), 6003);

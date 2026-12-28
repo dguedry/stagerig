@@ -1027,6 +1027,8 @@ static int probeLevels (const String& path)
             for (const auto& n : StringArray::fromTokens (String (phrase), ",", {}))
                 if (const auto w = StringArray::fromTokens (n.trim(), " ", {}); w.size() == 4 && w[1] == "cc")
                     moves.push_back ({ w[0].getDoubleValue(), true, jlimit (0, 127, w[2].getIntValue()), jlimit (0, 127, w[3].getIntValue()), true });
+                else if (w.size() == 3 && w[1] == "wheel")    // "1200 wheel 0": the pitch wheel, 0 to 16383
+                    moves.push_back ({ w[0].getDoubleValue(), true, -1, jlimit (0, 16383, w[2].getIntValue()), true });
                 else if (w.size() == 3 || w.size() == 4)      // a fourth: how hard
                 {
                     moves.push_back ({ w[0].getDoubleValue(), true, jlimit (0, 127, w[1].getIntValue()), w.size() == 4 ? jlimit (1, 127, w[3].getIntValue()) : 0 });
@@ -1037,6 +1039,7 @@ static int probeLevels (const String& path)
             for (const auto& m : moves)
             {
                 if (const int wait = (int) std::lround ((m.ms - now) / blockMs); wait > 0) { play (wait); now += wait * blockMs; }
+                if (m.cc && m.key < 0) { engine.injectMidi (0, MidiMessage::pitchWheel (1, m.vel)); continue; }
                 if (m.cc) { engine.injectMidi (0, MidiMessage::controllerEvent (1, m.key, m.vel)); continue; }
                 engine.injectMidi (0, m.on ? MidiMessage::noteOn (1, m.key, (uint8) (m.vel > 0 ? m.vel : vel != nullptr && *vel != 0 ? jlimit (1, 127, String (vel).getIntValue()) : 90)) : MidiMessage::noteOff (1, m.key));
             }
@@ -3164,6 +3167,98 @@ static void testVoice()
         int first = -1;
         for (const auto meta : back) if (meta.getMessage().isController() && meta.getMessage().getControllerNumber() == 70 && first < 0) first = meta.getMessage().getControllerValue();
         CHECK (first == 127);
+    }
+
+    // Falls and shakes, on the pitch wheel.
+    {
+        struct Msg { double ms; MidiMessage m; };
+        struct Got { int at; MidiMessage m; };
+        auto on = [] (int n) { return MidiMessage::noteOn (1, n, (uint8) 100); };
+        auto off = [] (int n) { return MidiMessage::noteOff (1, n); };
+        auto wheel = [] (int v) { return MidiMessage::pitchWheel (1, v); };
+        auto perform = [] (EffectDef d, const std::vector<Msg>& msgs, double lengthMs)
+        {
+            d.kind = EffectDef::Kind::falls;
+            auto fx = MidiFx::create (d);
+            std::vector<Got> got;
+            for (int start = 0; start < (int) (lengthMs * 48.0); start += 256)
+            {
+                MidiBuffer in, out;
+                for (const auto& e : msgs) if (const int at = (int) (e.ms * 48.0); at >= start && at < start + 256) in.addEvent (e.m, at - start);
+                fx->process (in, out, 256, 48000.0, 120.0);
+                for (const auto meta : out) { CHECK (meta.samplePosition >= 0 && meta.samplePosition < 256); got.push_back ({ start + meta.samplePosition, meta.getMessage() }); }
+            }
+            return got;
+        };
+        auto starts = [] (const std::vector<Got>& got) { std::vector<int> n; for (auto& g : got) if (g.m.isNoteOn()) n.push_back (g.m.getNoteNumber()); return n; };
+        // Every note started is stopped once, none on the sample it began, and no wheel gets through.
+        auto clean = [] (const std::vector<Got>& got)
+        {
+            int began[128]; for (auto& b : began) b = -1;
+            for (auto& g : got)
+            {
+                if (g.m.isPitchWheel()) return false;
+                if (g.m.isNoteOn())  { if (began[g.m.getNoteNumber()] >= 0) return false; began[g.m.getNoteNumber()] = g.at; }
+                if (g.m.isNoteOff()) { if (began[g.m.getNoteNumber()] < 0 || began[g.m.getNoteNumber()] >= g.at) return false; began[g.m.getNoteNumber()] = -1; }
+            }
+            for (auto b : began) if (b >= 0) return false;
+            return true;
+        };
+        auto lastAt = [] (const std::vector<Got>& got) { return got.empty() ? 0.0 : got.back().at / 48.0; };
+        auto gapBefore = [] (const std::vector<Got>& got, double ms) { int n = 0; for (auto& g : got) { n += g.m.isNoteOn() ? 1 : g.m.isNoteOff() ? -1 : 0; if (n == 0 && g.at < ms * 48.0) return true; } return false; };
+
+        const auto fell = perform ({}, { { 0, on (72) }, { 500, wheel (6000) }, { 510, wheel (0) }, { 700, wheel (8192) }, { 3000, off (72) } }, 3300);
+        CHECK (starts (fell) == (std::vector<int> { 72, 71, 70, 69, 68, 67, 66, 65, 64 }) && clean (fell));
+        CHECK (lastAt (fell) > 850.0 && lastAt (fell) < 1000.0 && ! gapBefore (fell, 850.0));      // over by itself, the key still down
+        int loud = 127; bool fades = true;
+        for (auto& g : fell) if (g.m.isNoteOn()) { fades = fades && g.m.getVelocity() < loud; loud = g.m.getVelocity(); }
+        CHECK (fades && loud == 20);
+        // The key let go as the wheel is pulled: it still falls all the way. Another key in the middle: the fall gives way.
+        CHECK (starts (perform ({}, { { 0, on (72) }, { 500, wheel (0) }, { 520, off (72) } }, 1500)).size() == 9);
+        const auto next = perform ({}, { { 0, on (72) }, { 500, wheel (0) }, { 640, on (60) }, { 660, off (72) }, { 1500, off (60) } }, 2000);
+        CHECK (starts (next).back() == 60 && starts (next).size() < 6 && clean (next) && std::abs (lastAt (next) - 1500.0) < 1.0);
+        // One pull is one fall; let up and pulled again, another. With nothing held, none.
+        CHECK (starts (perform ({}, { { 0, on (72) }, { 300, wheel (0) }, { 310, wheel (100) }, { 1200, off (72) }, { 1210, on (74) }, { 1300, wheel (50) }, { 2000, off (74) } }, 2300)).size() == 10);
+        CHECK (starts (perform ({}, { { 0, on (72) }, { 300, wheel (0) }, { 900, wheel (8192) }, { 1200, off (72) }, { 1210, on (74) }, { 1500, wheel (0) }, { 3000, off (74) } }, 3300)).size() == 18);
+        CHECK (perform ({}, { { 100, wheel (0) }, { 200, wheel (16383) }, { 400, wheel (8192) } }, 800).empty());
+        EffectDef low; low.voiceLow = 52; low.voiceHigh = 86; low.fallSteps = 12;
+        CHECK (starts (perform (low, { { 0, on (55) }, { 300, wheel (0) }, { 1500, off (55) } }, 1800)) == (std::vector<int> { 55, 54, 53, 52 }));
+
+        // A shake: up a minor third and back, slurred, while the wheel is up; it ends on the note played.
+        const auto shook = perform ({}, { { 0, on (72) }, { 500, wheel (16383) }, { 1500, wheel (8192) }, { 2000, off (72) } }, 2300);
+        auto turns = starts (shook);
+        bool to = turns.size() >= 14 && turns.size() <= 20 && turns.back() == 72;
+        for (size_t i = 0; i < turns.size(); ++i) to = to && turns[i] == (i % 2 == 0 ? 72 : 75);
+        CHECK (to && clean (shook) && ! gapBefore (shook, 1999.0) && std::abs (lastAt (shook) - 2000.0) < 1.0);
+        CHECK (starts (perform ({}, { { 0, on (72) }, { 500, wheel (12000) }, { 1500, wheel (8192) }, { 2000, off (72) } }, 2300)).size() < turns.size());      // less far up, slower
+        for (double end = 500.0; end < 700.0; end += 3.7)      // the key, or the wheel, let go at any point of a turn
+        {
+            CHECK (clean (perform ({}, { { 0, on (72) }, { 500, wheel (16383) }, { end, off (72) } }, 1000)));
+            const auto back = perform ({}, { { 0, on (72) }, { 500, wheel (16383) }, { end, wheel (8192) }, { 900, off (72) } }, 1200);
+            CHECK (clean (back) && ! gapBefore (back, 899.0));
+            CHECK (clean (perform ({}, { { 0, on (72) }, { 500, wheel (16383) }, { end, wheel (0) }, { 900, off (72) } }, 1800)));
+        }
+        // The line moves on under a shake, and the shake goes with it; the new note may be the one it was shaking to.
+        for (int n : { 74, 75, 69 })
+        {
+            const auto moved = perform ({}, { { 0, on (72) }, { 300, wheel (16383) }, { 800, on (n) }, { 800, off (72) }, { 1500, off (n) } }, 1800);
+            bool after = true;
+            for (auto& g : moved) if (g.m.isNoteOn() && g.at > 801 * 48) after = after && (g.m.getNoteNumber() == n || g.m.getNoteNumber() == n + 3);
+            CHECK (after && clean (moved) && ! gapBefore (moved, 1499.0) && std::abs (lastAt (moved) - 1500.0) < 11.0);
+        }
+        turns = starts (perform (low, { { 0, on (85) }, { 300, wheel (16383) }, { 900, off (85) } }, 1200));
+        CHECK (turns.size() > 4 && turns[1] == 82);                                               // at the top of its range, the note below
+        // A panic ends it all; the pedal is up during a fall and back after it.
+        CHECK (std::abs (lastAt (perform ({}, { { 0, on (72) }, { 300, wheel (16383) }, { 600, MidiMessage::allNotesOff (1) } }, 1500)) - 600.0) < 1.0);
+        std::vector<int> pedal;
+        for (auto& g : perform ({}, { { 0, MidiMessage::controllerEvent (1, 64, 127) }, { 10, on (72) }, { 300, wheel (0) }, { 2000, off (72) } }, 2300)) if (g.m.isController()) pedal.push_back (g.m.getControllerValue());
+        CHECK (pedal == (std::vector<int> { 127, 0, 127 }));
+        // Nothing touched, everything passes.
+        const auto as = perform ({}, { { 0, on (60) }, { 0, on (64) }, { 400, off (60) }, { 500, off (64) }, { 600, MidiMessage::controllerEvent (1, 1, 50) } }, 900);
+        CHECK (as.size() == 5 && clean (as));
+        EffectDef words; words.kind = EffectDef::Kind::falls;
+        CHECK (MidiFx::describe (words) == "wheel down falls 8 semitones, wheel up shakes 3 semitones");
+        std::printf ("     falls and shakes: a fall of %d notes over in %.0f ms\n", (int) starts (fell).size() - 1, lastAt (fell) - 510.0);
     }
 
     // The trill as one note, bent: no second note starts; the wheel goes to the other note and back, quickly but not at a jump.
@@ -8407,6 +8502,32 @@ int main()
         std::printf ("     audio input, no effects: %.3f rms (tone 0.354)\n", through);
         CHECK (std::abs (through - 0.354f) < 0.03f);
 
+        /* Finding feedback: a steady lone tone on a microphone is heard as a ring, at its
+           frequency; a cut there takes it down 12 dB, a second one 6 more; taken out, it is back. */
+        {
+            engine.setFindFeedback (true);
+            feed (40);
+            const auto ring = engine.listenForRinging();
+            std::printf ("     finding feedback: input %d rings at %.1f Hz\n", ring.input, ring.hz);
+            // (the tone is written as 1 kHz at 48 kHz: at the engine's own rate it is that much lower)
+            CHECK (ring.input == ai && std::abs (ring.hz - 1000.0f * (float) (engine.getSampleRate() / 48000.0)) < 5.0f);
+            engine.addInputNotch (ai, ring.hz);
+            feed (20);
+            const float cut = feed (4);
+            engine.addInputNotch (ai, ring.hz);
+            feed (20);
+            const float deeper = feed (4);
+            std::printf ("     cut there: %.3f, then %.3f (was %.3f)\n", cut, deeper, through);
+            CHECK (std::abs (Decibels::gainToDecibels (cut / through) + 12.0f) < 1.0f);
+            CHECK (std::abs (Decibels::gainToDecibels (deeper / through) + 18.0f) < 1.0f);
+            const auto keptCuts = Setup::fromVar (engine.getSetup().toVar());
+            CHECK (keptCuts.inputs[(size_t) ai].notches.size() == 1 && keptCuts.inputs[(size_t) ai].notches[0].db == -18.0f && keptCuts.neededFormatVersion() == 8);
+            engine.removeInputNotch (ai, 0);
+            feed (20);
+            CHECK (std::abs (feed (4) - through) < 0.03f);
+            engine.setFindFeedback (false);
+        }
+
         // The meter reads the arriving peak, both sides for a mono input, before the trim.
         {
             const auto lv = engine.getInputLevel (ai);
@@ -8636,6 +8757,138 @@ int main()
             const auto kept = Setup::fromVar (engine.getSetup().toVar());
             CHECK (kept.outputs[(size_t) mon].monitor && kept.inputs[0].monitorDb.size() == 2 && kept.inputs[0].monitorDb[1] == -6.0f);
             CHECK (engine.getMonitorLevel (mon, 0) == -6.0f && engine.getMonitorLevel (mon, Engine::monitorTrack) == 0.0f);
+            // The click in a mix: none until asked for, then kept with the mix
+            CHECK (engine.getMonitorLevel (mon, Engine::monitorClick) == -60.0f);
+            engine.setMonitorLevel (mon, Engine::monitorClick, -3.0f);
+            CHECK (Setup::fromVar (engine.getSetup().toVar()).outputs[(size_t) mon].monitorClickDb == -3.0f);
+            engine.setMonitorLevel (mon, Engine::monitorClick, -60.0f);
+            /* The mixing desk: the input's channel. Its fader moves the house and not the
+               monitor mix; a group's fader comes on top; a mute, its own or a group's,
+               silences it in the house and leaves the monitor mix alone. (The monitor mix hears it at -6 dB here.) */
+            {
+                engine.setInputLevelDb (0, -6.0f);
+                levels (2);
+                const auto fad = levels (8);
+                std::printf ("     the desk: channel at -6 dB: house %.3f, monitor mix %.3f\n", fad[0], fad[2]);
+                CHECK (std::abs (fad[0] - fad[2]) < fad[2] * 0.1f);             // both at half now
+                const int band = engine.addMixGroup ("Band");
+                CHECK (band == 0);
+                engine.setInputGroups (0, 1);
+                engine.setMixGroupLevelDb (band, -6.0f);
+                levels (2);
+                const auto grp = levels (8);
+                std::printf ("     in a group at -6 dB: house %.3f, monitor mix %.3f\n", grp[0], grp[2]);
+                CHECK (std::abs (grp[0] - grp[2] * 0.5f) < grp[2] * 0.06f);
+                const auto keptDesk = Setup::fromVar (engine.getSetup().toVar());
+                CHECK (keptDesk.neededFormatVersion() == 8);
+                CHECK (keptDesk.inputs[0].levelDb == -6.0f && keptDesk.inputs[0].groups == 1
+                       && keptDesk.mixGroups.size() == 1 && keptDesk.mixGroups[0].name == "Band" && keptDesk.mixGroups[0].levelDb == -6.0f);
+                engine.setMixGroupMuted (band, true);
+                levels (2);
+                const auto gm = levels (8);
+                CHECK (gm[0] < 1e-4f && gm[2] > 0.01f);         // the house; the in-ear mix keeps it
+                engine.setMixGroupMuted (band, false);
+                engine.setInputMuted (0, true);
+                levels (2);
+                const auto cm = levels (8);
+                CHECK (cm[0] < 1e-4f && cm[2] > 0.01f);
+                engine.setInputMuted (0, false);
+                /* A song's own mix. The song that is up takes the house faders and mutes as they
+                   are; moving one changes that song's mix alone; a song without its own plays on
+                   the setup's; and both come back in a saved setup. */
+                {
+                    const int was = engine.currentSongIndex();
+                    const int lead = engine.addSong ("Her lead"), plain = engine.addSong ("Everyone else's");
+                    auto level = [&] { return engine.getSetup().inputs[0].levelDb; };
+                    engine.selectSong (lead);
+                    CHECK (! engine.songHasOwnMix (lead) && level() == -6.0f);
+                    engine.setSongOwnMix (lead, true);
+                    engine.setInputLevelDb (0, -12.0f);
+                    engine.setMixGroupMuted (band, true);
+                    CHECK (engine.getSetup().songs[(size_t) lead].mix.inputs[0].levelDb == -12.0f
+                           && engine.getSetup().songs[(size_t) lead].mix.groups[(size_t) band].muted);
+                    engine.selectSong (plain);
+                    std::printf ("     a song's own mix: leaving it, the channel is at %.1f dB\n", level());
+                    CHECK (level() == -6.0f && ! engine.getSetup().mixGroups[(size_t) band].muted);
+                    engine.setInputLevelDb (0, -3.0f);                      // the setup's mix, moved at a plain song
+                    CHECK (engine.getSetup().songs[(size_t) lead].mix.inputs[0].levelDb == -12.0f);
+                    engine.selectSong (lead);
+                    CHECK (level() == -12.0f && engine.getSetup().mixGroups[(size_t) band].muted);
+                    levels (2);
+                    CHECK (levels (8)[0] < 1e-4f);                          // and it is what plays: the group is muted
+                    // Saved while the song's mix is up: the setup's own mix is kept beside it
+                    auto kept = Setup::fromVar (engine.getSetup().toVar());
+                    CHECK (kept.neededFormatVersion() == 8 && kept.mixSong == lead && kept.songs[(size_t) lead].ownMix
+                           && kept.songs[(size_t) lead].mix.inputs[0].levelDb == -12.0f && kept.baseMix.inputs[0].levelDb == -3.0f
+                           && ! kept.songs[(size_t) plain].ownMix);
+                    // The song moved in the list: its mix goes with it
+                    CHECK (engine.moveSong (lead, 1) == plain && engine.getSetup().mixSong == plain);
+                    CHECK (engine.moveSong (plain, -1) == lead && engine.getSetup().mixSong == lead);
+                    engine.selectSong (plain);
+                    CHECK (level() == -3.0f);
+                    engine.selectSong (lead);
+                    engine.setSongOwnMix (lead, false);                     // given up while it is up: back to the setup's
+                    CHECK (level() == -3.0f && ! engine.getSetup().mixGroups[(size_t) band].muted && engine.getSetup().mixSong == -1);
+                    engine.setSongOwnMix (lead, true);
+                    engine.setInputLevelDb (0, -20.0f);
+                    engine.removeSong (lead);                               // removed while its mix is up
+                    CHECK (level() == -3.0f && engine.getSetup().mixSong == -1);
+                    engine.removeSong (engine.getSetup().songs.size() > 0 ? (int) engine.getSetup().songs.size() - 1 : 0);
+                    engine.setInputLevelDb (0, -6.0f);
+                    if (was >= 0) engine.selectSong (was);
+                }
+                engine.removeMixGroup (band);
+                CHECK (engine.getSetup().inputs[0].groups == 0 && engine.getSetup().mixGroups.empty());
+                /* Solo. In place: another input soloed, this one goes quiet in the house and stays
+                   in the monitor mix. Listened to on an output: that output plays the soloed
+                   channel alone, ahead of its fader, and the house is as it was. */
+                {
+                    const int other = engine.addInput ("Other", InputDef::Kind::midi);
+                    settle();
+                    engine.setInputSolo (other, true);
+                    levels (2);
+                    const auto away = levels (8);
+                    std::printf ("     another channel soloed in place: house %.4f, monitor mix %.3f\n", away[0], away[2]);
+                    CHECK (away[0] < 1e-4f && away[2] > 0.01f);
+                    engine.setInputSolo (other, false);
+                    engine.setInputSolo (0, true);
+                    engine.setInputLevelDb (0, -12.0f);
+                    engine.setSoloOutput (mon);
+                    levels (2);
+                    const auto heard = levels (8);
+                    std::printf ("     soloed to an output, its fader at -12 dB: house %.3f, there %.3f\n", heard[0], heard[2]);
+                    CHECK (std::abs (heard[2] - heard[0] * 4.0f) < heard[2] * 0.1f);       // ahead of the fader: four times the house's
+                    CHECK (Setup::fromVar (engine.getSetup().toVar()).soloOutput == mon);
+                    engine.clearSolos();
+                    CHECK (! engine.anySolo());
+                    engine.setSoloOutput (-1);
+                    engine.removeInput (other);
+                    settle();
+                }
+                engine.setInputLevelDb (0, 0.0f);
+                engine.setInputPan (0, -1.0f);
+                levels (2);
+                const auto left = levels (8);
+                std::printf ("     panned hard left: ch1 %.3f ch2 %.3f\n", left[0], left[1]);
+                CHECK (left[0] > 0.02f && left[1] < 1e-4f);
+                engine.setInputPan (0, 0.0f);
+                levels (2);
+                const auto back = levels (8);
+                CHECK (std::abs (back[2] - back[0] * 0.5f) < back[0] * 0.1f);  // as it was: the house full, the mix at -6 dB
+                CHECK (Setup::fromVar (engine.getSetup().toVar()).neededFormatVersion() < 8);
+            }
+            // The in-ear mix listening to the house: what leaves the first output, whatever its own mix holds
+            {
+                engine.setOutputGainDb (0, -12.0f);         // a quarter: its own mix would be at half
+                engine.setOutputHearsHouse (mon, true);
+                levels (2);
+                const auto hh = levels (8);
+                std::printf ("     an in-ear mix on the house (house at -12 dB): house %.3f, there %.3f\n", hh[0], hh[2]);
+                CHECK (std::abs (hh[2] - hh[0]) < hh[0] * 0.05f);
+                engine.setOutputHearsHouse (mon, false);
+                engine.setOutputGainDb (0, 0.0f);
+                levels (2);
+            }
             engine.setMonitorLevel (mon, 0, -60.0f);
             const auto off = levels (8);
             CHECK (off[2] < 1e-4f && off[0] > 0.02f);
@@ -9824,6 +10077,32 @@ int main()
         engine.stopTrack();
         levels (4);
         pump (50);
+
+        /* The click in an in-ear mix: the song's click on Main, the other output an
+           in-ear mix (with no backing track in it). It hears no click until the mix
+           asks for some, then hears it at the mix's own level. */
+        {
+            engine.setSongCountIn (song, 0, 0);
+            engine.setOutputMonitor (click, true);
+            engine.setMonitorLevel (click, Engine::monitorTrack, -60.0f);
+            engine.startTrack();
+            const auto none = levels (3);
+            engine.stopTrack(); levels (4); pump (50);
+            engine.setMonitorLevel (click, Engine::monitorClick, 0.0f);
+            engine.startTrack();
+            const auto full = levels (3);
+            engine.stopTrack(); levels (4); pump (50);
+            engine.setMonitorLevel (click, Engine::monitorClick, -6.0f);
+            engine.startTrack();
+            const auto half = levels (3);
+            engine.stopTrack(); levels (4); pump (50);
+            std::printf ("     the click in an in-ear mix: none %.4f, at 0 dB %.3f, at -6 dB %.3f\n", none[2], full[2], half[2]);
+            CHECK (none[2] < 1e-4f && full[2] > 0.2f && std::abs (half[2] - full[2] * 0.5f) < full[2] * 0.05f);
+            engine.setMonitorLevel (click, Engine::monitorClick, -60.0f);
+            engine.setMonitorLevel (click, Engine::monitorTrack, 0.0f);
+            engine.setOutputMonitor (click, false);
+            engine.setSongCountIn (song, 0, click);
+        }
 
         // Moving the first beat moves the click: a quarter of a second in, the first click comes 23 blocks later.
         engine.setSongFirstBeat (song, 0.25);

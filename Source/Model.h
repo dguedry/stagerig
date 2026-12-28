@@ -18,7 +18,7 @@ struct EffectDef
     /** A plugin, or -- in a slot's MIDI chain only -- a send: the MIDI at
         that point also goes out of a port, to a hardware synth or another
         program, and carries on unchanged to the next block. */
-    enum class Kind { plugin, midiSend, arpeggio, chord, scale, run, bigBand, humanize, phrase, voice, controller };
+    enum class Kind { plugin, midiSend, arpeggio, chord, scale, run, bigBand, humanize, phrase, voice, controller, falls };
     Kind kind = Kind::plugin;
 
     juce::PluginDescription plugin;
@@ -86,9 +86,12 @@ struct EffectDef
     // Controller: one controller arrives as another -- the mod wheel as an instrument's vibrato control.
     int ctrlFrom = 1, ctrlTo = 11;    // CC numbers: what arrives, what the instrument gets in its place
     int ctrlLow = 0, ctrlHigh = 127;  // the values it gets with the control at rest and all the way up (low above high: turned round)
+    // Falls and shakes: a horn player's, on the pitch wheel. Its range is voiceLow to voiceHigh, as Voice's is.
+    int fallSteps = 8;                // how many semitones a fall runs down
+    int shakeSemitones = 3;           // how far above its note a shake goes
 
     bool isSend() const               { return kind == Kind::midiSend; }
-    bool isBuiltIn() const            { return kind == Kind::arpeggio || kind == Kind::chord || kind == Kind::scale || kind == Kind::run || kind == Kind::bigBand || kind == Kind::humanize || kind == Kind::phrase || kind == Kind::voice || kind == Kind::controller; }
+    bool isBuiltIn() const            { return kind == Kind::arpeggio || kind == Kind::chord || kind == Kind::scale || kind == Kind::run || kind == Kind::bigBand || kind == Kind::humanize || kind == Kind::phrase || kind == Kind::voice || kind == Kind::controller || kind == Kind::falls; }
     bool isPlugin() const             { return kind == Kind::plugin; }
     juce::String displayName() const
     {
@@ -104,6 +107,7 @@ struct EffectDef
             case Kind::phrase:   return "Phrase";
             case Kind::voice:    return "Voice";
             case Kind::controller: return "Controller";
+            case Kind::falls:    return "Falls and shakes";
             default:             return plugin.name;
         }
     }
@@ -451,6 +455,7 @@ struct OutputDef
     bool monitor = false;
     float monitorTrackDb = 0.0f;      // the backing track and the shared instruments in this mix
     float monitorEffectsDb = 0.0f;    // the send effects in this mix
+    float monitorClickDb = -60.0f;    // the click and the count-in in this mix, besides the output a song sends them to; -60: none
     ProgramDef chain;
 
     bool isDefault() const { return name == "Main" && left == 0 && right == 1 && gainDb == 0.0f && volumeCC == 0 && pedalTopDb == 0.0f && ! monitor && chain.effects.empty(); }
@@ -591,6 +596,20 @@ struct InputDef
     /* How loud this input is in each monitor mix (OutputDef::monitor), by the
        output's number; one not listed is at 0 dB, as loud as in the house. */
     std::vector<float> monitorDb;
+    /* The channel, as on a mixing desk: this input's level in the house whatever
+       sound it is on, its mute, where it sits left to right, and the groups it is
+       in (Setup::mixGroups, a bit each). The level also sets what goes to the send
+       effects; the monitor mixes hear the input ahead of both the level and the mute. */
+    float levelDb = 0.0f;             // -60 (off) to +12
+    bool muted = false;
+    float pan = 0.0f;                 // -1 left .. 1 right
+    int groups = 0;
+    /* An audio input's notches: a narrow cut each, at a frequency that rings
+       (feedback), ahead of everything else the input goes through. */
+    struct Notch { float hz = 1000.0f; float db = -12.0f; };
+    static constexpr int maxNotches = 6;
+    std::vector<Notch> notches;
+    bool channelIsPlain() const { return levelDb == 0.0f && ! muted && pan == 0.0f && groups == 0 && notches.empty(); }
     /** A keyboard that speaks MIDI 2.0 is heard as MIDI 2.0, its controllers
         at full resolution (Midi2Inputs.h); this hears it as MIDI 1.0 instead,
         for one that misbehaves. */
@@ -781,9 +800,27 @@ struct MarkerDef
     static MarkerDef fromVar (const juce::var&);
 };
 
+/** The house faders and mutes of the mixing desk, as one song (or the setup,
+    for every song without its own) keeps them: an entry per input and per
+    group, by index. Shorter than the lists when an input or a group came
+    later; what is missing stays as it is. */
+struct DeskMix
+{
+    struct Chan { float levelDb = 0.0f; bool muted = false; };
+    std::vector<Chan> inputs, groups;
+    juce::var toVar() const;
+    static DeskMix fromVar (const juce::var&);
+};
+
 struct SongDef
 {
     juce::String name;
+
+    /** This song has a mix of its own: choosing the song puts the desk's
+        house faders and mutes where `mix` has them, and moving one while the
+        song is up changes `mix`. Off, the song plays on the setup's mix. */
+    bool ownMix = false;
+    DeskMix mix;
 
     /** One program per input, by index into Setup::inputs. Shorter than the
         input list if a song predates an input being added; missing entries are
@@ -903,10 +940,11 @@ struct Setup
 {
     /** The file format this StageRig writes. 2: built-in Big band, Humanize and
         Phrase effects, scenes, front-panel knobs. 3: shared instruments. 4: input
-        and send effects. 5: the built-in Voice effect. 6: the built-in Controller effect. A
+        and send effects. 5: the built-in Voice effect. 6: the built-in Controller effect.
+        7: Falls and shakes. 8: the mixing desk (channel levels, groups, the click's level). A
         file with a higher number was made by a newer StageRig and may hold
         things this one drops. */
-    static constexpr int formatVersion = 6;
+    static constexpr int formatVersion = 8;
     /** The oldest format that holds what this setup uses: 2 for the basics,
         3 with shared instruments, 4 with input effects or send effects. */
     int neededFormatVersion() const;
@@ -927,6 +965,27 @@ struct Setup
     /** The send effects (SendDef), at most maxSends. */
     static constexpr int maxSends = 8;
     std::vector<SendDef> sends;
+    /** The mixing desk's groups: several inputs under one fader and one mute
+        (the vocals, the drums, everything but the vocals). An input may be in
+        several (InputDef::groups); a group whose fader is never moved is a
+        mute group. At most maxMixGroups. */
+    struct MixGroup { juce::String name { "Group" }; float levelDb = 0.0f; bool muted = false; };
+    static constexpr int maxMixGroups = 8;
+    std::vector<MixGroup> mixGroups;
+    /** Where a soloed channel is listened to: an output (the engineer's
+        headphones), which then plays the soloed channels alone, as they are
+        ahead of their faders, while the house goes on as it was; or -1, in
+        place: the other channels go quiet in the house. */
+    int soloOutput = -1;
+    /** The song whose own mix is on the faders now (SongDef::ownMix), or -1:
+        the faders are the setup's. While it is a song, `baseMix` holds the
+        setup's own, to come back to at a song without a mix. */
+    int mixSong = -1;
+    DeskMix baseMix;
+    /** The click's and the count-in's level, -60 (off) to +12 dB. */
+    float clickDb = 0.0f;
+    /** A recording also keeps every input on its own, ahead of its fader: a multitrack of the night. */
+    bool recordInputs = false;
     /** How many instrument rows, in all the sounds, play shared instrument `k`. */
     int sharedUses (int k) const;
     /** A sound to keep outside this setup (a file, the library): each

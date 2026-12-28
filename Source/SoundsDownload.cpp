@@ -62,6 +62,10 @@ namespace
             neverBtn.setVisible (firstTime);
             neverBtn.setTooltip ("StageRig stops asking. Options > Sounds and plugins > Download sounds and plugins... is still there when you want them.");
             neverBtn.onClick = [this] { settings.setValue ("soundsOffer", "never"); close(); };
+            // What the release changed, in its own words (WHATS-NEW.txt beside the list): shown in place of the packs.
+            addChildComponent (whatsNewBtn);
+            whatsNewBtn.setTooltip ("What the latest StageRig Sounds release added and changed.");
+            whatsNewBtn.onClick = [this] { showNews (! showingNews); };
 
             addAndMakeVisible (note);
             note.setColour (Label::textColourId, textDim);
@@ -85,6 +89,7 @@ namespace
             downloadBtn.setBounds (bottom.removeFromLeft (140));   bottom.removeFromLeft (8);
             laterBtn.setBounds (bottom.removeFromLeft (90));       bottom.removeFromLeft (8);
             if (neverBtn.isVisible()) neverBtn.setBounds (bottom.removeFromLeft (130));
+            if (whatsNewBtn.isVisible()) whatsNewBtn.setBounds (bottom.removeFromRight (120));
             if (log.isVisible())
             {
                 for (auto& row : rows) row->setBounds (r.removeFromTop (0));
@@ -173,9 +178,21 @@ namespace
                                                                                     .withConnectionTimeoutMs (8000)
                                                                                     .withExtraHeaders ("User-Agent: StageRig")))
                     text = in->readEntireStreamAsString();
-                MessageManager::callAsync ([self, text]
+                // What changed, when the release says: a missing file answers 404 with a page, which is not shown
+                String changes;
+                int code = 0;
+                if (auto in = URL (releaseUrl() + "/WHATS-NEW.txt").createInputStream (URL::InputStreamOptions (URL::ParameterHandling::inAddress)
+                                                                                       .withConnectionTimeoutMs (8000)
+                                                                                       .withStatusCode (&code)
+                                                                                       .withExtraHeaders ("User-Agent: StageRig")))
+                    if (code == 200) changes = in->readEntireStreamAsString().substring (0, 30000).trim();
+                if (changes.startsWithChar ('<')) changes.clear();
+                MessageManager::callAsync ([self, text, changes]
                 {
                     if (self == nullptr) return;
+                    self->whatsNew = changes;
+                    self->whatsNewBtn.setVisible (changes.isNotEmpty() && ! self->running);
+                    self->resized();
                     self->sums = parseSums (text);
                     self->note.setText (self->sums.empty() ? "Could not reach the release just now (are you online?). What is installed is still listed."
                                                            : "Downloads come from " + releaseUrl().replace ("/download", ""), dontSendNotification);
@@ -184,12 +201,27 @@ namespace
             }).detach();
         }
 
+        /** The release's own account of what changed, in place of the packs, and back. */
+        void showNews (bool show)
+        {
+            if (running || whatsNew.isEmpty()) return;
+            showingNews = show;
+            for (auto& row : rows) row->setVisible (! show);
+            log.setVisible (show);
+            log.setText (show ? whatsNew : String(), false);
+            log.setCaretPosition (0);
+            whatsNewBtn.setButtonText (show ? "Back to the packs" : "What's new");
+            resized();
+        }
+
         void start()
         {
             StringArray ids;
             for (auto& row : rows) if (row->box.getToggleState() && row->box.isEnabled()) ids.add (row->pack.id);
             if (ids.isEmpty()) return;
             running = true;
+            showingNews = false;
+            whatsNewBtn.setVisible (false);
             refreshButtons();
             for (auto& row : rows) row->setVisible (false);
             log.setVisible (true);
@@ -283,6 +315,9 @@ namespace
         std::shared_ptr<std::atomic<bool>> stop;
         Label intro, note;
         std::vector<std::unique_ptr<Row>> rows;
+        TextButton whatsNewBtn { "What's new" };
+        String whatsNew;         // the release's WHATS-NEW.txt, empty when it has none
+        bool showingNews = false;
         TextEditor log;
         String logText;          // what the installer said, with each \r redraw already applied
         bool returned = false;   // a \r came last: the next text replaces the current line

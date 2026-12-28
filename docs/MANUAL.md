@@ -1073,6 +1073,8 @@ chosen per sound).
   no longer reaches the instrument as itself; everything else passes. The
   Modelled brass sounds use it: their mod wheel is the vibrato. Each shows
   its settings in words on its row.
+  **Falls and shakes** gives a horn a player's falls and shakes on the pitch
+  wheel; see *Falls and shakes* below.
 - **Send to a MIDI device too** -- the instrument's notes go out of a MIDI port
   as well, so a hardware synth doubles the plugin, or a lighting controller
   follows the keys.
@@ -1179,6 +1181,26 @@ trill**.
 The two notes can be up to an octave apart. It sounds most like lips on an
 instrument that slurs when notes overlap; one that starts every note afresh
 tongues the trill.
+
+### Falls and shakes
+
+**+ Add... ▸ MIDI effect on the notes ▸ Built in ▸ Falls and shakes** puts two
+things horn players do on the pitch wheel:
+
+- **Pull it down and the note falls**: a quick slurred run down the
+  semitones, dying away to nothing. One pull is one fall, all the way, even if
+  you let go of the key as you pull. Let the wheel back up for the next.
+- **Push it up and the note shakes** with a higher one until you let the wheel
+  back. Further up is faster. Play the next note with the wheel still up and
+  the shake moves to it.
+
+In a section, put it after **Voice** on every horn, so each does it on its own
+note of the chord. The horns are never exactly together, as players are not.
+**Settings...** has how far the note falls, how far the shake goes, and the
+horn's range: a fall stops at the bottom of it, and a shake at the very top
+goes to the note below. The wheel then belongs to these two and no longer
+bends the pitch. They need an instrument that slurs when notes overlap, such
+as the modelled brass.
 
 **Big band, a horn to each note.** Put **Big band** and then **Voice** on
 each horn (Big band first, Voice set to **No wait**): one key plays the
@@ -2144,21 +2166,109 @@ the other two reasons remain.
 
 *On video:* [Guitar and Vocals](https://youtu.be/382Ot36g-9M) shows the mixer and a part that fades.
 
-**Options ▸ Audio and sync ▸ Mixer...** puts every level in one window, each
-with a meter:
+**Mixer** in the toolbar puts the mixer along the bottom of the main window,
+as **Keys** does the keyboard; **Options ▸ Audio and sync ▸ Mixer...** opens
+it in a window of its own. It is the rig as a mixing desk, every level with
+a meter:
 
-- under each input's name, a fader and an **On** switch for every instrument
-  of the sound it is playing now (and, for an audio input, its **Input
-  level**);
+- under each input's name, first its **channel**: a fader, a **Mute**, a pan
+  and its groups. The channel belongs to the input, not to the sound, so it
+  stays where you put it as sounds and songs change;
+- beside it, a fader and an **On** switch for every instrument of the sound
+  it is playing now (and, for an audio input, its **Input level**);
+- under **Groups**, the groups you have made (see below);
+- under **Click**, the level of the click and the count-in;
 - under **Send effects**, how loud each one comes back;
-- under **Outputs**, each output's volume.
+- under **Outputs**, each output's volume, and a button under it: **Its
+  mix...** on an in-ear output, for every input's level in that mix, or
+  **Set up...** for the output's channels, master effects and volume pedal.
 
-These are the same levels as everywhere else, so nothing here is new to
-learn: move a fader and the instrument's **Level** moves with it, and while a
+**The channel.** The fader sets how loud the input is in the house, and what
+it sends to the send effects follows it, so pulling a singer down pulls
+their reverb down too. The in-ear mixes (see [Monitor mixes](#monitor-mixes-each-players-own-mix-for-in-ears))
+do not follow it: turning the guitar down out front leaves it where the
+drummer had it. **Mute** is the house's too: it silences the input out front
+and in what it sends to the send effects, and the in-ear mixes keep it, so a
+singer muted between songs still hears themselves. **Effects...** opens the
+input's own effects (an EQ, a compressor, a gate), with a count once it has
+some. The bar under the name is the pan: drag it left or right, double-click for the
+centre.
+
+**The in-ear mixes on the faders.** Once an output is an in-ear mix (see
+[Monitor mixes](#monitor-mixes-each-players-own-mix-for-in-ears)), **Mix:**
+appears at the bottom left. It says which mix the faders are: *the house*,
+or one of the in-ear mixes. Pick the drummer's and the console becomes the
+drummer's ears: the mix's own level first, then a fader for every input, the
+backing track, the send effects and the **Click** as they are heard there.
+Nothing moved in that view changes the house. The click starts at off in
+every mix: bring it up for whoever wants it, as loud as they want it. (The
+output a song already sends its click to goes on getting it at the
+**Click** fader's level.) Each fader is the input's level in those ears
+against how it sounds after its own effects and ahead of its house fader: 0
+dB is as it arrives. The meter beside it shows what reaches the mix.
+
+**House**, under the mix's own level, puts those ears on the house: while it
+is on they play exactly what leaves the first output, master effects and
+all, at their own volume, and not their mix. It is for checking the house
+sound from the stage, it is never saved, and switching it off brings the mix
+back. On a tablet with its own in-ear mix the same switch is **Hear the
+house**, at the top of **My mix**. Pick *the house* to come back.
+
+**Solo.** **Solo** on a channel lets you hear it alone, and several can be
+soloed at once. Where you hear it is **Solo to:** at the bottom. Left at
+*the house*, soloing is in place: every other channel goes quiet in the
+house for as long as the solo is on, which is for a soundcheck and not for
+a show. (The backing track and the in-ear mixes carry on.) Pointed at an
+output instead -- one you have made for your headphones -- that output plays
+the soloed channels by themselves, as they sound ahead of their faders, and
+the house hears no change at all; with nothing soloed it goes back to what
+it normally plays. **Clear solos** appears while anything is soloed. Solos
+are never saved, so a setup cannot open with half the band silent.
+
+**Groups.** **Add a group** makes one fader and one **Mute** over several
+channels: the vocals, the drums, everyone but the singer for the talk
+between songs. Double-click its name to call it something, then use
+**Groups** on each channel to put the channel in it. A channel can be in
+several. A group's fader comes on top of the channels' own, and its mute
+silences all of them at once, in the house. Right-click a group's name to remove it. There
+is room for eight.
+
+**A song's own mix.** The house faders and mutes are one mix for the whole
+show, until a song needs its own: someone else takes the lead, the acoustic
+number wants the drums down. Choose the song, tick **This song's own mix** at
+the bottom, and set the channels and groups for it. From then on the desk goes
+there each time that song is chosen, and returns to the show's mix at the next
+song without one. What you move while the song is up is kept for that song
+alone; untick it and the song plays on the show's mix again. Pans, the in-ear
+mixes and the click's level stay as they are for every song. A song shared as
+a file leaves its mix behind, since it names this setup's inputs.
+
+**Find feedback**, at the bottom, listens to every microphone and audio input
+for a ring: one steady, narrow tone standing clear of everything around it,
+which is what feedback is as it starts. When it hears one, a red button says
+where -- *Vocals rings at 2.51 kHz: cut it* -- and pressing it puts a narrow
+12 dB cut at that frequency on that input, ahead of its effects, so the
+house and every in-ear mix are rid of it. If it still rings there, pressing
+again makes the same cut 6 dB deeper. To ring out a room before the show,
+switch it on and bring the microphones up slowly, cutting each ring as it is
+named. **cuts...** lists the cuts made, each to take out again; an input
+holds up to six, and they are saved with the setup. A held note from a
+flute, a whistle or a pure synth can look like a ring: nothing is cut until
+you press the button.
+
+**Record each input too**, at the bottom, makes a recording a multitrack: see
+[Recording the gig](#recording-the-gig).
+
+The instruments' faders are the same levels as everywhere else, so nothing
+there is new to learn: move a fader and the instrument's **Level** moves with it, and while a
 song with parts is up the change is for the part, as it is in the main
 window. The window follows you as you change sounds. Double-click a fader
-for 0 dB, or type a number under it. A meter turns amber near the top and
-red when it is about to clip.
+for 0 dB, or type a number under it. A meter is green, amber from -9 dB and
+red in the last decibel, with marks at -6, -12, -24 and -48 dB. A line holds
+the loudest it has been for a second and a half, and the small light over
+it comes on when it reaches the top and stays on until you click it, so a
+channel that clipped while you looked away still shows. A group's meter is
+the loudest of its channels.
 
 ## Songs and set lists
 
@@ -3200,10 +3310,22 @@ page moves.
 ### The Mixer tab
 
 The **Mixer** tab is the laptop's mixer on the stand: under each input's
-name, a slider and an **On** button for every instrument of the sound it is
-playing now, and for an audio input its **Input level**; under **Send
-effects**, how loud each one comes back; under **Outputs**, each output's
-volume. A slider runs from off (-60 dB) to +12 dB, and a double tap puts it
+name, first its **Channel** (the input's own fader and **Mute**, whatever
+sound it is on), then a slider and an **On** button for every instrument of
+the sound it is playing now, and for an audio input its **Input level**;
+under **Groups**, each group's fader and **Mute**; under **Click**, the level
+of the click and the count-in; under **Send effects**, how loud each one
+comes back; under **Outputs**, each output's volume. Groups are made, and
+channels panned and put in them, at the laptop. With a song up, **Give
+(the song) its own mix** keeps the house faders and mutes for that song, as
+**This song's own mix** does at the laptop. Over the list, **Find
+feedback** listens for a ring as the laptop's does: the red button that
+appears cuts it, and each cut made is listed beside it to tap away again. Each
+channel has **Solo** beside its **Mute**; where a solo is heard is chosen at
+the laptop. A tablet that has not been given an in-ear mix of its own --
+the engineer's -- has a row of buttons over the list, **The house** and one
+for each in-ear mix: tap a player's and the page is that player's ears, to
+set for them; tap **The house** to come back. A slider runs from off (-60 dB) to +12 dB, and a double tap puts it
 at 0 dB. Every slider has a meter under it that turns amber near the top and
 red when it is about to clip. These are the same levels as on the laptop, so
 a move here is saved with the setup, and for the part when a song with parts
@@ -3440,6 +3562,11 @@ master effects and volume, and everything the keyboards sent to
 take is a folder named by date and time inside `MySetup.stagerig.recordings/`
 beside the setup, so it travels with it like the charts. Listen back to a
 rehearsal, or keep the night that went well.
+
+With **Record each input too** ticked in the mixer, a take also holds a file
+for every input -- *Input - Vocals.wav*, *Input - Guitar.wav* -- as it sounded
+after its own effects and before its fader on the desk: a multitrack of the
+night, to mix again at home. It takes effect from the next recording started.
 
 ### Ableton Link
 

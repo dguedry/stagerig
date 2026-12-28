@@ -145,8 +145,8 @@ private:
     void stopLoading();
     void load();                                  // loader thread
     bool loadStem (Stem&);
-    void addCountInClicks (float* l, float* r, int numSamples);
-    void addClickRun (float* l, float* r, int at, juce::int64 from, int count);
+    void addCountInClicks (float* l, float* r, int numSamples, float gain = 1.0f);
+    void addClickRun (float* l, float* r, int at, juce::int64 from, int count, float gain = 1.0f);
     /** One click's sample `inBeat` samples after its beat, or 0 past its length. */
     float clickSample (juce::int64 inBeat, bool accent) const;
     int  sectionAt (juce::int64 pos) const;
@@ -203,6 +203,13 @@ private:
 
     // the click through the song
     std::atomic<bool> clickOn { false };
+public:
+    std::atomic<float> clickGain { 1.0f };      // the click's and the count-in's level (the mixing desk's)
+    /* The click in the in-ear mixes: besides the output the song sends it to, each
+       output hears it at this much (0: not at all), by output number. */
+    static constexpr int maxClickOutputs = 16;
+    std::atomic<float> clickTo[maxClickOutputs] = {};
+private:
     std::atomic<int> clickBeatsPerBar { 4 };
     std::atomic<double> firstBeat { 0.0 };          // seconds into the files
 

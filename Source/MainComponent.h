@@ -74,6 +74,7 @@ public:
     /** The send effects window; `select` picks one, or 0 with none makes the first. -1: as it is. */
     void showSends (int select);
     void showMixer();
+    void showOutputs();
     void showMidiMonitor();
     /** The tuner, listening to an audio input. */
     void showTuner (int input);
@@ -222,7 +223,6 @@ private:
     juce::File getAutosaveFile() const;
 
     void showAudioSettings();
-    void showOutputs();
     void showShowCheck();
     void printProgramMap();
     void chooseGmSoundfont();
@@ -295,6 +295,9 @@ private:
                      panicBtn { tr ("PANIC") };
     juce::TextButton optionsBtn { tr ("Options") };
     juce::TextButton keyboardBtn { tr ("Keys") };
+    juce::TextButton mixerBtn { tr ("Mixer") };
+    std::unique_ptr<juce::Component> mixerPane;           // the mixer along the bottom (showMixerPane)
+    void showMixerPane (bool show);
     juce::TextButton stageBtn { tr ("Stage") };
     juce::TextButton performBtn { tr ("Perform") };
     juce::String lastLivePosition;                        // what the settings last heard of where the show is

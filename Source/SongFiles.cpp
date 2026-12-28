@@ -292,7 +292,12 @@ bool SongFiles::write (const File& file, const Song& s, String& error)
         keyboards.add (var (ko));
     }
     o->setProperty ("keyboards", keyboards);
-    o->setProperty ("song", s.song.toVar());
+    {
+        // Its own mix names this setup's inputs and groups by place: it stays here.
+        auto song = s.song;
+        song.ownMix = false;
+        o->setProperty ("song", song.toVar());
+    }
     scrub (v, File::getSpecialLocation (File::userHomeDirectory).getFullPathName());
 
     const auto text = JSON::toString (v);
