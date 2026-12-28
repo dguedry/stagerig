@@ -4650,6 +4650,34 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         return;
     }
 
+    /* How the rig is holding up, in numbers since it started: for a rehearsal
+       left running, or a test, to read. Only reads. */
+    if (path.startsWith ("/api/health"))
+    {
+        String body;
+        if (produceOnMessageThread ([this]
+            {
+                DynamicObject::Ptr o = new DynamicObject();
+                o->setProperty ("callbacks", engine.getAudioCallbackCount());
+                o->setProperty ("dropouts", engine.getLateBlockCount());
+                o->setProperty ("badBlocks", engine.getBadBlockCount());
+                o->setProperty ("lockWaitMaxUs", engine.getLockWaitMaxUs());
+                o->setProperty ("underruns", engine.getDeviceXrunCount());
+                o->setProperty ("pluginDeaths", engine.getPluginDeathCount());
+                o->setProperty ("limited", engine.getGuardLimitedBlocks());
+                o->setProperty ("silenced", engine.getGuardSilencedBlocks());
+                o->setProperty ("cpu", engine.getCpuUsage());
+                o->setProperty ("realtime", engine.isAudioThreadRealtime());
+                o->setProperty ("loading", engine.hasPendingLoads());
+                o->setProperty ("late", engine.getLatePlugins());
+                return JSON::toString (var (o.get()), true);
+            }, body, 500))
+            sendJson (sock, "200 OK", body);
+        else
+            sendBusy (sock);
+        return;
+    }
+
     if (path.startsWith ("/api/levels"))
     {
         String body;

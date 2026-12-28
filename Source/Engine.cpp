@@ -8312,6 +8312,7 @@ void Engine::noteEditorClosed (int inputIndex, int program)
 
 void Engine::notePluginDied (int inputIndex, int program, int slot, int effect)
 {
+    pluginDeaths.fetch_add (1, std::memory_order_relaxed);
     postEvent ({ Event::pluginDied, inputIndex, program, slot, effect, 0 });
 }
 
@@ -9399,8 +9400,14 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
         if (out[c] != nullptr)
             FloatVectorOperations::clear (out[c], numSamples);
 
-    // Every plugin process must answer within this block; late ones are silenced for it.
-    blockDeadline = ipc::monotonicDeadline (jmax (0.001, 0.85 * numSamples / sampleRate));
+    const double periodSecs = numSamples / jmax (1.0, sampleRate);
+    const auto lockAskedAt = std::chrono::steady_clock::now();
+    const int lateAtStart = lateBlocks.load (std::memory_order_relaxed);
+    struct CountBadBlock
+    {
+        Engine& e; int before;
+        ~CountBadBlock() { if (e.lateBlocks.load (std::memory_order_relaxed) != before) e.badBlocks.fetch_add (1, std::memory_order_relaxed); }
+    } countBadBlock { *this, lateAtStart };
     lastBlockSamples.store (numSamples, std::memory_order_relaxed);
 
     /* External instruments' notes are timed to be heard with the audio this
@@ -9413,6 +9420,20 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
        Taken as zero on this thread, for the length of the callback. */
     const ScopedNoDenormals noDenormals;
     const ScopedLock sl (lock);
+    /* Every plugin process must answer within this block; late ones are silenced
+       for it. The instruments, which all work at once, have until 65 % of the
+       block; the effects after them until 85 %: an instrument that is late then
+       costs its own sound, and not also every effect and every other input after
+       it, which used to find the time already spent. And when the rest of
+       StageRig held this thread up on its way in (a song being changed), the
+       time is counted from here, or that one block would have had none at all. */
+    {
+        const double waited = std::chrono::duration<double> (std::chrono::steady_clock::now() - lockAskedAt).count();
+        const int us = (int) (waited * 1.0e6);
+        if (us > lockWaitMaxUs.load (std::memory_order_relaxed)) lockWaitMaxUs.store (us, std::memory_order_relaxed);
+        instrumentDeadline = ipc::monotonicDeadline (jmax (0.001, jmax (0.65 * periodSecs - waited, 0.45 * periodSecs)));
+        blockDeadline      = ipc::monotonicDeadline (jmax (0.001, jmax (0.85 * periodSecs - waited, 0.65 * periodSecs)));
+    }
     if (longGap)
         for (auto& rt : runtimes) rt->deviceLost.store (true, std::memory_order_release);
     bool panicNow = panicRequested.exchange (false);
@@ -9564,9 +9585,21 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
         const int recordInputs = recordInputsFrom.load (std::memory_order_relaxed);
         /* Every input's instruments are started before any is waited for: three
            keyboards' sounds take as long as the slowest, not as long as all three. */
-        if (! outputs.empty())
+        /* STAGERIG_SERIAL_INPUTS=1, for comparing only: one input at a time, as it was. */
+        static const bool oneAtATime = std::getenv ("STAGERIG_SERIAL_INPUTS") != nullptr;
+        if (! outputs.empty() && ! oneAtATime)
+        {
             for (auto& rt : runtimes)
                 beginInput (*rt, inChunk, numIn, n, panicNow);
+            // ...and the shared instruments, now that every input has sent them its notes.
+            static const MidiBuffer nothing;
+            for (auto& sh : sharedRuntimes)
+            {
+                sh->received.clear();
+                sh->received.swapWith (sh->sentMidi);
+                beginProgram (*sh, nothing, &sh->received, n, panicNow, false);
+            }
+        }
         for (auto& rt : runtimes)
         {
             if (outputs.empty()) break;
@@ -9637,8 +9670,11 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
             }
             for (auto& sh : sharedRuntimes)
             {
-                sh->received.clear();
-                sh->received.swapWith (sh->sentMidi);
+                if (! sh->begun)
+                {
+                    sh->received.clear();
+                    sh->received.swapWith (sh->sentMidi);
+                }
                 processProgram (*sh, none, &sh->received, nullptr, nullptr, busOut, 2, n, panicNow, false);
             }
             if (monitors && ! sharedRuntimes.empty())
@@ -9707,7 +9743,50 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
         }
         panicNow = false;
     }
+    warmIdleSounds (numSamples);
     guardOutputs (out, numOut, numSamples);
+}
+
+/* A sound that is loaded and waiting -- the next song's piano -- is given a
+   block of silence to work on every second or so, and nobody waits for it.
+   Left untouched since it was loaded, a plugin did its first real work on the
+   first note of its song: memory to fetch, threads to wake, and that block
+   came late -- a click on the downbeat, once per song a night. This way the
+   first note finds it as ready as the hundredth. One sound per turn, a turn
+   every fiftieth of a second, in order; what it makes is never listened to.
+   STAGERIG_NO_WARM=1 turns it off, for comparing. */
+void Engine::warmIdleSounds (int numSamples)
+{
+    static const bool off = std::getenv ("STAGERIG_NO_WARM") != nullptr;
+    if (off || sampleRate <= 0.0) return;
+    warmSamples += numSamples;
+    if (warmSamples < (int) (sampleRate * 0.02)) return;
+    warmSamples = 0;
+
+    int idle = 0;
+    ProgramRuntime* pick = nullptr;
+    for (auto& in : runtimes)
+        for (auto& [p, rt] : in->loaded)
+        {
+            if (rt.get() == in->active || rt->lent || in->isReleasing (rt.get())) continue;
+            if (idle++ == warmCursor) pick = rt.get();
+        }
+    if (pick == nullptr) { warmCursor = 0; return; }
+    ++warmCursor;
+
+    static const MidiBuffer nothing;
+    const int n = jmin (numSamples, jmax (1, blockSize));
+    auto warm = [&] (PluginNode& node)
+    {
+        if (node.loading.load (std::memory_order_relaxed) || node.plugin == nullptr || ! node.plugin->isAlive()) return;
+        node.plugin->beginProcess (nullptr, nullptr, nothing, n);
+    };
+    for (auto& slot : pick->slots)
+    {
+        warm (*slot);
+        for (auto& fx : slot->effects) warm (*fx);
+    }
+    for (auto& fx : pick->effects) warm (*fx);
 }
 
 void Engine::guardOutputs (float* const* out, int numOut, int numSamples)
@@ -9976,8 +10055,42 @@ void Engine::beginInput (InputRuntime& in, const float* const* audioIn, int numI
     in.begun = true;
     /* The sound's instruments start now, ahead of the input's own effects and
        of every other input's: they need only the notes. */
+    const bool fromTrack = in.track.load (std::memory_order_relaxed);
     if (in.active != nullptr)
-        beginProgram (*in.active, in.block, &in.received, numSamples, panicNow, in.track.load (std::memory_order_relaxed));
+        beginProgram (*in.active, in.block, &in.received, numSamples, panicNow, fromTrack);
+
+    /* The sounds just left, still ringing: begun here as well, so that what
+       they let go of -- on a shared instrument, on another keyboard's sound --
+       goes out in the block of the change, and never after the new sound's
+       first notes. */
+    static const MidiBuffer emptyMidi;
+    bool holdBlockBuilt = false;
+    for (auto* p : in.releasing)
+    {
+        const MidiBuffer* midi = &emptyMidi;
+        if (p->holding)
+        {
+            // Everything but new notes: the note-offs and pedal it is waiting for, and the wheels.
+            if (! holdBlockBuilt)
+            {
+                in.holdBlock.clear();
+                for (const auto meta : in.block)
+                    if (const auto m = meta.getMessage(); ! m.isNoteOn())
+                        in.holdBlock.addEvent (m, meta.samplePosition);
+                holdBlockBuilt = true;
+            }
+            midi = &in.holdBlock;
+        }
+        /* What another keyboard was playing on this keyboard's sound of the
+           moment is held here too: its release arrives addressed to "the
+           current sound", which is now the next one. The sound left holding
+           hears it as well, or it would wait for that key for ever. */
+        if (p->holding)
+            for (const auto meta : in.received)
+                if (const auto m = meta.getMessage(); ! m.isNoteOn())
+                    p->received.addEvent (m, meta.samplePosition);
+        beginProgram (*p, *midi, &p->received, numSamples, panicNow, fromTrack);
+    }
 }
 
 void Engine::processInput (InputRuntime& in, const float* const* audioIn, int numIn,
@@ -10023,33 +10136,10 @@ void Engine::processInput (InputRuntime& in, const float* const* audioIn, int nu
     if (in.active != nullptr)
         processProgram (*in.active, in.block, &in.received, inL, inR, sound, numSound, numSamples, panicNow, fromTrack);
 
-    bool holdBlockBuilt = false;
     for (auto it = in.releasing.begin(); it != in.releasing.end();)
     {
         auto* p = *it;
-        const MidiBuffer* midi = &emptyMidi;
-        if (p->holding)
-        {
-            // Everything but new notes: the note-offs and pedal it is waiting for, and the wheels.
-            if (! holdBlockBuilt)
-            {
-                in.holdBlock.clear();
-                for (const auto meta : in.block)
-                    if (const auto m = meta.getMessage(); ! m.isNoteOn())
-                        in.holdBlock.addEvent (m, meta.samplePosition);
-                holdBlockBuilt = true;
-            }
-            midi = &in.holdBlock;
-        }
-        /* What another keyboard was playing on this keyboard's sound of the
-           moment is held here too: its release arrives addressed to "the
-           current sound", which is now the next one. The sound left holding
-           hears it as well, or it would wait for that key for ever. */
-        if (p->holding)
-            for (const auto meta : in.received)
-                if (const auto m = meta.getMessage(); ! m.isNoteOn())
-                    p->received.addEvent (m, meta.samplePosition);
-        processProgram (*p, *midi, &p->received, nullptr, nullptr, sound, numSound, numSamples, panicNow, fromTrack);
+        processProgram (*p, emptyMidi, &p->received, nullptr, nullptr, sound, numSound, numSamples, panicNow, fromTrack);
 
         if (p->holding && ! panicNow && p->anythingHeld()) { ++it; continue; }    // still held: the tail waits
         p->holding = false;
@@ -10460,6 +10550,35 @@ void Engine::sendToInput (SlotRuntime& slot)
     }
 }
 
+/* A row that plays a shared instrument: its notes go there, heard this block
+   when this sound is one that begins the block (the shared instruments start
+   once every input has begun), the next otherwise. Only its own channel:
+   notes-off made for all sixteen must not stop what the other sounds play on
+   theirs. Switched off, it lets go of what it was holding there -- the shared
+   instrument's sound is not this row's to silence. */
+void Engine::sendToShared (SlotRuntime& slot)
+{
+    const int k = slot.sharedIndex.load (std::memory_order_relaxed);
+    if (k >= 0 && k < (int) sharedRuntimes.size())
+    {
+        auto& target = sharedRuntimes[(size_t) k]->sentMidi;
+        const int ch = jlimit (1, 16, slot.outChannel.load (std::memory_order_relaxed));
+        const bool on = slot.enabled.load (std::memory_order_relaxed);
+        if (! on && slot.sharedWasOn)
+        {
+            target.addEvent (MidiMessage::controllerEvent (ch, 64, 0), 0);
+            target.addEvent (MidiMessage::allNotesOff (ch), 0);
+        }
+        slot.sharedWasOn = on;
+        for (const auto meta : slot.midi)
+        {
+            const auto m = meta.getMessage();
+            if (m.getChannel() > 0 && m.getChannel() != ch) continue;
+            target.addEvent (m, meta.samplePosition);
+        }
+    }
+}
+
 void Engine::beginProgram (ProgramRuntime& prog, const MidiBuffer& in, const MidiBuffer* received, int numSamples, bool panicNow, bool fromTrack)
 {
     prog.begun = true;
@@ -10603,6 +10722,7 @@ void Engine::beginProgram (ProgramRuntime& prog, const MidiBuffer& in, const Mid
     {
         if (slot->stereo.getNumSamples() < numSamples) slot->stereo.setSize (2, numSamples, false, false, true);
         if (slot->isInputSlot) sendToInput (*slot);
+        else if (slot->isSharedSlot) sendToShared (*slot);
         else if (slot->alive())
             slot->plugin->beginProcess (nullptr, nullptr, slot->midi, numSamples);
     }
@@ -10641,35 +10761,7 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
             slot->gm->renderAdding (slot->gmMidi, stereo.getWritePointer (0), stereo.getWritePointer (1), numSamples, 1.0f, 1.0f);
         }
         else if (slot->isInputSlot) continue;        // its notes went out as the block began (sendToInput)
-        else if (slot->isSharedSlot)
-        {
-            /* Its notes go to the shared instrument, heard there this block
-               (the shared instruments play after every input). Only its own
-               channel: notes-off made for all sixteen must not stop what the
-               other sounds play on theirs. Switched off, it lets go of what
-               it was holding there -- the shared instrument's sound is not
-               this row's to silence. */
-            const int k = slot->sharedIndex.load (std::memory_order_relaxed);
-            if (k >= 0 && k < (int) sharedRuntimes.size())
-            {
-                auto& target = sharedRuntimes[(size_t) k]->sentMidi;
-                const int ch = jlimit (1, 16, slot->outChannel.load (std::memory_order_relaxed));
-                const bool on = slot->enabled.load (std::memory_order_relaxed);
-                if (! on && slot->sharedWasOn)
-                {
-                    target.addEvent (MidiMessage::controllerEvent (ch, 64, 0), 0);
-                    target.addEvent (MidiMessage::allNotesOff (ch), 0);
-                }
-                slot->sharedWasOn = on;
-                for (const auto meta : slot->midi)
-                {
-                    const auto m = meta.getMessage();
-                    if (m.getChannel() > 0 && m.getChannel() != ch) continue;
-                    target.addEvent (m, meta.samplePosition);
-                }
-            }
-            continue;
-        }
+        else if (slot->isSharedSlot) continue;       // its notes went out as the block began (sendToShared)
         else if (slot->external)
         {
             /* Its notes leave for the port, each at the moment its sample
@@ -10689,7 +10781,7 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
         else
         {
             if (! slot->alive()) continue;
-            if (! slot->plugin->finishProcess (stereo.getWritePointer (0), stereo.getWritePointer (1), blockDeadline))
+            if (! slot->plugin->finishProcess (stereo.getWritePointer (0), stereo.getWritePointer (1), instrumentDeadline))
             {
                 stereo.clear();
                 lateBlocks.fetch_add (1);
@@ -10864,6 +10956,42 @@ void Engine::watchForStalls()
     for (auto& sh : sharedRuntimes) walk (*sh);
     for (auto& in : runtimes) if (in->rack != nullptr) walk (*in->rack);
     for (auto& sd : sends) walk (sd->chain);
+}
+
+juce::var Engine::getLatePlugins() const
+{
+    Array<var> list;
+    auto note = [&list] (PluginNode& node, const String& where)
+    {
+        if (node.plugin == nullptr) return;
+        const int missed = node.plugin->getMissedBlocks();
+        if (missed <= 0) return;
+        DynamicObject::Ptr o = new DynamicObject();
+        o->setProperty ("name", node.plugin->getName());
+        o->setProperty ("where", where);
+        o->setProperty ("late", missed);
+        list.add (var (o.get()));
+    };
+    auto walk = [&] (ProgramRuntime& rt, const String& where)
+    {
+        for (auto& sl : rt.slots)
+        {
+            note (*sl, where + " instrument");
+            for (auto& e : sl->midiEffects) note (*e, where + " MIDI effect");
+            for (auto& e : sl->effects) note (*e, where + " instrument effect");
+        }
+        for (auto& e : rt.effects) note (*e, where + " effect");
+    };
+    for (int i = 0; i < (int) runtimes.size(); ++i)
+    {
+        const String name = i < (int) setup.inputs.size() ? setup.inputs[(size_t) i].name : String (i);
+        for (auto& [p, rt] : runtimes[(size_t) i]->loaded) walk (*rt, name + " " + String (p + 1));
+        if (runtimes[(size_t) i]->rack != nullptr) walk (*runtimes[(size_t) i]->rack, name + " input");
+    }
+    for (int i = 0; i < (int) outputs.size(); ++i) walk (outputs[(size_t) i]->chain, "output " + String (i + 1));
+    for (auto& sh : sharedRuntimes) walk (*sh, "shared");
+    for (int i = 0; i < (int) sends.size(); ++i) walk (sends[(size_t) i]->chain, "send " + String (i + 1));
+    return var (list);
 }
 
 int Engine::getRecentLateBlocks() const

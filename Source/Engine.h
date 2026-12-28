@@ -1068,6 +1068,17 @@ public:
     int getLateBlockCount() const                   { return lateBlocks.load(); }
     /** Times the audio device ran dry (underruns: a block asked for late, a click or a gap), since the start. */
     int getDeviceXrunCount() const                  { return deviceXruns.load(); }
+    /** Times a plugin's process died or was stopped for stalling, since the start. */
+    /** Every plugin that has been late for a block since it was loaded: name, where it sits, how often. Message thread. */
+    juce::var getLatePlugins() const;
+    /** Audio blocks in which anything at all was late, and the longest the audio
+        thread has had to wait for the rest of StageRig before starting a block. */
+    int getBadBlockCount() const                    { return badBlocks.load(); }
+    int getLockWaitMaxUs() const                    { return lockWaitMaxUs.load(); }
+    int getPluginDeathCount() const                 { return pluginDeaths.load(); }
+    /** Audio callbacks since the start: standing still, the device has stopped asking. */
+    int getAudioCallbackCount() const               { return (int) audioCallbacks.load(); }
+    bool isAudioThreadRealtime() const              { return audioThreadRealtime.load(); }
 
     //==============================================================================
     // Staying up
@@ -1285,6 +1296,8 @@ private:
 
     // audio thread
     void refreshNotesFrom();       // InputDef::notesFromName to the runtimes' indices, after inputs come, go or are renamed
+    void warmIdleSounds (int numSamples);
+    int warmSamples = 0, warmCursor = 0;            // audio thread
     void beginInput (InputRuntime&, const float* const* in, int numIn, int numSamples, bool panic);
     void processInput (InputRuntime&, const float* const* in, int numIn, float* const* out, int numOut, int numSamples, bool panic);
     /** `inL`/`inR` carry an audio input's signal into the program; null for a keyboard. */
@@ -1296,6 +1309,7 @@ private:
     bool applyMappings (ProgramRuntime&, const juce::MidiMessage&);
     void beginProgram (ProgramRuntime&, const juce::MidiBuffer& in, const juce::MidiBuffer* received, int numSamples, bool panic, bool fromTrack);
     void sendToInput (SlotRuntime&);
+    void sendToShared (SlotRuntime&);
     void processProgram (ProgramRuntime&, const juce::MidiBuffer& in, const juce::MidiBuffer* received, const float* inL, const float* inR,
                          float* const* out, int numOut, int numSamples, bool panic, bool fromTrack);
     /** The GM player's view of a slot's MIDI: its mixer's choices over the file's. */
@@ -1376,6 +1390,8 @@ private:
     juce::String awayInput;            // an input left out because it has gone; opened again when it is back
     int inputGoneTicks = 0, awayBackTicks = 0, awayLooks = 0;
     juce::uint32 soundSystemRestartedAt = 0;   // when StageRig last restarted a stalled sound system
+    std::atomic<int> pluginDeaths { 0 };
+    std::atomic<int> badBlocks { 0 }, lockWaitMaxUs { 0 };
     std::atomic<int> deviceXruns { 0 };   // blocks asked for late: counted on the audio thread
     double lastCallbackMs = 0.0;           // audio thread only
     int lastXruns = 0;
@@ -1478,7 +1494,7 @@ private:
     std::atomic<int> lateBlocks { 0 };
     juce::uint32 callbackCount = 0;       // audio thread: counts the callbacks
     std::atomic<int> lastBlockSamples { 0 };
-    timespec blockDeadline {};
+    timespec blockDeadline {}, instrumentDeadline {};
     TouchedParam lastTouched;
 
     juce::ListenerList<Listener> listeners;
