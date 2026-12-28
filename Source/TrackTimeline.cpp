@@ -1,4 +1,5 @@
 #include "TrackTimeline.h"
+#include "I18n.h"
 #include "TimeText.h"
 #include "Theme.h"
 #include <algorithm>
@@ -280,7 +281,7 @@ void TrackTimeline::paint (Graphics& g)
         g.fillRect (area.getX(), lanesTop, area.getWidth(), lanesBottom - lanesTop);
         g.setColour (textDim);
         g.setFont (FontOptions (12.0f));
-        g.drawText ("No files yet: press  + Add audio or MIDI...  below. Parts can still be set here by time.",
+        g.drawText (tr ("No files yet: press  + Add audio or MIDI...  below. Parts can still be set here by time."),
                     area.getX(), lanesTop, area.getWidth(), lanesBottom - lanesTop, Justification::centred);
     }
     int y = lanesTop;
@@ -308,7 +309,7 @@ void TrackTimeline::paint (Graphics& g)
             if (! l.thumb->isFullyLoaded())
             {
                 g.setColour (textDim);
-                g.drawText ("reading the file...", lr.reduced (6, 0), Justification::centredLeft);
+                g.drawText (tr ("reading the file..."), lr.reduced (6, 0), Justification::centredLeft);
             }
         }
         else if (l.doc != nullptr)
@@ -326,7 +327,7 @@ void TrackTimeline::paint (Graphics& g)
         else
         {
             g.setColour (textDim);
-            g.drawText ("This file could not be read", lr.reduced (6, 0), Justification::centredLeft);
+            g.drawText (tr ("This file could not be read"), lr.reduced (6, 0), Justification::centredLeft);
         }
         g.restoreState();
         g.setColour (bgPanel);
@@ -393,7 +394,7 @@ void TrackTimeline::paint (Graphics& g)
                 {
                     g.setColour (textDim.withAlpha (0.9f));
                     g.setFont (FontOptions (9.5f));
-                    g.drawText (b == 0 ? String ("bar 1") : String (b + 1), (int) x + 3, area.getY() + 14, 44, 13, Justification::centredLeft);
+                    g.drawText (b == 0 ? tr ("bar 1") : String (b + 1), (int) x + 3, area.getY() + 14, 44, 13, Justification::centredLeft);
                 }
             }
         }
@@ -416,7 +417,7 @@ void TrackTimeline::paint (Graphics& g)
         g.setColour (bgRow);
         g.fillRoundedRectangle (br, 3.0f);
         g.setColour (textDim.withAlpha (0.7f));
-        g.drawText (ms.empty() ? "Whole song  (double-click where a part should start)" : "Start",
+        g.drawText (ms.empty() ? tr ("Whole song  (double-click where a part should start)") : tr ("Start"),
                     br.reduced (6.0f, 0.0f).toNearestInt(), Justification::centredLeft, true);
     }
     for (size_t k = 0; k < order.size(); ++k)
@@ -430,8 +431,8 @@ void TrackTimeline::paint (Graphics& g)
         g.setColour (idx == selected ? accent.withAlpha (0.9f) : m.vamp ? vampCol : accentDim);
         g.fillRoundedRectangle (br, 3.0f);
         g.setColour (Colours::white);
-        g.drawText (m.name + (m.vamp ? "  (vamp)" : String())
-                      + (m.actions.empty() ? String() : String::fromUTF8 ("  \xe2\x80\xa2 ") + String ((int) m.actions.size()) + (m.actions.size() == 1 ? " action" : " actions")),
+        g.drawText (m.name + (m.vamp ? " " + tr (" (vamp)") : String())
+                      + (m.actions.empty() ? String() : String::fromUTF8 ("  \xe2\x80\xa2 ") + trn ((int) m.actions.size(), "{n} action", "{n} actions")),
                     br.reduced (6.0f, 0.0f).toNearestInt(), Justification::centredLeft, true);
     }
     // Marker flags: a line down the lanes, a flag in the band.
@@ -541,11 +542,11 @@ void TrackTimeline::markHere()
 {
     const double at = isPlaying() ? engine.getTrackPosition() : cue;
     auto m = markers();
-    m.push_back ({ "Part " + String ((int) m.size() + 1), at, false });
+    m.push_back ({ tr ("Part {n}", { { "n", String ((int) m.size() + 1) } }), at, false });
     std::sort (m.begin(), m.end(), [] (const MarkerDef& a, const MarkerDef& b) { return a.seconds < b.seconds; });
     for (int i = 0; i < (int) m.size(); ++i) if (std::abs (m[(size_t) i].seconds - at) < 1e-9) selected = i;
     setMarkers (m, true);
-    hint ("New part at " + formatTime (at) + ". Double-click it to name it; drag its flag to move it.");
+    hint (tr ("New part at {time}. Double-click it to name it; drag its flag to move it.", { { "time", formatTime (at) } }));
 }
 
 void TrackTimeline::removeMarker (int index)
@@ -566,7 +567,7 @@ void TrackTimeline::goToMarker (int index)
         if (std::abs (engine.getTrackSectionStart (s) - m[(size_t) index].seconds) < 0.001)
         {
             engine.queueTrackSection (s);
-            hint ("Going to " + m[(size_t) index].name + " when this part ends");
+            hint (tr ("Going to {part} when this part ends", { { "part", m[(size_t) index].name } }));
             return;
         }
 }
@@ -575,12 +576,12 @@ void TrackTimeline::renameMarker (int index)
 {
     const auto m = markers();
     if (index < 0 || index >= (int) m.size()) return;
-    auto* w = new AlertWindow ("Name this part", "Intro, Verse, Chorus, Solo: what the band calls it.", MessageBoxIconType::NoIcon);
-    w->addTextEditor ("name", m[(size_t) index].name, "Name");
+    auto* w = new AlertWindow (tr ("Name this part"), tr ("Intro, Verse, Chorus, Solo: what the band calls it."), MessageBoxIconType::NoIcon);
+    w->addTextEditor ("name", m[(size_t) index].name, tr ("Name"));
     w->getTextEditor ("name")->setSelectAllWhenFocused (true);
     perf::theme::focusTypingBox (*w);      // typing goes in the box straight away
-    w->addButton ("Save", 1, KeyPress (KeyPress::returnKey));
-    w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+    w->addButton (tr ("Save"), 1, KeyPress (KeyPress::returnKey));
+    w->addButton (tr ("Cancel"), 0, KeyPress (KeyPress::escapeKey));
     SafePointer<TrackTimeline> self (this);
     w->enterModalState (true, ModalCallbackFunction::create ([self, w, index] (int r)
     {
@@ -589,7 +590,7 @@ void TrackTimeline::renameMarker (int index)
         auto mm = self->markers();
         if (index >= (int) mm.size()) return;
         const auto name = w->getTextEditorContents ("name").trim();
-        mm[(size_t) index].name = name.isNotEmpty() ? name : "Part " + String (index + 1);
+        mm[(size_t) index].name = name.isNotEmpty() ? name : tr ("Part {n}", { { "n", String (index + 1) } });
         self->setMarkers (mm, true);
     }));
 }
@@ -601,15 +602,15 @@ void TrackTimeline::showMarkerMenu (int index, Point<int> at)
     selected = index;
     repaint();
     PopupMenu menu;
-    menu.addItem (1, "Rename...");
-    menu.addItem (2, "Vamp: repeat until released", true, m[(size_t) index].vamp);
-    menu.addItem (3, isPlaying() ? "Go here when this part ends" : "Start Play here", true);
-    menu.addItem (6, m[(size_t) index].actions.empty() ? "Actions when the track enters it..."
-                                                         : String ((int) m[(size_t) index].actions.size()) + (m[(size_t) index].actions.size() == 1 ? " action" : " actions") + " when the track enters it...");
-    menu.addItem (5, "Start the song here  (Play from the top begins at this part)", true,
+    menu.addItem (1, tr ("Rename..."));
+    menu.addItem (2, tr ("Vamp: repeat until released"), true, m[(size_t) index].vamp);
+    menu.addItem (3, isPlaying() ? tr ("Go here when this part ends") : tr ("Start Play here"), true);
+    menu.addItem (6, m[(size_t) index].actions.empty() ? tr ("Actions when the track enters it...")
+                                                         : trn ((int) m[(size_t) index].actions.size(), "{n} action when the track enters it...", "{n} actions when the track enters it..."));
+    menu.addItem (5, tr ("Start the song here  (Play from the top begins at this part)"), true,
                   song() != nullptr && std::abs (song()->startSeconds - m[(size_t) index].seconds) < 1e-6);
     menu.addSeparator();
-    menu.addItem (4, "Remove this part (the music is untouched)");
+    menu.addItem (4, tr ("Remove this part (the music is untouched)"));
     SafePointer<TrackTimeline> self (this);
     menu.showMenuAsync (PopupMenu::Options().withTargetScreenArea (Rectangle<int> (localPointToGlobal (at), localPointToGlobal (at)).expanded (1)),
                         [self, index] (int choice)
@@ -633,7 +634,7 @@ void TrackTimeline::showMarkerMenu (int index, Point<int> at)
                 if (index < (int) mm.size())
                 {
                     self->engine.setSongStart (self->songIndex, mm[(size_t) index].seconds);
-                    self->hint ("Play from the top now begins at " + mm[(size_t) index].name);
+                    self->hint (tr ("Play from the top now begins at {where}", { { "where", mm[(size_t) index].name } }));
                     if (self->onMarkersChanged) self->onMarkersChanged();
                 }
                 break;
@@ -648,21 +649,21 @@ void TrackTimeline::showTimelineMenu (double at, Point<int> where)
     auto* s = song();
     if (s == nullptr) return;
     PopupMenu menu;
-    menu.addItem (1, "Start the song here  (Play from the top begins at " + formatTime (at) + ")");
-    menu.addItem (2, "Start at the first sound  (the usual: silence at the head of the files is skipped)", s->startSeconds > 0.0, s->startSeconds <= 0.0);
+    menu.addItem (1, tr ("Start the song here  (Play from the top begins at {time})", { { "time", formatTime (at) } }));
+    menu.addItem (2, tr ("Start at the first sound  (the usual: silence at the head of the files is skipped)"), s->startSeconds > 0.0, s->startSeconds <= 0.0);
     menu.addSeparator();
-    menu.addItem (3, "Start a part here...");
+    menu.addItem (3, tr ("Start a part here..."));
     SafePointer<TrackTimeline> self (this);
     menu.showMenuAsync (PopupMenu::Options().withTargetScreenArea (Rectangle<int> (localPointToGlobal (where), localPointToGlobal (where)).expanded (1)),
                         [self, at] (int choice)
     {
         if (self == nullptr || choice == 0) return;
-        if (choice == 1)      { self->engine.setSongStart (self->songIndex, at); self->hint ("Play from the top now begins at " + formatTime (at)); }
-        else if (choice == 2) { self->engine.setSongStart (self->songIndex, 0.0); self->hint ("Play from the top begins at the first sound"); }
+        if (choice == 1)      { self->engine.setSongStart (self->songIndex, at); self->hint (tr ("Play from the top now begins at {where}", { { "where", formatTime (at) } })); }
+        else if (choice == 2) { self->engine.setSongStart (self->songIndex, 0.0); self->hint (tr ("Play from the top begins at the first sound")); }
         else if (choice == 3)
         {
             auto m = self->markers();
-            m.push_back ({ "Part " + String ((int) m.size() + 1), at, false });
+            m.push_back ({ tr ("Part {n}", { { "n", String ((int) m.size() + 1) } }), at, false });
             std::sort (m.begin(), m.end(), [] (const MarkerDef& a, const MarkerDef& b) { return a.seconds < b.seconds; });
             for (int i = 0; i < (int) m.size(); ++i) if (std::abs (m[(size_t) i].seconds - at) < 1e-9) self->selected = i;
             self->setMarkers (m, true);
@@ -728,7 +729,8 @@ void TrackTimeline::mouseDrag (const MouseEvent& e)
         m[(size_t) dragging].seconds = s;
         dragMoved = true;
         setMarkers (m, false);
-        hint (m[(size_t) dragging].name + " starts at " + formatTime (s) + (barsKnown() ? "  (bar " + String (barOf (s) + 1.0, 2) + "; hold Alt to drag off the bars)" : String()));
+        hint (barsKnown() ? tr ("{part} starts at {time}  (bar {bar}; hold Alt to drag off the bars)", { { "part", m[(size_t) dragging].name }, { "time", formatTime (s) }, { "bar", String (barOf (s) + 1.0, 2) } })
+                          : tr ("{part} starts at {time}", { { "part", m[(size_t) dragging].name }, { "time", formatTime (s) } }));
         return;
     }
     if (markerAt (e.getMouseDownPosition()) < 0 && sectionBlockAt (e.getMouseDownPosition()) < 0 && ! isPlaying())
@@ -762,7 +764,7 @@ void TrackTimeline::mouseDoubleClick (const MouseEvent& e)
 
     const double at = snapped (secondsAt ((float) p.x), e.mods.isAltDown());
     auto m = markers();
-    m.push_back ({ "Part " + String ((int) m.size() + 1), at, false });
+    m.push_back ({ tr ("Part {n}", { { "n", String ((int) m.size() + 1) } }), at, false });
     std::sort (m.begin(), m.end(), [] (const MarkerDef& a, const MarkerDef& b) { return a.seconds < b.seconds; });
     for (int i = 0; i < (int) m.size(); ++i) if (std::abs (m[(size_t) i].seconds - at) < 1e-9) selected = i;
     setMarkers (m, true);
@@ -778,14 +780,14 @@ void TrackTimeline::mouseMove (const MouseEvent& e)
     setMouseCursor (mk >= 0 ? MouseCursor::LeftRightResizeCursor : MouseCursor::NormalCursor);
     const auto ms = markers();
     if (mk >= 0)
-        hint (ms[(size_t) mk].name + " starts at " + formatTime (ms[(size_t) mk].seconds)
-              + ".  Drag the flag to move it; double-click to rename; right-click for vamp, go and remove.");
+        hint (tr ("{part} starts at {time}.  Drag the flag to move it; double-click to rename; right-click for vamp, go and remove.",
+                  { { "part", ms[(size_t) mk].name }, { "time", formatTime (ms[(size_t) mk].seconds) } }));
     else if (const int b = sectionBlockAt (p); b >= 0)
-        hint (ms[(size_t) b].name + (ms[(size_t) b].vamp ? " (vamp)" : "")
-              + ".  Click to play from its start; double-click to rename; right-click for vamp, go and remove.");
+        hint (tr ("{part}.  Click to play from its start; double-click to rename; right-click for vamp, go and remove.",
+                  { { "part", ms[(size_t) b].name + (ms[(size_t) b].vamp ? tr (" (vamp)") : String()) } }));
     else
-        hint (formatTime (hoverSeconds) + ".  Click to play from here (Space or Play); double-click to start a part here; right-click to start the song here."
-              + (barsKnown() ? String ("  Snaps to bars; hold Alt for free.") : String()));
+        hint (tr ("{time}.  Click to play from here (Space or Play); double-click to start a part here; right-click to start the song here.", { { "time", formatTime (hoverSeconds) } })
+              + (barsKnown() ? "  " + tr ("Snaps to bars; hold Alt for free.") : String()));
     repaint();
 }
 
@@ -826,7 +828,7 @@ bool TrackTimeline::keyPressed (const KeyPress& k)
         const double step = (k.getModifiers().isShiftDown() ? 1.0 : 0.1) * (k.getKeyCode() == KeyPress::leftKey ? -1.0 : 1.0);
         m[(size_t) selected].seconds = jlimit (0.0, lengthSeconds(), m[(size_t) selected].seconds + step);
         setMarkers (m, true);
-        hint (m[(size_t) selected].name + " starts at " + formatTime (m[(size_t) selected].seconds));
+        hint (tr ("{part} starts at {time}", { { "part", m[(size_t) selected].name }, { "time", formatTime (m[(size_t) selected].seconds) } }));
         return true;
     }
     if (k.getKeyCode() == KeyPress::escapeKey && selected >= 0) { selected = -1; repaint(); return true; }

@@ -1760,7 +1760,7 @@ public:
             playBtn.setBounds (b.removeFromLeft (70));          b.removeFromLeft (14);
             zoomOutBtn.setBounds (b.removeFromLeft (30));       b.removeFromLeft (4);
             zoomInBtn.setBounds (b.removeFromLeft (30));        b.removeFromLeft (4);
-            fitBtn.setBounds (b.removeFromLeft (40));           b.removeFromLeft (10);
+            fitBtn.setBounds (b.removeFromLeft (i18n::current() == "en" ? 40 : roomFor (fitBtn, 40, b.getHeight())));          b.removeFromLeft (10);
             timelineHint.setBounds (b);
             r.removeFromTop (6);
         }

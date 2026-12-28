@@ -1,4 +1,5 @@
 #include "Notation.h"
+#include "I18n.h"
 #include "Charts.h"
 #include "NotationEngine.h"
 #include "TabEngine.h"
@@ -301,14 +302,45 @@ namespace
     }
 }
 
+namespace
+{
+    /* Why a chart was not drawn is kept beside it, and logged, in English; it is put in the player's language as
+       it is read, so it follows the language chosen. What a library says of a file stays as it says it. */
+    String shownError (const String& why)
+    {
+        static const auto known = trNames ("The file is gone", "The notation fonts are not installed", "The score has no such part",
+                                           "The file could not be read as MusicXML", "The tab has no parts", "The file has no music in it",
+                                           "The file could not be drawn", "The tab could not be read", "The script engine could not start",
+                                           "The tab took too long to draw", "The tab came back empty");
+        if (known.contains (why)) return tr (why);
+        const auto rest = [&why] (const char* start) { return why.fromFirstOccurrenceOf (start, false, false); };
+        if (why.startsWith ("Could not write "))                       return tr ("Could not write {file}", { { "file", rest ("Could not write ") } });
+        if (why.startsWith ("The notation fonts were not found in "))  return tr ("The notation fonts were not found in {folder}", { { "folder", rest ("not found in ") } });
+        if (why.startsWith ("The notation settings were refused: "))   return tr ("The notation settings were refused: {why}", { { "why", rest ("were refused: ") } });
+        if (why.startsWith ("Page ") && why.endsWith (" could not be drawn"))
+            return tr ("Page {n} could not be drawn", { { "n", rest ("Page ").upToFirstOccurrenceOf (" ", false, false) } });
+        return why;
+    }
+
+    /* A part the file does not name is "Part 3", kept so with the pages, and shown in the player's language. */
+    StringArray shownParts (StringArray names)
+    {
+        for (auto& n : names)
+            if (const auto number = n.fromFirstOccurrenceOf ("Part ", false, false);
+                n.startsWith ("Part ") && number.isNotEmpty() && number.containsOnly ("0123456789"))
+                n = tr ("Part") + " " + number;
+        return names;
+    }
+}
+
 StringArray notationParts (const File& chart)
 {
     const auto sp = scoreParts (chart);
-    return sp.names.size() > 1 ? sp.names : StringArray();
+    return sp.names.size() > 1 ? shownParts (sp.names) : StringArray();
 }
 
 Array<File> notationPages (const File& chart, const String& key, int part)    { return find (chart, scoreVariantFor (key, part)).pages; }
-String notationError (const File& chart, const String& key, int part)         { return find (chart, scoreVariantFor (key, part)).error; }
+String notationError (const File& chart, const String& key, int part)         { return shownError (find (chart, scoreVariantFor (key, part)).error); }
 
 namespace
 {
@@ -435,8 +467,8 @@ void makeNotationPagesAsync (const File& chart, const String& key, std::function
 }
 
 //==============================================================================
-StringArray tabParts (const File& chart, const String& key, TabHow how)      { return find (chart, tabVariantFor (key, how)).parts; }
-String tabError (const File& chart, const String& key, TabHow how)           { return find (chart, tabVariantFor (key, how)).error; }
+StringArray tabParts (const File& chart, const String& key, TabHow how)      { return shownParts (find (chart, tabVariantFor (key, how)).parts); }
+String tabError (const File& chart, const String& key, TabHow how)           { return shownError (find (chart, tabVariantFor (key, how)).error); }
 
 Array<File> tabPages (const File& chart, const String& key, TabHow how, int part)
 {

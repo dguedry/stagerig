@@ -1,5 +1,7 @@
 #include "MidiEditor.h"
+#include "I18n.h"
 #include "Theme.h"
+#include "FitRow.h"
 #include "GmSynth.h"
 #include "GmMixer.h"
 #include <algorithm>
@@ -29,13 +31,13 @@ bool MidiDoc::load (const File& f, String& error)
     FileInputStream in (f);
     if (! f.existsAsFile() || ! in.openedOk() || ! mf.readFrom (in))
     {
-        error = f.existsAsFile() ? "not a MIDI file StageRig can read" : "file missing";
+        error = f.existsAsFile() ? tr ("not a MIDI file StageRig can read") : tr ("file missing");
         return false;
     }
     const int tf = mf.getTimeFormat();
     if (tf <= 0)
     {
-        error = "this file counts time in SMPTE frames, which this editor cannot handle. Re-export it with a tempo-based (ticks) time format.";
+        error = tr ("this file counts time in SMPTE frames, which this editor cannot handle. Re-export it with a tempo-based (ticks) time format.");
         return false;
     }
     ticksPerQuarter = tf;
@@ -110,9 +112,9 @@ bool MidiDoc::save (const File& f, String& error) const
     TemporaryFile tmp (f);
     {
         FileOutputStream os (tmp.getFile());
-        if (! os.openedOk() || ! out.writeTo (os, 1)) { error = "could not write " + f.getFileName(); return false; }
+        if (! os.openedOk() || ! out.writeTo (os, 1)) { error = tr ("could not write {file}", { { "file", f.getFileName() } }); return false; }
     }
-    if (! tmp.overwriteTargetFileWithTemporary()) { error = "could not replace " + f.getFileName(); return false; }
+    if (! tmp.overwriteTargetFileWithTemporary()) { error = tr ("could not replace {file}", { { "file", f.getFileName() } }); return false; }
     return true;
 }
 
@@ -326,8 +328,8 @@ public:
         addAndMakeVisible (lanesView);
         addAndMakeVisible (roll);
         status.setColour (Label::textColourId, textDim);
-        status.setText ("Double-click: add a note (on a note: delete it). Drag a note's right edge to stretch. Drag in the velocity lane to change loudness. "
-                        "Arrows move; Shift+arrows by an octave; Ctrl+wheel zooms; Space plays.", dontSendNotification);
+        status.setText (tr ("Double-click: add a note (on a note: delete it). Drag a note's right edge to stretch. Drag in the velocity lane to change loudness. "
+                        "Arrows move; Shift+arrows by an octave; Ctrl+wheel zooms; Space plays."), dontSendNotification);
         lanesView.setViewedComponent (&lanes, false);
         lanesView.setScrollBarsShown (true, false);
 
@@ -338,25 +340,25 @@ public:
         zoomIn.onClick  = [this] { roll.zoomBy (1.5f); };
         zoomOut.onClick = [this] { roll.zoomBy (1.0f / 1.5f); };
         addPart.onClick = [this] { showAddPart(); };
-        addPart.setTooltip ("Start a new part on a channel the file does not use yet");
-        playBtn.setTooltip ("Play the song's backing track from the green marker (click the ruler to move it). You hear the saved file: press Save to hear your edits.");
-        saveBtn.setTooltip ("Write the notes back to the file in the setup's folder. The original is kept beside it as .orig.mid");
+        addPart.setTooltip (tr ("Start a new part on a channel the file does not use yet"));
+        playBtn.setTooltip (tr ("Play the song's backing track from the green marker (click the ruler to move it). You hear the saved file: press Save to hear your edits."));
+        saveBtn.setTooltip (tr ("Write the notes back to the file in the setup's folder. The original is kept beside it as .orig.mid"));
 
         const int q = doc.ticksPerQuarter;
-        snapBox.addItem ("Snap: bar", 1);
-        snapBox.addItem ("Snap: 1/4", 2);
-        snapBox.addItem ("Snap: 1/8", 3);
-        snapBox.addItem ("Snap: 1/16", 4);
-        snapBox.addItem ("Snap: 1/32", 5);
-        snapBox.addItem ("Snap: 1/8 triplet", 6);
-        snapBox.addItem ("Snap: off", 7);
+        snapBox.addItem (tr ("Snap: bar"), 1);
+        snapBox.addItem (tr ("Snap: 1/4"), 2);
+        snapBox.addItem (tr ("Snap: 1/8"), 3);
+        snapBox.addItem (tr ("Snap: 1/16"), 4);
+        snapBox.addItem (tr ("Snap: 1/32"), 5);
+        snapBox.addItem (tr ("Snap: 1/8 triplet"), 6);
+        snapBox.addItem (tr ("Snap: off"), 7);
         snapBox.onChange = [this, q]
         {
             const int64 v[] = { doc.ticksPerBar(), q, q / 2, q / 4, q / 8, q / 3, 1 };
             roll.setSnap (v[jlimit (0, 6, snapBox.getSelectedId() - 1)]);
         };
         snapBox.setSelectedId (4);
-        snapBox.setTooltip ("Notes you add or drag land on this grid. Hold Alt to drag freely.");
+        snapBox.setTooltip (tr ("Notes you add or drag land on this grid. Hold Alt to drag freely."));
 
         for (int ch = 1; ch <= 16; ++ch)
             if (doc.channelUsed (ch)) addLane (ch);
@@ -422,12 +424,12 @@ public:
         String error;
         if (! doc.save (file, error))
         {
-            status.setText ("Not saved: " + error, dontSendNotification);
+            status.setText (tr ("Not saved: {error}", { { "error", error } }), dontSendNotification);
             return false;
         }
         dirty = false;
         if (numbering == engine.getSongNumbering()) engine.reloadTrack (songIndex);
-        status.setText ("Saved " + file.getFileName(), dontSendNotification);
+        status.setText (tr ("Saved {fileName}", { { "fileName", file.getFileName() } }), dontSendNotification);
         updateButtons();
         return true;
     }
@@ -444,16 +446,18 @@ public:
 
     void resized() override
     {
+        // As designed in English; as wide as the word needs in another language.
+        const auto wide = [] (TextButton& b, int designed) { return i18n::current() == "en" ? designed : roomFor (b, designed, 28); };
         auto r = getLocalBounds().reduced (8);
         auto bar = r.removeFromTop (28);
-        playBtn.setBounds (bar.removeFromLeft (80));  bar.removeFromLeft (6);
-        saveBtn.setBounds (bar.removeFromLeft (70));  bar.removeFromLeft (12);
-        undoBtn.setBounds (bar.removeFromLeft (60));  bar.removeFromLeft (4);
-        redoBtn.setBounds (bar.removeFromLeft (60));  bar.removeFromLeft (12);
+        playBtn.setBounds (bar.removeFromLeft (wide (playBtn, 80)));  bar.removeFromLeft (6);
+        saveBtn.setBounds (bar.removeFromLeft (wide (saveBtn, 70)));  bar.removeFromLeft (12);
+        undoBtn.setBounds (bar.removeFromLeft (wide (undoBtn, 60)));  bar.removeFromLeft (4);
+        redoBtn.setBounds (bar.removeFromLeft (wide (redoBtn, 60)));  bar.removeFromLeft (12);
         snapBox.setBounds (bar.removeFromLeft (150)); bar.removeFromLeft (12);
         zoomOut.setBounds (bar.removeFromLeft (30));  bar.removeFromLeft (2);
         zoomIn.setBounds (bar.removeFromLeft (30));   bar.removeFromLeft (12);
-        addPart.setBounds (bar.removeFromLeft (80));  bar.removeFromLeft (12);
+        addPart.setBounds (bar.removeFromLeft (wide (addPart, 80)));  bar.removeFromLeft (12);
         status.setBounds (bar);
         r.removeFromTop (6);
         const int lanesH = jlimit (LaneRow::height, LaneRow::height * 6, LaneRow::height * jmax (1, (int) laneRows.size()));
@@ -488,7 +492,7 @@ private:
         {
             bool shown = false;
             for (auto& l : laneRows) shown = shown || l->channel == ch;
-            m.addItem (ch, "Channel " + String (ch) + (ch == 10 ? "  (drums)" : String()), ! shown);
+            m.addItem (ch, ch == 10 ? tr ("Channel {n}  (drums)", { { "n", String (ch) } }) : tr ("Channel {n}", { { "n", String (ch) } }), ! shown);
         }
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (addPart), [this] (int ch)
         {
@@ -496,7 +500,7 @@ private:
             addLane (ch);
             resized();
             selectChannel (ch);
-            status.setText ("Double-click in the grid to add notes to channel " + String (ch) + ". Then pick what plays this part in the song's window (Parts and backing track...).", dontSendNotification);
+            status.setText (tr ("Double-click in the grid to add notes to channel {n}. Then pick what plays this part in the song's window (Parts and backing track...).", { { "n", String (ch) } }), dontSendNotification);
         });
     }
 
@@ -506,33 +510,35 @@ public:
         // The songs were renumbered under this window: the file can still be edited and saved, but its number may be another song's.
         if (numbering != engine.getSongNumbering())
         {
-            status.setText ("The song list has changed: close this window and open the part again to play it", dontSendNotification);
+            status.setText (tr ("The song list has changed: close this window and open the part again to play it"), dontSendNotification);
             return;
         }
         if (engine.getTrackSong() == songIndex && engine.isTrackRunning()) { engine.stopTrack(); return; }
         if (engine.getTrackSong() != songIndex) engine.selectSong (songIndex);
         engine.cueTrack (doc.tickToSeconds (cueTick));
         engine.startTrack();
-        if (dirty) status.setText ("Playing the saved file: Save to hear your edits", dontSendNotification);
+        if (dirty) status.setText (playingSaved(), dontSendNotification);
     }
 
 private:
     void timerCallback() override
     {
         const bool playing = engine.getTrackSong() == songIndex && engine.isTrackRunning();
-        playBtn.setButtonText (playing ? "Stop" : "Play");
+        playBtn.setButtonText (playing ? tr ("Stop") : tr ("Play"));
         roll.setPlayhead (playing ? doc.secondsToTick (engine.getTrackPosition()) : -1);
         if (playing) roll.followPlayhead();
         for (auto& l : laneRows) if (playing || wasPlaying) l->repaint();
         wasPlaying = playing;
     }
 
+    static String playingSaved()  { return tr ("Playing the saved file: Save to hear your edits"); }
+
     void updateButtons()
     {
         undoBtn.setEnabled (undo.canUndo());
         redoBtn.setEnabled (undo.canRedo());
         saveBtn.setEnabled (dirty);
-        if (dirty && ! status.getText().startsWith ("Playing")) status.setText ("Unsaved changes", dontSendNotification);
+        if (dirty && status.getText() != playingSaved()) status.setText (tr ("Unsaved changes"), dontSendNotification);
     }
 
 public:
@@ -545,7 +551,7 @@ private:
     File file;
     bool loaded = false, dirty = false, wasPlaying = false;
     String loadError;
-    TextButton playBtn { "Play" }, saveBtn { "Save" }, undoBtn { "Undo" }, redoBtn { "Redo" }, zoomIn { "+" }, zoomOut { "-" }, addPart { "+ Part" };
+    TextButton playBtn { tr ("Play") }, saveBtn { tr ("Save") }, undoBtn { tr ("Undo") }, redoBtn { tr ("Redo") }, zoomIn { "+" }, zoomOut { "-" }, addPart { tr ("+ Part") };
     ComboBox snapBox;
     Label status;
     Viewport lanesView;
@@ -563,7 +569,7 @@ LaneRow::LaneRow (MidiEditorComponent& e, int ch) : channel (ch), editor (e)
 {
     for (auto* c : { (Component*) &chLabel, (Component*) &name, (Component*) &plays })
         addAndMakeVisible (c);
-    chLabel.setText ("Ch " + String (ch), dontSendNotification);
+    chLabel.setText (tr ("Ch {c}", { { "c", String (ch) } }), dontSendNotification);
     chLabel.setFont (FontOptions (13.0f, Font::bold));
     name.setColour (Label::textColourId, textDim);
     plays.setColour (Label::textColourId, textDim);
@@ -575,8 +581,8 @@ LaneRow::LaneRow (MidiEditorComponent& e, int ch) : channel (ch), editor (e)
 void LaneRow::refresh()
 {
     const auto part = editor.doc.partName (channel);
-    name.setText (part.isNotEmpty() ? part : (channel == 10 ? String ("Drums") : String ("Part")), dontSendNotification);
-    plays.setText ("plays on  " + partInstrumentName (editor.engine, editor.trackInput, editor.trackProgram, channel, editor.doc.firstProgram (channel)), dontSendNotification);
+    name.setText (part.isNotEmpty() ? part : (channel == 10 ? tr ("Drums") : tr ("Part")), dontSendNotification);
+    plays.setText (tr ("plays on  {instrument}", { { "instrument", partInstrumentName (editor.engine, editor.trackInput, editor.trackProgram, channel, editor.doc.firstProgram (channel)) } }), dontSendNotification);
     repaint();
 }
 
@@ -812,7 +818,7 @@ void RollView::paint (Graphics& g)
     g.restoreState();
     g.setColour (textDim);
     g.setFont (FontOptions (10.0f));
-    g.drawText ("velocity", 0, va.getY(), kKeys - 2, 14, Justification::centredRight);
+    g.drawText (tr ("velocity"), 0, va.getY(), kKeys - 2, 14, Justification::centredRight);
 
     // Keyboard.
     g.saveState();
@@ -969,7 +975,7 @@ void RollView::mouseDrag (const MouseEvent& e)
             if (hit < 0) break;
             if (selection.count (hit)) for (int i : selection) doc.notes[(size_t) i].velocity = v;
             else doc.notes[(size_t) hit].velocity = v;
-            editor.showStatus ("Velocity " + String (v));
+            editor.showStatus (tr ("Velocity {n}", { { "n", String (v) } }));
             repaint();
             break;
         }
@@ -1138,8 +1144,8 @@ namespace
     {
     public:
         MidiEditorWindow (Engine& engine, int song, int stem, std::function<void()> changed)
-            : DocumentWindow ("Notes: " + engine.getSongs()[(size_t) song].stems[(size_t) stem].displayName()
-                                + "  (" + engine.getSongs()[(size_t) song].name + ")",
+            : DocumentWindow (tr ("Notes: {file}  ({song})", { { "file", engine.getSongs()[(size_t) song].stems[(size_t) stem].displayName() },
+                                                                 { "song", engine.getSongs()[(size_t) song].name } }),
                               bgPanel, DocumentWindow::allButtons)
         {
             content = new MidiEditorComponent (engine, song, stem, std::move (changed));
@@ -1159,9 +1165,9 @@ namespace
         {
             if (! content->isDirty()) { close(); return; }
             SafePointer<MidiEditorWindow> self (this);
-            AlertWindow::showYesNoCancelBox (MessageBoxIconType::QuestionIcon, "Save changes?",
-                                             "Save your edits to " + content->getFile().getFileName() + "?",
-                                             "Save", "Discard", "Cancel", this,
+            AlertWindow::showYesNoCancelBox (MessageBoxIconType::QuestionIcon, tr ("Save changes?"),
+                                             tr ("Save your edits to {file}?", { { "file", content->getFile().getFileName() } }),
+                                             tr ("Save"), tr ("Discard"), tr ("Cancel"), this,
                                              ModalCallbackFunction::create ([self] (int r)
                                              {
                                                  if (self == nullptr) return;

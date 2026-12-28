@@ -2541,7 +2541,7 @@ function showStands(s) {
   if (sel.dataset.sig === sig) return;
   sel.dataset.sig = sig;
   sel.innerHTML = "";
-  [["", "I play\u2026"], ...names.map((n) => [n, n])].forEach(([v, name]) => { const o = document.createElement("option"); o.value = v; o.textContent = name; sel.appendChild(o); });
+  [["", T("I play…")], ...names.map((n) => [n, n])].forEach(([v, name]) => { const o = document.createElement("option"); o.value = v; o.textContent = name; sel.appendChild(o); });
   sel.value = names.find((n) => norm(n) === norm(myStand)) || "";
   sel.style.display = names.length ? "block" : "none";
 }

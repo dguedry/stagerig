@@ -1,6 +1,8 @@
 #include "ChartViewer.h"
+#include "I18n.h"
 #include "OpenOutside.h"
 #include "Theme.h"
+#include "FitRow.h"
 #include "Charts.h"
 #include "Notation.h"
 #include "NotationPaint.h"
@@ -38,7 +40,7 @@ void ChartTextView::setText (const String& given, bool chordPro, int keyRoot, bo
         if (const int from = chordProKeyRootAs (given, keyMinor); from >= 0 && from != keyRoot)     // (a chart in F#m is where a song in A is)
         {
             text = transposeChordPro (given, keyRoot, flats, keyMinor);
-            lines.push_back ({ Line::comment, "(chords in " + noteNameFor (keyRoot, flats) + "; written in " + noteNameFor (from, flats) + ")" });
+            lines.push_back ({ Line::comment, tr ("(chords in {key}; written in {written})", { { "key", noteNameFor (keyRoot, flats) }, { "written", noteNameFor (from, flats) } }) });
         }
     for (auto raw : StringArray::fromLines (text))
     {
@@ -179,28 +181,28 @@ namespace
             kind = chartKindFor (file);
 
             addAndMakeVisible (openBtn);
-            openBtn.setTooltip ("Open the file in whatever the computer uses for it");
+            openBtn.setTooltip (tr ("Open the file in whatever the computer uses for it"));
             openBtn.onClick = [this]
             {
                 // The desktop says nothing when it has no program for a file, so this does.
                 if (! OpenOutside::file (file))
-                    status.setText (file.existsAsFile() ? "No program on this computer opens " + file.getFileExtension() + " files."
-                                                        : "The file is gone: " + file.getFileName(), dontSendNotification);
+                    status.setText (file.existsAsFile() ? tr ("No program on this computer opens {ext} files.", { { "ext", file.getFileExtension() } })
+                                                        : tr ("The file is gone: {file}", { { "file", file.getFileName() } }), dontSendNotification);
             };
             /* Whose chart this is. A tablet that has said which stand it is opens that stand's chart; for a tab
                it is the part shown here that is given, since one file holds the band. */
             addAndMakeVisible (forLabel);
-            forLabel.setText ("For", dontSendNotification);
+            forLabel.setText (tr ("For"), dontSendNotification);
             forLabel.setColour (Label::textColourId, textDim);
             forLabel.setJustificationType (Justification::centredRight);
             addAndMakeVisible (forBox);
             forBox.setEditableText (true);
-            forBox.setTooltip ("Whose chart this is: pick a stand or type a new one (Cello, Trumpet). A tablet that says "
-                               "\"I play Cello\" on its chart page opens this one by itself, song after song. For a tab, it is the part shown here");
+            forBox.setTooltip (tr ("Whose chart this is: pick a stand or type a new one (Cello, Trumpet). A tablet that says "
+                               "\"I play Cello\" on its chart page opens this one by itself, song after song. For a tab, it is the part shown here"));
             forBox.onChange = [this]
             {
                 auto name = forBox.getText().trim();
-                if (forBox.getSelectedId() == 1 || name == "Everyone") name = {};
+                if (forBox.getSelectedId() == 1 || name == "Everyone" || name == tr ("Everyone")) name = {};
                 {
                     const ScopedValueSetter<bool> busy (choosingFor, true);
                     engine.setSongChartStand (songIndex, index, name, forPart());
@@ -236,7 +238,7 @@ namespace
                         String err;
                         rendering = true;
                         prerenderPdfPagesAsync (file);
-                        status.setText ("Turning the PDF into pages...", dontSendNotification);
+                        status.setText (tr ("Turning the PDF into pages..."), dontSendNotification);
                         startTimer (500);
                     }
                     showPage (1);
@@ -248,7 +250,7 @@ namespace
                     if (! scoreParts.isEmpty())
                     {
                         addAndMakeVisible (partBox);
-                        partBox.setTooltip ("The whole score, or one instrument's part alone");
+                        partBox.setTooltip (tr ("The whole score, or one instrument's part alone"));
                         partBox.onChange = [this] { tabPart = jmax (0, partBox.getSelectedId() - 1); pageNo = 1; loadNotation(); showFor(); };
                     }
                     loadNotation();
@@ -259,16 +261,16 @@ namespace
                        often name no key, and it is the key moved from: said here, it is kept with the setup
                        and the tablets draw from it too. */
                     addAndMakeVisible (partBox);
-                    partBox.setTooltip ("The part of the tab shown in this window");
+                    partBox.setTooltip (tr ("The part of the tab shown in this window"));
                     partBox.onChange = [this] { tabPart = jmax (0, partBox.getSelectedId() - 1); pageNo = 1; loadNotation(); showFor(); };
                     addAndMakeVisible (writtenLabel);
-                    writtenLabel.setText ("Written in", dontSendNotification);
+                    writtenLabel.setText (tr ("Written in"), dontSendNotification);
                     writtenLabel.setColour (Label::textColourId, textDim);
                     writtenLabel.setJustificationType (Justification::centredRight);
                     addAndMakeVisible (writtenBox);
-                    writtenBox.setTooltip ("The key this tab is written in. It follows the song's key from here: "
-                                           "say it when the file names no key, or the wrong one");
-                    writtenBox.addItem ("What the file says", 1);
+                    writtenBox.setTooltip (tr ("The key this tab is written in. It follows the song's key from here: "
+                                           "say it when the file names no key, or the wrong one"));
+                    writtenBox.addItem (tr ("What the file says"), 1);
                     {
                         static const char* const keys[] = { "C / Am", "Db / Bbm", "D / Bm", "Eb / Cm", "E / C#m", "F / Dm",
                                                             "F# / D#m", "G / Em", "Ab / Fm", "A / F#m", "Bb / Gm", "B / G#m" };
@@ -276,17 +278,17 @@ namespace
                     }
                     writtenBox.onChange = [this] { engine.setSongChartWrittenIn (songIndex, index, writtenBox.getSelectedId() - 2); };
                     addAndMakeVisible (upBox);
-                    upBox.setTooltip ("Going up to the song's key: the frets stay as written under a capo, or the fret numbers themselves go up. "
-                                      "Going down, the frets come down either way");
-                    upBox.addItem ("Up: capo", 1);
-                    upBox.addItem ("Up: move the frets", 2);
+                    upBox.setTooltip (tr ("Going up to the song's key: the frets stay as written under a capo, or the fret numbers themselves go up. "
+                                      "Going down, the frets come down either way"));
+                    upBox.addItem (tr ("Up: capo"), 1);
+                    upBox.addItem (tr ("Up: move the frets"), 2);
                     upBox.onChange = [this] { engine.setSongChartMoveFrets (songIndex, index, upBox.getSelectedId() == 2); };
                     loadNotation();
                 }
                 else
                 {
                     pageImage = ImageFileFormat::loadFrom (file);
-                    if (! pageImage.isValid()) status.setText ("The image could not be read.", dontSendNotification);
+                    if (! pageImage.isValid()) status.setText (tr ("The image could not be read."), dontSendNotification);
                     layoutImage();
                 }
             }
@@ -313,9 +315,9 @@ namespace
                 viewport.setViewedComponent (&textView, false);
                 viewport.setScrollBarsShown (true, true);
                 showText();
-                status.setText (kind == "chordpro" ? "Chords go in square brackets before the syllable they fall on: [C]Some[G]where. "
-                                                     "{title: ...}, {subtitle: ...} and {comment: ...} are shown; {key: G} lets the song's key move the chords."
-                                                   : "Plain text, shown as typed in a fixed-width face. Ctrl+S saves.", dontSendNotification);
+                status.setText (kind == "chordpro" ? tr ("Chords go in square brackets before the syllable they fall on: [C]Some[G]where. "
+                                                     "{title: ...}, {subtitle: ...} and {comment: ...} are shown; {key: G} lets the song's key move the chords.")
+                                                   : tr ("Plain text, shown as typed in a fixed-width face. Ctrl+S saves."), dontSendNotification);
                 layoutText();
             }
             setWantsKeyboardFocus (true);
@@ -342,14 +344,17 @@ namespace
             if (kind != "text" && kind != "chordpro") return true;
             if (! file.replaceWithText (editor.getText()))
             {
-                status.setText ("Could not write " + file.getFileName(), dontSendNotification);
+                status.setText (tr ("Could not write {file}", { { "file", file.getFileName() } }), dontSendNotification);
                 return false;
             }
             dirty = false;
             saveBtn.setEnabled (false);
-            status.setText ("Saved. The tablet shows this version from now on.", dontSendNotification);
+            status.setText (tr ("Saved. The tablet shows this version from now on."), dontSendNotification);
             return true;
         }
+
+        /** As wide as designed, or as the word needs in another language. */
+        static int wide (TextButton& b, int designed)  { return i18n::current() == "en" ? designed : roomFor (b, designed, 26); }
 
         void resized() override
         {
@@ -359,12 +364,12 @@ namespace
             {
                 if (paged())
                 {
-                    prevBtn.setBounds (bar.removeFromLeft (60));   bar.removeFromLeft (4);
-                    nextBtn.setBounds (bar.removeFromLeft (60));   bar.removeFromLeft (12);
+                    prevBtn.setBounds (bar.removeFromLeft (wide (prevBtn, 60)));   bar.removeFromLeft (4);
+                    nextBtn.setBounds (bar.removeFromLeft (wide (nextBtn, 60)));   bar.removeFromLeft (12);
                 }
                 zoomOut.setBounds (bar.removeFromLeft (30));       bar.removeFromLeft (4);
                 zoomIn.setBounds (bar.removeFromLeft (30));        bar.removeFromLeft (4);
-                fitBtn.setBounds (bar.removeFromLeft (40));        bar.removeFromLeft (12);
+                fitBtn.setBounds (bar.removeFromLeft (wide (fitBtn, 40)));        bar.removeFromLeft (12);
                 if (kind == "musicxml" && ! scoreParts.isEmpty()) { partBox.setBounds (bar.removeFromLeft (150)); bar.removeFromLeft (12); }
                 if (kind == "guitarpro")
                 {
@@ -376,11 +381,11 @@ namespace
             }
             else
             {
-                saveBtn.setBounds (bar.removeFromLeft (70));       bar.removeFromLeft (12);
+                saveBtn.setBounds (bar.removeFromLeft (wide (saveBtn, 70)));       bar.removeFromLeft (12);
                 zoomOut.setBounds (bar.removeFromLeft (30));       bar.removeFromLeft (4);
                 zoomIn.setBounds (bar.removeFromLeft (30));        bar.removeFromLeft (12);
             }
-            openBtn.setBounds (bar.removeFromRight (190));
+            openBtn.setBounds (bar.removeFromRight (i18n::current() == "en" ? 190 : roomFor (openBtn, 110, 26)));
             bar.removeFromRight (8);
             forBox.setBounds (bar.removeFromRight (130));
             forLabel.setBounds (bar.removeFromRight (34));
@@ -495,7 +500,7 @@ namespace
             {
                 if (tabPart > scoreParts.size()) tabPart = 0;
                 partBox.clear (dontSendNotification);
-                partBox.addItem ("Score", 1);
+                partBox.addItem (tr ("Score"), 1);
                 for (int p = 0; p < scoreParts.size(); ++p) partBox.addItem (scoreParts[p], p + 2);
                 partBox.setSelectedId (tabPart + 1, dontSendNotification);
             }
@@ -522,7 +527,7 @@ namespace
             const auto mine = forPart() >= 0 ? c.partStands[forPart()] : c.stand;
             const auto stands = chartStands (songs);
             forBox.clear (dontSendNotification);
-            forBox.addItem ("Everyone", 1);
+            forBox.addItem (tr ("Everyone"), 1);
             for (int i = 0; i < stands.size(); ++i) forBox.addItem (stands[i], i + 2);
             if (mine.isEmpty()) forBox.setSelectedId (1, dontSendNotification);
             else                forBox.setText (mine, dontSendNotification);
@@ -552,7 +557,7 @@ namespace
                 rendering = true;
                 if (kind == "guitarpro") makeTabPagesAsync (file, notationKey, tabWritten);
                 else                     makeNotationPagesAsync (file, notationKey, {}, scorePart());
-                status.setText ("Drawing the pages...", dontSendNotification);
+                status.setText (tr ("Drawing the pages..."), dontSendNotification);
                 startTimer (250);
             }
             showPage (pageNo);
@@ -566,18 +571,18 @@ namespace
                 pageImage = {};
                 layoutImage();
                 if (! rendering && drawn())
-                    status.setText (drawnError().isNotEmpty() ? "This chart could not be drawn: " + drawnError() : String ("This part has nothing to show."), dontSendNotification);
+                    status.setText (drawnError().isNotEmpty() ? tr ("This chart could not be drawn: {error}", { { "error", drawnError() } }) : tr ("This part has nothing to show."), dontSendNotification);
                 else if (! rendering)
-                    status.setText ("The PDF's pages could not be made (is poppler-utils installed?). Open it with the button on the right.", dontSendNotification);
+                    status.setText (tr ("The PDF's pages could not be made (is poppler-utils installed?). Open it with the button on the right."), dontSendNotification);
                 prevBtn.setEnabled (false);
                 nextBtn.setEnabled (false);
                 return;
             }
             pageNo = jlimit (1, pages.size(), n);
             pageImage = drawn() ? notationPageImage (pages[pageNo - 1], 1800) : ImageFileFormat::loadFrom (pages[pageNo - 1]);
-            status.setText ("Page " + String (pageNo) + " of " + String (pages.size())
-                              + (drawn() && notationKey.isNotEmpty() ? "   in the song's key" : "")
-                              + "   (arrow keys turn pages; Ctrl+wheel zooms)", dontSendNotification);
+            status.setText ((drawn() && notationKey.isNotEmpty() ? tr ("Page {page} of {pages}   in the song's key", { { "page", String (pageNo) }, { "pages", String (pages.size()) } })
+                                                                 : tr ("Page {page} of {pages}", { { "page", String (pageNo) }, { "pages", String (pages.size()) } }))
+                              + "   " + tr ("(arrow keys turn pages; Ctrl+wheel zooms)"), dontSendNotification);
             prevBtn.setEnabled (pageNo > 1);
             nextBtn.setEnabled (pageNo < pages.size());
             layoutImage();
@@ -641,8 +646,8 @@ namespace
         int shownRoot = -1, shownMinor = -1;
         bool shownFlats = false;
         String notationKey;                       // the key written music is shown in (see keyNow)
-        TextButton prevBtn { "< Page" }, nextBtn { "Page >" }, zoomOut { "-" }, zoomIn { "+" }, fitBtn { "Fit" },
-                   saveBtn { "Save" }, openBtn { "Open in the system app..." };
+        TextButton prevBtn { tr ("< Page") }, nextBtn { tr ("Page >") }, zoomOut { "-" }, zoomIn { "+" }, fitBtn { tr ("Fit") },
+                   saveBtn { tr ("Save") }, openBtn { tr ("Open in the system app...") };
     };
 
     /** The window: a tab per chart of the song. */
@@ -650,7 +655,7 @@ namespace
     {
     public:
         ChartWindow (Engine& e, int song)
-            : DocumentWindow ("Charts: " + e.getSongs()[(size_t) song].name, bgPanel, DocumentWindow::allButtons),
+            : DocumentWindow (tr ("Charts: {names}", { { "names", e.getSongs()[(size_t) song].name } }), bgPanel, DocumentWindow::allButtons),
               engine (e), songIndex (song)
         {
             tabs.setTabBarDepth (30);
@@ -719,9 +724,9 @@ namespace
             for (auto& p : panes) if (p->isDirty()) unsaved.push_back (p.get());
             if (unsaved.empty()) { close(); return; }
             SafePointer<ChartWindow> self (this);
-            AlertWindow::showYesNoCancelBox (MessageBoxIconType::QuestionIcon, "Save changes?",
-                                             "Save your edits to " + unsaved.front()->getFile().getFileName() + "?",
-                                             "Save", "Discard", "Cancel", this,
+            AlertWindow::showYesNoCancelBox (MessageBoxIconType::QuestionIcon, tr ("Save changes?"),
+                                             tr ("Save your edits to {file}?", { { "file", unsaved.front()->getFile().getFileName() } }),
+                                             tr ("Save"), tr ("Discard"), tr ("Cancel"), this,
                                              ModalCallbackFunction::create ([self, unsaved] (int r)
                                              {
                                                  if (self == nullptr) return;
