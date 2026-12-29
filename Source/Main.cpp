@@ -243,11 +243,27 @@ public:
     {
         if (auto* l = perf::liveness) l->quitting.store (1);
         stopTimer();
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
         perf::HelpWindow::close();   // a help window must not outlive the app
+        perf::LibraryWindow::close();
+        /* Nor may any dialog still open (Audio..., Options): left to JUCE's own tidying-up
+           it went after the engine it looks at, and quitting with one open ended in a crash. */
+        {
+            std::vector<juce::Component::SafePointer<juce::Component>> others;
+            auto& desktop = juce::Desktop::getInstance();
+            for (int k = 0; k < desktop.getNumComponents(); ++k)
+                if (auto* w = dynamic_cast<juce::TopLevelWindow*> (desktop.getComponent (k)); w != nullptr && w != mainWindow.get() && w->isVisible())     // a hidden one is already on its way out
+                    others.push_back (w);
+            for (auto& w : others) if (w != nullptr) delete w.getComponent();
+        }
         mainWindow.reset();     // closes plugin editors and autosaves
+        const auto t1 = juce::Time::getMillisecondCounterHiRes();
         engine.reset();
+        const auto t2 = juce::Time::getMillisecondCounterHiRes();
+        closing.reset();
         juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
         host.reset();
+        std::fprintf (stderr, "[quit] saving and closing the window %.1f s, stopping the plugins %.1f s\n", (t1 - t0) / 1000.0, (t2 - t1) / 1000.0);
         /* Put back whatever is held now: taken at start, or ticked in the Audio window
            since (which saved the clock as it was); unticked there, it is back already. */
         if (settings != nullptr && settings->getBoolValue ("clockSaved", false))
@@ -331,11 +347,48 @@ public:
         mainWindow->rebuild ([this] { useChosenLanguage(); });
     }
 
+    /** Closing saves the setup and stops every plugin, a few seconds on a big rig, with the
+        window standing still: that looked like a hang and invited a second click. This says
+        what is happening from the moment of the click. It is drawn once, before the work
+        starts (nothing is drawn while it goes on), and stays until the last plugin has left. */
+    class ClosingPanel : public juce::Component
+    {
+    public:
+        explicit ClosingPanel (juce::Rectangle<int> over)
+        {
+            setOpaque (true);
+            setAlwaysOnTop (true);
+            setSize (440, 120);
+            setCentrePosition (over.getCentre());
+            addToDesktop (0);
+            setVisible (true);
+        }
+        void paint (juce::Graphics& g) override
+        {
+            g.fillAll (perf::theme::bgPanel);
+            g.setColour (perf::theme::accent);
+            g.drawRect (getLocalBounds(), 2);
+            auto r = getLocalBounds().reduced (20, 18);
+            g.setColour (perf::theme::heading);
+            g.setFont (juce::FontOptions (22.0f, juce::Font::bold));
+            g.drawText ("StageRig", r.removeFromTop (34), juce::Justification::centred);
+            g.setColour (perf::theme::text);
+            g.setFont (juce::FontOptions (16.0f));
+            g.drawFittedText (tr ("Saving your setup and closing..."), r, juce::Justification::centred, 2);
+        }
+    };
+
     void quitNow()
     {
         if (auto* l = perf::liveness) l->quitting.store (1);
-        quit();
+        if (closing != nullptr) return;         // asked twice: the first is on its way
+        if (mainWindow == nullptr) { quit(); return; }
+        closing = std::make_unique<ClosingPanel> (mainWindow->isVisible() && ! mainWindow->isMinimised()
+                                                      ? mainWindow->getScreenBounds()
+                                                      : juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea);
+        juce::Timer::callAfterDelay (120, [this] { quit(); });       // time for it to be on the screen and drawn
     }
+    std::unique_ptr<ClosingPanel> closing;
     bool askingAboutEdits = false;
 
     class MainWindow : public juce::DocumentWindow

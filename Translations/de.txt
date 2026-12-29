@@ -3314,3 +3314,4 @@ countries: de at ch li lu
 "Copy this whole section" = "Diesen ganzen Abschnitt kopieren"
 "Select everything" = "Alles auswählen"
 "Nothing in the manual matches \"{words}\"." = "Nichts im Handbuch passt zu „{words}“."
+"Saving your setup and closing..." = "Setup wird gespeichert, StageRig wird beendet..."

@@ -1287,6 +1287,8 @@ private:
     void destroyProgramPlugins (ProgramRuntime&, int patienceMs = 3000);
     void destroyNode (PluginNode*, int patienceMs = 3000);
     bool captureProgramState (int inputIndex, ProgramRuntime&, int timeoutMs = -1, bool onlyChanged = false);   // true if anything changed
+    static thread_local std::vector<PluginNode*>* captureGather;                               // captureSetup's two passes: see there
+    static thread_local std::unordered_map<PluginNode*, juce::MemoryBlock>* captureFetched;
     void resolveMappings (ProgramRuntime&, const ProgramDef&);
     void openMidiDevices (const juce::StringArray& reconnected = {});
     void housekeeping();

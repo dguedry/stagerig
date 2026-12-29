@@ -3314,3 +3314,4 @@ countries: fr be ch lu mc ca
 "Copy this whole section" = "Copier toute cette section"
 "Select everything" = "Tout sélectionner"
 "Nothing in the manual matches \"{words}\"." = "Rien dans le manuel ne correspond à « {words} »."
+"Saving your setup and closing..." = "Enregistrement de la configuration et fermeture..."

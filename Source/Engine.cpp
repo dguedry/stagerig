@@ -1797,66 +1797,67 @@ void Engine::armCurrentSong()
         armTrack (song);
 }
 
+/* Reading every plugin's state one after another is what made a save, and so a
+   quit, take seconds on a big rig: each plugin is its own process and answers in
+   its own time. captureSetup asks them all at once instead. The first pass over
+   the setup only notes which plugins would be asked (captureGather), their
+   answers are fetched side by side, and the second pass files them
+   (captureFetched) exactly as if each had been asked in turn. Per thread: an
+   autosave's capture on its own thread must not catch a sound change's. */
+thread_local std::vector<Engine::PluginNode*>* Engine::captureGather = nullptr;
+thread_local std::unordered_map<Engine::PluginNode*, MemoryBlock>* Engine::captureFetched = nullptr;
+
 Setup Engine::captureSetup (int budgetMs, bool onlyChanged)
 {
-    const auto deadline = Time::getMillisecondCounter() + (uint32) jmax (0, budgetMs);
-    for (int i = 0; i < (int) runtimes.size(); ++i)
-        for (auto& [prog, rt] : runtimes[(size_t) i]->loaded)
-        {
-            int timeout = -1;
-            if (budgetMs >= 0)
-            {
-                const auto now = Time::getMillisecondCounter();
-                if (now >= deadline) continue;            // out of time: keep what we have
-                timeout = (int) jmin ((uint32) 30000, deadline - now);
-            }
-            captureProgramState (i, *rt, timeout, onlyChanged);
-        }
-    for (int o = 0; o < (int) outputs.size(); ++o)
+    auto everything = [&]
     {
-        int timeout = -1;
-        if (budgetMs >= 0)
-        {
-            const auto now = Time::getMillisecondCounter();
-            if (now >= deadline) break;
-            timeout = (int) jmin ((uint32) 30000, deadline - now);
-        }
-        captureProgramState (outputAddress (o), outputs[(size_t) o]->chain, timeout, onlyChanged);
-    }
-    for (int i = 0; i < (int) runtimes.size(); ++i)
+        for (int i = 0; i < (int) runtimes.size(); ++i)
+            for (auto& [prog, rt] : runtimes[(size_t) i]->loaded)
+                captureProgramState (i, *rt, -1, onlyChanged);
+        for (int o = 0; o < (int) outputs.size(); ++o)
+            captureProgramState (outputAddress (o), outputs[(size_t) o]->chain, -1, onlyChanged);
+        for (int i = 0; i < (int) runtimes.size(); ++i)
+            if (runtimes[(size_t) i]->rack != nullptr)
+                captureProgramState (inputRackAddress (i), *runtimes[(size_t) i]->rack, -1, onlyChanged);
+        for (int k = 0; k < (int) sends.size(); ++k)
+            captureProgramState (sendAddress (k), sends[(size_t) k]->chain, -1, onlyChanged);
+        for (auto& sh : sharedRuntimes)
+            captureProgramState (sharedAddress, *sh, -1, onlyChanged);
+    };
+
+    std::vector<PluginNode*> asked;
+    captureGather = &asked;
+    everything();
+    captureGather = nullptr;
+    std::sort (asked.begin(), asked.end());
+    asked.erase (std::unique (asked.begin(), asked.end()), asked.end());
+
+    /* Within the budget (a quit's: a host that has stopped answering must not hold
+       the exit), all of them together; one that has not answered by then keeps the
+       state the setup last had for it. */
+    std::unordered_map<PluginNode*, MemoryBlock> fetched;
+    if (! asked.empty())
     {
-        if (runtimes[(size_t) i]->rack == nullptr) continue;
-        int timeout = -1;
-        if (budgetMs >= 0)
+        const int timeout = budgetMs < 0 ? -1 : jmin (30000, jmax (1, budgetMs));
+        std::vector<MemoryBlock> states (asked.size());
+        std::vector<char> ok (asked.size(), 0);
+        std::atomic<size_t> next { 0 };
+        auto work = [&]
         {
-            const auto now = Time::getMillisecondCounter();
-            if (now >= deadline) break;
-            timeout = (int) jmin ((uint32) 30000, deadline - now);
-        }
-        captureProgramState (inputRackAddress (i), *runtimes[(size_t) i]->rack, timeout, onlyChanged);
+            for (size_t k; (k = next.fetch_add (1)) < asked.size();)
+                ok[k] = asked[k]->plugin->getState (states[k], timeout) ? 1 : 0;
+        };
+        std::vector<std::thread> helpers;
+        for (size_t t = 1; t < jmin ((size_t) 16, asked.size()); ++t) helpers.emplace_back (work);
+        work();
+        for (auto& h : helpers) h.join();
+        for (size_t k = 0; k < asked.size(); ++k)
+            if (ok[k]) fetched[asked[k]] = std::move (states[k]);
     }
-    for (int k = 0; k < (int) sends.size(); ++k)
-    {
-        int timeout = -1;
-        if (budgetMs >= 0)
-        {
-            const auto now = Time::getMillisecondCounter();
-            if (now >= deadline) break;
-            timeout = (int) jmin ((uint32) 30000, deadline - now);
-        }
-        captureProgramState (sendAddress (k), sends[(size_t) k]->chain, timeout, onlyChanged);
-    }
-    for (auto& sh : sharedRuntimes)
-    {
-        int timeout = -1;
-        if (budgetMs >= 0)
-        {
-            const auto now = Time::getMillisecondCounter();
-            if (now >= deadline) break;
-            timeout = (int) jmin ((uint32) 30000, deadline - now);
-        }
-        captureProgramState (sharedAddress, *sh, timeout, onlyChanged);
-    }
+
+    captureFetched = &fetched;
+    everything();
+    captureFetched = nullptr;
     return setup;
 }
 
@@ -6402,15 +6403,24 @@ bool Engine::captureProgramState (int inputIndex, ProgramRuntime& rt, int timeou
     auto capture = [&changed, timeoutMs, onlyChanged] (PluginNode& node, MemoryBlock& dest, String* stateFormat)
     {
         const bool unconverted = stateFormat != nullptr && stateFormat->isNotEmpty();
-        if (node.alive() && ((! onlyChanged && ! unconverted) || node.plugin->stateMayHaveChanged()))
+        MemoryBlock mb;
+        bool got = false;
+        if (captureFetched != nullptr)
         {
-            MemoryBlock mb;
-            if (node.plugin->getState (mb, timeoutMs) && mb.getSize() > 0 && mb != dest)
-            {
-                dest = std::move (mb);
-                if (stateFormat != nullptr) stateFormat->clear();
-                changed = true;
-            }
+            // captureSetup's second pass: the answer is already here. (Asking was what cleared
+            // "may have changed", so that is not looked at again.)
+            if (auto it = captureFetched->find (&node); it != captureFetched->end()) { mb = std::move (it->second); captureFetched->erase (it); got = true; }
+        }
+        else if (node.alive() && ((! onlyChanged && ! unconverted) || node.plugin->stateMayHaveChanged()))
+        {
+            if (captureGather != nullptr) { captureGather->push_back (&node); return; }
+            got = node.plugin->getState (mb, timeoutMs);
+        }
+        if (got && mb.getSize() > 0 && mb != dest)
+        {
+            dest = std::move (mb);
+            if (stateFormat != nullptr) stateFormat->clear();
+            changed = true;
         }
     };
 
