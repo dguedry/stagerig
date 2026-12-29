@@ -7,6 +7,7 @@
 #include "ChartViewer.h"
 #include "MidiEditor.h"
 #include "HelpWindow.h"
+#include "SoundsDownload.h"
 #include "LibraryWindow.h"
 #include "OptionsWindow.h"
 #include "LowLatency.h"
@@ -244,6 +245,7 @@ public:
         if (auto* l = perf::liveness) l->quitting.store (1);
         stopTimer();
         const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        perf::stopSoundsDownload();  // nor a download of sounds: its installer would carry on alone
         perf::HelpWindow::close();   // a help window must not outlive the app
         perf::LibraryWindow::close();
         /* Nor may any dialog still open (Audio..., Options): left to JUCE's own tidying-up
