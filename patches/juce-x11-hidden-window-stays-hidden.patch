@@ -1,0 +1,18 @@
+diff --git a/modules/juce_gui_basics/native/juce_Windowing_linux.cpp b/modules/juce_gui_basics/native/juce_Windowing_linux.cpp
+index 0841f663ff..624c6153d1 100644
+--- a/modules/juce_gui_basics/native/juce_Windowing_linux.cpp
++++ b/modules/juce_gui_basics/native/juce_Windowing_linux.cpp
+@@ -290,6 +290,13 @@ public:
+ 
+     void toFront (bool makeActive) override
+     {
++        // StageRig: a window still being set up (setUsingNativeTitleBar and setResizable each make
++        // it again and bring it forward) was put on screen here before it had its place, so it
++        // showed in the top left corner and then jumped. One not yet visible stays unshown;
++        // it comes forward when it is made visible.
++        if (! component.isVisible())
++            return;
++
+         if (makeActive)
+         {
+             setVisible (true);
