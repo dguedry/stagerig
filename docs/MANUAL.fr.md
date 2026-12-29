@@ -232,8 +232,12 @@ les percussions à main, et un ensemble de synthés et d'effets gratuits (Surge
 XT, Dexed, OB-Xf, un Juno, un orgue à tuyaux, des pianos modélisés, setBfree,
 Dragonfly et d'autres), chacun sous forme de pack à cocher, avec sa taille et
 l'indication qu'il est installé, à jour ou dépassé. **Télécharger** les récupère
-dans votre dossier personnel et montre l'avancement ; un téléchargement
-interrompu reprend où il en était. La première fois que StageRig démarre sans
+dans votre dossier personnel et montre l'avancement. Inutile d'attendre : **Continuer en
+arrière-plan** ferme la fenêtre et le téléchargement continue, assez discrètement
+pour continuer à jouer (mais pas pendant un concert) ; la ligne en bas de StageRig
+indique où il en est, et la même entrée de menu le montre de nouveau, avec
+**Arrêter**. Un téléchargement arrêté, ou en cours à la fermeture de StageRig,
+continue la fois suivante avec les packs qui ne sont pas encore terminés. La première fois que StageRig démarre sans
 aucun d'eux, il pose la question, avec **Pas maintenant** et **Ne plus
 demander**. Quand StageRig Sounds a des packs nouveaux ou mis à jour, un bouton
 **Nouveaux sons** apparaît en bas de la fenêtre, une fois par version : il ouvre

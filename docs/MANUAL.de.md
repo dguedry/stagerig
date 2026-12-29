@@ -231,8 +231,13 @@ kostenloser Synths und Effekte (Surge XT, Dexed, OB-Xf, ein Juno, eine
 Pfeifenorgel, modellierte Klaviere, setBfree, Dragonfly und mehr). Jedes ist ein
 Paket, das Sie ankreuzen, mit seiner Größe und der Angabe, ob es installiert,
 aktuell oder veraltet ist. **Herunterladen** holt sie in Ihren persönlichen
-Ordner und zeigt den Fortschritt; ein abgebrochener Download macht dort weiter,
-wo er war. Startet StageRig zum ersten Mal ohne eines davon, fragt es nach, mit
+Ordner und zeigt den Fortschritt. Sie müssen nicht darauf warten: **Im Hintergrund
+fortsetzen** schließt das Fenster, und der Download läuft weiter, unauffällig
+genug, um weiterzuspielen (aber nicht während eines Auftritts); die Zeile unten
+in StageRig zeigt, wie weit er ist, und derselbe Menüpunkt zeigt ihn wieder, mit
+**Stopp**. Ein angehaltener Download, oder einer, der beim Beenden von StageRig
+lief, macht beim nächsten Mal mit den Paketen weiter, die noch nicht fertig sind.
+Startet StageRig zum ersten Mal ohne eines davon, fragt es nach, mit
 **Nicht jetzt** und **Nicht mehr fragen**. Hat StageRig Sounds neue oder
 aktualisierte Pakete, erscheint unten im Fenster die Schaltfläche **Neue
 Sounds**, einmal je Veröffentlichung: Sie öffnet dieselbe Liste, in der diese

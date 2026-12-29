@@ -212,7 +212,12 @@ instruments and hand percussion, and a set of
 free synths and effects (Surge XT, Dexed, OB-Xf, a Juno, a pipe organ,
 modelled pianos, setBfree, Dragonfly and more), each a pack you tick, with its size and whether it is installed, up
 to date or out of date. **Download** fetches them into your home folder and
-shows how it goes; a download that stopped is picked up where it was. The
+shows how it goes. You need not wait for it: **Continue in the background** closes
+the window and the download carries on, quietly enough to keep playing (though
+not during a show); the line at the bottom of StageRig says how far it is, and
+the same menu item shows it again, with **Stop**. A download that stopped, or
+that was running when StageRig closed, carries on next time with the packs not
+yet finished. The
 first time StageRig starts with none of them it asks, with **Not now** and
 **Don't ask again**. When StageRig Sounds has new or updated packs, a
 **New sounds** button appears at the bottom of the window, once per release:
