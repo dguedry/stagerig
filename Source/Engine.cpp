@@ -492,6 +492,7 @@ struct Engine::InputRuntime
        controllers that are down, and the keys whose press was taken, so their release is too. */
     std::array<std::array<std::atomic<bool>, 128>, 3> partTaken {};
     std::array<bool, 128> partDown {}, partKeyHeld {};
+    int lastCaught = -1;                                         // catchControl: the control told last, under the lock
     MidiMessageCollector collector;
     MidiBuffer block;
     MidiBuffer trackMidi;          // the backing track's MIDI for this block, merged into `block`
@@ -3493,6 +3494,133 @@ std::vector<Engine::ControlUse> Engine::controlUses (int inputIndex) const
     std::vector<ControlUse> out;
     for (auto& [cc, list] : jobs) out.push_back ({ cc, list });
     return out;
+}
+
+std::vector<Engine::ControlJob> Engine::controlJobs() const
+{
+    using Kind = ControlJob::Kind;
+    using By = ControlJob::By;
+    std::vector<ControlJob> out;
+    auto shortName = [] (const String& s) { return s.upToFirstOccurrenceOf ("  (", false, false).trim(); };
+    auto chain = [&] (int address, int program, int input, const ProgramDef& def, const String& where)
+    {
+        for (int i = 0; i < (int) def.mappings.size(); ++i)
+        {
+            const auto& m = def.mappings[(size_t) i];
+            if (m.source != MappingDef::Source::CC || m.number <= 0) continue;       // the pitch wheel and pressure: no control the window teaches
+            String of;
+            if (const int send = MappingDef::sendOf (m.slot); send >= 0) of = isPositiveAndBelow (send, (int) setup.sends.size()) ? setup.sends[(size_t) send].name : String();
+            else if (m.effect < 0) of = isPositiveAndBelow (m.slot, (int) def.slots.size()) ? def.slots[(size_t) m.slot].displayName() : String();
+            else if (const auto* fx = def.chainFor (m.slot); fx != nullptr && m.effect < (int) fx->size()) of = (*fx)[(size_t) m.effect].displayName();
+            ControlJob j { Kind::mapping, input, By::controller, m.number, {}, address, program, i, 0, {}, where };
+            const auto setting = m.paramName.isNotEmpty() ? shortName (m.paramName) : tr ("a setting");
+            j.what = of.isNotEmpty() ? of + ": " + setting : setting;
+            out.push_back (j);
+        }
+        std::map<int, int> places;
+        for (const auto& k : def.panel)
+        {
+            const int place = places[k.slot]++;
+            if (k.cc > 0) out.push_back ({ Kind::panelKnob, input, By::controller, k.cc, {}, address, program, k.slot, place, k.name, where });
+        }
+    };
+    const auto& inputs = setup.inputs;
+    for (int i = 0; i < (int) inputs.size(); ++i)
+    {
+        const auto& in = inputs[(size_t) i];
+        for (int p = 0; p < (int) in.programs.size(); ++p)
+        {
+            const auto& pd = in.programs[(size_t) p];
+            if (! pd.mappings.empty() || ! pd.panel.empty())
+                chain (i, p, i, pd, tr ("{sound} on {input}", { { "sound", String (p).paddedLeft ('0', 3) + (pd.name.isNotEmpty() ? " " + pd.name : String()) }, { "input", in.name } }));
+        }
+        chain (inputRackAddress (i), 0, i, in.rack, tr ("every sound on {input}", { { "input", in.name } }));
+        for (int k = 0; k < SurfaceControls::numKnobs; ++k)
+            if (const int cc = in.controls.knobCC[(size_t) k]; cc > 0)
+                out.push_back ({ Kind::physicalKnob, i, By::controller, cc, {}, k, 0, 0, 0, tr ("Physical knob {n}", { { "n", String (k + 1) } }), tr ("every sound on {input}", { { "input", in.name } }) });
+        for (int a = 0; a < SurfaceControls::numActions; ++a)
+        {
+            const auto& id = in.controls.buttons[(size_t) a];
+            if (id.isEmpty()) continue;
+            const int cc = SurfaceControls::ccOf (id);
+            out.push_back ({ Kind::button, i, cc > 0 ? By::controller : By::none, cc, cc > 0 ? String() : id, a, 0, 0, 0,
+                             SurfaceControls::actionName (a), tr ("every sound on {input}", { { "input", in.name } }) });
+        }
+    }
+    for (int k = 0; k < (int) setup.shared.size(); ++k)
+        chain (sharedAddress, k, -1, setup.shared[(size_t) k], tr ("every sound with {name}", { { "name", setup.shared[(size_t) k].name } }));
+    for (int o = 0; o < (int) setup.outputs.size(); ++o)
+    {
+        const auto& def = setup.outputs[(size_t) o];
+        if (def.volumeCC > 0) out.push_back ({ Kind::outputVolume, -1, By::controller, def.volumeCC, {}, o, 0, 0, 0, tr ("{name} volume", { { "name", def.name } }), tr ("everywhere") });
+        if (const auto* d = programAt (outputAddress (o), 0)) chain (outputAddress (o), 0, -1, *d, tr ("everywhere, on {name}", { { "name", def.name } }));
+    }
+    for (int s = 0; s < (int) setup.sends.size(); ++s)
+        if (const auto* d = programAt (sendAddress (s), 0)) chain (sendAddress (s), 0, -1, *d, tr ("everywhere, on {name}", { { "name", setup.sends[(size_t) s].name } }));
+    for (int p = 0; p < numPedals; ++p)
+        if (const int cc = pedalCC[(size_t) p].load(); cc > 0)
+            out.push_back ({ Kind::pedal, -1, By::controller, cc, {}, p, 0, 0, 0, pedalName ((Pedal) p), tr ("everywhere") });
+    for (int s = 0; s < (int) setup.songs.size(); ++s)
+        for (int p = 0; p < (int) setup.songs[(size_t) s].markers.size(); ++p)
+        {
+            const auto& mk = setup.songs[(size_t) s].markers[(size_t) p];
+            if (mk.trigger.kind != By::none)
+                out.push_back ({ Kind::songPart, mk.trigger.input, mk.trigger.kind, mk.trigger.number, {}, s, p, 0, 0,
+                                 tr ("Go to {part}", { { "part", mk.name } }), tr ("the song {song}", { { "song", setup.songs[(size_t) s].name } }) });
+        }
+    return out;
+}
+
+void Engine::forgetControlJob (const ControlJob& j)
+{
+    switch (j.kind)
+    {
+        case ControlJob::Kind::mapping:
+            // The one it was: the list may have moved since
+            if (const auto* def = programAt (j.a, j.b); def != nullptr && isPositiveAndBelow (j.c, (int) def->mappings.size()) && def->mappings[(size_t) j.c].number == j.number)
+                removeMapping (j.a, j.b, j.c);
+            break;
+        case ControlJob::Kind::panelKnob:    givePanelController (j.a, j.b, j.c, j.d, 0); break;
+        case ControlJob::Kind::pedal:        setPedalCC ((Pedal) j.a, 0); break;
+        case ControlJob::Kind::outputVolume: setOutputVolumeCC (j.a, 0); break;
+        case ControlJob::Kind::songPart:     setPartTrigger (j.a, j.b, {}); break;
+        case ControlJob::Kind::physicalKnob:
+        case ControlJob::Kind::button:
+        {
+            if (! validInput (j.input)) break;
+            auto c = setup.inputs[(size_t) j.input].controls;
+            if (j.kind == ControlJob::Kind::button) c.buttons[(size_t) j.a].clear(); else c.knobCC[(size_t) j.a] = 0;
+            setInputControls (j.input, c);
+            break;
+        }
+    }
+}
+
+Engine::Meets Engine::howTheyMeet (const ControlJob& job, int input, ControlJob::By by, int number, const ControlJob& other) const
+{
+    using Kind = ControlJob::Kind;
+    if (job.isSame (other) || other.by != by || other.number != number || by == ControlJob::By::none) return Meets::no;
+    auto isSetting = [] (const ControlJob& j) { return j.kind == Kind::mapping || j.kind == Kind::panelKnob; };
+    auto isRig     = [] (const ControlJob& j) { return isOutputAddress (j.a) || isSendAddress (j.a); };        // of a setting: heard from any keyboard
+    auto isAnyInputs = [&] (const ControlJob& j) { return j.kind == Kind::pedal || j.kind == Kind::outputVolume || (isSetting (j) && isRig (j)); };
+    // Both on one input's controls, or one of them on everybody's
+    if (! isAnyInputs (job) && ! isAnyInputs (other) && other.input >= 0 && input >= 0 && other.input != input) return Meets::no;
+
+    /* In the order a controller is heard (routeMidi): a song's part, the pedals, the outputs' and sends'
+       knobs (which pass it on), an output's volume, the keyboard's own knobs and buttons, the sounds. */
+    if (job.kind == Kind::songPart)   return other.kind == Kind::songPart ? (job.a == other.a ? Meets::takes : Meets::no) : Meets::otherWaits;
+    if (other.kind == Kind::songPart) return Meets::thisWaits;
+    if (job.kind == Kind::pedal)      return other.kind == Kind::pedal || other.kind == Kind::outputVolume ? Meets::takes : Meets::otherWaits;
+    if (other.kind == Kind::pedal)    return Meets::takes;
+    if ((isSetting (job) && isRig (job)) || (isSetting (other) && isRig (other))) return Meets::together;
+    if (job.kind == Kind::outputVolume)   return other.kind == Kind::outputVolume ? Meets::takes : Meets::otherWaits;
+    if (other.kind == Kind::outputVolume) return Meets::takes;
+    const bool jobOwn = ! isSetting (job), otherOwn = ! isSetting (other);
+    if (jobOwn)   return otherOwn ? Meets::takes : Meets::otherWaits;
+    if (otherOwn) return Meets::takes;
+    // Two settings: together when a sound can have both in play at once
+    const bool sameSound = job.a == other.a && job.b == other.b;
+    return sameSound || isInputRackAddress (job.a) || isInputRackAddress (other.a) ? Meets::together : Meets::no;
 }
 
 StringArray Engine::getInputExtraDevicesHeard (int inputIndex) const
@@ -8212,12 +8340,12 @@ bool Engine::rigControllerInUse (int cc, int exceptAddress) const
     return false;
 }
 
-String Engine::givePanelController (int inputIndex, int program, int slot, int knob, int cc)
+String Engine::givePanelController (int inputIndex, int program, int slot, int knob, int cc, bool together)
 {
     auto knobs = getPanel (inputIndex, program, slot);
     if (! isPositiveAndBelow (knob, (int) knobs.size()) || cc < 0 || cc > 127) return tr ("That knob is not there any more.");
     auto& k = knobs[(size_t) knob];
-    if (cc > 0)
+    if (cc > 0 && ! together)
     {
         // On an output or a send it works from every keyboard: one already turning another of those, or an output's volume, is not taken from it
         if ((isOutputAddress (inputIndex) || isSendAddress (inputIndex)) && cc != k.cc && rigControllerInUse (cc, inputIndex))
@@ -8363,6 +8491,44 @@ void Engine::removeMapping (int inputIndex, int program, int mappingIndex)
 }
 
 void Engine::setLearnArmed (bool b) { learnArmed.store (b); }
+
+void Engine::catchControls (Catching c)
+{
+    const ScopedLock sl (lock);
+    for (auto& rt : runtimes) rt->lastCaught = -1;
+    catching.store ((int) c);
+}
+
+bool Engine::catchControl (InputRuntime& in, int i, const MidiMessage& m, Catching c)
+{
+    using Kind = MarkerDef::Trigger::Kind;
+    const int want = in.channel.load();
+    const bool onChannel = want == 0 || m.getChannel() == want;
+    // Once each, not at every step of a knob being turned
+    auto tell = [&] (Kind kind, int number)
+    {
+        const int key = ((int) kind << 8) | number;
+        if (std::exchange (in.lastCaught, key) != key) postEvent ({ Event::controlHeard, i, (int) kind, number, onChannel ? 1 : 0, 0 });
+    };
+    if (m.isController())
+    {
+        const int n = m.getControllerNumber(), value = m.getControllerValue();
+        // Bank select, data entry and its addresses, and the channel's modes: sent along with other things, never a control
+        if (n == 0 || n == 32 || n == 6 || n == 38 || (n >= 96 && n <= 101) || n >= 120) return false;
+        if (n >= 64 && n <= 69 && value < 64) return false;                 // a pedal let go: what it holds is let go
+        if (c == Catching::controls || value >= 64) tell (Kind::controller, n);
+        return true;
+    }
+    if (m.isPitchWheel())
+    {
+        if (onChannel && std::abs (m.getPitchWheelValue() - 8192) > 2000) tell (Kind::none, 0);
+        return false;                                                       // it comes back to the middle by itself
+    }
+    if (c != Catching::presses) return false;
+    if (m.isNoteOn() && onChannel) { tell (Kind::key, m.getNoteNumber()); return true; }
+    if (m.isProgramChange() && acceptsProgramChangeOn (in, m.getChannel())) { tell (Kind::program, m.getProgramChangeNumber()); return true; }
+    return false;
+}
 
 void Engine::noteParameterTouched (int inputIndex, int program, int slot, int effect, int paramIndex)
 {
@@ -8778,6 +8944,10 @@ void Engine::handleAsyncUpdate()
                 else              listeners.call ([&] (Listener& l) { l.learnReceived (e.input, (MappingDef::Source) e.a, e.b); });
                 break;
 
+            case Event::controlHeard:
+                listeners.call ([&] (Listener& l) { l.controlHeard (e.input, (MarkerDef::Trigger::Kind) e.a, e.b, e.c != 0); });
+                break;
+
             case Event::touched:
                 lastTouched = { e.input, e.a, e.b, e.c, e.d };
                 listeners.call ([&] (Listener& l) { l.parameterTouched (e.input, e.a, e.b, e.c, e.d); });
@@ -9171,6 +9341,9 @@ void Engine::routeMidi (InputRuntime& in, int i, const MidiMessage& m, int64 exa
     const int want = in.channel.load();
     if (exact >= 0) in.exact.store (m, (uint32_t) exact);
     const float exactValue = exact >= 0 ? (float) ((double) exact / 4294967295.0) : -1.0f;
+
+    // The Learn window is listening: it hears the control, and nothing else does.
+    if (const auto c = (Catching) catching.load (std::memory_order_relaxed); c != Catching::none && catchControl (in, i, m, c)) return;
 
     // A control given to one of the song's parts is that part's alone while the song is up.
     if (takePartTrigger (in, i, m)) return;

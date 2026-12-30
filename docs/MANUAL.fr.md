@@ -178,7 +178,7 @@ droit pour **Copier**, **Copier toute cette section** et **Tout sélectionner**
 | **Entrées** (à gauche) | Vos claviers et vos entrées audio. Sélectionnez-en une pour modifier ses sons ; son nom, son appareil, son canal et ses réglages de changement de programme sont sous la liste. |
 | **Sons** (au milieu) | Les 128 sons de l'entrée sélectionnée. Un clic sur un son l'active. Le champ du nom, celui du groupe, **Copier**, **Coller**, **Déplacer...** et **Effacer** sont en dessous. |
 | **Instruments** (à droite, en haut) | Les instruments du son actuel, chacun avec ses commandes, sa chaîne MIDI et ses effets, puis **EFFETS SUR L'ENSEMBLE DU SON** et **DÉPARTS**. |
-| **Contrôles** (à droite, en bas) | Deux onglets. **Ce son** : les boutons et pédales assignés aux paramètres des plugins dans ce son, avec l'apprentissage et les suggestions. **Partout, et chaque clavier** : tous les rôles des pédales et des interrupteurs, et les boutons rotatifs de chaque clavier. |
+| **Contrôles** (à droite, en bas) | Trois onglets. **Ce son** : les boutons et pédales assignés aux paramètres des plugins dans ce son, avec l'apprentissage et les suggestions. **Partout, et chaque clavier** : tous les rôles des pédales et des interrupteurs, et les boutons rotatifs de chaque clavier. **Appris** : tout ce que l'on a donné à faire à une commande. |
 | **Clavier** (en bas, facultatif) | Un clavier à l'écran pour essayer des sons sans contrôleur. |
 | **Barre d'état** | Le fichier actuel, le processeur, la fréquence d'échantillonnage, la taille du tampon et la latence, et des avertissements comme *N coupures* (un plugin a répondu en retard), *N sous-alimentations* (l'interface audio s'est trouvée à sec : un clic ou un trou) ou *horloge tenue par une autre application*. Si l'un des deux compteurs grimpe, le tampon est trop petit pour le son : augmentez-le d'un cran dans **Audio...**. |
 
@@ -1841,7 +1841,7 @@ un plugin d'instrument, avec ou sans effets :
    **Haut = actuel**. Une extrémité haute plus basse que l'autre tourne ce réglage
    dans l'autre sens.
 4. **Bouton physique ou pédale** lui donne un contrôleur, pour qu'un vrai bouton le
-   tourne aussi : appuyez sur **Apprendre** et bougez la commande, ou choisissez son
+   tourne aussi : appuyez sur **Apprendre...** et bougez la commande, ou choisissez son
    numéro. Sur les effets d'un son ou d'une entrée, c'est le contrôleur de cette
    entrée ; sur les effets d'une sortie ou d'un départ, il fonctionne depuis
    n'importe quel clavier, comme le volume d'une sortie.
@@ -1852,13 +1852,27 @@ un plugin d'instrument, avec ou sans effets :
    contrôleur est enfoncé, ou au-delà de la moitié sur une molette. Une pédale qui
    actionne un de ces interrupteurs ne tient plus les notes dans ce son.
 
-Vous pouvez aussi associer un bouton sans cette fenêtre : faites un **clic droit**
-sur le bouton ou l'interrupteur dans son cadre sous les effets, choisissez
-**Apprendre : bougez un bouton physique ou une pédale...** et bougez la commande.
-Son numéro de CC s'affiche alors dans le coin du bouton, et **Oublier** dans le même
-menu l'enlève. Une commande qui tourne déjà un autre bouton à cet endroit ne lui est
-pas prise : StageRig le dit et continue d'attendre. Choisissez **Ne plus attendre de
-contrôleur** dans le menu pour renoncer.
+**Apprendre : donner à toute chose un vrai bouton, une pédale ou une touche.** C'est
+partout pareil. Faites un **clic droit** sur un bouton ou un interrupteur à l'écran, sur le
+niveau d'un instrument ou le volume d'une sortie et choisissez **Apprendre...**, ou appuyez sur
+**Apprendre...** à côté d'une tâche de pédale ou d'une partie de morceau. Une petite fenêtre
+s'ouvre et attend : bougez la commande voulue. La fenêtre dit ce qu'elle a entendu, et rien ne
+change avant **OK**.
+
+- **Jusqu'où cela va.** La fenêtre le dit : ce son seulement, tous les sons de cette entrée,
+  partout, ou tant qu'un morceau est en place. Quand d'autres sons de l'entrée ont un bouton à
+  l'écran du même nom, vous choisissez : **Dans ce son seulement**, ou dans tous à la fois.
+- **Quand la commande sert déjà.** La fenêtre dit ce qu'elle fait déjà. Si les deux peuvent
+  marcher, choisissez si elle fait les deux ou seulement la nouvelle chose. Sinon, la fenêtre dit
+  ce qui s'arrêtera.
+- **Quand elle ne convient pas** (la molette de pitch, ou une commande d'un autre clavier), la
+  fenêtre dit pourquoi et continue d'attendre.
+- **Un des huit boutons physiques** tourne toujours l'instrument que vous jouez. Si votre bouton à
+  l'écran tourne un seul réglage d'un seul instrument, un bouton propose de mettre ce réglage sur
+  le bouton physique, dans tous les sons avec cet instrument.
+- **Oublier** enlève la commande.
+
+Le numéro de la commande s'affiche dans le coin du bouton.
 
 Un bouton muni d'un contrôleur figure aussi sous **CONTRÔLES ▸ Ce son**, après les
 assignations du son. Double-cliquez sur sa ligne pour ouvrir le bouton ;
@@ -2081,7 +2095,7 @@ rotatif ; un clavier avec des lumières montre quelles touches jouent quoi.
 | **CONTRÔLES ▸ Partout, et chaque clavier** | La tâche d'une pédale ou d'un bouton ; sur un clavier en MIDI simple, quel contrôleur est chaque bouton rotatif | Le rig, ou ce clavier, dans tous les sons |
 | Le bouton **Boutons physiques** d'un instrument | Ce que les huit boutons rotatifs tournent dans le plugin, par pages | Le plugin, dans tous les sons qui l'ont, sur n'importe quel clavier -- et la vue Scène et la tablette montrent la même page |
 | **CONTRÔLES ▸ Ce son** | Une pédale, une molette ou un curseur vers un paramètre (une assignation MIDI), et les contrôleurs associés aux boutons propres au son | Ce son seulement |
-| Clic droit sur un bouton dans le cadre d'un son ▸ **Apprendre** | Le contrôleur qui tourne ce bouton ou actionne cet interrupteur (voir [Boutons à l'écran](#boutons-à-lécran-pour-un-son-et-ses-effets)) | Ce son seulement |
+| Clic droit sur un bouton dans le cadre d'un son ▸ **Apprendre** | Le contrôleur qui tourne ce bouton ou actionne cet interrupteur (voir [Boutons à l'écran](#boutons-à-lécran-pour-un-son-et-ses-effets)) | Ce son, ou tous les sons de l'entrée qui ont un bouton de ce nom |
 
 **Ce que tournent les boutons.** Chaque instrument a des pages de huit boutons, établies
 à partir d'une de ces trois sources, essayées dans cet ordre ; la première qui donne des
@@ -2179,6 +2193,11 @@ peuvent être l'un de ses propres boutons. **Son suivant** passe par-dessus les 
 **8 sons suivants** va aux huit suivants (8–15 après 0–7) qui contiennent quelque chose, à
 la même place parmi eux si celle-ci est occupée, sinon au premier qui l'est : pratique pour
 une longue set list.
+
+**Appris.** Le troisième onglet réunit chaque bouton, pédale et touche à qui l'on a donné quelque
+chose à faire, avec ce qu'il fait et où. **Changer...** donne cette tâche à une autre commande, et
+**Oublier** l'enlève. Une commande qui fait la même chose dans plusieurs sons tient sur une ligne :
+**Afficher** l'ouvre sur ces sons.
 
 **Quand un bouton n'est pas là où est la valeur.** Un bouton ou un fader qui envoie sa
 position (pas un bouton sans fin) est souvent ailleurs que ce qu'il tourne : vous avez
@@ -2311,11 +2330,8 @@ qu'il peut y en avoir davantage :
   effets ne font partie d'aucun son : un changement de programme ne les
   relance donc jamais.
 - Une pédale ou un bouton peut régler ce volume -- un fader master sans toucher
-  à un plugin -- et s'apprend au même endroit que toutes les pédales :
-  **Pédales...** affiche l'onglet **Partout, et chaque clavier** du panneau
-  Contrôles dans la fenêtre principale (derrière cette fenêtre-ci, si elle
-  gêne), dont les lignes **VOLUME DES SORTIES** ont **Apprendre** et
-  **Oublier** pour chaque sortie. Cela marche sur n'importe quel clavier et
+  à un plugin : appuyez sur **Apprendre...** à côté du volume, ou faites un clic droit sur le
+  fader de la sortie dans la console, et bougez-le. Cela marche sur n'importe quel clavier et
   canal, et toute valeur compte (un fader n'est pas un appui). La courbe est
   celle d'un fader : à mi-course, on est 12 dB sous le maximum. Le maximum est
   0 dB, sauf si vous choisissez plus : une fois la pédale apprise, la case à
@@ -2663,8 +2679,8 @@ Changer le son d'un clavier ne change pas le morceau.
 
 Deux pédales permettent d'avancer dans la set list. **Pédales...** les apprend :
 sur les lignes **Morceau suivant** et **Morceau précédent**, appuyez sur
-**Apprendre**, puis sur la pédale, plutôt que de chercher ce qu'elle envoie
-(**Annuler** cesse d'attendre ; **Oublier** en désapprend une). Elles
+**Apprendre...**, puis sur la pédale, plutôt que de chercher ce qu'elle envoie,
+et sur **OK** (**Oublier** en désapprend une). Elles
 fonctionnent quoi qu'il y ait de chargé et quelle que soit l'entrée par laquelle
 elles arrivent, et elles disent où vous en êtes (« 2/8 Green Onions ») dans la
 barre d'état, car une pédale ne donne par elle-même aucune confirmation. On
@@ -2673,9 +2689,7 @@ pédales pour **Partie suivante / fin de vamp**, **Lancer / arrêter la piste** 
 **Taper le tempo**. La pédale de partie suivante est celle dont on ne se passe
 plus : elle avance dans les parties du morceau -- avec une piste
 d'accompagnement, en arrivant comme le morceau le règle (fin de la partie,
-mesure suivante ou temps suivant) -- et libère une vamp. On apprend une pédale à
-la fois, et quitter la liste (l'autre onglet du panneau, Concert) arrête tout
-apprentissage encore en attente.
+mesure suivante ou temps suivant) -- et libère une vamp.
 
 Sur la tablette, l'onglet Set list est la même chose depuis le pupitre -- voir
 *La tablette*.
@@ -2763,7 +2777,7 @@ partie, et la partie en cours est allumée.
 
 **Une touche, un pad ou une pédale pour chaque partie.** Quand vous décidez sur le
 moment de ce qui vient ensuite, avancer dans l'ordre n'aide pas. Cliquez sur
-**Apprendre** à côté d'une partie, puis appuyez sur ce qui doit vous y mener : un
+**Apprendre...** à côté d'une partie, appuyez sur ce qui doit vous y mener, puis sur **OK** : un
 pad, un bouton, une pédale -- ou, sur un clavier qui n'a rien de libre, une touche
 que vous ne jouez pas dans ce morceau, les plus graves par exemple. À partir de
 là, elle va directement à cette partie, depuis n'importe quelle autre. Elle ne
@@ -4830,7 +4844,7 @@ fois l'installation terminée.
 | *Audio : l'entrée X arrête sans cesse le son ; StageRig joue donc sans elle.* | Cet appareil d'entrée est coincé et bloquait la sortie. | Vérifiez-le, puis appuyez sur **Rouvrir l'audio** dans **Audio...**. Un redémarrage de l'ordinateur débloque un appareil coincé. |
 | Le clavier est muet après avoir été branché | L'entrée est réglée sur un autre appareil, souvent affiché comme *(déconnecté)*, ou sur le mauvais canal. | Vérifiez l'**Appareil MIDI** et le **Canal** de l'entrée. Un clavier peut avoir plusieurs ports : jouez sur celui de ses touches (sur un Studiologic SL, *SL CTRL*). **Options ▸ Entrées ▸ Rechercher les appareils MIDI** n'est qu'un dernier recours. |
 | Un boîtier de pads, de boutons ou une pédale ne fait rien, et Apprendre MIDI ne l'entend pas | StageRig n'écoute que les appareils sur lesquels sont vos entrées : un second appareil n'est pas entendu tant qu'il n'appartient pas à l'une d'elles. | Sélectionnez l'entrée du clavier et appuyez sur **Ajouter un contrôleur...** sous son appareil MIDI, puis cochez l'appareil. Ses boutons peuvent alors être appris comme ceux du clavier. |
-| **Apprendre** sur un bouton propre à un son continue d'attendre | La commande que vous avez bougée tourne déjà un autre bouton, ou se trouve sur un clavier qui ne joue pas ce son ; la ligne d'état dit lequel des deux. | Bougez une autre commande, ou libérez la première avec **Oublier** dans le menu du clic droit de l'autre bouton. |
+| La fenêtre **Apprendre** continue d'attendre | Elle n'entend pas la commande : celle-ci est sur un clavier que StageRig n'écoute pas, ou n'envoie rien. Quand elle en entend une qui ne convient pas, elle dit pourquoi. | Vérifiez que le clavier est le périphérique MIDI d'une entrée ; **Options ▸ Entrées ▸ Moniteur MIDI...** montre ce qui arrive. |
 | Aucun son du tout, même avec **Test** dans **Audio...** | Le volume Linux de cette interface est baissé, ou le système de son est bloqué : une entrée coincée sur le même appareil retient aussi la sortie. | Montez **Volume Linux** dans **Audio...**. Si ce n'est pas cela, appuyez sur **Rouvrir l'audio** ; si c'est toujours muet, choisissez une autre entrée (ou aucune) pour StageRig. Un redémarrage de l'ordinateur débloque un appareil coincé. |
 | Un clavier avec son propre audio USB se déconnecte toutes les quelques secondes | Sa sortie numérique (IEC958) a été choisie, et certains claviers ne savent pas la jouer. | Choisissez plutôt sa sortie analogique (par exemple *SL Analog Stereo*), dans **Audio...** et dans les réglages de son du système. |
 | Les changements de programme du clavier ne font rien | Ils arrivent sur un canal que l'entrée ne surveille pas, ou **Répondre aux changements de programme** est désactivé. | Réglez **Sur canal** sur *N'importe quel canal* ; cochez **Répondre aux changements de programme**. **Options ▸ Entrées ▸ Moniteur MIDI...** montre le canal sur lequel chacun est arrivé et pourquoi il a été ignoré. |

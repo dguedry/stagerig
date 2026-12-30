@@ -178,7 +178,7 @@ auswählen** (Strg+A).
 | **Eingänge** (links) | Ihre Keyboards und Audioeingänge. Wählen Sie einen aus, um seine Sounds zu bearbeiten; sein Name, sein Gerät, sein Kanal und seine Einstellungen für Programmwechsel stehen unter der Liste. |
 | **Sounds** (Mitte) | Die 128 Sounds des ausgewählten Eingangs. Ein Klick macht einen Sound aktiv. Das Namensfeld, das Gruppenfeld, **Kopieren**, **Einfügen**, **Platz...** und **Leeren** sind darunter. |
 | **Instrumente** (rechts oben) | Die Instrumente des aktuellen Sounds, jedes mit seinen Reglern, seiner MIDI-Kette und seinen Effekten, dann **EFFEKTE AUF DEM GANZEN SOUND** und **SENDS**. |
-| **Regler** (rechts unten) | Zwei Tabs. **Dieser Sound**: Regler und Pedale, die in diesem Sound Plugin-Parametern zugeordnet sind, mit Lernen und Vorschlagen. **Überall, und jedes Keyboard**: alle Aufgaben für Pedale und Tasten und die Drehregler jedes Keyboards. |
+| **Regler** (rechts unten) | Drei Tabs. **Dieser Sound**: Regler und Pedale, die in diesem Sound Plugin-Parametern zugeordnet sind, mit Lernen und Vorschlagen. **Überall, und jedes Keyboard**: alle Aufgaben für Pedale und Tasten und die Drehregler jedes Keyboards. **Gelernt**: alles, was ein Bedienelement zu tun bekam. |
 | **Tasten** (unten, bei Bedarf) | Eine Bildschirmtastatur, um Sounds ohne Controller auszuprobieren. |
 | **Statusleiste** | Aktuelle Datei, CPU, Abtastrate, Puffergröße und Latenz sowie Warnungen wie *N Aussetzer* (ein Plugin hat zu spät geantwortet), *N Unterläufe* (dem Audio-Interface gingen die Daten aus: ein Knacksen oder eine Lücke) oder *Takt von anderer App vorgegeben*. Steigt eine der beiden Zahlen, ist der Puffer für den Sound zu klein: Stellen Sie ihn in **Audio...** eine Stufe höher. |
 
@@ -1872,7 +1872,7 @@ hat es, sobald er ein Instrument-Plugin hat, mit oder ohne Effekte:
    **Unten = jetzt** oder **Oben = jetzt** anklicken. Liegt das obere Ende unter
    dem unteren, dreht er diese Einstellung andersherum.
 4. **Physischer Regler oder Pedal** gibt ihm einen Controller, sodass auch ein
-   echter Regler ihn dreht: Drücken Sie **Lernen** und bewegen Sie das
+   echter Regler ihn dreht: Drücken Sie **Lernen...** und bewegen Sie das
    Bedienelement, oder wählen Sie seine Nummer. Bei den Effekten eines Sounds
    oder Eingangs ist es der Controller dieses Eingangs; bei den Effekten eines
    Ausgangs oder Sends funktioniert er von jedem Keyboard aus, wie die
@@ -1884,13 +1884,27 @@ hat es, sobald er ein Instrument-Plugin hat, mit oder ohne Effekte:
    Controller unten ist, oder bei einem Rad über die Hälfte hinaus. Ein Pedal,
    das einen dieser Schalter betätigt, hält in diesem Sound keine Noten mehr.
 
-Sie können einen Regler auch ohne dieses Fenster anlernen: **Rechtsklick** auf
-den Regler oder Schalter in seinem Kasten unter den Effekten, **Lernen: physischen Regler
-oder Pedal bewegen...** wählen und das Bedienelement bewegen. Seine
-CC-Nummer steht dann in der Ecke des Reglers, und **Vergessen** im selben Menü
-nimmt sie weg. Ein Bedienelement, das dort schon einen anderen Regler dreht,
-wird diesem nicht weggenommen: StageRig sagt es und wartet weiter. Wählen Sie im
-Menü **Nicht mehr auf einen Controller warten**, um aufzugeben.
+**Lernen: allem einen echten Regler, ein Pedal oder eine Taste geben.** Es geht überall
+gleich. **Rechtsklick** auf einen Bildschirm-Regler oder -Schalter, auf den Pegel eines Instruments
+oder die Lautstärke eines Ausgangs und **Lernen...** wählen, oder **Lernen...** neben einer
+Pedalaufgabe oder dem Teil eines Songs drücken. Ein kleines Fenster öffnet sich und wartet: Bewegen
+Sie das gewünschte Bedienelement. Das Fenster sagt, was es gehört hat, und nichts ändert sich vor
+**OK**.
+
+- **Wie weit es reicht.** Das Fenster sagt es: nur dieser Sound, jeder Sound auf diesem Eingang,
+  überall, oder solange ein Song aktiv ist. Haben andere Sounds des Eingangs einen
+  Bildschirm-Regler mit demselben Namen, wählen Sie: **Nur in diesem Sound** oder in allen
+  zugleich.
+- **Wenn das Bedienelement schon etwas tut.** Das Fenster sagt, was. Wo beides geht, wählen Sie, ob
+  es beides tut oder nur das Neue. Wo nicht, sagt es, was aufhört.
+- **Wenn es nicht geht** (das Pitchrad oder etwas an einem anderen Keyboard), sagt das Fenster
+  warum und wartet weiter.
+- **Einer der acht physischen Regler** dreht immer das Instrument, das Sie spielen. Dreht Ihr
+  Bildschirm-Regler genau eine Einstellung eines Instruments, bietet eine Schaltfläche an, sie auf
+  den physischen Regler zu legen, in jedem Sound mit dem Instrument.
+- **Vergessen** nimmt das Bedienelement wieder weg.
+
+Die Nummer des Bedienelements steht in der Ecke des Reglers.
 
 Ein Regler mit einem Controller steht auch unter **REGLER ▸ Dieser Sound**, nach
 den Zuordnungen des Sounds. Doppelklicken Sie seine Zeile, um den Regler zu
@@ -2128,7 +2142,7 @@ Tasten was spielen.
 | **REGLER ▸ Überall, und jedes Keyboard** | Die Aufgabe eines Pedals oder einer Taste; bei einem einfachen MIDI-Keyboard, welcher Controller jeder Drehregler ist | Das Rig oder dieses Keyboard, in jedem Sound |
 | Die Taste **Physische Regler** eines Instruments | Was die acht Drehregler am Plugin drehen, in Seiten | Das Plugin, in jedem Sound, der es hat, auf jedem Keyboard -- und Bühnenansicht und Tablet zeigen dieselbe Seite |
 | **REGLER ▸ Dieser Sound** | Ein Pedal, Rad oder Schieber auf einen Parameter (eine MIDI-Zuordnung), und die Controller, die den eigenen Reglern des Sounds angelernt sind | Nur dieser Sound |
-| Rechtsklick auf einen Regler im eigenen Kasten eines Sounds ▸ **Lernen** | Der Controller, der diesen Regler dreht oder diesen Schalter drückt (siehe [Bildschirm-Regler](#bildschirm-regler-für-einen-sound-und-seine-effekte)) | Nur dieser Sound |
+| Rechtsklick auf einen Regler im eigenen Kasten eines Sounds ▸ **Lernen** | Der Controller, der diesen Regler dreht oder diesen Schalter drückt (siehe [Bildschirm-Regler](#bildschirm-regler-für-einen-sound-und-seine-effekte)) | Dieser Sound, oder jeder Sound des Eingangs mit einem Regler dieses Namens |
 
 **Was die Drehregler drehen.** Jedes Instrument hat Seiten mit acht Drehreglern,
 ermittelt aus einer von drei Quellen, in dieser Reihenfolge versucht; die erste,
@@ -2235,6 +2249,11 @@ seiner eigenen Tasten liegen. **Nächster Sound** übergeht leere Sounds.
 **Nächste 8 Sounds** geht zu den nächsten acht (8–15 nach 0–7), in denen etwas
 ist, an dieselbe Stelle unter ihnen, wenn dort etwas ist, sonst zum ersten mit
 Inhalt: für eine lange Setlist.
+
+**Gelernt.** Der dritte Tab zeigt jeden Regler, jedes Pedal, jeden Knopf und jede Taste mit einer
+Aufgabe: was sie tun und wo. **Ändern...** gibt die Aufgabe einem anderen Bedienelement, und
+**Vergessen** nimmt sie weg. Tut eines in mehreren Sounds dasselbe, ist das eine Zeile: **Zeigen**
+öffnet sie mit den Sounds.
 
 **Wenn ein Regler nicht beim Wert steht.** Ein Regler oder Fader, der sendet, wo
 er steht (kein endloser), steht oft woanders als das, was er dreht: Sie haben
@@ -2379,11 +2398,8 @@ werden:
   Mischpult. Diese Effekte gehören zu keinem Sound, ein Programmwechsel startet
   sie also nie neu.
 - Ein Pedal oder Drehregler kann diese Lautstärke bewegen -- ein Master-Fader,
-  ohne ein Plugin anzufassen. Angelernt wird er dort, wo jedes Pedal angelernt
-  wird: **Pedale...** zeigt im Hauptfenster (hinter diesem Fenster, falls es im
-  Weg ist) den Tab **Überall, und jedes Keyboard** des Bereichs Regler; dort
-  haben die Zeilen unter **LAUTSTÄRKE DER AUSGÄNGE** für jeden Ausgang
-  **Lernen** und **Vergessen**. Das funktioniert auf jedem Keyboard und Kanal,
+  ohne ein Plugin anzufassen: **Lernen...** neben der Lautstärke drücken, oder Rechtsklick auf
+  den Fader des Ausgangs im Mixer, und ihn bewegen. Das funktioniert auf jedem Keyboard und Kanal,
   und jeder Wert zählt (ein Fader ist kein Tastendruck). Die Kennlinie ist die
   eines Faders: Halber Weg liegt 12 dB unter dem Maximum. Das Maximum ist 0 dB,
   sofern Sie nicht mehr wählen: Sobald ein Pedal angelernt ist, geht das Feld
@@ -2726,9 +2742,9 @@ Sound von Hand wechseln: Nichts wird mitten im Ton abgeschnitten. Den Sound auf
 einem Keyboard zu wechseln ändert den Song nicht.
 
 Zwei Fußschalter schalten durch die Setlist. **Pedale...** lernt sie an: Drücken
-Sie in den Zeilen **Nächster Song** und **Voriger Song** auf **Lernen** und dann
-auf das Pedal, statt nachzuschlagen, was es sendet (**Abbrechen** beendet das
-Warten; **Vergessen** löscht eine Zuordnung). Sie funktionieren unabhängig
+Sie in den Zeilen **Nächster Song** und **Voriger Song** auf **Lernen...**, dann
+auf das Pedal, statt nachzuschlagen, was es sendet, und auf **OK**
+(**Vergessen** löscht eine Zuordnung). Sie funktionieren unabhängig
 davon, was geladen ist und auf welchem Eingang sie ankommen, und sie sagen in
 der Statuszeile, wo Sie sind („2/8 Green Onions“), denn ein Pedal selbst gibt
 keine Rückmeldung. Am Ende bleibt das Weiterschalten stehen, statt wieder beim
@@ -2737,8 +2753,6 @@ Vamp-Ende**, **Backing-Track Start / Stopp** und **Tempo tippen**. Das Pedal fü
 den nächsten Teil ist das, von dem man beim Spielen lebt: Es schaltet durch die
 Teile des Songs -- mit einem Backing-Track in dem Moment, den der Song festlegt
 (Ende des Teils, nächster Takt oder nächster Schlag) -- und beendet einen Vamp.
-Es wird immer nur ein Pedal angelernt, und wenn Sie die Liste verlassen (der
-andere Tab des Bereichs, Auftritt), endet ein noch wartendes Lernen.
 
 Auf dem Tablet ist der Tab Setlist dasselbe vom Notenständer aus -- siehe *Das
 Tablet*.
@@ -2824,8 +2838,8 @@ seinen ersten Teil, und der laufende Teil leuchtet.
 
 **Eine Taste, ein Pad oder Pedal für jeden Teil.** Wenn Sie erst im Moment
 entscheiden, was als Nächstes kommt, hilft das Durchschalten der Reihe nach
-nicht. Klicken Sie neben einem Teil auf **Lernen** und drücken Sie dann, was Sie
-dorthin bringen soll: ein Pad, einen Knopf, einen Fußschalter -- oder, auf einem
+nicht. Klicken Sie neben einem Teil auf **Lernen...**, drücken Sie, was Sie
+dorthin bringen soll, dann **OK**: ein Pad, einen Knopf, einen Fußschalter -- oder, auf einem
 Keyboard, das nichts davon übrig hat, eine Taste, die Sie in diesem Song nicht
 spielen, zum Beispiel die tiefsten. Von da an führt sie direkt zu diesem Teil,
 aus jedem anderen. Das tut sie nur, solange der Song aktiv ist: Eine Taste, die
@@ -4973,7 +4987,7 @@ Installation fertig ist.
 | *Audio: Der Eingang X hält immer wieder den Ton an, daher spielt StageRig ohne ihn weiter.* | Dieses Eingangsgerät klemmt und hielt den Ausgang auf. | Prüfen Sie es, dann drücken Sie **Audio neu öffnen** in **Audio...**. Ein Neustart des Computers löst ein klemmendes Gerät. |
 | Das Keyboard ist nach dem Einstecken stumm | Der Eingang ist auf ein anderes Gerät eingestellt, oft eines, das als *(getrennt)* angezeigt wird, oder auf den falschen Kanal. | Prüfen Sie **MIDI-Gerät** und **Kanal** des Eingangs. Ein Keyboard kann mehrere Ports haben: Nehmen Sie den für seine Tasten (bei einem Studiologic SL *SL CTRL*). **Optionen ▸ Eingänge ▸ MIDI-Geräte neu suchen** ist nur eine Notlösung. |
 | Eine Pad-Box, eine Reglerbox oder ein Fußschalter tut nichts, und MIDI lernen hört das Gerät nicht | StageRig hört nur auf die Geräte, auf denen Ihre Eingänge liegen: Ein zweites Gerät wird erst gehört, wenn es zu einem gehört. | Wählen Sie den Eingang des Keyboards, drücken Sie **Controller hinzufügen...** unter seinem MIDI-Gerät, und kreuzen Sie das Gerät an. Seine Regler lassen sich dann lernen wie die des Keyboards selbst. |
-| **Lernen** am eigenen Regler eines Sounds wartet immer weiter | Der Regler, den Sie bewegt haben, dreht schon einen anderen oder sitzt an einem Keyboard, das diesen Sound nicht spielt; die Statuszeile sagt, was davon zutrifft. | Bewegen Sie einen anderen, oder lösen Sie den ersten mit **Vergessen** im Rechtsklick-Menü des anderen Reglers. |
+| Das Fenster **Lernen** wartet immer weiter | Es hört das Bedienelement nicht: Es sitzt an einem Keyboard, dem StageRig nicht zuhört, oder sendet nichts. Hört es eines, das nicht geht, sagt es warum. | Prüfen Sie, ob das Keyboard das MIDI-Gerät eines Eingangs ist; **Optionen ▸ Eingänge ▸ MIDI-Monitor...** zeigt, was ankommt. |
 | Überhaupt kein Ton, auch nicht mit **Test** in **Audio...** | Die Linux-Lautstärke für dieses Interface ist heruntergeregelt, oder das Soundsystem steckt fest: Ein klemmender Eingang auf demselben Gerät hält auch den Ausgang auf. | Drehen Sie **Linux-Lautstärke** in **Audio...** auf. Liegt es nicht daran, drücken Sie **Audio neu öffnen**; bleibt es stumm, wählen Sie für StageRig einen anderen Eingang (oder keinen). Ein Neustart des Computers löst ein klemmendes Gerät. |
 | Ein Keyboard mit eigenem USB-Audio trennt sich alle paar Sekunden | Sein digitaler Ausgang (IEC958) wurde gewählt, den manche Keyboards nicht spielen können. | Wählen Sie stattdessen seinen analogen Ausgang (zum Beispiel *SL Analog Stereo*), in **Audio...** und in den Klangeinstellungen des Systems. |
 | Programmwechsel vom Keyboard bewirken nichts | Sie kommen auf einem Kanal an, auf den der Eingang nicht achtet, oder **Auf Programmwechsel reagieren** ist aus. | Stellen Sie **Auf Kanal** auf *Jeder Kanal*; kreuzen Sie **Auf Programmwechsel reagieren** an. **Optionen ▸ Eingänge ▸ MIDI-Monitor...** zeigt, auf welchem Kanal jeder ankam und warum er ignoriert wurde. |

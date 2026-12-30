@@ -165,7 +165,7 @@ everything** (Ctrl+A).
 | **Inputs** (left) | Your keyboards and audio inputs. Select one to edit its sounds; its name, device, channel and Program Change settings are below the list. |
 | **Sounds** (middle) | The 128 sounds of the selected input. Clicking one activates it. The name box, the group box, **Copy**, **Paste**, **Move...** and **Clear** are below. |
 | **Instruments** (right, top) | The instruments of the current sound, each with its controls, MIDI chain and effects, then **EFFECTS ON THE WHOLE SOUND** and **SENDS**. |
-| **Controls** (right, bottom) | Two tabs. **This sound**: knobs and pedals mapped to plugin parameters in this sound, with Learn and Suggest. **Everywhere, and each keyboard**: every pedal and button job, and each keyboard's knobs. |
+| **Controls** (right, bottom) | Three tabs. **This sound**: knobs and pedals mapped to plugin parameters in this sound, with Learn and Suggest. **Everywhere, and each keyboard**: every pedal and button job, and each keyboard's knobs. **Learned**: everything a control was given to do. |
 | **Keys** (bottom, optional) | An on-screen keyboard for trying sounds without a controller. |
 | **Status bar** | Current file, CPU, sample rate, buffer size and latency, and warnings such as *N dropouts* (a plugin answered late), *N underruns* (the audio interface ran dry: a click or a gap) or *clock held by another app*. Either count climbing means the buffer is too small for the sound: raise it one step in **Audio...**. |
 
@@ -1662,7 +1662,7 @@ plugin instrument, with or without effects:
    where an end should be and click **Low = now** or **High = now**. A high
    end below the low one turns that setting the other way.
 4. **Physical knob or pedal** gives it a controller, so a real knob turns it
-   too: press **Learn** and move the control, or pick its number. On a sound's or an input's effects it is that input's controller; on
+   too: press **Learn...** and move the control, or pick its number. On a sound's or an input's effects it is that input's controller; on
    an output's or a send's effects it works from any keyboard, as an output's
    volume does.
 5. For a switch, **Each press switches it** is for a footswitch or a button
@@ -1672,12 +1672,28 @@ plugin instrument, with or without effects:
    wheel. A pedal that turns one of these switches no longer sustains notes in
    that sound.
 
-You can also teach a knob without that window: **right-click** the knob or
-switch in its box under the effects, choose **Learn: move a physical knob or
-pedal...** and move the control. Its CC number then shows in the knob's
-corner, and **Forget** in the same menu takes it off. A control that already
-turns another knob there is not taken from it: StageRig says so and goes on
-waiting. Choose the menu's **Stop waiting** to give up.
+**Learn: giving anything a real knob, pedal or button.** It is the same
+everywhere. **Right-click** an on-screen knob or switch, an instrument's level
+or an output's volume and choose **Learn...**, or press **Learn...** beside a
+pedal job or a song's part. A small window opens and waits: move the control
+you want. The window says what it heard, and nothing changes until **OK**.
+
+- **How far it reaches.** The window says so: this sound only, every sound on
+  that input, everywhere, or while a song is up. When other sounds on the input
+  have an on-screen knob of the same name, you choose: **In this sound only**, or
+  in all of them at once.
+- **When the control is busy.** The window says what it does already. Where both
+  can work, choose whether it does both or only the new one. Where they cannot,
+  it says what will stop.
+- **When it cannot be used** (the pitch wheel, or a control on another
+  keyboard), the window says why and goes on waiting.
+- **One of the eight physical knobs** always turns the instrument you are
+  playing. If your on-screen knob turns one setting of one instrument, a button
+  offers to put that setting on the physical knob, in every sound with the
+  instrument.
+- **Forget** takes the control off again.
+
+The control's number shows in the knob's corner.
 
 A knob with a controller is also listed under **CONTROLS ▸ This sound**, after
 the sound's mappings. Double-click its row to open the knob; **Remove** there
@@ -1888,7 +1904,7 @@ play what.
 | **CONTROLS ▸ Everywhere, and each keyboard** | A pedal or button's job; on a plain MIDI keyboard, which controller each knob is | The rig, or that keyboard, in every sound |
 | An instrument's **Physical knobs** button | What the eight knobs turn on the plugin, in pages | The plugin, in every sound that has it, on any keyboard -- and the Stage view and the tablet show the same page |
 | **CONTROLS ▸ This sound** | One pedal, wheel or slider to one parameter (a MIDI mapping), and the controllers taught to the sound's own knobs | This sound only |
-| Right-click a knob in a sound's own box ▸ **Learn** | The controller that turns that knob or presses that switch (see [On-screen knobs](#on-screen-knobs-for-a-sound-and-its-effects)) | This sound only |
+| Right-click a knob in a sound's own box ▸ **Learn** | The controller that turns that knob or presses that switch (see [On-screen knobs](#on-screen-knobs-for-a-sound-and-its-effects)) | This sound, or every sound on the input with a knob of that name |
 
 **What the knobs turn.** Each instrument has pages of eight knobs, worked
 out from one of three places, tried in this order; the first that gives
@@ -1985,6 +2001,11 @@ can be one of its own buttons. **Next sound** passes over empty sounds.
 **Next 8 sounds** goes to the next eight (8–15 after 0–7) that have
 anything in them, to the same place among them if that one has something,
 else to the first that does: for a long set list.
+
+**Learned.** The third tab is every knob, pedal, button and key that was given
+something to do, with what it does and where. **Change...** gives that job to
+another control, and **Forget** takes it off. A control that does the same in
+several sounds is one row: **Show** opens it on the sounds.
 
 **When a knob is not where the value is.** A knob or fader that sends
 where it is (not an endless one) is often somewhere else than what it
@@ -2112,10 +2133,8 @@ can be more:
   effects are not part of any sound, so a program change never restarts
   them.
 - A pedal or knob can move that volume -- a master fader without touching a
-  plugin -- taught where every pedal is: **Pedals...** shows the Controls panel's
-  **Everywhere, and each keyboard** tab in the main window (behind this
-  window, if it is in the way), whose **OUTPUT VOLUME** rows have **Learn** and **Forget** for
-  each output. It works on any keyboard and channel, and any value counts
+  plugin: press **Learn...** beside the volume, or right-click the output's
+  fader in the mixer, and move it. It works on any keyboard and channel, and any value counts
   (a fader is not a press). A fader taper: half way is -12 dB under the
   top. The top is 0 dB unless you choose more: once a pedal is taught, the
   box beside it (**Pedal up: 0 dB**) goes up to +12 dB, for a quiet room or
@@ -2423,17 +2442,15 @@ held notes apply as they do when you change a sound by hand: nothing is cut
 off mid-note. Changing a sound on a keyboard does not change the song.
 
 Two footswitches step through the set list. **Pedals...** learns them: on
-the **Next song** and **Previous song** rows press **Learn**, then the pedal,
-rather than looking up what it sends (**Cancel** stops waiting; **Forget**
-unlearns one). They work whatever is loaded and whatever input they arrive
+the **Next song** and **Previous song** rows press **Learn...**, then the pedal,
+rather than looking up what it sends, and **OK** (**Forget** unlearns one). They work whatever is loaded and whatever input they arrive
 on, and they say where you are ("2/8 Green Onions") in the status bar,
 because a pedal gives no feedback of its own. Stepping stops at the end rather
 than wrapping round to the first number. The same list learns pedals for
 **Next part, or end a vamp**, **Start / stop the backing track**
 and **Tap tempo**. The next-part pedal is the one a player lives on: it steps
 the song's parts -- with a backing track, landing as the song sets (end of
-the part, next bar or next beat) -- and releases a vamp. One pedal is learned at a time, and leaving the list (the panel's other
-tab, Perform) stops any learn still waiting.
+the part, next bar or next beat) -- and releases a vamp.
 
 On the tablet, the Set list tab is the same thing from the stand -- see *The
 tablet*.
@@ -2512,8 +2529,8 @@ instead); click a name to rename it. Entering the song enters its first part,
 and the part in play is lit.
 
 **A key, pad or pedal for each part.** When you decide on the spot what comes
-next, stepping through in order is no help. Click **Learn** beside a part,
-then press what should take you there: a pad, a button, a footswitch -- or,
+next, stepping through in order is no help. Click **Learn...** beside a part,
+press what should take you there, then **OK**: a pad, a button, a footswitch -- or,
 on a keyboard that has none to spare, a key you do not play in this song, the
 lowest ones for instance. From then on it goes straight to that part, from
 any other. It does only that while the song is up: a key given to a part
@@ -4455,7 +4472,7 @@ switching the plugin off; scan again once the install has finished.
 | *Audio: the input X keeps stopping the sound, so StageRig plays on without it.* | That input device is stuck and was holding up the output. | Check it, then press **Reopen audio** in **Audio...**. A reboot clears a stuck device. |
 | The keyboard is silent after plugging it in | The input is set to another device, often one shown as *(disconnected)*, or to the wrong channel. | Check the input's **MIDI device** and **Channel**. A keyboard can have several ports: play on the one for its keys (on a Studiologic SL, *SL CTRL*). **Options ▸ Inputs ▸ Rescan MIDI devices** is only a fallback. |
 | A pad box, knob box or footswitch does nothing, and Learn MIDI does not hear it | StageRig listens only to the devices your inputs are on: a second device is not heard until it belongs to one. | Select the keyboard's input and press **Add a controller...** under its MIDI device, then tick the device. Its knobs can then be learned like the keyboard's own. |
-| **Learn** on a sound's own knob goes on waiting | The control you moved already turns another knob, or is on a keyboard that does not play this sound; the status line says which. | Move another control, or take the first one off with **Forget** in the other knob's right-click menu. |
+| The **Learn** window goes on waiting | It does not hear the control: it is on a keyboard StageRig is not listening to, or it sends nothing. When it hears one that cannot do the job, it says why. | Check that the keyboard is an input's MIDI device; **Options ▸ Inputs ▸ MIDI monitor...** shows what arrives. |
 | No sound at all, even from **Test** in **Audio...** | Linux's volume for that interface is down, or the sound system has stalled: a stuck input on the same device holds the output too. | Raise **Linux volume** in **Audio...**. If that is not it, press **Reopen audio**; if still silent, choose another input (or none) for StageRig. A reboot clears a stuck device. |
 | A keyboard with its own USB audio keeps disconnecting every few seconds | Its digital (IEC958) output was chosen, which some keyboards cannot play. | Choose its analog output instead (for example *SL Analog Stereo*), in **Audio...** and in the system's sound settings. |
 | Program changes from the keyboard do nothing | They arrive on a channel the input is not watching, or **Respond to Program Change** is off. | Set **Arrive on** to *Any channel*; tick **Respond to Program Change**. **Options ▸ Inputs ▸ MIDI monitor...** shows the channel each one came on and why it was ignored. |

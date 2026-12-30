@@ -2,6 +2,7 @@
 #include "Theme.h"
 #include "FitRow.h"
 #include "ParamPicker.h"
+#include "LearnWindow.h"
 #include "PanelParams.h"
 #include "RemotePlugin.h"
 
@@ -1307,28 +1308,13 @@ public:
         addAndMakeVisible (explain);
         explain.setColour (Label::textColourId, textDim);
         explain.setJustificationType (Justification::topLeft);
-        explain.setText (tr ("Press Learn, then press the pedal or button. The jobs at the top work from any keyboard, in every sound; "
+        explain.setText (tr ("Press Learn... and then the pedal or button. The jobs at the top work from any keyboard, in every sound; "
                          "a keyboard's own jobs are under its name, and on a keyboard StageRig talks to can be one of its buttons."), dontSendNotification);
         addAndMakeVisible (view);
         view.setViewedComponent (&list, false);
         view.setScrollBarsShown (true, false);
         build();
         startTimer (250);
-    }
-
-    ~PedalsView() override { cancelAll(); }
-
-    /** Out of sight (the panel's other tab, Perform), nothing waits either: a
-        learn left armed takes the next pedal pressed in the middle of a song. */
-    void visibilityChanged() override { if (! isShowing()) cancelAll(); }
-    void parentHierarchyChanged() override { if (! isShowing()) cancelAll(); }
-
-    /** Nothing waits once the window is closed, or when another row starts: the engine's pedal learns and the hub's. */
-    void cancelAll()
-    {
-        engine.cancelPedalLearns();
-        hub.cancelLearn();
-        for (auto& o : rows) o->learning = false;
     }
 
     void resized() override
@@ -1344,17 +1330,15 @@ private:
     struct Row : public Component
     {
         enum Kind { job, header, note, toggle, choice } kind = job;   // a Learn/Forget row; a section heading; a line of text; a tick; a list to pick from
-        std::function<int()> get;                     // the controller taught, 0 for none (rig-wide jobs)
-        std::function<String()> describe;             // a keyboard's own job: what it is, in words, or empty
-        std::function<void()> arm, forget;
-        std::function<bool()> armed;
+        Engine::ControlJob teach;                     // what its Learn teaches
+        String taught;                                // ... and the control it has, in words
+        std::function<void()> forget;
         std::function<bool()> getTick;                // a toggle row: its state
         std::function<void (bool)> setTick;
         std::function<int()> getChoice;               // a choice row: the item id chosen
         std::function<void (int)> setChoice;
-        bool learning = false;
         Label name, what;
-        TextButton learn { tr ("Learn") }, forgetBtn { tr ("Forget") };
+        TextButton learn { tr ("Learn...") }, forgetBtn { tr ("Forget") };
         ToggleButton tick;
         ComboBox box;
 
@@ -1389,7 +1373,7 @@ private:
                 return;
             }
             forgetBtn.setBounds (r.removeFromRight (roomFor (forgetBtn, 64, 26))); r.removeFromRight (4);
-            learn.setBounds (r.removeFromRight (roomForAny (learn, { tr ("Learn"), tr ("Cancel") }, 70, 26))); r.removeFromRight (8);
+            learn.setBounds (r.removeFromRight (perf::roomFor (learn, 76, 26))); r.removeFromRight (8);
             name.setBounds (r.removeFromLeft (jmin (300, i18n::current() == "en" ? r.getWidth() / 2 : r.getWidth() * 5 / 8)));
             what.setBounds (r);
         }
@@ -1399,22 +1383,13 @@ private:
             g.setColour (bgRow);
             g.fillRoundedRectangle (getLocalBounds().toFloat().reduced (0, 1), 3.0f);
         }
-        String taught() const
-        {
-            if (describe) return describe();
-            const int cc = get ? get() : 0;
-            return cc > 0 ? tr ("CC {cc}, on any keyboard", { { "cc", String (cc) } }) : String();
-        }
         void show()
         {
             if (kind == toggle) { tick.setToggleState (getTick ? getTick() : false, dontSendNotification); return; }
             if (kind == choice) { if (getChoice) box.setSelectedId (getChoice(), dontSendNotification); return; }
             if (kind != job) return;
-            const auto t = taught();
-            what.setText (learning ? tr ("Waiting: press it now...") : t.isNotEmpty() ? t : tr ("not taught"), dontSendNotification);
-            what.setColour (Label::textColourId, learning ? Colours::orange : textDim);
-            learn.setButtonText (tr (learning ? "Cancel" : "Learn"));
-            forgetBtn.setEnabled (t.isNotEmpty());
+            what.setText (taught.isNotEmpty() ? taught : tr ("not taught"), dontSendNotification);
+            forgetBtn.setEnabled (taught.isNotEmpty());
         }
     };
 
@@ -1442,35 +1417,35 @@ private:
     void build()
     {
         rows.clear();
-        auto rig = [this] (const String& job, std::function<int()> get, std::function<void()> arm, std::function<void()> forget, std::function<bool()> armed)
+        using Job = Engine::ControlJob;
+        auto teach = [this] (const String& job, Job::Kind kind, int input, int which)
         {
             auto& r = add (job);
-            r.get = std::move (get); r.arm = std::move (arm); r.forget = std::move (forget); r.armed = std::move (armed);
+            r.teach.kind = kind; r.teach.input = input; r.teach.a = which;
+            r.teach.what = kind == Job::Kind::pedal ? Engine::pedalName ((Engine::Pedal) which) : job;
             wire (r);
         };
+        auto pedal = [&] (const String& job, Engine::Pedal p) { teach (job, Job::Kind::pedal, -1, (int) p); };
         auto& e = engine;
         addHeader (tr ("SET LIST"));
-        rig (tr ("Next song"),     [&e] { return e.getNextSongCC(); }, [&e] { e.armSongLearn (true); },  [&e] { e.setNextSongCC (0); }, [&e] { return e.isSongLearnArmed (true); });
-        rig (tr ("Previous song"), [&e] { return e.getPrevSongCC(); }, [&e] { e.armSongLearn (false); }, [&e] { e.setPrevSongCC (0); }, [&e] { return e.isSongLearnArmed (false); });
+        pedal (tr ("Next song"), Engine::Pedal::nextSong);
+        pedal (tr ("Previous song"), Engine::Pedal::prevSong);
         addHeader (tr ("SONG"));
-        rig (tr ("Next part, or end a vamp"), [&e] { return e.getSectionCC(); }, [&e] { e.armSectionLearn(); }, [&e] { e.setSectionCC (0); }, [&e] { return e.isSectionLearnArmed(); });
-        rig (tr ("Start / stop the backing track"), [&e] { return e.getTransportCC(); }, [&e] { e.armTransportLearn(); }, [&e] { e.setTransportCC (0); }, [&e] { return e.isTransportLearnArmed(); });
+        pedal (tr ("Next part, or end a vamp"), Engine::Pedal::section);
+        pedal (tr ("Start / stop the backing track"), Engine::Pedal::transport);
         addHeader (tr ("TEMPO"));
-        rig (tr ("Tap tempo"), [&e] { return e.getTapTempoCC(); }, [&e] { e.armTapTempoLearn (true); }, [&e] { e.setTapTempoCC (0); }, [&e] { return e.isTapTempoLearnArmed(); });
+        pedal (tr ("Tap tempo"), Engine::Pedal::tapTempo);
         addHeader (tr ("LOOP A PASSAGE  (on the keyboard the pedal is pressed on)"));
-        rig (tr ("Record, play, stop"), [&e] { return e.getLooperCC(); }, [&e] { e.armLooperLearn (false); }, [&e] { e.setLooperCC (0); }, [&e] { return e.isLooperLearnArmed (false); });
-        rig (tr ("Clear the loop"),     [&e] { return e.getLooperClearCC(); }, [&e] { e.armLooperLearn (true); }, [&e] { e.setLooperClearCC (0); }, [&e] { return e.isLooperLearnArmed (true); });
+        pedal (tr ("Record, play, stop"), Engine::Pedal::looper);
+        pedal (tr ("Clear the loop"), Engine::Pedal::looperClear);
         addHeader (tr ("TUNER  (an audio input's: the one the pedal is pressed on, or the first)"));
-        rig (tr ("Tuner on / off"), [&e] { return e.getPedalCC (Engine::Pedal::tuner); }, [&e] { e.armPedalLearn (Engine::Pedal::tuner); },
-             [&e] { e.setPedalCC (Engine::Pedal::tuner, 0); }, [&e] { return e.isPedalLearnArmed (Engine::Pedal::tuner); });
+        pedal (tr ("Tuner on / off"), Engine::Pedal::tuner);
         const auto& outputs = engine.getSetup().outputs;
         if (! outputs.empty())
         {
             addHeader (tr ("OUTPUT VOLUME  (a pedal or knob)"));
             for (int o = 0; o < (int) outputs.size(); ++o)
-                rig (tr ("{name} volume", { { "name", outputs[(size_t) o].name } }),
-                     [&e, o] { const auto& outs = e.getSetup().outputs; return o < (int) outs.size() ? outs[(size_t) o].volumeCC : 0; },
-                     [&e, o] { e.armOutputVolumeLearn (o); }, [&e, o] { e.setOutputVolumeCC (o, 0); }, [&e] { return e.isOutputVolumeLearnArmed(); });
+                teach (tr ("{name} volume", { { "name", outputs[(size_t) o].name } }), Job::Kind::outputVolume, -1, o);
         }
         /* A knob or fader that reports where it is, when the value it turns is
            somewhere else: after a change of sound or page, or a move on the screen. */
@@ -1515,33 +1490,7 @@ private:
             if ((silent.isEmpty() && byItself.isEmpty()) || anyTaught)
             {
                 for (int k = 0; k < SurfaceControls::numKnobs; ++k)
-                {
-                    auto& r = add (tr ("Knob {n}", { { "n", String (k + 1) } }));
-                    r.describe = [&e, i, k]
-                    {
-                        const auto& ins = e.getSetup().inputs;
-                        const int cc = i < (int) ins.size() ? ins[(size_t) i].controls.knobCC[(size_t) k] : 0;
-                        return cc > 0 ? "CC " + String (cc) : String();
-                    };
-                    r.arm = [this, i, k, raw = &r]
-                    {
-                        hub.learn (i, k, [sp = SafePointer<PedalsView> (this), raw] (const String&)
-                        {
-                            if (sp == nullptr) return;
-                            raw->learning = false;
-                            sp->refresh();
-                            if (sp->changed) sp->changed();
-                        });
-                    };
-                    r.armed = [this] { return hub.isLearning(); };
-                    r.forget = [&e, i, k]
-                    {
-                        auto c = e.getSetup().inputs[(size_t) i].controls;
-                        c.knobCC[(size_t) k] = 0;
-                        e.setInputControls (i, c);
-                    };
-                    wire (r);
-                }
+                    teach (tr ("Knob {n}", { { "n", String (k + 1) } }), Job::Kind::physicalKnob, i, k);
                 auto& t = add (tr ("The knobs are endless: they send steps around 64, not where they are"));
                 t.kind = Row::toggle;
                 t.tick.setButtonText (t.name.getText());
@@ -1564,34 +1513,7 @@ private:
                              e.setInputControls (i, c);
                          });
             for (int a = 0; a < SurfaceControls::numActions; ++a)
-            {
-                auto& r = add (SurfaceControls::actionName (a));
-                r.describe = [&e, i, a]
-                {
-                    const auto& ins = e.getSetup().inputs;
-                    if (i >= (int) ins.size()) return String();
-                    const auto& id = ins[(size_t) i].controls.buttons[(size_t) a];
-                    return id.isNotEmpty() ? SurfaceHub::describeControl (id) : String();
-                };
-                r.arm = [this, i, a, raw = &r]
-                {
-                    hub.learn (i, 100 + a, [sp = SafePointer<PedalsView> (this), raw] (const String&)
-                    {
-                        if (sp == nullptr) return;
-                        raw->learning = false;
-                        sp->refresh();
-                        if (sp->changed) sp->changed();
-                    });
-                };
-                r.armed = [this] { return hub.isLearning(); };
-                r.forget = [&e, i, a]
-                {
-                    auto c = e.getSetup().inputs[(size_t) i].controls;
-                    c.buttons[(size_t) a].clear();
-                    e.setInputControls (i, c);
-                };
-                wire (r);
-            }
+                teach (SurfaceControls::actionName (a), Job::Kind::button, i, a);
         }
         refresh();
         layoutRows();
@@ -1601,16 +1523,16 @@ private:
     {
         r.learn.onClick = [this, raw = &r]
         {
-            // Click again to stop waiting. One learn at a time: another row waiting is let go.
-            const bool stop = raw->learning;
-            cancelAll();
-            if (! stop) { raw->learning = true; raw->arm(); }
-            refresh();
+            showLearn (engine, raw->teach, [sp = SafePointer<PedalsView> (this)] (const String&)
+            {
+                if (sp == nullptr) return;
+                sp->refresh();
+                if (sp->changed) sp->changed();
+            });
         };
         r.forgetBtn.onClick = [this, raw = &r]
         {
-            raw->forget();
-            raw->learning = false;
+            for (const auto& has : engine.controlJobs()) if (has.isSame (raw->teach)) { engine.forgetControlJob (has); break; }
             refresh();
             if (changed) changed();
         };
@@ -1618,7 +1540,20 @@ private:
 
     void refresh()
     {
-        for (auto& r : rows) r->show();
+        if (! isShowing()) return;
+        const auto jobs = engine.controlJobs();
+        for (auto& r : rows)
+        {
+            r->taught.clear();
+            if (r->kind == Row::job)
+                for (const auto& has : jobs)
+                    if (has.isSame (r->teach))
+                    {
+                        const auto control = controlText (engine, has.input, has.by, has.number, has.button);
+                        r->taught = r->teach.input < 0 ? tr ("{control}, on any keyboard", { { "control", control } }) : control;
+                    }
+            r->show();
+        }
     }
 
     void layoutRows()
@@ -1636,11 +1571,6 @@ private:
 
     void timerCallback() override
     {
-        // A learn is over when the engine is no longer waiting (its controller then shows), or the hub's finished.
-        bool any = false;
-        for (auto& r : rows)
-            if (r->learning && r->armed && ! r->armed()) { r->learning = false; any = true; }
-        if (any && changed) changed();
         // Outputs and inputs come and go: the list follows.
         String sig;
         for (const auto& o : engine.getSetup().outputs) sig << o.name << "|";

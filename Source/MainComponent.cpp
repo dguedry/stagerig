@@ -32,6 +32,7 @@
 #include "ProgramMap.h"
 #include "ParamPicker.h"
 #include "ControllerWindows.h"
+#include "LearnWindow.h"
 #include "SoundBrowser.h"
 #include "SoundFinder.h"
 #include "PluginFinder.h"
@@ -985,6 +986,23 @@ private:
 
 //==============================================================================
 //  EffectChainComponent -- an ordered list of insert effects (per slot or per program)
+/** A level with Learn on a right click, which does not move it. */
+class LearnSlider : public Slider
+{
+public:
+    std::function<void()> onLearn;
+    void mouseDown (const MouseEvent& e) override
+    {
+        if (! e.mods.isPopupMenu() || ! onLearn) { Slider::mouseDown (e); return; }
+        if (! isEnabled()) return;
+        PopupMenu m;
+        m.addItem (1, tr ("Learn..."));
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (this), [self = SafePointer<LearnSlider> (this)] (int r) { if (self != nullptr && r == 1) self->onLearn(); });
+    }
+    void mouseDrag (const MouseEvent& e) override { if (! e.mods.isPopupMenu() || ! onLearn) Slider::mouseDrag (e); }
+    void mouseUp   (const MouseEvent& e) override { if (! e.mods.isPopupMenu() || ! onLearn) Slider::mouseUp (e); }
+};
+
 //==============================================================================
 /** "Add instrument/effect" menu: grouped by manufacturer like KnownPluginList::addToMenu,
     but every entry carries the plugin's icon. Item ids are idBase + index into `types`. */
@@ -1311,12 +1329,8 @@ private:
             const auto tip = (what.isEmpty() ? tr ("{name}: turns nothing yet (On-screen knobs... gives it something)", { { "name", k.name } })
                                               : tr ("{name} turns  {what}", { { "name", k.name }, { "what", what.joinIntoString (",  ") } }))
                              + (k.cc > 0 ? tr ("   [CC {cc}]", { { "cc", String (k.cc) } }) : String()) + "   " + tr ("Right-click: learn a physical knob or pedal for it");
-            const auto a = chain.address();
-            const bool waiting = chain.owner.isLearningPanelKnob (a.first, a.second, chain.slot, index);
             ccTag.setText (k.cc > 0 ? tr ("CC {cc}", { { "cc", String (k.cc) } }) : String(), dontSendNotification);
-            if (waiting) label.setText (tr ("Waiting..."), dontSendNotification);
-            else if (isSwitch) label.setText (name, dontSendNotification);
-            label.setColour (Label::textColourId, waiting ? Colours::orangered : findColour (Label::textColourId));
+            if (isSwitch) label.setText (name, dontSendNotification);
             if (isSwitch) { toggle.setToggleState (k.value >= 0.5f, dontSendNotification); toggle.setTooltip (tip); }
             else          { if (! slider.isMouseButtonDown()) slider.setValue (k.value, dontSendNotification); slider.setTooltip (tip); }
         }
@@ -1358,9 +1372,8 @@ private:
             if (index >= (int) knobs.size()) return;
             const int cc = knobs[(size_t) index].cc;
             PopupMenu m;
-            m.addSectionHeader (cc > 0 ? tr ("{name}: CC {cc} turns it too", { { "name", name }, { "cc", String (cc) } }) : name);
-            if (chain.owner.isLearningPanelKnob (a.first, a.second, chain.slot, index)) m.addItem (1, tr ("Stop waiting for a controller"));
-            else m.addItem (1, tr ("Learn: move a physical knob or pedal..."));
+            m.addSectionHeader (cc > 0 ? tr ("{name}: controlled by {control}", { { "name", name }, { "control", controlText (chain.engine, Engine::isInputRackAddress (a.first) ? Engine::inputFromRackAddress (a.first) : a.first, Engine::ControlJob::By::controller, cc) } }) : name);
+            m.addItem (1, tr ("Learn..."));
             if (cc > 0) m.addItem (2, tr ("Forget CC {cc}", { { "cc", String (cc) } }));
             m.addSeparator();
             m.addItem (3, tr ("On-screen knobs..."));
@@ -2271,13 +2284,13 @@ public:
         volume.setSliderStyle (Slider::LinearBar);
         volume.setTextValueSuffix (tr (" dB"));
         volume.setDoubleClickReturnValue (true, 0.0);
-        volume.setTooltip (tr ("Master volume of this output, after its effects. Double-click for 0 dB."));
+        volume.setTooltip (tr ("Master volume of this output, after its effects. Double-click for 0 dB. Right-click: Learn a knob or pedal for it."));
+        volume.onLearn = [this] { owner.learnOutputVolume (list.getSelectedRow()); };
         volume.onValueChange = [this] { if (int s = list.getSelectedRow(); s >= 0) { engine.setOutputGainDb (s, (float) volume.getValue()); owner.markDirty(); } };
 
-        // The pedal or knob that moves this volume is taught where every pedal is: one window, one way.
-        addAndMakeVisible (pedalsBtn);
-        pedalsBtn.setTooltip (tr ("Teach a pedal or knob to move this output's volume: it shows the Controls panel's list of every pedal and button job, in the main window"));
-        pedalsBtn.onClick = [this] { owner.showPedals(); };
+        addAndMakeVisible (learnBtn);
+        learnBtn.setTooltip (tr ("Choose the pedal, slider or knob that moves this output's volume, by moving it"));
+        learnBtn.onClick = [this] { owner.learnOutputVolume (list.getSelectedRow()); };
 
         // How loud the pedal takes it at the top: 0 dB as always, or more, for a quiet room or a quiet interface.
         addAndMakeVisible (topBox);
@@ -2326,7 +2339,7 @@ public:
         const auto& outs = engine.getSetup().outputs;
         const int s = list.getSelectedRow();
         const bool valid = s >= 0 && s < (int) outs.size();
-        for (auto* c : std::initializer_list<Component*> { &nameEditor, &channelsBox, &volume, &pedalsBtn, &topBox, &chain })
+        for (auto* c : std::initializer_list<Component*> { &nameEditor, &channelsBox, &volume, &learnBtn, &topBox, &chain })
             c->setEnabled (valid);
         removeBtn.setEnabled (valid && outs.size() > 1);
         if (! valid) return;
@@ -2336,7 +2349,7 @@ public:
         monitorToggle.setEnabled (s > 0);
         monitorToggle.setToggleState (def.monitor && s > 0, dontSendNotification);
         mixBtn.setEnabled (def.monitor && s > 0);
-        ccLabel.setText (def.volumeCC > 0 ? tr ("Follows CC {volumeCC}", { { "volumeCC", String (def.volumeCC) } }) : tr ("No pedal or knob moves this volume yet"), dontSendNotification);
+        ccLabel.setText (def.volumeCC > 0 ? tr ("Follows {control}", { { "control", controlText (engine, -1, Engine::ControlJob::By::controller, def.volumeCC) } }) : tr ("No pedal or knob moves this volume yet"), dontSendNotification);
         {
             const int id = 100 + roundToInt (def.pedalTopDb);
             if (topBox.indexOfItemId (id) >= 0) topBox.setSelectedId (id, dontSendNotification);
@@ -2376,7 +2389,7 @@ public:
         volumeLabel.setBounds (r.removeFromTop (16));
         auto vr = r.removeFromTop (24);
         volume.setBounds (vr.removeFromLeft (jmax (120, vr.getWidth() - 450))); vr.removeFromLeft (8);
-        pedalsBtn.setBounds (vr.removeFromLeft (90)); vr.removeFromLeft (8);
+        learnBtn.setBounds (vr.removeFromLeft (90)); vr.removeFromLeft (8);
         if (topBox.isVisible()) { topBox.setBounds (vr.removeFromRight (150)); vr.removeFromRight (8); }
         ccLabel.setBounds (vr);
         r.removeFromTop (8);
@@ -2414,12 +2427,6 @@ private:
     // Deferred, as MainComponent defers: a chain row's button may be the one asking.
     void outputsChanged() override { MessageManager::callAsync ([self = SafePointer<OutputsComponent> (this)] { if (self != nullptr) self->refresh(); }); }
     void setupChanged() override { refresh(); }
-    void outputVolumeLearned (int output, int cc) override
-    {
-        owner.showStatus (tr ("CC {cc} now moves the volume of {name}.", { { "cc", String (cc) }, { "name", engine.getSetup().outputs[(size_t) jlimit (0, (int) engine.getSetup().outputs.size() - 1, output)].name } }));
-        owner.markDirty();
-        refresh();
-    }
 
     Engine& engine;
     MainComponent& owner;
@@ -2429,8 +2436,8 @@ private:
           ccLabel, chainLabel { {}, tr ("MASTER EFFECTS  (on everything that lands on this output)") };
     TextEditor nameEditor;
     ComboBox channelsBox;
-    Slider volume;
-    TextButton pedalsBtn { tr ("Pedals...") };
+    LearnSlider volume;
+    TextButton learnBtn { tr ("Learn...") };
     ComboBox topBox;
     ToggleButton monitorToggle { tr ("A monitor mix (in-ears): it hears every input") };
     TextButton mixBtn { tr ("Its mix...") };
@@ -2827,7 +2834,8 @@ public:
             gain.setSliderStyle (Slider::LinearBar);
             gain.setTextValueSuffix (tr (" dB"));
             gain.setDoubleClickReturnValue (true, 0.0);
-            gain.setTooltip (tr ("Level of this instrument, after its effects. Drag, or double-click for 0 dB."));
+            gain.setTooltip (tr ("Level of this instrument, after its effects. Drag, or double-click for 0 dB. Right-click: Learn a knob or pedal for it."));
+            gain.onLearn = [this] { panel.owner.learnSlotLevel (panel.owner.getSelectedInput(), panel.owner.getEditedProgram(), index); };
 
             transpose.setRange (-36, 36, 1);
             transpose.setScrollWheelEnabled (false);     // every bar: the wheel scrolls the list, and never moves a value by accident
@@ -3051,7 +3059,7 @@ public:
             /* A shared instrument's level, pan and effects are its own, the
                same in every sound: set in its window, per channel. */
             for (auto* c : std::initializer_list<Component*> { &gain, &pan, &gainCap, &panCap }) c->setEnabled (! shared);
-            gain.setTooltip (shared ? tr ("A shared instrument's level is set in its own window, for each channel") : tr ("Level of this instrument, after its effects. Drag, or double-click for 0 dB."));
+            gain.setTooltip (shared ? tr ("A shared instrument's level is set in its own window, for each channel") : tr ("Level of this instrument, after its effects. Drag, or double-click for 0 dB. Right-click: Learn a knob or pedal for it."));
             pan.setTooltip (shared ? tr ("A shared instrument's pan is set in its own window, for each channel") : tr ("Where this instrument sits left to right. Double-click for centre."));
             outCh.setItemEnabled (1, ! shared);         // a shared instrument is always played on a channel of its own
             /* A MIDI device's sound is StageRig's only once it comes back on interface inputs:
@@ -3395,7 +3403,8 @@ public:
         TextButton matchBtn { tr ("Match") };
         TextButton curveBtn { tr ("Draw...") };
         bool curveDrawn = false;                    // the bar's text: "drawn curve" in the middle, not "linear"
-        Slider gain, transpose, pan, velCurve, keyRange { Slider::TwoValueHorizontal, Slider::NoTextBox }, velRange { Slider::TwoValueHorizontal, Slider::NoTextBox };
+        LearnSlider gain;
+        Slider transpose, pan, velCurve, keyRange { Slider::TwoValueHorizontal, Slider::NoTextBox }, velRange { Slider::TwoValueHorizontal, Slider::NoTextBox };
         Label gainCap, transposeCap, keysCap, chCap, inChCap, panCap, velCap, curveCap, outputCap;
         ComboBox outCh, outputBox;
         bool showsOutput = false;      // only with more than one output to choose from
@@ -4895,11 +4904,11 @@ private:
 class ControlsPanel : public Component
 {
 public:
-    ControlsPanel (Engine& e, MainComponent& o) : engine (e), mappings (e, o)
+    ControlsPanel (Engine& e, MainComponent& o) : engine (e), owner (o), mappings (e, o)
     {
         styleHeader (header);
         addAndMakeVisible (header);
-        for (auto* b : { &programTab, &everywhereTab })
+        for (auto* b : { &programTab, &everywhereTab, &learnedTab })
         {
             addAndMakeVisible (b);
             b->setClickingTogglesState (true);
@@ -4909,9 +4918,12 @@ public:
         }
         programTab.setTooltip (tr ("A pedal, wheel or slider that moves one parameter, in this sound only"));
         everywhereTab.setTooltip (tr ("The set list, the track, the tempo, the loop and the outputs' volume from a pedal on any keyboard; and each keyboard's own jobs and knobs"));
+        learnedTab.setTooltip (tr ("Every knob, pedal, button and key that was given something to do: what it does and where, to change or forget"));
         programTab.setToggleState (true, dontSendNotification);
         mappings.hideHeader();
         addAndMakeVisible (mappings);
+        learned.reset (createLearnedList (engine, [this] (const String& said) { if (onEdited) onEdited(); owner.showStatus (said); }));
+        addChildComponent (*learned);
         addChildComponent (noHub);
         noHub.setColour (Label::textColourId, textDim);
         noHub.setJustificationType (Justification::centred);
@@ -4935,16 +4947,23 @@ public:
     {
         auto r = getLocalBounds().reduced (6);
         auto top = r.removeFromTop (22);
+        learnedTab.setBounds (top.removeFromRight (roomFor (learnedTab, 90, 20)).reduced (0, 1)); top.removeFromRight (4);
         everywhereTab.setBounds (top.removeFromRight (220).reduced (0, 1)); top.removeFromRight (4);
         programTab.setBounds (top.removeFromRight (110).reduced (0, 1)); top.removeFromRight (8);
         header.setBounds (top);
+        header.setVisible (top.getWidth() >= GlyphArrangement::getStringWidthInt (header.getFont(), header.getText()) + 8);      // whole, or not at all
         const auto body = getLocalBounds().withTrimmedTop (30);
         mappings.setBounds (body);
         if (pedals != nullptr) pedals->setBounds (body);
+        learned->setBounds (body);
         noHub.setBounds (body);
     }
 
     std::function<void()> onEdited;
+private:
+    Engine& engine;
+    MainComponent& owner;
+public:
     MappingsPanel mappings;
 
 private:
@@ -4952,15 +4971,15 @@ private:
     {
         const bool program = programTab.getToggleState();
         mappings.setVisible (program);
-        if (pedals != nullptr) pedals->setVisible (! program);
-        noHub.setVisible (! program && pedals == nullptr);
+        if (pedals != nullptr) pedals->setVisible (everywhereTab.getToggleState());
+        noHub.setVisible (everywhereTab.getToggleState() && pedals == nullptr);
+        learned->setVisible (learnedTab.getToggleState());
         resized();
     }
 
-    Engine& engine;
     Label header { {}, tr ("CONTROLS") };
-    TextButton programTab { tr ("This sound") }, everywhereTab { tr ("Everywhere, and each keyboard") };
-    std::unique_ptr<Component> pedals;
+    TextButton programTab { tr ("This sound") }, everywhereTab { tr ("Everywhere, and each keyboard") }, learnedTab { tr ("Learned") };
+    std::unique_ptr<Component> pedals, learned;
     Label noHub { {}, tr ("Starting up...") };
 };
 
@@ -5003,6 +5022,7 @@ std::shared_ptr<MainComponent::HandOver> MainComponent::handOver()
     // Nothing of this window is called from them any more. The panels here let go of the hub before it leaves.
     stagePanel->setHub (nullptr);
     controlsPanel->setHub (nullptr);
+    setLearnHub (nullptr);
     surfaceHub->onEdited = nullptr; surfaceHub->onSurfacesChanged = nullptr; surfaceHub->onSurfaceProblem = nullptr;
     h->controlMaps = std::move (controlMaps);
     h->surfaceHub = std::move (surfaceHub);
@@ -5301,6 +5321,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     if (surfaceHub == nullptr) surfaceHub = std::make_unique<SurfaceHub> (engine, *controlMaps, settings);
     stagePanel->setHub (surfaceHub.get());
     controlsPanel->setHub (surfaceHub.get());
+    setLearnHub (surfaceHub.get());
     surfaceHub->onEdited = [this] { markDirty(); };
     surfaceHub->onSurfacesChanged = [this]
     {
@@ -5761,6 +5782,7 @@ MainComponent::~MainComponent()
 {
     menuRatings = nullptr;
     // Their windows hold on to the hub: they go first. Then the keyboards are put back as they were, while the engine is still here.
+    setLearnHub (nullptr);
     for (auto& w : controllerWindows)
         if (w != nullptr) delete w.getComponent();
     if (stagePanel != nullptr) stagePanel->setHub (nullptr);
@@ -6912,78 +6934,63 @@ void MainComponent::slotLiveChanged (int inputIndex, int program, int)
 void MainComponent::setLearner (MappingsPanel* p)
 {
     learner = p;
-    // One learn at a time: a panel knob that was waiting stops, and this one keeps the engine listening
-    if (const auto was = std::exchange (panelLearn, {}); was.knob >= 0)
-    {
-        if (was.tell) was.tell ({});
-        engine.panelKnobsMoved (was.address, was.program);
-    }
 }
 
-void MainComponent::sayPanelLearn (const String& text)
+void MainComponent::learn (Engine::ControlJob job, std::function<void()> then, MappingDef fresh)
 {
-    showStatus (text);
-    if (panelLearn.tell) panelLearn.tell (text);
-}
-
-void MainComponent::learnPanelKnob (int address, int program, int slot, int knob, std::function<void (const String&)> tell)
-{
-    const bool same = isLearningPanelKnob (address, program, slot, knob);
-    cancelPanelLearn();
-    if (same) return;
-    const auto knobs = engine.getPanel (address, program, slot);
-    if (! isPositiveAndBelow (knob, (int) knobs.size())) return;
+    // One learn at a time
     for (auto* p : { mappingsPanel, dynamic_cast<MappingsPanel*> (learner.getComponent()) })
         if (p != nullptr) p->stopLearning();
-    panelLearn = { address, program, slot, knob, knobs[(size_t) knob].name, std::move (tell) };
-    engine.setLearnArmed (true);
-    engine.panelKnobsMoved (address, program);          // its place on the screen says it is waiting
-    sayPanelLearn (tr ("Move the knob, slider or pedal that should turn {name}...", { { "name", panelLearn.name } }));
-}
-
-void MainComponent::cancelPanelLearn()
-{
-    if (panelLearn.knob < 0) return;
     engine.setLearnArmed (false);
-    showStatus (tr ("Stopped waiting for a controller."));
-    const auto was = std::exchange (panelLearn, {});
-    if (was.tell) was.tell (tr ("Stopped waiting for a controller."));
-    engine.panelKnobsMoved (was.address, was.program);
+    showLearn (engine, std::move (job), [self = SafePointer<MainComponent> (this), then = std::move (then)] (const String& said)
+    {
+        if (self == nullptr) return;
+        self->markDirty();
+        self->showStatus (said);
+        if (then) then();
+    }, std::move (fresh));
 }
 
-/** A controller moved while a panel knob waits for one; false when none does. */
-bool MainComponent::panelLearned (int inputIndex, MappingDef::Source source, int number)
+void MainComponent::learnPanelKnob (int address, int program, int slot, int knob, std::function<void()> then)
 {
-    if (panelLearn.knob < 0) return false;
-    const auto w = panelLearn;
-    const auto knobs = engine.getPanel (w.address, w.program, w.slot);
-    if (! isPositiveAndBelow (w.knob, (int) knobs.size()) || knobs[(size_t) w.knob].name != w.name)
-    {
-        cancelPanelLearn();                              // taken away or moved about meanwhile
-        return true;
-    }
-    auto wait = [this] (const String& why) { engine.setLearnArmed (true); if (why.isNotEmpty()) sayPanelLearn (why + " " + tr ("Still waiting...")); return true; };
-    if (source != MappingDef::Source::CC) return wait (tr ("Pitch bend and pressure cannot turn a knob: move a knob, slider, pedal or the mod wheel."));
-    if (number == 0) return wait ({});                   // Bank Select, which comes with a program change
-    // An input's knobs hear that input alone; an output's and a send's (and a sound that is on no one input), any
-    const auto& inputs = engine.getSetup().inputs;
-    const int wanted = Engine::isInputRackAddress (w.address) ? Engine::inputFromRackAddress (w.address) : w.address;
-    if (isPositiveAndBelow (wanted, (int) inputs.size()) && inputIndex != wanted && isPositiveAndBelow (inputIndex, (int) inputs.size()))
-        return wait (tr ("That came from {name}, not {name2}.", { { "name", inputs[(size_t) inputIndex].name }, { "name2", inputs[(size_t) wanted].name } }));
-    if (const auto busy = engine.givePanelController (w.address, w.program, w.slot, w.knob, number); busy.isNotEmpty())
-        return wait (busy + " " + tr ("Move another."));
-    markDirty();
-    const bool rig = Engine::isOutputAddress (w.address) || Engine::isSendAddress (w.address);
-    panelLearn.knob = -1;                                // done, before it is said: what is drawn asks
-    sayPanelLearn (tr (rig ? "CC {cc} now turns {name} from any keyboard, and still reaches the sounds too." : "CC {cc} now turns {name}.", { { "cc", String (number) }, { "name", w.name } }));
-    panelLearn = {};
-    engine.panelKnobsMoved (w.address, w.program);
-    return true;
+    const auto knobs = engine.getPanel (address, program, slot);
+    if (! isPositiveAndBelow (knob, (int) knobs.size())) return;
+    Engine::ControlJob job;
+    job.kind = Engine::ControlJob::Kind::panelKnob;
+    job.a = address; job.b = program; job.c = slot; job.d = knob;
+    job.what = knobs[(size_t) knob].name;
+    learn (std::move (job), std::move (then));
+}
+
+void MainComponent::learnSlotLevel (int input, int program, int slot)
+{
+    const auto* def = engine.programAt (input, program);
+    if (def == nullptr || ! isPositiveAndBelow (slot, (int) def->slots.size())) return;
+    MappingDef fresh;
+    fresh.slot = slot; fresh.effect = -1;
+    fresh.paramId = "#level";
+    fresh.paramName = tr ("Level  (the fader: -60 dB to +12)");
+    Engine::ControlJob job;
+    job.kind = Engine::ControlJob::Kind::mapping;
+    job.a = input; job.b = program; job.c = -1;
+    for (int i = 0; i < (int) def->mappings.size(); ++i)
+        if (const auto& m = def->mappings[(size_t) i]; m.slot == slot && m.effect == -1 && m.paramId == "#level" && m.source == MappingDef::Source::CC) { job.c = i; break; }
+    job.what = tr ("{name}: Level", { { "name", def->slots[(size_t) slot].displayName() } });
+    learn (std::move (job), {}, std::move (fresh));
+}
+
+void MainComponent::learnOutputVolume (int output)
+{
+    if (! isPositiveAndBelow (output, (int) engine.getSetup().outputs.size())) return;
+    Engine::ControlJob job;
+    job.kind = Engine::ControlJob::Kind::outputVolume;
+    job.a = output;
+    job.what = tr ("{name} volume", { { "name", engine.getSetup().outputs[(size_t) output].name } });
+    learn (std::move (job));
 }
 
 void MainComponent::learnReceived (int inputIndex, MappingDef::Source source, int number)
 {
-    if (panelLearned (inputIndex, source, number)) return;
     // The panel whose Learn was pressed: this window's, or an input's effects window.
     auto* target = dynamic_cast<MappingsPanel*> (learner.getComponent());
     if (target == nullptr) target = mappingsPanel;
@@ -7009,12 +7016,6 @@ void MainComponent::learnReceived (int inputIndex, MappingDef::Source source, in
 
 void MainComponent::learnedKeyboardKnob (int, int knob)
 {
-    if (panelLearn.knob >= 0)
-    {
-        engine.setLearnArmed (true);
-        sayPanelLearn (tr ("That is physical knob {knob}, which turns the instrument's own page of knobs. Move another control. Still waiting...", { { "knob", String (knob + 1) } }));
-        return;
-    }
     mappingsPanel->onKeyboardKnob (knob);
 }
 
@@ -7694,6 +7695,8 @@ private:
             fader.valueFromTextFunction = [] (const String& t) { return t.trim().equalsIgnoreCase ("off") ? -60.0 : t.retainCharacters ("-.0123456789").getDoubleValue(); };
             fader.updateText();
             fader.onValueChange = [this] { mixer.setLevel (*this, (float) fader.getValue()); };
+            if (what == What::instrument)  fader.onLearn = [this] { mixer.owner.learnSlotLevel (a, b, c); };
+            else if (what == What::output) fader.onLearn = [this] { mixer.owner.learnOutputVolume (a); };
             if (what == What::instrument)
             {
                 addAndMakeVisible (on);
@@ -7786,14 +7789,14 @@ private:
                 }
             }
             fader.setTooltip (what == What::channel      ? tr ("This input's level in the house, whatever sound it is on. The monitor mixes do not follow it.")
-                              : what == What::instrument ? tr ("This instrument's level in the sound")
+                              : what == What::instrument ? tr ("This instrument's level in the sound. Right-click: Learn a knob or pedal for it.")
                               : what == What::trim       ? tr ("The input's level before its effects")
                               : what == What::group      ? tr ("The level of every channel in this group, on top of their own")
                               : what == What::click      ? tr ("The click's and the count-in's level")
                               : what == What::send       ? tr ("How loud this send effect comes back")
                               : what == What::monitor    ? tr ("How loud this is in the mix on show. The house hears no change.")
                               : what == What::toSend     ? tr ("How much of this channel goes to the send effect, whatever sound it is on")
-                                                         : tr ("This output's volume"));
+                                                         : tr ("This output's volume. Right-click: Learn a knob or pedal for it."));
         }
         void mouseDown (const MouseEvent& e) override
         {
@@ -7899,7 +7902,8 @@ private:
         What what;
         int a, b, c;
         Label name;
-        Slider fader, pan;
+        LearnSlider fader;
+        Slider pan;
         ToggleButton on { tr ("On") };
         TextButton mute { tr ("Mute") }, solo { tr ("Solo") }, groupsBtn { tr ("Groups") }, fxBtn { tr ("Effects...") }, sendsBtn { tr ("Sends...") }, more;
         std::vector<std::unique_ptr<ChannelSendBar>> sendBars;
@@ -9960,15 +9964,14 @@ public:
         trySlider.setRange (0.0, 1.0);
         ccBox.addItem (tr ("None"), 1);
         for (int i = 1; i <= 127; ++i) ccBox.addItem (tr ("CC {i}", { { "i", String (i) } }), 1 + i);
-        learnBtn.setTooltip (tr ("Press, then move the keyboard's knob, slider or pedal that should turn it"));
-        learnBtn.setColour (TextButton::buttonOnColourId, Colours::orangered);
+        learnBtn.setTooltip (tr ("Choose the keyboard's knob, slider or pedal that should turn it, by moving it"));
         learnBtn.onClick = [this]
         {
             if (now() == nullptr) return;
-            owner.learnPanelKnob (address, program, slot, current, [self = SafePointer<PanelEditor> (this)] (const String& text)
+            owner.learnPanelKnob (address, program, slot, current, [self = SafePointer<PanelEditor> (this)]
             {
                 if (self == nullptr) return;
-                if (text.isNotEmpty()) self->hint.setText (text, dontSendNotification);
+                self->knobs = self->engine.getPanel (self->address, self->program, self->slot);
                 self->showCurrent();
             });
         };
@@ -10007,11 +10010,6 @@ public:
         current = knobs.empty() ? -1 : jlimit (0, (int) knobs.size() - 1, first);
         fillKnobBox();
         showCurrent();
-    }
-
-    ~PanelEditor() override
-    {
-        if (ownerAlive != nullptr && current >= 0 && ownerAlive->isLearningPanelKnob (address, program, slot, current)) ownerAlive->cancelPanelLearn();
     }
 
     void resized() override
@@ -10205,7 +10203,6 @@ private:
     {
         auto* k = now();
         for (auto* c : std::initializer_list<Component*> { &nameEd, &ccBox, &learnBtn, &trySlider, &addBtn, &removeBtn }) c->setEnabled (k != nullptr);
-        learnBtn.setToggleState (k != nullptr && owner.isLearningPanelKnob (address, program, slot, current), dontSendNotification);
         if (Engine::isOutputAddress (address) || Engine::isSendAddress (address))
             ccBox.setTooltip (tr ("A controller that turns it too, from any keyboard: an output's and a send's knobs belong to the rig, as an output's volume does"));
         targetRows.clear();
@@ -10370,7 +10367,7 @@ private:
     std::vector<PanelKnob> knobs;
     int current = -1;
     ComboBox knobBox, ccBox;
-    TextButton learnBtn { tr ("Learn") };
+    TextButton learnBtn { tr ("Learn...") };
     TextButton newKnobBtn { tr ("New knob") }, newSwitchBtn { tr ("New switch") }, removeBtn { tr ("Remove") }, addBtn { tr ("+ Add a setting it turns...") }, windowsBtn { tr ("Open their windows") };
     Label nameLabel, ccLabel, turnsLabel, hint, tryLabel;
     TextEditor nameEd;

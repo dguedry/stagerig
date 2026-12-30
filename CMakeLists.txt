@@ -170,6 +170,7 @@ target_sources(StageRig PRIVATE
     Source/ControlMaps.cpp
     Source/Surfaces.cpp
     Source/ControllerWindows.cpp
+    Source/LearnWindow.cpp
     Source/UpdateCheck.cpp
     Source/PluginRatings.cpp
     Source/MainComponent.cpp)

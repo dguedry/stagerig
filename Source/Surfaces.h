@@ -214,6 +214,16 @@ public:
     void learn (int input, int what, std::function<void (const juce::String&)> done);
     void cancelLearn();
     bool isLearning() const                         { return learning.input >= 0; }
+    /** One control, one job: gives the input's knob or button (`what`, as learn takes it) this control --
+        a controller, or for a button one of the keyboard's own, by its id -- and whatever else it did on
+        this keyboard, it stops doing. False when a knob is given something that is not a controller. */
+    bool give (int input, int what, const juce::String& id, int cc);
+    /** While set, a keyboard StageRig talks to works nothing: a knob turned (0..7, else -1) or
+        a button pressed (its id) on an input's keyboard is told here instead (the Learn window). */
+    std::function<void (int input, int knob, const juce::String& button)> caught;
+    /** Puts one of an instrument's settings on a physical knob, on the page the knobs are on, in every sound
+        with the instrument: in its own layout, made from the automatic one when it has none. Empty when done. */
+    juce::String putOnKnob (int input, int program, int slot, int knob, const ControlKnob&);
     /** "Controller 21", "Komplete Kontrol button 12", "Launchkey button 104". */
     static juce::String describeControl (const juce::String& id);
 

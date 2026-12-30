@@ -718,23 +718,51 @@ void SurfaceHub::surfaceLearned (int input, int cc, int)
 void SurfaceHub::taught (const String& id, int cc)
 {
     const int input = learning.input, what = learning.what;
+    if (input < 0 || input >= (int) engine.getSetup().inputs.size()) { cancelLearn(); return; }
+    if (! give (input, what, id, cc)) { engine.armSurfaceLearn (input); return; }     // keep waiting
+    auto done = std::move (learning.done);
+    cancelLearn();
+    if (done) done (describeControl (id));
+}
+
+bool SurfaceHub::give (int input, int what, const String& id, int cc)
+{
     const auto& inputs = engine.getSetup().inputs;
-    if (input < 0 || input >= (int) inputs.size()) { cancelLearn(); return; }
+    if (input < 0 || input >= (int) inputs.size()) return false;
     auto c = inputs[(size_t) input].controls;
     const bool knob = what >= 0 && what < SurfaceControls::numKnobs;
-    if (knob && cc <= 0) { engine.armSurfaceLearn (input); return; }     // a knob is a controller: a keyboard's button cannot be one, so keep waiting
-
-    // One control, one job: whatever else it did, it stops doing.
+    if (knob && cc <= 0) return false;                  // a knob is a controller: a keyboard's button cannot be one
     for (auto& k : c.knobCC) if (cc > 0 && k == cc) k = 0;
     for (auto& b : c.buttons) if (b == id) b.clear();
     if (knob) c.knobCC[(size_t) what] = cc;
     else if (what >= 100 && what < 100 + SurfaceControls::numActions) c.buttons[(size_t) (what - 100)] = id;
 
     engine.setInputControls (input, c);
-    auto done = std::move (learning.done);
-    cancelLearn();
     if (onEdited) onEdited();
-    if (done) done (describeControl (id));
+    return true;
+}
+
+String SurfaceHub::putOnKnob (int input, int program, int slot, int knob, const ControlKnob& setting)
+{
+    const auto& inputs = engine.getSetup().inputs;
+    if (input < 0 || input >= (int) inputs.size() || program < 0 || program >= InputDef::numPrograms || knob < 0 || knob >= ControlPage::numKnobs) return tr ("That knob is not there any more.");
+    const auto& prog = inputs[(size_t) input].programs[(size_t) program];
+    if (slot < 0 || slot >= (int) prog.slots.size() || ! prog.slots[(size_t) slot].isPlugin()) return tr ("That instrument is not loaded yet: try again in a moment.");
+    const auto& sd = prog.slots[(size_t) slot];
+    ControlMap m;
+    if (const auto* own = library.find (sd.plugin, sd.controlMap)) m = *own;
+    else { m = automaticMapFor (input, program, slot); m.name = newLayoutNameFor (input, program, slot); }
+    if (m.pages.empty()) m.pages = automaticMapFor (input, program, slot).pages;
+    if (m.pages.empty()) m.pages.push_back ({ "Sound", {} });
+    const bool inPlay = program == inputs[(size_t) input].currentProgram && slot == getFocusSlot (input);
+    auto& knobs = m.pages[(size_t) (inPlay ? jlimit (0, (int) m.pages.size() - 1, getFocusPage (input)) : 0)].knobs;
+    if ((int) knobs.size() <= knob) knobs.resize ((size_t) knob + 1);
+    knobs[(size_t) knob] = setting;
+    if (const auto r = library.save (m); r.failed()) return r.getErrorMessage();
+    engine.setSlotControlMap (input, program, slot, m.name);
+    libraryChanged();
+    if (onEdited) onEdited();
+    return {};
 }
 
 void SurfaceHub::surfaceKnob (int input, int knob, int value, bool relative, float exact)
@@ -748,6 +776,12 @@ void SurfaceHub::handleTouch (ControlSurface& surface, const ControlSurface::Tou
 {
     const int input = inputFor (surface);
     if (input < 0) return;
+    if (caught)
+    {
+        if (t.type == ControlSurface::Touch::knob) caught (input, t.index, {});
+        else if (t.type == ControlSurface::Touch::button && t.down) caught (input, -1, t.id);
+        return;
+    }
     switch (t.type)
     {
         case ControlSurface::Touch::knob:

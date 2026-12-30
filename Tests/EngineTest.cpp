@@ -751,6 +751,64 @@ static void checkOrganControls()
             auto plain = engine.getPanel (0, 0, -1); plain[0].latch = false; engine.setPanel (0, 0, -1, plain);
             CHECK (engine.givePanelController (0, 0, -1, 0, 64).isEmpty() && engine.getPanel (0, 0, -1)[0].latch);
         }
+        /* The Learn window's side of it: a control caught is told once and does nothing else; what every control does is
+           listed; and what a new job means for the others is said as the engine will play it. */
+        {
+            using Job = Engine::ControlJob;
+            struct Hear : public Engine::Listener
+            {
+                std::vector<std::tuple<int, Job::By, int, bool>> heard;
+                void controlHeard (int i, Job::By by, int n, bool on) override { heard.push_back ({ i, by, n, on }); }
+            } hear;
+            engine.addListener (&hear);
+            auto send = [&] (const MidiMessage& m) { engine.injectMidi (0, m); render (engine, 2); };
+            CHECK (engine.givePanelController (0, 0, -1, 1, 27).isEmpty() && engine.givePanelController (0, 0, -1, 0, 0).isEmpty());
+            engine.setPanelKnob (0, 0, -1, 1, 0.0f);
+            engine.setPedalCC (Engine::Pedal::tapTempo, 85);
+            engine.catchControls (Engine::Catching::controls);
+            for (int v = 10; v < 120; v += 10) send (MidiMessage::controllerEvent (1, 27, v));      // a knob being turned: said once, and it turns nothing
+            for (int n : { 0, 32, 6, 38, 100, 101, 123 }) send (MidiMessage::controllerEvent (1, n, 100));
+            send (MidiMessage::controllerEvent (1, 85, 127));                                        // the tap pedal: heard, not tapped
+            send (MidiMessage::controllerEvent (1, 64, 0));                                          // a pedal let go is no move
+            send (MidiMessage::noteOn (1, 40, (uint8) 90)); send (MidiMessage::noteOff (1, 40));
+            send (MidiMessage::pitchWheel (1, 16000));
+            pump (120);
+            using T4 = std::tuple<int, Job::By, int, bool>;
+            CHECK ((hear.heard == std::vector<T4> { { 0, Job::By::controller, 27, true }, { 0, Job::By::controller, 85, true }, { 0, Job::By::none, 0, true } }));
+            CHECK (engine.getPanel (0, 0, -1)[1].value < 0.05f);
+            hear.heard.clear();
+            engine.catchControls (Engine::Catching::pedals);
+            send (MidiMessage::controllerEvent (1, 20, 30)); send (MidiMessage::controllerEvent (1, 20, 100));
+            engine.catchControls (Engine::Catching::presses);
+            send (MidiMessage::noteOn (1, 40, (uint8) 90)); send (MidiMessage::noteOff (1, 40)); send (MidiMessage::programChange (1, 5));
+            pump (120);
+            CHECK ((hear.heard == std::vector<T4> { { 0, Job::By::controller, 20, true }, { 0, Job::By::key, 40, true }, { 0, Job::By::program, 5, true } }));
+            CHECK (engine.getSetup().inputs[0].currentProgram == 0);
+            engine.catchControls (Engine::Catching::none);
+            hear.heard.clear();
+            send (MidiMessage::controllerEvent (1, 27, 127)); pump (60);
+            CHECK (hear.heard.empty());
+            engine.removeListener (&hear);
+
+            auto find = [&] (Job::Kind kind, int d = 0) { for (const auto& j : engine.controlJobs()) if (j.kind == kind && j.d == d) return j; return Job(); };
+            const auto turned = find (Job::Kind::panelKnob, 1), tap = find (Job::Kind::pedal);
+            CHECK (turned.number == 27 && turned.input == 0 && turned.c == -1 && tap.number == 85 && tap.a == (int) Engine::Pedal::tapTempo);
+            Job leslie = turned; leslie.d = 0; leslie.by = Job::By::none;
+            Job volume; volume.kind = Job::Kind::outputVolume;
+            Job elsewhere = turned; elsewhere.b = 3;
+            using Meets = Engine::Meets;
+            const auto by = Job::By::controller;
+            CHECK (engine.howTheyMeet (leslie, 0, by, 27, turned) == Meets::together && engine.howTheyMeet (leslie, 0, by, 28, turned) == Meets::no);
+            CHECK (engine.howTheyMeet (turned, 0, by, 27, turned) == Meets::no && engine.howTheyMeet (elsewhere, 0, by, 27, turned) == Meets::no);
+            CHECK (engine.howTheyMeet (leslie, 0, by, 85, tap) == Meets::takes && engine.howTheyMeet (tap, 0, by, 27, turned) == Meets::otherWaits);
+            CHECK (engine.howTheyMeet (volume, 0, by, 85, tap) == Meets::takes && engine.howTheyMeet (volume, 0, by, 27, turned) == Meets::otherWaits);
+            // Both at once, as the window's "Do both" asks: refused unless told, and then each follows
+            CHECK (engine.givePanelController (0, 0, -1, 0, 27).isNotEmpty());
+            CHECK (engine.givePanelController (0, 0, -1, 0, 27, true).isEmpty() && engine.getPanel (0, 0, -1)[0].cc == 27 && engine.getPanel (0, 0, -1)[1].cc == 27);
+            engine.forgetControlJob (find (Job::Kind::panelKnob, 0));
+            engine.forgetControlJob (tap);
+            CHECK (engine.getPanel (0, 0, -1)[0].cc == 0 && engine.getPanel (0, 0, -1)[1].cc == 27 && engine.getPedalCC (Engine::Pedal::tapTempo) == 0);
+        }
         engine.setPanel (0, 0, -1, { k });
     }
 
@@ -823,7 +881,7 @@ static void checkLoudness()
     String error;
     CHECK (engine.addSlot (0, 0, SamplerPluginFormat::describe (loud), error));
     auto matched = [&] { return engine.getSetup().inputs[0].programs[0].slots[0].matchDb; };
-    for (int i = 0; i < 200 && matched() == 0.0f; ++i) pump (50);
+    for (int i = 0; i < 1200 && matched() == 0.0f; ++i) pump (50);        // measured in the background: a busy build machine takes its time
     CHECK (std::abs (matched() - lDb) < 0.05f);
     CHECK (std::abs (SlotDef::fromVar (engine.getSetup().inputs[0].programs[0].slots[0].toVar()).matchDb - lDb) < 0.05f);
     CHECK (scratch.getChildFile ("Instrument levels.json").existsAsFile());
@@ -12730,6 +12788,28 @@ int main()
             engine.setSlotControlMap (0, 100, 0, {});
             hub.tick();
             CHECK (fake->views.back().pageName == "Mine");
+
+            // The Learn window hears a keyboard's own knobs and buttons, and they do nothing else meanwhile.
+            int heardKnob = -1; String heardButton;
+            const int before = engine.getSetup().inputs[0].currentProgram;
+            hub.caught = [&] (int, int k, const String& b) { if (k >= 0) heardKnob = k; else heardButton = b; };
+            { ControlSurface::Touch t; t.type = ControlSurface::Touch::knob; t.index = 2; t.amount = 0.3f; fake->queued.push_back (t); }
+            fake->queued.push_back (button ("fk:7", true));
+            fake->queued.push_back (button ("fk:7", false));
+            hub.tick(); settle();
+            CHECK (heardKnob == 2 && heardButton == "fk:7");
+            CHECK (engine.getSetup().inputs[0].currentProgram == before);
+            hub.caught = nullptr;
+
+            // It puts a setting on that knob in the setup in use, and leaves the other knobs alone.
+            const ControlKnob body { plug->getParameters()[(size_t) p1].id, plug->getParameters()[(size_t) p1].name, "Body" };
+            CHECK (hub.putOnKnob (0, 100, 0, 2, body).isEmpty());
+            hub.tick();
+            v = fake->views.back();
+            CHECK (v.pageName == "Mine" && v.knobNames[0] == "Brightness" && v.knobNames[2] == "Body");
+            CHECK (hub.layoutFor (0, 100, 0).pages[0].knobs[2].paramIndex == p1);
+            CHECK (library.find (synth, "Bright lead") != nullptr && library.find (synth, "Bright lead")->pages[0].knobs[2].label == "Body");
+            CHECK (hub.putOnKnob (0, 100, 0, 99, body).isNotEmpty() && hub.putOnKnob (0, 100, 50, 2, body).isNotEmpty());
         }
 
         // The Launchkey's messages, from Novation's guide.

@@ -4,6 +4,7 @@
 #include "OpenOutside.h"
 #include "TimeText.h"
 #include "Theme.h"
+#include "LearnWindow.h"
 #include "Confirm.h"
 #include "Charts.h"
 #include "Notation.h"
@@ -1654,7 +1655,6 @@ public:
 
     ~TracksComponent() override
     {
-        engine.cancelPartLearn();
         if (detectStop != nullptr) detectStop->store (true);
         if (detectThread.joinable()) detectThread.join();
     }
@@ -2282,7 +2282,7 @@ private:
             actions.setTooltip (tr ("What happens on going to this part: each keyboard's sound and instruments, a backing-track part muted, an effect bypassed, a cue to the lights"));
             actions.onClick = [this] { owner.editActions (index); };
             addAndMakeVisible (learn);
-            learn.onClick = [this] { owner.learnTrigger (index, learn); };
+            learn.onClick = [this] { owner.learnTrigger (index); };
             refreshTrigger();
             addAndMakeVisible (go);
             go.setTooltip (byHand ? tr ("Go to this part now") : tr ("Go here when the current part ends (while the track plays), or start Play here"));
@@ -2291,20 +2291,18 @@ private:
             remove.setTooltip (byHand ? tr ("Remove this part") : tr ("Remove this part (the music is untouched)"));
             remove.onClick = [this] { owner.removeMarker (index); };
         }
-        /** The Learn button: what goes to this part, or that it is waiting for a press. */
+        /** The Learn button: what goes to this part. */
         void refreshTrigger()
         {
             const auto m = owner.markers();
             if (index >= (int) m.size()) return;
             const auto& t = m[(size_t) index].trigger;
-            const bool waiting = owner.engine.isPartLearnArmed (owner.songIndex, index);
-            learn.setButtonText (waiting ? tr ("Press it") : t.kind == MarkerDef::Trigger::Kind::none ? tr ("Learn") : t.text());
-            learn.setColour (TextButton::buttonColourId, waiting ? amberDim : t.kind == MarkerDef::Trigger::Kind::none ? getLookAndFeel().findColour (TextButton::buttonColourId) : accentDim);
-            learn.setTooltip (waiting ? String (tr ("Now press the key, pad, button or pedal that should go to this part. Click again to leave it as it was."))
-                              : t.kind == MarkerDef::Trigger::Kind::none
-                                  ? String (tr ("Go straight to this part from a keyboard: click, then press a key you do not play in this song, or a pad, button or pedal. "
-                                            "It does only that while this song is up (a key makes no sound), and is itself again in every other song."))
-                                  : tr ("{trigger} goes to this part while this song is up. Click to change or forget it.", { { "trigger", owner.engine.describeTrigger (t) } }));
+            const bool none = t.kind == MarkerDef::Trigger::Kind::none;
+            learn.setButtonText (none ? tr ("Learn...") : t.text());
+            learn.setColour (TextButton::buttonColourId, none ? getLookAndFeel().findColour (TextButton::buttonColourId) : accentDim);
+            learn.setTooltip (none ? String (tr ("Go straight to this part from a keyboard: a key you do not play in this song, or a pad, button or pedal. "
+                                                 "It does only that while this song is up (a key makes no sound), and is itself again in every other song."))
+                                   : tr ("{trigger} goes to this part while this song is up. Click to change or forget it.", { { "trigger", owner.engine.describeTrigger (t) } }));
         }
         static String formatTime (double s)       { return clockText (s, 1); }
         static double parseTime (const String& t) { return parseClock (t); }
@@ -2375,23 +2373,15 @@ private:
         return songIndex >= 0 && songIndex < (int) songs.size() ? songs[(size_t) songIndex].markers : std::vector<MarkerDef>();
     }
 
-    void learnTrigger (int index, Component& button)
+    void learnTrigger (int index)
     {
-        if (engine.isPartLearnArmed (songIndex, index)) { engine.cancelPartLearn(); refreshTriggers(); return; }
         const auto m = markers();
         if (index >= (int) m.size()) return;
-        if (m[(size_t) index].trigger.kind == MarkerDef::Trigger::Kind::none) { engine.armPartLearn (songIndex, index); refreshTriggers(); return; }
-        PopupMenu menu;
-        menu.addSectionHeader (engine.describeTrigger (m[(size_t) index].trigger));
-        menu.addItem (1, tr ("Learn another..."));
-        menu.addItem (2, tr ("Forget it"));
-        menu.showMenuAsync (PopupMenu::Options().withTargetComponent (button), [self = SafePointer<TracksComponent> (this), index] (int r)
-        {
-            if (self == nullptr || r == 0) return;
-            if (r == 1) self->engine.armPartLearn (self->songIndex, index);
-            else self->engine.setPartTrigger (self->songIndex, index, {});
-            self->refreshTriggers();
-        });
+        Engine::ControlJob job;
+        job.kind = Engine::ControlJob::Kind::songPart;
+        job.a = songIndex; job.b = index;
+        job.what = tr ("Go to {part}", { { "part", m[(size_t) index].name } });
+        showLearn (engine, std::move (job), [self = SafePointer<TracksComponent> (this)] (const String&) { if (self != nullptr) self->refreshTriggers(); });
     }
     void refreshTriggers() { for (auto& row : partRows) row->refreshTrigger(); }
 

@@ -104,6 +104,10 @@ public:
         virtual void surfaceKnob (int inputIndex, int knob, int value, bool relative, float exact) { juce::ignoreUnused (inputIndex, knob, value, relative, exact); }
         /** A button taught as a controller in the input's SurfaceControls was pressed. */
         virtual void surfaceButton (int inputIndex, int action) { juce::ignoreUnused (inputIndex, action); }
+        /** catchControls() heard a control: a controller (or, when presses are caught, a key or a program
+            button) of an input, by its number. `onChannel`: on the channel the input plays on, so its
+            sounds would hear it. Kind none is the pitch wheel, which can be given nothing here. */
+        virtual void controlHeard (int inputIndex, MarkerDef::Trigger::Kind kind, int number, bool onChannel) { juce::ignoreUnused (inputIndex, kind, number, onChannel); }
         /** A controller moved on the input while armSurfaceLearn() waited for one. */
         virtual void surfaceLearned (int inputIndex, int cc, int value) { juce::ignoreUnused (inputIndex, cc, value); }
     };
@@ -488,6 +492,45 @@ public:
         buttons, the rig's pedals -- each with what it does there, for the
         Controls window. */
     struct ControlUse { int cc = 0; juce::StringArray jobs; };
+    /** One job a control has been given: what the Learn window teaches, says
+        is taken already, and forgets, and the Learned list shows. */
+    struct ControlJob
+    {
+        enum class Kind { mapping, panelKnob, pedal, outputVolume, songPart, physicalKnob, button };
+        using By = MarkerDef::Trigger::Kind;
+        Kind kind = Kind::panelKnob;
+        int input = -1;                       // the input whose control it is; -1: a control of any of them
+        By by = By::none;                     // what works it: none (nothing yet), a key, a controller, a program button
+        int number = 0;
+        juce::String button;                  // a keyboard's own button that is not MIDI (SurfaceControls::buttons)
+        /* mapping: address, program, place in the list. panelKnob: address, program, chain, place in the chain.
+           pedal: Pedal. outputVolume: the output. songPart: song, part. physicalKnob: knob. button: SurfaceControls::Action. */
+        int a = 0, b = 0, c = 0, d = 0;
+        juce::String what, where;             // "Drive"; "sound 003 Rock Organ on Upper"
+
+        bool isSame (const ControlJob& o) const
+        {
+            return kind == o.kind && a == o.a && b == o.b && c == o.c && d == o.d
+                && (input == o.input || (kind != Kind::physicalKnob && kind != Kind::button));
+        }
+        bool isTaught() const { return by != By::none || button.isNotEmpty(); }
+    };
+    /** Every job taught, on every input: the sounds', the inputs' own effects', the outputs' and sends', the rig's and the songs'. */
+    std::vector<ControlJob> controlJobs() const;
+    /** The job goes back to having no control. */
+    void forgetControlJob (const ControlJob&);
+    /** What a new control `by` / `number` on `input` for `job` means for a job that control has:
+        nothing; they can work together; the other loses it; the other waits while this one has it
+        (one is heard ahead of the other); or this one waits for the other (a song's part, while its song is up). */
+    enum class Meets { no, together, takes, otherWaits, thisWaits };
+    Meets howTheyMeet (const ControlJob& job, int input, ControlJob::By by, int number, const ControlJob& other) const;
+
+    /** While something other than `none` is caught, controls are told to
+        controlHeard and do nothing else: `controls`, any controller moved;
+        `pedals`, a controller past half way; `presses`, that, a key or a
+        program button. A sustain pedal let go is always let through. */
+    enum class Catching { none, controls, pedals, presses };
+    void catchControls (Catching);
     std::vector<ControlUse> controlUses (int inputIndex) const;
     /** Which of them are plugged in and heard now. */
     juce::StringArray getInputExtraDevicesHeard (int inputIndex) const;
@@ -963,8 +1006,9 @@ public:
     void setPanel (int inputIndex, int program, int slot, const std::vector<PanelKnob>& knobs);
     void setPanelKnob (int inputIndex, int program, int slot, int knob, float value);
     /** Gives a panel knob the controller that turns it too (0: none). Empty when done;
-        otherwise what `cc` is busy with, and nothing is changed. */
-    juce::String givePanelController (int inputIndex, int program, int slot, int knob, int cc);
+        otherwise what `cc` is busy with, and nothing is changed -- unless `together`: the
+        player was told, and wants it to do both. */
+    juce::String givePanelController (int inputIndex, int program, int slot, int knob, int cc, bool together = false);
     /** Whether a controller already turns another output's or send's panel knob, or an output's volume. */
     bool rigControllerInUse (int cc, int exceptAddress) const;
     /** Whether a program's, an input's or a send's panel knobs are on the tablet
@@ -1221,7 +1265,7 @@ private:
         enum Type { programChange, learn, touched, pluginDied, pluginLoaded, tapTempo, pedalLearn,
                     songStep, editorClosed, outputVolume, outputLearn, rigPanelCC, panelMoved, panelPressed,
                     transport, trackFinished, sectionPedal, sectionEntered, mappedSwitch,
-                    linkTempo, linkStartStop, clockTempo, clockStartStop, surfaceKnob, surfaceButton, surfaceLearn, tunerPedal, partTrigger, partLearn, controlTeach };
+                    linkTempo, linkStartStop, clockTempo, clockStartStop, surfaceKnob, surfaceButton, surfaceLearn, tunerPedal, partTrigger, partLearn, controlTeach, controlHeard };
         Type type; int input = 0, a = 0, b = 0, c = 0, d = 0;
     };
 
@@ -1458,6 +1502,8 @@ private:
     int blockSize = 512;
 
     std::atomic<bool> learnArmed { false };
+    std::atomic<int> catching { 0 };                // Catching
+    bool catchControl (InputRuntime&, int input, const juce::MidiMessage&, Catching);
     std::atomic<int> surfaceLearnInput { -1 };
     std::atomic<bool> panicRequested { false };
     std::atomic<int> liveTranspose { 0 };
