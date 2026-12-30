@@ -411,37 +411,63 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
                  padding:11px; font-size:14px; font-weight:800; letter-spacing:.04em; }
   .tabs button.on { background:var(--raise); color:var(--text); box-shadow:inset 0 -3px 0 var(--amber); }
   #controls { padding:8px 12px 24px; }
-  /* The mixer: a row a level, wide enough for a thumb, the meter under the fader. */
-  #mixer { padding:8px 12px 24px; }
-  #mixer .grp { background:var(--panel); border-radius:12px; padding:10px 12px 6px; margin-bottom:10px; }
-  #mixer .grp h3 { display:flex; align-items:center; gap:10px; font-size:13px; color:var(--dim); letter-spacing:.06em; margin:0 0 6px; text-transform:uppercase; }
-  #mixer .grp h3 span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #mixer .grp h3 button.lit { background:var(--amber); color:var(--on-amber); }
-  #mixer .grp h3 button { background:var(--row); color:var(--text); border:0; border-radius:8px; padding:8px 14px; font-size:13px; font-weight:800; }
-  #mixer .st { display:grid; grid-template-columns:minmax(90px,28%) 1fr 64px 58px; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--border); }
-  #mixer .st .nm { font-size:15px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #mixer .st .fd { position:relative; }
-  #mixer .st input[type=range] { width:100%; height:34px; margin:0; accent-color:var(--amber); }
-  #mixer .st .mt { height:7px; background:var(--row); border-radius:3px; overflow:hidden; position:relative; }
-  #mixer .st .mt b { position:absolute; top:0; width:3px; height:100%; margin-left:-3px; background:var(--text); display:none; }
-  #mixer .st .mt.clipped { box-shadow:0 0 0 2px #e5484d; }
-  #mixer .st .mt i { display:block; height:100%; width:0; background:var(--accent); }
-  #mixer .st .mt i.hot { background:var(--amber); }
-  #mixer .st .mt i.clip { background:#e5484d; }
-  #mixer .st .db { font-size:13px; color:var(--dim); text-align:right; font-variant-numeric:tabular-nums; }
-  #mixer .st .on { background:var(--row); color:var(--dim); border:0; border-radius:8px; padding:9px 0; font-size:13px; font-weight:800; }
-  #mixer .st .on.lit { background:var(--accent); color:var(--on-accent); }
-  #mixer .st .on.muted { background:#e5484d; color:#fff; }
-  #mixer .st .on.solo { background:var(--amber); color:var(--on-amber); }
-  #mixer .st.chan { grid-template-columns:minmax(90px,28%) 1fr 64px 120px; }
-  #mixer .st .pair { display:grid; grid-template-columns:1fr 1fr; gap:4px; }
-  #mixfb { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+  /* The mixer: a desk. Strips side by side, each upright as on a console, the
+     page moved sideways by everything but the faders and knobs themselves. */
+  #mixer { padding:8px 12px 10px; }
+  #desk { display:flex; gap:12px; overflow-x:auto; padding-bottom:6px; box-sizing:border-box; -webkit-overflow-scrolling:touch; }
+  #desk .grp { flex:none; display:flex; flex-direction:column; min-height:0; }
+  #desk h3 { margin:0 0 5px; padding:6px 9px; border-radius:8px; background:var(--panel); font-size:13px; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:0; min-width:100%; box-sizing:border-box; flex:none; }
+  #desk .row { display:flex; gap:5px; flex:1; min-height:0; }
+  #desk .st { width:108px; box-sizing:border-box; flex:none; display:flex; flex-direction:column; gap:6px; padding:6px 7px; border-radius:10px; background:var(--panel); border-top:3px solid transparent; }
+  #desk .st.lead { background:var(--row); }
+  #desk .nm { font-size:14px; font-weight:700; line-height:1.2; height:2.4em; text-align:center; overflow:hidden; overflow-wrap:anywhere; }
+  #desk button { background:var(--raise); color:var(--text); border:0; border-radius:8px; padding:8px 2px; font-size:12px; font-weight:700; width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #desk .cap { font-size:10px; font-weight:800; letter-spacing:.06em; color:var(--dim); margin:2px 0 -3px; }
+  #desk .fx { text-align:left; padding:8px 5px; color:var(--dim); }
+  #desk .fx::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px; border:1px solid var(--dim); }
+  #desk .fx.lit { color:var(--text); }
+  #desk .fx.lit::before { background:var(--accent); }
+  #desk .kn { display:flex; align-items:center; gap:5px; }
+  #desk .kn svg { width:38px; height:38px; flex:none; touch-action:none; cursor:ns-resize; }
+  #desk .kn div { min-width:0; font-size:11px; line-height:1.3; color:var(--dim); overflow:hidden; }
+  #desk .kn div b { display:block; font-size:12px; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #desk .st > * { flex:none; }
+  #desk .tops { display:none; flex-direction:column; gap:6px; flex:1 1 0; min-height:0; overflow-y:auto; overflow-x:hidden; }
+  #desk .tops > * { flex:none; }
+  #desk.knobs .tops { display:flex; }
+  #desk.knobs .fd, #desk.knobs .db { display:none; }
+  #desk.whole .tops { display:flex; }
+  #desk.whole .fd { display:flex; flex:0 0 38%; } #desk.whole .db { display:block; }
+  #desk .slot { height:32px; }
+  #desk .fd { display:flex; justify-content:center; gap:7px; flex:1 1 0; min-height:120px; }
+  #desk .tr { position:relative; width:46px; touch-action:none; cursor:ns-resize; }
+  #desk .tr::before { content:""; position:absolute; left:50%; top:16px; bottom:16px; width:6px; margin-left:-3px; border-radius:3px; background:var(--bg); }
+  #desk .tr u { position:absolute; left:6px; right:6px; height:1px; background:var(--dim); opacity:.6; }
+  #desk .tr s { position:absolute; left:0; right:0; height:32px; margin-bottom:-16px; border-radius:7px; background:var(--raise); border:1px solid var(--dim); box-shadow:0 2px 6px rgba(0,0,0,.5); }
+  #desk .tr s::after { content:""; position:absolute; left:5px; right:5px; top:50%; height:3px; margin-top:-1.5px; border-radius:2px; background:var(--amber); }
+  #desk .mt { position:relative; width:12px; margin:16px 0; background:var(--bg); border-radius:3px; overflow:hidden; }
+  #desk .mt i { position:absolute; left:0; right:0; bottom:0; height:0; background:var(--accent); }
+  #desk .mt i.hot { background:var(--amber); }
+  #desk .mt i.clip { background:#e5484d; }
+  #desk .mt b { position:absolute; left:0; right:0; height:3px; background:var(--text); display:none; }
+  #desk .mt.clipped { box-shadow:0 0 0 2px #e5484d; }
+  #desk .db { font-size:13px; text-align:center; font-variant-numeric:tabular-nums; }
+  #desk .pair { display:grid; grid-template-columns:1fr 1fr; gap:4px; min-height:36px; }
+  #desk .pair button { padding:10px 0; }
+  #desk .pair button:only-child { grid-column:1 / 3; }
+  #desk .on { color:var(--dim); }
+  #desk .on.lit { background:var(--accent); color:var(--on-accent); }
+  #desk .on.muted { background:#e5484d; color:#fff; }
+  #desk .on.solo { background:var(--amber); color:var(--on-amber); }
+  #mixsay { font-size:14px; color:var(--dim); }
+  #mixfb { display:flex; flex-direction:column; gap:8px; margin-bottom:8px; }
+  #mixfb .bar { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; }
+  #mixfb .bar::-webkit-scrollbar { display:none; }
   #mixfb:empty { display:none; }
-  #mixfb button { background:var(--row); color:var(--text); border:0; border-radius:8px; padding:10px 14px; font-size:14px; font-weight:800; }
+  #mixfb button { flex:none; white-space:nowrap; background:var(--row); color:var(--text); border:0; border-radius:8px; padding:10px 14px; font-size:14px; font-weight:800; }
   #mixfb button.lit { background:var(--accent); color:var(--on-accent); }
   #mixfb button.ring { background:#e5484d; color:#fff; }
   #mixfb button.cut { color:var(--dim); font-weight:700; }
-  #mixer .st.lead .nm { color:var(--amber); }
   #tunNote { font-size:96px; font-weight:800; text-align:center; color:var(--amber); line-height:1.1; margin:6px 0 10px; }
   #tunNote.ok { color:#3fca6b; }
   #tunScale { position:relative; height:44px; background:var(--row); border-radius:8px; margin:0 0 8px; }
@@ -982,8 +1008,9 @@ function syncTabs() {
   syncMixerPolling();
 }
 
-/* The mixer: every level in one list, each with its meter -- the instruments
-   of each input's current sound, the send effects, the outputs -- and the
+/* The mixer: the computer's desk -- a channel for each input with its effects,
+   sends and pan, its sound's instruments when they are wanted, the groups, the
+   send effects and the outputs, each with its meter -- and the
    tuner for an audio input. Asked for eight times a second, only while it
    is the page on show. A fader being dragged is left alone by the poll. */
 let mixTimer = null, mixKey = "", tunerOpen = -1;
@@ -1007,101 +1034,219 @@ function showFeedback(d) {
   const key = JSON.stringify([d.finding, d.ring ? [d.ring.input, Math.round(d.ring.hz)] : 0, d.cuts, d.viewMix, d.mixes, d.sendPicks, d.song]);
   if (key === fbKey) return;
   fbKey = key; box.textContent = "";
+  const bar = () => { const b = document.createElement("div"); b.className = "bar"; box.appendChild(b); return b; };
+  const picks = bar();
   const post = q => api("/api/feedback?" + q, { method: "POST" }).catch(e => { if (!e.gate) show(e.message); });
   if ((d.mixes || []).length || (d.sendPicks || []).length) {
     // Which mix the page is: the house, or one of the in-ear mixes
-    const pick = (label, o) => { const b = document.createElement("button"); b.textContent = label; b.className = d.viewMix === o ? "lit" : ""; b.onclick = () => { viewMix = o; mixKey = ""; pollMixer(); }; box.appendChild(b); };
-    pick(T("The house"), -1);
+    const pick = (label, o) => { const b = document.createElement("button"); b.textContent = label; b.className = d.viewMix === o ? "lit" : ""; if (o >= 1000 && d.viewMix !== o) b.style.color = sendColour(o - 1000); b.onclick = () => { viewMix = o; mixKey = ""; pollMixer(); }; picks.appendChild(b); };
+    pick(T("House"), -1);
     d.mixes.forEach(m => pick(m.name, m.output));
     (d.sendPicks || []).forEach((name, k) => pick(T("Sends to {name}", { name: name }), 1000 + k));       // one send effect on the faders
-    const gap = document.createElement("span"); gap.style.flexBasis = "100%"; box.appendChild(gap);
+  }
+  {
+    // What the faders are now, in a line, as over the computer's
+    const say = document.createElement("div"); say.id = "mixsay";
+    const mix = (d.mixes || []).find(m => m.output === d.viewMix);
+    say.textContent = d.viewMix >= 1000 ? T("How much of each channel goes to {name}. The same for every sound and song.", { name: (d.sendPicks || [])[d.viewMix - 1000] || "" })
+                    : mix ? T("What {name} hears. The house hears no change. The same for every sound and song.", { name: mix.name })
+                    : d.song && d.song.own ? T("What the audience hears, in {song} only.", { song: d.song.name })
+                    : T("What the audience hears. The same for every sound and song.");
+    box.appendChild(say);
+  }
+  const acts = bar();
+  if (d.ring) {
+    const cut = document.createElement("button"); cut.className = "ring"; cut.textContent = T("{name} rings at {hz}: cut it", { name: d.ring.name, hz: hzText(d.ring.hz) });
+    cut.onclick = () => post("input=" + d.ring.input + "&hz=" + d.ring.hz);
+    acts.appendChild(cut);
   }
   if (d.song && d.viewMix === -1 && !d.myMix) {
     // The song that is up may keep the house faders and mutes for itself
     const own = document.createElement("button"); own.className = d.song.own ? "lit" : "";
     own.textContent = d.song.own ? T("{name}: its own mix", { name: d.song.name }) : T("Give {name} its own mix", { name: d.song.name });
     own.onclick = () => api("/api/mixset?k=y&on=" + (d.song.own ? 0 : 1), { method: "POST" }).then(() => { fbKey = ""; pollMixer(); }).catch(e => { if (!e.gate) show(e.message); });
-    box.appendChild(own);
+    acts.appendChild(own);
   }
   const find = document.createElement("button"); find.className = d.finding ? "lit" : ""; find.textContent = d.finding ? T("Finding feedback") : T("Find feedback");
   find.onclick = () => post("on=" + (d.finding ? 0 : 1));
-  box.appendChild(find);
-  if (d.ring) {
-    const cut = document.createElement("button"); cut.className = "ring"; cut.textContent = T("{name} rings at {hz}: cut it", { name: d.ring.name, hz: hzText(d.ring.hz) });
-    cut.onclick = () => post("input=" + d.ring.input + "&hz=" + d.ring.hz);
-    box.appendChild(cut);
-  }
+  acts.appendChild(find);
   (d.cuts || []).forEach(c => {
     const b = document.createElement("button"); b.className = "cut"; b.textContent = c.name + " " + hzText(c.hz) + " " + Math.round(c.db) + " dB  \u00d7";
     b.onclick = () => post("input=" + c.input + "&remove=" + c.k);
-    box.appendChild(b);
+    acts.appendChild(b);
   });
+  fitDesk();
+}
+/* The desk is as tall as what is left of the screen, so its faders are always on
+   it. A tall screen has everything at once; on a shorter one the effects and
+   sends take the faders' place while their button is lit. */
+let deskKnobs = false; try { deskKnobs = localStorage.getItem("deskKnobs") === "1"; } catch (e) {}
+function fitDesk() {
+  const desk = document.getElementById("desk"); if (!desk) return;
+  const tops = Array.from(desk.querySelectorAll(".tops")), some = tops.some(x => x.childElementCount);
+  let btn = document.getElementById("deskKnobs"); const fb = document.getElementById("mixfb");
+  const measure = () => Math.max(330, window.innerHeight - desk.getBoundingClientRect().top - window.scrollY - 12);
+  const whole = some && measure() > 760;
+  if (btn && (!some || whole)) { btn.remove(); btn = null; }
+  if (!btn && some && !whole) {
+    let bar = fb.querySelectorAll(".bar"); bar = bar[bar.length - 1];
+    if (!bar) { bar = document.createElement("div"); bar.className = "bar"; fb.appendChild(bar); }
+    btn = document.createElement("button"); btn.id = "deskKnobs"; btn.textContent = T("Effects and sends");
+    btn.onclick = () => { deskKnobs = !deskKnobs; try { localStorage.setItem("deskKnobs", deskKnobs ? "1" : "0"); } catch (e) {} fitDesk(); };
+    bar.insertBefore(btn, bar.firstChild);
+  }
+  if (btn) btn.className = deskKnobs ? "lit" : "";
+  desk.className = whole ? "whole" : some && deskKnobs ? "knobs" : "";
+  desk.style.height = measure() + "px";
+}
+window.addEventListener("resize", fitDesk);
+/* A plugin's name without its maker's, which would be all there is room for. */
+function shortFx(name) { return name.replace(/^(Calf|LSP|x42) (?=\S)/, ""); }
+/* A send effect's colour, the same on every knob that feeds it and on its
+   strip; and as at the computer (sendColour in MainComponent.cpp). */
+function sendColour(k) { return ["#2fc4a8", "#b08cf0", "#e884b4", "#9ccc5a", "#5cc8e8", "#d8c06a"][k % 6]; }
+/* Where a level sits on a fader or a knob, 0 to 1: -12 dB half way, as at the computer. */
+const DB_BEND = Math.log(0.5) / Math.log(48 / 72);
+function dbToPos(v) { return Math.pow(Math.max(0, Math.min(1, (v + 60) / 72)), DB_BEND); }
+function posToDb(p) { return Math.round((Math.pow(Math.max(0, Math.min(1, p)), 1 / DB_BEND) * 72 - 60) * 2) / 2; }
+/* Dragging, for a fader and a knob alike: it moves by as much as the finger
+   does and never jumps to it; two taps put it back. `pos` reads and sets its
+   place, 0 to 1; `span` is how many pixels the whole way is. */
+function dragged(el, span, pos, set, reset, done) {
+  let from = 0, at = 0, tapped = 0, moved = false, id = null;
+  el.addEventListener("pointerdown", e => { if (id !== null) return; id = e.pointerId; el.setPointerCapture(id); from = e.clientY; at = pos(); moved = false; e.preventDefault(); });
+  el.addEventListener("pointermove", e => {
+    if (e.pointerId !== id) return;
+    if (!moved && Math.abs(e.clientY - from) < 4) return;
+    moved = true; set(Math.max(0, Math.min(1, at + (from - e.clientY) / span())));
+  });
+  const up = e => {
+    if (e.pointerId !== id) return;
+    id = null;
+    if (moved) { tapped = 0; done(); return; }
+    const now = Date.now();
+    if (now - tapped < 400) { tapped = 0; reset(); done(); } else tapped = now;
+  };
+  el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+}
+/* A knob with its name and value: for a send, or (from the middle) the pan. */
+function deskKnob(name, colour, middle, pos, text, send, home) {
+  const box = document.createElement("div"); box.className = "kn";
+  const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg"); svg.setAttribute("viewBox", "0 0 40 40");
+  const arc = (a, b) => { const p = t => { const r = (t * 275 - 137.5) * Math.PI / 180; return (20 + 15 * Math.sin(r)).toFixed(2) + " " + (20 - 15 * Math.cos(r)).toFixed(2); }; return "M" + p(a) + "A15 15 0 " + (b - a > 0.655 ? 1 : 0) + " 1 " + p(b); };
+  const path = (d, c) => { const e = document.createElementNS(NS, "path"); e.setAttribute("d", d); e.setAttribute("fill", "none"); e.setAttribute("stroke", c); e.setAttribute("stroke-width", 4); e.setAttribute("stroke-linecap", "round"); svg.appendChild(e); return e; };
+  path(arc(0, 1), "var(--bg)");
+  const lit = path("", colour), hand = path("", "var(--text)"); hand.setAttribute("stroke-width", 2.5);
+  const words = document.createElement("div"), nm = document.createElement("b"), val = document.createElement("span"); nm.textContent = name; words.appendChild(nm); words.appendChild(val);
+  box.appendChild(svg); box.appendChild(words);
+  const k = { box, held: false, at: 0, sent: 0, show(p, said) {
+    k.at = p; val.textContent = said;
+    const a = middle ? Math.min(0.5, p) : 0, b = middle ? Math.max(0.5, p) : p;
+    lit.setAttribute("d", b - a > 0.01 ? arc(a, b) : "");
+    const r = (p * 275 - 137.5) * Math.PI / 180;
+    hand.setAttribute("d", "M" + (20 + 4 * Math.sin(r)) + " " + (20 - 4 * Math.cos(r)) + "L" + (20 + 10 * Math.sin(r)) + " " + (20 - 10 * Math.cos(r)));
+  } };
+  const move = (p, last) => { k.held = true; k.show(p, text(p)); const now = Date.now(); if (last || now - k.sent > 60) { k.sent = now; send(p); } };
+  dragged(svg, () => 160, () => k.at, p => move(p, false), () => move(home, true), () => { send(k.at); setTimeout(() => { k.held = false; }, 400); });
+  k.show(pos, text(pos));
+  return k;
+}
+function panSay(v) { const n = Math.round(Math.abs(v) * 100); return !n ? T("Centre") : v < 0 ? T("L {n}", { n: n }) : T("R {n}", { n: n }); }
+/* The inputs whose sound's instruments are beside their channel. Kept on the tablet. */
+let unfolded = []; try { unfolded = JSON.parse(localStorage.getItem("openSounds") || "[]") || []; } catch (e) {}
+function soundOpen(name) { return myInputs.length ? !unfolded.includes("-" + name) : unfolded.includes(name); }      // a player's own page starts with them out
+function flipSound(name) {
+  const key = myInputs.length ? "-" + name : name;
+  unfolded = unfolded.includes(key) ? unfolded.filter(x => x !== key) : unfolded.concat([key]);
+  try { localStorage.setItem("openSounds", JSON.stringify(unfolded)); } catch (e) {}
+  mixKey = ""; pollMixer();
+}
+/* The groups as the desk stands: the channels together, except one whose sound is open, which has its instruments beside it. */
+function deskGroups(d) {
+  const out = []; let run = null;
+  d.groups.forEach(g => {
+    if (!g.input || !g.strips.some(s => s.k === "c")) { run = null; out.push(g); return; }
+    const chan = g.strips.filter(s => s.k === "c").map(s => Object.assign({}, s, { name: g.input, of: g.input, sound: g.sound || "", tuner: g.tuner }));
+    if (soundOpen(g.input)) { run = null; out.push(Object.assign({}, g, { strips: chan.concat(g.strips.filter(s => s.k !== "c")) })); return; }
+    if (!run) { run = { title: T("Channels"), strips: [] }; out.push(run); }
+    run.strips = run.strips.concat(chan);
+  });
+  return out;
 }
 function buildMixer(d) {
-  const root = document.getElementById("mixer");
+  const root = document.getElementById("mixer"), before = document.getElementById("desk"), scrolled = before ? before.scrollLeft : 0;
   root.textContent = ""; mixEls.length = 0; fbKey = "";
-  const fb = document.createElement("div"); fb.id = "mixfb"; root.appendChild(fb);
+  const make = (tag, cls, words) => { const e = document.createElement(tag); if (cls) e.className = cls; if (words !== undefined) e.textContent = words; return e; };
+  const fb = make("div"); fb.id = "mixfb"; root.appendChild(fb);
+  const desk = make("div"); desk.id = "desk"; root.appendChild(desk);
+  const strips = d.groups.reduce((all, g) => all.concat(g.strips), []);
+  const sounds = strips.some(s => s.k === "c"), tuners = strips.some(s => s.tuner !== undefined);
   d.groups.forEach(g => {
-    const box = document.createElement("div"); box.className = "grp";
-    const h = document.createElement("h3"); const t = document.createElement("span"); t.textContent = g.title; h.appendChild(t);
-    if (d.myMix !== undefined && d.viewMix < 0 && g.strips.some(s => s.k === "m")) {
-      // This tablet's ears on the house, to check it from the stage
-      const b = document.createElement("button"); b.id = "hearHouse"; b.textContent = T("Hear the house"); b.className = d.hearsHouse ? "lit" : "";
-      b.onclick = () => { const next = !b.classList.contains("lit"); b.classList.toggle("lit", next); mixSet({ k: "h", a: d.myMix, b: 0, c: 0 }, "on=" + (next ? 1 : 0)); };
-      h.appendChild(b);
-    }
-    if (g.tuner !== undefined) {
-      const b = document.createElement("button"); b.textContent = T("Tuner");
-      b.onclick = () => openTuner(g.tuner);
-      h.appendChild(b);
-    }
-    box.appendChild(h);
+    const box = make("div", "grp"), row = make("div", "row");
+    box.appendChild(make("h3", "", g.title)); box.appendChild(row);
     g.strips.forEach(st => {
-      const row = document.createElement("div"); row.className = "st";
-      const nm = document.createElement("div"); nm.className = "nm"; nm.textContent = st.name;
-      const fd = document.createElement("div"); fd.className = "fd";
-      const sl = document.createElement("input"); sl.type = "range"; sl.min = -60; sl.max = 12; sl.step = 0.5; sl.value = st.db;
-      const mt = document.createElement("div"); mt.className = "mt"; const bar = document.createElement("i"); mt.appendChild(bar);
-      const hold = document.createElement("b"); mt.appendChild(hold);
+      const el = { st, held: false, shown: 0, sent: 0, top: 0, topAt: 0, sends: [], fx: [] };
+      const strip = make("div", "st" + (st.k === "c" || st.k === "g" ? " lead" : ""));
+      strip.appendChild(make("div", "nm", st.name));
+      if (st.k === "s") strip.style.borderTopColor = sendColour(st.a);
+      if (st.k === "x") strip.style.borderTopColor = sendColour(st.b);
+      // A row each for the sound and the tuner on every strip, used or not: the faders stand level
+      const slot = (want, words, act) => { if (!want && !words) return; const s = make(words ? "button" : "div", "slot", words || undefined); if (words) s.onclick = act; strip.appendChild(s); };
+      slot(sounds, st.k === "c" ? (soundOpen(st.of) ? "\u25c2 " : "\u25b8 ") + (st.sound || T("Sound")) : "", () => flipSound(st.of));
+      slot(tuners, st.tuner !== undefined ? T("Tuner") : "", () => openTuner(st.tuner));
+      const tops = make("div", "tops");
+      if ((st.fx || []).length) {
+        tops.appendChild(make("div", "cap", T("EFFECTS")));
+        st.fx.forEach((f, k) => {
+          const b = make("button", "fx" + (f.on ? " lit" : ""), shortFx(f.name)); b.title = f.name;
+          b.onclick = () => { const next = !b.classList.contains("lit"); b.classList.toggle("lit", next); mixSet(st, "fx=" + k + "&on=" + (next ? 1 : 0)); };
+          el.fx.push(b); tops.appendChild(b);
+        });
+      }
+      if ((st.sends || []).length) {
+        tops.appendChild(make("div", "cap", T("SENDS")));
+        st.sends.forEach((sd, k) => {
+          const text = p => mixDb(posToDb(p)).replace(" dB", "") + (st.sends[k].pre ? " " + T("(pre)") : "");
+          const kn = deskKnob((d.buses || [])[k] || "", sendColour(k), false, dbToPos(sd.db), text, p => mixSet({ k: "x", a: st.a, b: k, c: 0 }, "db=" + posToDb(p)), 0);
+          kn.text = text; el.sends.push(kn); tops.appendChild(kn.box);
+        });
+      }
+      strip.appendChild(tops);
+      if (st.k === "c") {
+        el.pan = deskKnob(T("Pan"), "var(--dim)", true, (st.pan + 1) / 2, p => panSay(p * 2 - 1), p => mixSet(st, "pan=" + (p * 2 - 1).toFixed(2)), 0.5);
+        strip.appendChild(el.pan.box);
+      } else if (sounds) { const gap = make("div", "kn"); gap.style.height = "38px"; strip.appendChild(gap); }
+      const fd = make("div", "fd"), tr = make("div", "tr"), zero = make("u"), cap = make("s"), mt = make("div", "mt"), bar = make("i"), hold = make("b"), db = make("div", "db");
+      const place = p => "calc(16px + (100% - 32px) * " + p.toFixed(4) + ")";
+      zero.style.bottom = place(dbToPos(0)); tr.appendChild(zero); tr.appendChild(cap); mt.appendChild(bar); mt.appendChild(hold); fd.appendChild(tr); fd.appendChild(mt);
       mt.onclick = () => { mt.classList.remove("clipped"); };
-      fd.appendChild(sl); fd.appendChild(mt);
-      const db = document.createElement("div"); db.className = "db"; db.textContent = mixDb(st.db);
-      const el = { st, sl, bar, db, mt, hold, on: null, held: false, shown: 0, sent: 0, top: 0, topAt: 0 };
-      sl.oninput = () => {
-        el.held = true; db.textContent = mixDb(+sl.value);
-        const now = Date.now();
-        if (now - el.sent > 60) { el.sent = now; mixSet(st, "db=" + sl.value); }      // as it moves, but not a flood
+      el.at = 0; el.bar = bar; el.hold = hold; el.mt = mt;
+      el.level = v => { el.at = dbToPos(v); cap.style.bottom = place(el.at); db.textContent = mixDb(v); };
+      const move = (p, last) => {
+        el.held = true; const v = posToDb(p); el.at = p; cap.style.bottom = place(p); db.textContent = mixDb(v);
+        const now = Date.now(); if (last || now - el.sent > 60) { el.sent = now; mixSet(st, "db=" + v); }        // as it moves, but not a flood
       };
-      sl.onchange = () => { mixSet(st, "db=" + sl.value); setTimeout(() => { el.held = false; }, 400); };
-      sl.ondblclick = () => { sl.value = 0; db.textContent = mixDb(0); mixSet(st, "db=0"); };
-      row.appendChild(nm); row.appendChild(fd); row.appendChild(db);
-      if (st.k === "i") {
-        const on = document.createElement("button"); on.className = "on" + (st.on ? " lit" : ""); on.textContent = st.on ? T("On") : T("Off");
-        on.onclick = () => { const next = !on.classList.contains("lit"); on.classList.toggle("lit", next); on.textContent = next ? T("On") : T("Off"); mixSet(st, "on=" + (next ? 1 : 0)); };
-        el.on = on; row.appendChild(on);
-      } else if (st.k === "c" || st.k === "g") {
-        row.classList.add("lead");
-        const mu = document.createElement("button"); mu.className = "on" + (st.mute ? " muted" : ""); mu.textContent = T("Mute");
-        mu.onclick = () => { const next = !mu.classList.contains("muted"); mu.classList.toggle("muted", next); mixSet(st, "mute=" + (next ? 1 : 0)); };
-        el.mute = mu;
-        if (st.k === "c") {
-          // A channel: Mute and Solo side by side
-          row.classList.add("chan");
-          const pair = document.createElement("div"); pair.className = "pair";
-          const so = document.createElement("button"); so.className = "on" + (st.solo ? " solo" : ""); so.textContent = T("Solo");
-          so.onclick = () => { const next = !so.classList.contains("solo"); so.classList.toggle("solo", next); mixSet(st, "solo=" + (next ? 1 : 0)); };
-          el.solo = so; pair.appendChild(mu); pair.appendChild(so); row.appendChild(pair);
-        } else row.appendChild(mu);
-      } else if (st.k === "x") {
-        // Ahead of the channel's fader, or (unlit) after it
-        const pr = document.createElement("button"); pr.className = "on" + (st.pre ? " lit" : ""); pr.textContent = T("Pre");
-        pr.onclick = () => { const next = !pr.classList.contains("lit"); pr.classList.toggle("lit", next); mixSet(st, "pre=" + (next ? 1 : 0)); };
-        el.pre = pr; row.appendChild(pr);
-      } else row.appendChild(document.createElement("span"));
-      box.appendChild(row); mixEls.push(el);
+      dragged(tr, () => Math.max(60, tr.clientHeight - 32), () => el.at, p => move(p, false), () => move(dbToPos(0), true), () => { mixSet(st, "db=" + posToDb(el.at)); setTimeout(() => { el.held = false; }, 400); });
+      el.level(st.db);
+      strip.appendChild(fd); strip.appendChild(db);
+      const pair = make("div", "pair");
+      const flip = (words, lit, was, what) => { const b = make("button", "on" + (was ? " " + lit : ""), words); b.onclick = () => { const next = !b.classList.contains(lit); b.classList.toggle(lit, next); mixSet(st, what + "=" + (next ? 1 : 0)); }; pair.appendChild(b); return b; };
+      if (st.k === "i") el.on = flip(T("On"), "lit", st.on, "on");
+      if (st.k === "c" || st.k === "g") el.mute = flip(T("Mute"), "muted", st.mute, "mute");
+      if (st.k === "c") el.solo = flip(T("Solo"), "solo", st.solo, "solo");
+      if (st.k === "x") el.pre = flip(T("Pre"), "lit", st.pre, "pre");
+      if (st.k === "o" && d.myMix === st.a && d.viewMix < 0) {
+        // This tablet's ears on the house, to check it from the stage
+        const b = make("button", "on" + (d.hearsHouse ? " solo" : ""), T("Hear the house")); b.id = "hearHouse"; b.style.whiteSpace = "normal";
+        b.onclick = () => { const next = !b.classList.contains("solo"); b.classList.toggle("solo", next); mixSet({ k: "h", a: d.myMix, b: 0, c: 0 }, "on=" + (next ? 1 : 0)); };
+        pair.appendChild(b);
+      }
+      strip.appendChild(pair); row.appendChild(strip); mixEls.push(el);
     });
-    root.appendChild(box);
+    desk.appendChild(box);
   });
+  fitDesk();
+  desk.scrollLeft = scrolled;
 }
 async function pollMixer() {
   let d;
@@ -1118,7 +1263,7 @@ async function pollMixer() {
   if (viewMix >= 0 && viewMix < 1000) {
     d.groups = d.groups.filter(g => g.strips.some(s => s.k === "m"));
     const mix = d.mixes.find(x => x.output === viewMix);
-    if (mix) d.groups.forEach(g => { g.title = T("In-ear mix: {name}", { name: mix.name }); });
+    if (mix) d.groups.forEach(g => { g.title = T("In-ear mix: {name}", { name: mix.name }); g.strips.forEach(s => { if (s.k === "o") s.name = T("{name} level", { name: mix.name }); }); });      // theirs, not "My level"
   }
   /* Only this tablet's: its own inputs when it chose some, and not the house's
      sends and outputs once it has a mix of its own. */
@@ -1127,26 +1272,30 @@ async function pollMixer() {
     if (g.strips.some(s => s.k === "m")) g.strips = g.strips.filter(s => s.k !== "m").concat(g.strips.filter(s => s.k === "m" && s.input && isMine(s.input)), g.strips.filter(s => s.k === "m" && !(s.input && isMine(s.input))));
   });
   if (tab === "mixer") {
-    const key = JSON.stringify(d.groups.map(g => [g.title, g.tuner, g.strips.map(s => [s.k, s.a, s.b, s.c, s.name])]));
+    d.groups = deskGroups(d);
+    const key = JSON.stringify([d.buses, d.groups.map(g => [g.title, g.strips.map(s => [s.k, s.a, s.b, s.c, s.name, s.sound, s.tuner, (s.fx || []).map(f => f.name)])])]);
     if (key !== mixKey) { mixKey = key; buildMixer(d); }
     if (!(mine >= 0 || myInputs.length)) showFeedback(d);        // the whole band's: not on a player's own page
-    { const hh = document.getElementById("hearHouse"); if (hh) hh.classList.toggle("lit", !!d.hearsHouse); }
+    { const hh = document.getElementById("hearHouse"); if (hh) hh.classList.toggle("solo", !!d.hearsHouse); }
     let n = 0;
     d.groups.forEach(g => g.strips.forEach(s => {
       const el = mixEls[n++]; if (!el) return;
-      if (!el.held) { el.sl.value = s.db; el.db.textContent = mixDb(s.db); }
-      if (el.on) { el.on.classList.toggle("lit", !!s.on); el.on.textContent = s.on ? T("On") : T("Off"); }
+      if (!el.held) el.level(s.db);
+      if (el.on) el.on.classList.toggle("lit", !!s.on);
+      if (el.pan && !el.pan.held) el.pan.show((s.pan + 1) / 2, panSay(s.pan));
+      el.sends.forEach((k, i) => { const sd = (s.sends || [])[i]; if (sd) { el.st.sends[i].pre = sd.pre; if (!k.held) k.show(dbToPos(sd.db), k.text(dbToPos(sd.db))); } });
+      el.fx.forEach((b, i) => { const f = (s.fx || [])[i]; if (f) b.classList.toggle("lit", !!f.on); });
       if (el.mute) el.mute.classList.toggle("muted", !!s.mute);
       if (el.solo) el.solo.classList.toggle("solo", !!s.solo);
       if (el.pre) el.pre.classList.toggle("lit", !!s.pre);
       const pct = meterPct(s.peak);
       el.shown = Math.max(pct, el.shown - 4);                    // falls back gently, like the computer's
-      el.bar.style.width = el.shown + "%";
+      el.bar.style.height = el.shown + "%";
       el.bar.className = el.shown > 98 ? "clip" : el.shown > 85 ? "hot" : "";
       // The loudest lately, held as a mark for a second and a half; at the top, the meter stays red-edged until tapped
       const t = Date.now();
       if (pct >= el.top) { el.top = pct; el.topAt = t; } else if (t - el.topAt > 1500) el.top = Math.max(0, el.top - 4);
-      el.hold.style.left = el.top + "%"; el.hold.style.display = el.top > 1 ? "block" : "none";
+      el.hold.style.bottom = "min(" + el.top + "%, 100% - 3px)"; el.hold.style.display = el.top > 1 ? "block" : "none";
       if (pct > 98) el.mt.classList.add("clipped");
     }));
   }
@@ -4101,6 +4250,19 @@ String RemoteServer::mixerJson (int myMix)
         o->setProperty ("name", name); o->setProperty ("db", dB); o->setProperty ("peak", peak);
         return o;
     };
+    // A chain's effects as the desk's slots: their names, and which are on
+    auto effectsOf = [this] (int address)
+    {
+        Array<var> list;
+        if (const auto* d = engine.programAt (address, 0))
+            for (const auto& e : d->effects)
+            {
+                DynamicObject::Ptr o (new DynamicObject());
+                o->setProperty ("name", e.displayName()); o->setProperty ("on", ! e.bypassed);
+                list.add (var (o.get()));
+            }
+        return list;
+    };
     auto group = [&groups] (const String& title, const Array<var>& strips, int tunerInput, const String& inputName = {}, bool house = false)
     {
         DynamicObject::Ptr g (new DynamicObject());
@@ -4173,6 +4335,17 @@ String RemoteServer::mixerJson (int myMix)
             auto o = strip ("c", i, 0, 0, tr ("Channel"), in.levelDb, peak);
             o->setProperty ("mute", in.muted);
             o->setProperty ("solo", engine.isInputSolo (i));
+            o->setProperty ("pan", in.pan);
+            o->setProperty ("fx", effectsOf (Engine::inputRackAddress (i)));
+            Array<var> sends;
+            for (int k = 0; k < (int) setup.sends.size(); ++k)
+            {
+                const auto cs = in.channelSend (k);
+                DynamicObject::Ptr one (new DynamicObject());
+                one->setProperty ("db", cs.db); one->setProperty ("pre", cs.pre);
+                sends.add (var (one.get()));
+            }
+            o->setProperty ("sends", sends);
             strips.add (var (o.get()));
         }
         if (in.isAudio())
@@ -4187,7 +4360,8 @@ String RemoteServer::mixerJson (int myMix)
             o->setProperty ("on", engine.slotEnabledNow (i, p, k));
             strips.add (var (o.get()));
         }
-        if (! strips.isEmpty()) group (in.name + (prog.name.isNotEmpty() ? ": " + prog.name : String()), strips, in.isAudio() ? i : -1, in.name);
+        group (in.name + (prog.name.isNotEmpty() ? ": " + prog.name : String()), strips, in.isAudio() ? i : -1, in.name);
+        groups.getReference (groups.size() - 1).getDynamicObject()->setProperty ("sound", prog.name);
     }
     if (toSend < 0 && ! setup.mixGroups.empty())
     {
@@ -4210,14 +4384,22 @@ String RemoteServer::mixerJson (int myMix)
     {
         Array<var> strips;
         for (int k = 0; k < (int) setup.sends.size(); ++k)
-            strips.add (var (strip ("s", k, 0, 0, setup.sends[(size_t) k].name, setup.sends[(size_t) k].returnDb, engine.takeSendPeak (k)).get()));
-        group (tr ("Send effects"), strips, -1, {}, true);
+        {
+            auto o = strip ("s", k, 0, 0, setup.sends[(size_t) k].name, setup.sends[(size_t) k].returnDb, engine.takeSendPeak (k));
+            o->setProperty ("fx", effectsOf (Engine::sendAddress (k)));
+            strips.add (var (o.get()));
+        }
+        group (tr ("Send effects  (returns)"), strips, -1, {}, true);
     }
     if (toSend < 0)
     {
         Array<var> strips;
         for (int k = 0; k < (int) setup.outputs.size(); ++k)
-            strips.add (var (strip ("o", k, 0, 0, setup.outputs[(size_t) k].name, setup.outputs[(size_t) k].gainDb, engine.takeOutputPeak (k)).get()));
+        {
+            auto o = strip ("o", k, 0, 0, setup.outputs[(size_t) k].name, setup.outputs[(size_t) k].gainDb, engine.takeOutputPeak (k));
+            o->setProperty ("fx", effectsOf (Engine::outputAddress (k)));
+            strips.add (var (o.get()));
+        }
         group (tr ("Outputs"), strips, -1, {}, true);
     }
     root->setProperty ("groups", groups);
@@ -4659,14 +4841,27 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         const bool hasDb = query.count ("db") > 0, hasOn = query.count ("on") > 0, hasMute = query.count ("mute") > 0, hasSolo = query.count ("solo") > 0;
         const bool hasPre = query.count ("pre") > 0, pre = arg ("pre") != 0;
         const bool mute = arg ("mute") != 0, solo = arg ("solo") != 0;
+        const bool hasPan = query.count ("pan") > 0;
+        const float pan = hasPan ? jlimit (-1.0f, 1.0f, query["pan"].getFloatValue()) : 0.0f;
+        const int fx = arg ("fx", -1);          // with on=: one of a channel's, a send effect's or an output's effects
         const float dB = hasDb ? jlimit (-60.0f, 12.0f, query["db"].getFloatValue()) : 0.0f;
         const bool on = arg ("on") != 0;
-        MessageManager::callAsync ([this, stillHere = alive, kind, a, b, c, hasDb, hasOn, dB, on, hasMute, mute, hasSolo, solo, hasPre, pre]
+        MessageManager::callAsync ([this, stillHere = alive, kind, a, b, c, hasDb, hasOn, dB, on, hasMute, mute, hasSolo, solo, hasPre, pre, hasPan, pan, fx]
         {
             if (! stillHere->load()) return;
             if (onEdited) onEdited();
+            if (fx >= 0)
+            {
+                const bool known = kind == "c" ? a >= 0 && a < (int) engine.getSetup().inputs.size()
+                                 : kind == "s" ? a >= 0 && a < (int) engine.getSetup().sends.size()
+                                 : kind == "o" ? a >= 0 && a < (int) engine.getSetup().outputs.size() : false;
+                const int address = kind == "c" ? Engine::inputRackAddress (a) : kind == "s" ? Engine::sendAddress (a) : Engine::outputAddress (a);
+                const auto* d = known ? engine.programAt (address, 0) : nullptr;
+                if (hasOn && d != nullptr && fx < (int) d->effects.size()) engine.setEffectBypassed (address, 0, -1, fx, ! on);
+                return;
+            }
             if (kind == "i")      { if (hasDb) engine.setSlotGainDb (a, b, c, dB); if (hasOn) engine.setSlotEnabled (a, b, c, on); }
-            else if (kind == "c") { if (hasDb) engine.setInputLevelDb (a, dB); if (hasMute) engine.setInputMuted (a, mute); if (hasSolo) engine.setInputSolo (a, solo); }      // an input's channel on the desk
+            else if (kind == "c") { if (hasDb) engine.setInputLevelDb (a, dB); if (hasMute) engine.setInputMuted (a, mute); if (hasSolo) engine.setInputSolo (a, solo); if (hasPan) engine.setInputPan (a, pan); }      // an input's channel on the desk
             else if (kind == "g") { if (hasDb) engine.setMixGroupLevelDb (a, dB); if (hasMute) engine.setMixGroupMuted (a, mute); }
             else if (kind == "k") { if (hasDb) engine.setClickDb (dB); }
             else if (kind == "y") { if (hasOn) engine.setSongOwnMix (engine.currentSongIndex(), on); }       // the song that is up keeps its own mix

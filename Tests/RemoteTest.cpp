@@ -385,6 +385,17 @@ int main()
                 MessageManager::getInstance()->runDispatchLoopUntil (100);
                 const auto now = JSON::parse (ask ("/api/mixer?mix=" + String (1000 + fx) + "&t=LAYERS"))["groups"][0]["strips"][1];
                 check ((double) now["db"] == -9.0 && (bool) now["pre"], "a channel's send set from the stand, ahead of its fader");
+                // The desk's channel carries its pan, its sends and its effects, and takes the pan from the stand
+                const auto channel = [&] { return JSON::parse (ask ("/api/mixer?t=LAYERS"))["groups"][0]["strips"][0]; };
+                check (channel()["k"].toString() == "c" && channel()["sends"].size() == 1 && (double) channel()["sends"][0]["db"] == -9.0 && (bool) channel()["sends"][0]["pre"], "a channel's sends are on its strip");
+                check (channel()["fx"].isArray() && (double) channel()["pan"] == 0.0, "...and its effects and pan");
+                ask ("/api/mixset?k=c&a=0&pan=-0.5&t=LAYERS");
+                MessageManager::getInstance()->runDispatchLoopUntil (100);
+                check ((double) channel()["pan"] == -0.5 && engine.getSetup().inputs[0].pan == -0.5f, "the pan set from the stand");
+                ask ("/api/mixset?k=c&a=0&pan=0&t=LAYERS");
+                for (const char* wrong : { "k=c&a=99&fx=0&on=0", "k=o&a=0&fx=9&on=0", "k=i&a=0&fx=0&on=0", "k=c&a=99&pan=1" }) ask ("/api/mixset?" + String (wrong) + "&t=LAYERS");
+                MessageManager::getInstance()->runDispatchLoopUntil (100);
+                check (engine.getSetup().inputs[0].pan == 0.0f, "an effect or a channel that is not there is let be");
                 engine.removeSend (fx);
                 check (engine.getSetup().inputs[0].sendsArePlain(), "the send goes, and the channels forget it");
             }
@@ -565,6 +576,33 @@ int main()
                 check (JSON::parse (ask ("/api/state?t=LAYERS"))["stands"].isVoid(), "...and given back to everyone, no stand is left");
                 check (ask ("/chart.html").contains ("function standChart") && ask ("/chart.html").contains ("id=\"stand\""), "the chart page asks which stand the tablet is and opens that stand's chart");
                 check (ask ("/chart.html").contains ("id=\"zoomIn\"") && ask ("/chart.html").contains ("function setZoom"), "...and a chart that is a picture can be made larger and smaller");
+            }
+            // A mistake in a page's script leaves the whole page dead, and nothing above would notice. Needs node; skipped without it.
+            {
+                ChildProcess version;
+                if (version.start (StringArray { "node", "--version" }) && version.waitForProcessToFinish (10000) && version.getExitCode() == 0)
+                {
+                    for (const String page : { "/", "/chart.html" })
+                    {
+                        auto rest = ask (page);
+                        int scripts = 0;
+                        while (rest.contains ("<script>"))
+                        {
+                            rest = rest.fromFirstOccurrenceOf ("<script>", false, false);
+                            const auto file = File::createTempFile (".js");
+                            file.replaceWithText (rest.upToFirstOccurrenceOf ("</script>", false, false));
+                            ChildProcess node;
+                            const bool ran = node.start (StringArray { "node", "--check", file.getFullPathName() });
+                            const auto said = node.readAllProcessOutput();
+                            node.waitForProcessToFinish (10000);
+                            check (ran && node.getExitCode() == 0, "the script of " + page + " can be read by a browser " + said.substring (0, 400));
+                            file.deleteFile();
+                            ++scripts;
+                        }
+                        check (scripts > 0, "..." + page + " has its script");
+                    }
+                }
+                else std::cout << "skip page script check (no node here)" << std::endl;
             }
             // Connections that say nothing (a browser's spare ones, or anyone's) hold nobody up.
             {

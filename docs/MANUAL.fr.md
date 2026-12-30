@@ -2407,80 +2407,112 @@ mais les deux autres raisons demeurent.
 *En vidéo :* [Guitar and Vocals](https://youtu.be/382Ot36g-9M) montre la table de mixage et une partie qui entre en fondu.
 
 **Mixage**, dans la barre d'outils, met la table de mixage en bas de la fenêtre
-principale, comme **Clavier** le fait pour le clavier ; **Options ▸ Audio et synchro ▸ Mixage...**
-l'ouvre dans sa propre fenêtre. C'est votre installation vue comme une console,
-chaque niveau avec son vumètre :
+principale, comme **Clavier** le fait pour le clavier. **Plein écran**, en haut
+à droite, lui donne toute la fenêtre, avec les morceaux à côté ; **Options ▸
+Audio et synchro ▸ Mixage...** l'ouvre dans sa propre fenêtre. C'est votre
+installation vue comme une console, chaque niveau avec son vumètre.
 
-- sous le nom de chaque entrée, d'abord son **canal** : un fader, un **Muet**,
-  un panoramique et ses groupes. Le canal appartient à l'entrée, pas au son : il
-  reste donc où vous l'avez mis quand les sons et les morceaux changent ;
-- à côté, un fader et un interrupteur **Marche** pour chaque instrument du son
-  qu'elle joue en ce moment (et, pour une entrée audio, son **Niveau d'entrée**) ;
-- après les entrées, **Piste d'accompagnement**, quand le morceau en cours a un
-  fichier MIDI : les instruments qui jouent ses parties ;
-- sous **Groupes**, les groupes que vous avez créés (voir plus bas) ;
-- sous **Clic**, le niveau du clic et du décompte ;
-- sous **Effets de départ**, le niveau auquel chacun revient, et **Effets...**
-  pour la réverbération ou le delay lui-même ;
-- sous **Sorties**, le volume de chaque sortie, **Effets...** pour ses effets
-  master, et un bouton en dessous :
-  **Son mix...** sur une sortie in-ears, pour le niveau de chaque entrée dans ce
-  mix, ou **Régler...** pour les canaux, les effets master et la pédale de
-  volume de la sortie.
+**De quel mix il s'agit**, c'est la rangée du haut qui le dit. Les faders sont
+un mix à la fois, et la ligne à côté des onglets indique lequel, et s'il vaut
+pour tous les sons et morceaux :
 
-**Le canal.** Le fader règle le niveau de l'entrée dans la salle, et ce qu'elle
-envoie aux effets de départ le suit : si vous baissez une voix, sa réverbération
-baisse aussi. Les mix in-ears (voir [Mix de retour](#mix-de-retour--à-chacun-son-propre-mix-dans-les-in-ears))
-ne le suivent pas : baisser la guitare en façade la laisse là où la batterie
-l'avait mise dans ses oreilles. **Muet** concerne aussi la salle : il coupe
-l'entrée en façade et dans ce qu'elle envoie aux effets de départ, mais les mix
-in-ears la gardent : une voix coupée entre les morceaux s'entend donc toujours
-elle-même. **Effets...** ouvre les effets propres à l'entrée (un égaliseur, un
-compresseur, un gate), avec leur nombre dès qu'il y en a. La barre sous le nom
-est le panoramique : faites-la glisser à gauche ou à droite, double-cliquez pour
-le centre.
+- **Salle**, c'est ce que le public entend. La table s'ouvre dessus ;
+- ensuite, un onglet pour chaque mix in-ears, à son nom : les faders deviennent
+  ce que cette personne entend ;
+- sous **Départs vers :**, un onglet pour chaque effet de départ : les faders
+  deviennent ce que chaque canal y envoie ;
+- **+** ajoute à la console : un mix in-ears pour quelqu'un du groupe, sur deux
+  sorties libres de l'interface ; un effet que les canaux partagent, prêt à
+  l'emploi ; ou un groupe.
 
-**Les départs du canal.** Chaque canal a un départ vers chaque
-[effet de départ](#effets-de-départ--une-réverb-pour-tous-les-sons) : une barre avec le nom de l'effet et la quantité envoyée.
-Faites-la glisser ; double-cliquez pour couper. Le départ appartient au canal :
-une voix garde donc sa réverbération quel que soit son son, et les départs
-propres à un son s'y ajoutent. Il est pris après le fader, si bien que la
-réverbération baisse avec la voix, et il suit le panoramique. Faites un clic
-droit dessus et choisissez **Avant le fader** : l'effet reste alors tel quel
-quand le fader bouge, au centre, et la barre indique *(pré)*. **Muet** coupe les
-deux. Dans une table de mixage basse, les barres sont derrière le bouton
-**Départs...** du canal : agrandissez la table, ou ouvrez-la dans sa propre
-fenêtre, pour les avoir sur la tranche. Tant qu'aucun effet de départ n'existe,
-le bouton crée le premier.
+Dans une fenêtre étroite, les onglets deviennent un seul bouton avec un menu.
 
-Pour régler un effet pour tout le groupe, choisissez **Départs vers Reverb**
-dans **Mix :** en bas à gauche : le premier fader est ce qui revient, les autres
-sont ce que chaque canal y envoie, avec **Pré** sous chacun. *La salle* ramène
-la table de mixage. Le mix propre à un morceau garde les faders et les coupures ;
-les départs sont les mêmes dans tous les morceaux.
+**Sur les faders de la salle**, la console se lit de gauche à droite, comme le
+son la traverse :
 
-**Les mix in-ears sur les faders.** Dès qu'une sortie est un mix in-ears (voir
-[Mix de retour](#mix-de-retour--à-chacun-son-propre-mix-dans-les-in-ears)), **Mix :**
-apparaît en bas à gauche. Il indique quel mix les faders représentent :
-*la salle*, ou l'un des mix in-ears. Choisissez celui de la batterie et la
-console devient les oreilles de la batterie : d'abord le niveau du mix
-lui-même, puis un fader pour chaque entrée, la piste d'accompagnement, les
-effets de départ et le **Clic** tels qu'on les y entend. Rien de ce qu'on bouge
-dans cette vue ne change la salle. Le clic est coupé au départ dans chaque mix :
-montez-le pour qui le veut, aussi fort que cette personne le veut. (La sortie à
-laquelle un morceau envoie déjà son clic continue de le recevoir au niveau du
-fader **Clic**.) Chaque fader est le niveau de l'entrée dans ces oreilles par
-rapport à ce qu'elle donne après ses propres effets et avant son fader de
-salle : 0 dB, c'est comme elle arrive. Le vumètre à côté montre ce qui parvient
-au mix.
+- **Canaux**, un pour chaque entrée. Le canal appartient à l'entrée, pas au son :
+  il reste donc où vous l'avez mis quand les sons et les morceaux changent ;
+- **Groupes**, les groupes que vous avez créés (voir plus bas) ;
+- **Clic**, le niveau du clic et du décompte ;
+- **Effets de départ**, les retours : le niveau auquel chacun revient, avec la
+  réverbération ou le delay lui-même dans ses emplacements. Chacun a sa couleur,
+  la même sur son onglet et sur chaque bouton qui l'alimente, et pointer un
+  bouton allume sa tranche ;
+- **Sorties**, le volume de chaque sortie, avec ses effets master dans ses
+  emplacements. Le bouton en dessous est **Son mix...** sur une sortie in-ears,
+  qui mène à l'onglet de ce mix, ou **Régler...** pour les canaux et la pédale
+  de volume de la sortie.
 
-**Salle**, sous le niveau du mix, met ces oreilles sur la salle : tant que c'est
-actif, elles jouent exactement ce qui sort de la première sortie, effets master
-compris, à leur propre volume, et non leur mix. Cela sert à vérifier le son de la
-salle depuis la scène ; ce n'est jamais enregistré, et l'éteindre ramène le mix.
-Sur une tablette qui a son propre mix in-ears, le même interrupteur s'appelle
-**Entendre la salle**, en haut de **Mon mix**. Choisissez *la salle* pour
-revenir.
+**Un canal**, de haut en bas :
+
+- **le son qu'il joue.** Appuyez dessus pour avoir les instruments de ce son à
+  côté du canal, chacun avec un fader, un interrupteur **Marche** et **Ouvrir**
+  (et, pour une entrée audio, son **Niveau d'entrée**). Appuyez encore pour les
+  ranger. Eux changent avec le son ;
+- **EFFETS**, les effets propres à l'entrée, quel que soit son son, dans l'ordre
+  où le son les traverse. Cliquez sur un nom pour ouvrir l'effet, et sur son
+  voyant pour le contourner. **+ Effet** en ajoute un : les plus courants, un
+  EQ, un compresseur, un gate, sont en haut de son menu. Un clic droit donne
+  l'ordre, la suppression, et tous les effets dans une seule fenêtre, où une
+  pédale peut apprendre à en commuter un ;
+- **DÉPARTS**, un bouton rotatif pour chaque effet de départ (voir plus bas) ;
+- **Groupes**, les groupes dont il fait partie, dès qu'il y en a ;
+- **Pan**, sa place de gauche à droite. Double-cliquez pour le centre ;
+- **le fader**, le niveau de l'entrée dans la salle. Ce qu'elle envoie aux
+  effets de départ le suit : si vous baissez une voix, sa réverbération baisse
+  aussi. Les mix in-ears ne le suivent pas : baisser la guitare en façade la
+  laisse là où la batterie l'avait mise dans ses oreilles ;
+- **Muet**, pour la salle aussi : il coupe l'entrée en façade et dans ce qu'elle
+  envoie aux effets de départ. Les mix in-ears la gardent : une voix coupée
+  entre les morceaux s'entend donc toujours elle-même ;
+- **Solo** (voir plus bas).
+
+Une table de mixage basse n'a pas la place pour tout cela, et met les effets et
+les départs derrière un bouton chacun : appuyez sur **Plein écran** pour les
+avoir sur les canaux.
+
+**Un effet à soi, ou un départ ?** Un effet sur le canal est pour cette entrée
+seule, et tout son signal y passe : un EQ, un compresseur, un gate. Un départ
+sert à un effet que tout le groupe partage, une réverbération ou un delay :
+chaque canal lui donne ce qu'il veut, il y en a un seul à régler au lieu de huit,
+et le groupe sonne comme s'il était dans une même pièce.
+
+**Les départs du canal.** Chaque canal a un bouton rotatif pour chaque
+[effet de départ](#effets-de-départ--une-réverb-pour-tous-les-sons), avec le nom de l'effet et la quantité envoyée. Faites-le
+glisser vers le haut ou le bas ; double-cliquez pour couper. Le départ
+appartient au canal : une voix garde donc sa réverbération quel que soit son
+son, et les départs propres à un son s'y ajoutent. Il est pris après le fader,
+si bien que la réverbération baisse avec la voix, et il suit le panoramique.
+Faites un clic droit dessus et choisissez **Avant le fader** : l'effet reste
+alors tel quel quand le fader bouge, au centre, et le bouton indique *(pré)*.
+**Muet** coupe les deux. Tant qu'aucun effet de départ n'existe, **+ Départ**
+crée le premier.
+
+Pour régler un effet pour tout le groupe, appuyez sur son onglet sous **Départs
+vers :**. Le premier fader est ce qui revient, les autres sont ce que chaque
+canal y envoie, avec **Pré** sous chacun. Les départs sont les mêmes dans tous
+les morceaux.
+
+**Les mix in-ears sur les faders.** Chaque sortie qui est un mix in-ears (voir
+[Mix de retour](#mix-de-retour--à-chacun-son-propre-mix-dans-les-in-ears)) a son
+onglet. Appuyez sur celui de la batterie et la console devient les oreilles de
+la batterie : d'abord le niveau du mix lui-même, puis un fader pour chaque
+entrée, la piste d'accompagnement, les effets de départ et le **Clic** tels
+qu'on les y entend. Rien de ce qu'on bouge dans cette vue ne change la salle. Le
+clic est coupé au départ dans chaque mix : montez-le pour qui le veut, aussi
+fort que cette personne le veut. (La sortie à laquelle un morceau envoie déjà
+son clic continue de le recevoir au niveau du fader **Clic**.) Chaque fader est
+le niveau de l'entrée dans ces oreilles par rapport à ce qu'elle donne après ses
+propres effets et avant son fader de salle : 0 dB, c'est comme elle arrive. Le
+vumètre à côté montre ce qui parvient au mix. Un mix in-ears est le même dans
+tous les morceaux.
+
+**Entendre la salle**, sous le niveau du mix, met ces oreilles sur la salle :
+tant que c'est actif, elles jouent exactement ce qui sort de la première sortie,
+effets master compris, à leur propre volume, et non leur mix. Cela sert à
+vérifier le son de la salle depuis la scène ; ce n'est jamais enregistré, et
+l'éteindre ramène le mix. Une tablette qui a son propre mix in-ears a le même
+interrupteur en haut de **Mon mix**.
 
 **Solo.** **Solo** sur un canal vous permet de l'entendre seul, et plusieurs
 canaux peuvent être en solo à la fois. L'endroit où vous l'entendez se choisit
@@ -2495,7 +2527,7 @@ joue d'habitude. **Annuler les solos** apparaît tant que quelque chose est en
 solo. Les solos ne sont jamais enregistrés : une configuration ne peut donc pas
 s'ouvrir avec la moitié du groupe muette.
 
-**Groupes.** **Ajouter un groupe** crée un fader et un **Muet** pour plusieurs
+**Groupes.** **+**, à côté des onglets, puis **Un groupe** crée un fader et un **Muet** pour plusieurs
 canaux : les voix, la batterie, tout le monde sauf le chant pendant qu'on parle
 entre les morceaux. Double-cliquez sur son nom pour lui en donner un, puis
 servez-vous de **Groupes** sur chaque canal pour l'y mettre. Un canal peut être
@@ -2507,7 +2539,8 @@ d'un groupe pour le supprimer. Il y a de la place pour huit.
 seul mix pour tout le concert, jusqu'à ce qu'un morceau ait besoin du sien :
 quelqu'un d'autre prend le chant principal, le titre acoustique demande une
 batterie plus basse. Choisissez le morceau, cochez **Mix propre à ce morceau**
-en bas, et réglez les canaux et les groupes pour lui. Dès lors, la console s'y
+à côté des onglets, et réglez les canaux et les groupes pour lui. La ligne y dit
+alors que les faders ne valent que pour ce morceau. Dès lors, la console s'y
 place chaque fois que ce morceau est choisi, et revient au mix du concert au
 prochain morceau qui n'en a pas. Ce que vous bougez pendant que le morceau est
 en place est gardé pour ce morceau seul ; décochez la case, et le morceau joue
@@ -3677,28 +3710,41 @@ page.
 
 ### L'onglet Mixage
 
-L'onglet **Mixage** est le mixage du portable, sur le pupitre : sous le nom de chaque
-entrée, d'abord son **Canal** (le fader de l'entrée elle-même et **Muet**, quel que soit
-le son où elle est), puis un curseur et un bouton **Marche** pour chaque instrument
-du son qu'elle joue en ce moment, et pour une entrée audio son **Niveau d'entrée** ;
-sous **Groupes**, le fader et **Muet** de chaque groupe ; sous **Clic**, le niveau
-du clic et du décompte ; sous **Effets de départ**, à quel volume chacun
-revient ; sous **Sorties**, le volume de chaque sortie. La création des groupes, le
-panoramique des canaux et leur rangement dans les groupes se font sur le portable. Quand un morceau est en cours, **Donner
-à (le morceau) son propre mix** garde les faders et les coupures de la salle pour ce morceau, comme le
-fait **Mix propre à ce morceau** sur le portable. Au-dessus de la liste, **Chercher
-le larsen** guette un sifflement comme sur le portable : le bouton rouge qui
-apparaît le coupe, et chaque coupure faite est listée à côté pour être retirée d'un toucher. Chaque
-canal a **Solo** à côté de **Muet** ; l'endroit où s'entend un solo se choisit sur
-le portable. Une tablette à laquelle on n'a pas attribué son propre mix in-ear --
-celle de la régie -- a une rangée de boutons au-dessus de la liste, **La salle**, un
-pour chaque mix in-ear et un pour chaque effet de départ : touchez celui d'un membre du groupe et la page devient ses oreilles, à
-régler à sa place ; touchez **Départs vers Reverb** et elle montre ce que chaque canal y
-envoie ; touchez **La salle** pour revenir. Un curseur va de coupé (-60 dB) à +12 dB, et un double toucher le met
-à 0 dB. Chaque curseur a sous lui un vumètre qui passe à l'ambre près du haut et
-au rouge quand le signal est sur le point de saturer. Ce sont les mêmes niveaux que sur le portable : un
-mouvement fait ici est enregistré avec la configuration, et pour la partie quand un morceau à parties
-est en cours.
+L'onglet **Mixage** est la [table de mixage](#la-table-de-mixage) de
+l'ordinateur sur le pupitre : la même console, avec ses tranches côte à côte.
+Faites-la glisser de côté pour voir le reste. Le **canal** de chaque entrée a,
+de haut en bas, le son qu'il joue (touchez-le pour avoir les instruments de ce
+son à côté du canal, et le **Niveau d'entrée** d'une entrée audio), ses
+**EFFETS**, à activer et couper d'un toucher, ses **DÉPARTS**, son **Pan**, le
+fader, puis **Muet** et **Solo**. Après les canaux viennent les **Groupes**, le
+**Clic**, les **Effets de départ** aux couleurs des boutons qui les alimentent,
+et les **Sorties**. On ajoute et on ouvre les effets, et on crée les groupes, à
+l'ordinateur.
+
+Les faders sont toujours à l'écran. Sur une tablette tenue en hauteur, les
+effets et les départs sont au-dessus ; quand la place manque, **Effets et
+départs**, au-dessus de la console, les montre à la place des faders, et un
+second toucher ramène les faders.
+
+Un fader ou un bouton bouge d'autant que votre doigt, et ne saute jamais jusqu'à
+lui. Deux touchers mettent un fader à 0 dB, un départ à zéro et un panoramique
+au centre. Le vumètre à côté d'un fader passe à l'orange près du haut et au
+rouge quand il va saturer. Ce sont les mêmes niveaux qu'à l'ordinateur : un
+mouvement ici est enregistré avec la configuration, et celui d'un instrument
+vaut pour la partie quand un morceau avec des parties est en place.
+
+Une tablette à laquelle on n'a pas donné de mix in-ears à elle -- celle de la
+personne au son -- a au-dessus de la console une rangée de boutons qui disent de
+quel mix il s'agit : **Salle**, un pour chaque mix in-ears et un pour chaque
+effet de départ. Touchez celui de quelqu'un et les faders sont ses oreilles, à
+régler pour cette personne ; touchez **Départs vers Reverb** et ils sont ce que
+chaque canal y envoie ; touchez **Salle** pour revenir. La ligne en dessous dit
+ce que vous changez. Avec un morceau en place, **Donner à (ce morceau) son
+propre mix** garde les faders et les muets de la salle pour ce morceau, comme
+**Mix propre à ce morceau** à l'ordinateur. **Chercher le larsen** guette un
+sifflement comme à l'ordinateur : le bouton rouge qui apparaît le coupe, et
+chaque coupure faite est listée à côté, à retirer d'un toucher. L'endroit où
+l'on entend un solo se choisit à l'ordinateur.
 
 **Vos entrées seulement.** Quand vous êtes plusieurs à jouer, chaque tablette peut ne montrer que
 les siennes : touchez le nom de la configuration en haut et, sous **Cette tablette**, cochez
