@@ -321,7 +321,7 @@ des Rigs -- die Setlist, den Track, das Tempo, den Loop, die Lautstärke eines
 Ausgangs -- und, unter dem Namen jedes Keyboards, dessen Sounds, Reglerseiten
 und, bei einem einfachen MIDI-Keyboard, dessen Drehregler. Was die acht
 Drehregler des Keyboards an einem Instrument drehen, steckt hinter dessen
-Schaltfläche **Drehregler**. Welche Keyboards angeschlossen sind und wie
+Schaltfläche **Physische Regler**. Welche Keyboards angeschlossen sind und wie
 StageRig mit jedem spricht, steht unter **Ihre Keyboards**.
 
 **Out**, neben dem Tempo, ist der Pegel, der aus dem ersten Ausgang kommt, nach
@@ -743,8 +743,8 @@ Sample-Instrumenten. Klaviere und Tasten, die längste Art, ist nach Instrument
 geordnet (Akustische Klaviere, E-Pianos, Clavinets und Cembali), und ein Sound,
 den es in mehreren Varianten gibt, hat sie in einem Menü unter seinem Namen. Ein Sound mit einem eigens für ihn
 gemachten Reglerfeld (die modellierten Klaviere, das Rhodes, die
-Zugriegelorgeln) trägt rechts den Vermerk *Drehregler*, und **Mit eigenen
-Drehreglern**, ganz oben, listet nur diese. Wählen Sie einen, und er wird zu dem Sound, auf dem Sie
+Zugriegelorgeln) trägt rechts den Vermerk *Drehregler*, und **Mit
+Bildschirm-Reglern**, ganz oben, listet nur diese. Wählen Sie einen, und er wird zu dem Sound, auf dem Sie
 sind, und gibt ihm seinen Namen. Von da an ist es ein gewöhnlicher Sound: Ändern
 Sie, was Sie wollen.
 
@@ -950,7 +950,7 @@ hineinkommen. Von links nach rechts:
 | **Symbol** | Das eigene Symbol des Plugins, wo es eines hat, sonst ein farbiges Schild mit seinen Anfangsbuchstaben. |
 | **Name** | Name und Format des Plugins und der Sound, den es mit **Presets...** bekommen hat (`Super 8: Moon Harp`). Rot heißt, dass es nicht geladen werden konnte; zeigen Sie mit der Maus darauf, um den Grund zu sehen. |
 | **Presets...** | Die Sounds des Plugins, von überall, wo StageRig sie finden kann, zum Ausprobieren beim Spielen und um einen in diesem Sound zu behalten (siehe *Die eigenen Presets eines Plugins* weiter unten). Nur bei Plugins. |
-| **Drehregler** | Was die acht Drehregler des Keyboards an diesem Plugin drehen, als die acht Drehregler gezeigt, und wie seine Tasten leuchten. Gleich auf jedem Keyboard und in jedem Sound mit dem Plugin (siehe *Keyboards: Drehregler, Tasten, Displays und Lichter*). Nur bei Plugins. |
+| **Physische Regler** | Was die acht Drehregler des Keyboards an diesem Plugin drehen, als die acht Drehregler gezeigt, und wie seine Tasten leuchten. Gleich auf jedem Keyboard und in jedem Sound mit dem Plugin (siehe *Keyboards: Drehregler, Tasten, Displays und Lichter*). Nur bei Plugins. |
 | **Fenster** | Öffnet das eigene Fenster des Plugins. Zeigt stattdessen **Neu laden**, wenn das Plugin abgestürzt ist und aus blieb (siehe *Wenn auf der Bühne etwas ausfällt*); ein MIDI-Gerät hat hier **Gerät...**, der General-MIDI-Player **Presets...**. |
 | **X** | Entfernt das Instrument und fragt vorher nach. |
 | **PEGEL** | Pegel dieses Instruments, nach seinen Effekten, von -60 bis +12 dB. Doppelklick für 0 dB. Ein MIDI-Gerät zeigt ihn (mit **PAN**, **ZU AUSGANG** und seinen Effekten) erst, wenn sein Klang über Eingänge des Interface zurückkommt (siehe *MIDI-Geräte*). |
@@ -1076,7 +1076,7 @@ Reihenfolge des Herstellers), sodass zwei Sounds mit zwei Kontakt-Instrumenten
 jeweils die richtigen Regler haben. Ein Instrument, das im eigenen Fenster des
 Plugins gewählt und mit **Behalten...** behalten wurde, hat keine solchen
 Seiten: StageRig wählt unter den Parametern, die das Plugin zeigt, und
-**Drehregler** am Instrument ist der Ort, an dem Sie sie anordnen und der
+**Physische Regler** am Instrument ist der Ort, an dem Sie sie anordnen und der
 Belegung einen Namen geben (eine je Instrument im Plugin, je Sound gewählt).
 
 
@@ -1112,7 +1112,7 @@ Belegung einen Namen geben (eine je Instrument im Plugin, je Sound gewählt).
   heruntergeladen haben, als .zip-Datei oder als Ordner, und **Instrumentdatei
   wählen** nimmt eine einzelne SFZ- oder Decent-Sampler-Datei von irgendwo. Von
   da an ist es ein Plugin wie jedes andere: Seine Bedienelemente sind unter
-  **Drehregler**, ein Pedal lässt sich einem davon zuordnen, das Tablet zeigt
+  **Physische Regler**, ein Pedal lässt sich einem davon zuordnen, das Tablet zeigt
   sie als Schieberegler, und **Presets...** behält eine Einstellung davon unter
   einem Namen. Es liest den Anfang jeder Aufnahme in den Speicher und den Rest
   beim Spielen von der Festplatte; ein Klavier von zwei Gigabyte kostet also nur
@@ -1849,7 +1849,7 @@ Effektsätzen, dasselbe Fenster, das die Sounds haben:
 `.stagerig-effects`-Datei von irgendwoher hinzu, etwa eine von der Webseite der
 Bibliothek heruntergeladene, und legt sie unter Fertige Effekte ab.
 
-### Eigene Drehregler für einen Sound und seine Effekte
+### Bildschirm-Regler für einen Sound und seine Effekte
 
 Ein Sound oder ein beliebiger Satz Effekte kann sein eigenes kleines Bedienfeld
 haben: Regler und Schalter, denen Sie Namen geben und die jeweils eine oder
@@ -1857,8 +1857,8 @@ mehrere Einstellungen der Effekte oder der Instrumente des Sounds zugleich
 drehen. Ein Regler namens *Process* kann das High Shelf eines EQ und die Stärke
 eines Exciters zusammen anheben; ein Schalter kann beide Effekte ausschalten.
 
-**Drehregler...** neben den Effekten öffnet das Fenster, in dem sie gemacht
-werden (auch unter **+ Effekt hinzufügen... ▸ Eigene Drehregler...**). Ein Sound
+**Bildschirm-Regler...** neben den Effekten öffnet das Fenster, in dem sie gemacht
+werden (auch unter **+ Effekt hinzufügen... ▸ Bildschirm-Regler...**). Ein Sound
 hat es, sobald er ein Instrument-Plugin hat, mit oder ohne Effekte:
 
 1. **Neuer Regler** oder **Neuer Schalter**, und geben Sie ihm einen Namen.
@@ -1871,7 +1871,7 @@ hat es, sobald er ein Instrument-Plugin hat, mit oder ohne Effekte:
    Fenster öffnen**, das Plugin dorthin stellen, wo ein Ende sein soll, und
    **Unten = jetzt** oder **Oben = jetzt** anklicken. Liegt das obere Ende unter
    dem unteren, dreht er diese Einstellung andersherum.
-4. **Keyboard-Regler oder -Pedal** gibt ihm einen Controller, sodass auch ein
+4. **Physischer Regler oder Pedal** gibt ihm einen Controller, sodass auch ein
    echter Regler ihn dreht: Drücken Sie **Lernen** und bewegen Sie das
    Bedienelement, oder wählen Sie seine Nummer. Bei den Effekten eines Sounds
    oder Eingangs ist es der Controller dieses Eingangs; bei den Effekten eines
@@ -1885,8 +1885,8 @@ hat es, sobald er ein Instrument-Plugin hat, mit oder ohne Effekte:
    das einen dieser Schalter betätigt, hält in diesem Sound keine Noten mehr.
 
 Sie können einen Regler auch ohne dieses Fenster anlernen: **Rechtsklick** auf
-den Regler oder Schalter in seinem Kasten unter den Effekten, **Lernen: Regler
-oder Pedal am Keyboard bewegen...** wählen und das Bedienelement bewegen. Seine
+den Regler oder Schalter in seinem Kasten unter den Effekten, **Lernen: physischen Regler
+oder Pedal bewegen...** wählen und das Bedienelement bewegen. Seine
 CC-Nummer steht dann in der Ecke des Reglers, und **Vergessen** im selben Menü
 nimmt sie weg. Ein Bedienelement, das dort schon einen anderen Regler dreht,
 wird diesem nicht weggenommen: StageRig sagt es und wartet weiter. Wählen Sie im
@@ -1946,7 +1946,7 @@ Weitere Schieber auf dem Notenständer kommen von den Effekten rund um den Sound
 Jede Überschrift klappt ihre Regler mit einem Antippen weg, und jedes Tablet
 merkt sich seinen eigenen Stand. Um einen Satz Regler ganz von den Tablets
 fernzuhalten, entfernen Sie das Häkchen bei **Diese Regler auf dem Tablet
-zeigen** in dem Fenster, in dem die Regler gemacht werden (**Drehregler...**).
+zeigen** in dem Fenster, in dem die Regler gemacht werden (**Bildschirm-Regler...**).
 Bei einem Sound und einem Eingang ist es anfangs gesetzt, bei einem Send nicht.
 Die Regler eines Ausgangs sind nie auf dem Tablet: Niemand soll vom Notenständer
 aus an den Master-Limiter kommen.
@@ -2054,7 +2054,7 @@ und **Durchlassen**.
 
 Ein Regler oder Schalter, den Sie für den Sound selbst gemacht haben, wird dort
 angelernt, wo er ist: Rechtsklick darauf und **Lernen** wählen. Siehe
-[Eigene Drehregler](#eigene-drehregler-für-einen-sound-und-seine-effekte).
+[Bildschirm-Regler](#bildschirm-regler-für-einen-sound-und-seine-effekte).
 
 **Zuletzt bewegten nehmen** geht oft schneller: Öffnen Sie das eigene Fenster
 des Plugins, bewegen Sie den Regler, um den es Ihnen geht, drücken Sie die
@@ -2081,12 +2081,12 @@ Um eine Zuordnung zu ändern, wählen Sie sie in der Tabelle: **Min**, **Max** u
 anderes Ziel oder ein anderer Parameter braucht **Aktualisieren**. **Entfernen**
 löscht die gewählte.
 
-Die Zeile über der Tabelle, *Keyboard-Drehregler 1-8: ...*, sagt, was die acht
+Die Zeile über der Tabelle, *Physische Regler 1-8: ...*, sagt, was die acht
 eigenen Drehregler des Keyboards in diesem Sound drehen, mit einer Taste
-**Drehregler**, um es zu ändern. Diese Regler folgen der Drehregler-Belegung des
+**Physische Regler**, um es zu ändern. Diese Regler folgen der Belegung der physischen Regler des
 Instruments, deshalb kann keiner von ihnen als Zuordnung gelernt werden:
 StageRig sagt es, und die Tabelle markiert eine Zeile mit *belegt durch
-Keyboard-Drehregler N*.
+physischen Regler N*.
 
 **Vorschlagen...** schlägt einen ganzen Satz auf einmal vor. Haben Sie für dieses
 Plugin eine Vorlage gespeichert, bietet es diese an; sonst vergleicht es die
@@ -2122,21 +2122,21 @@ Tasten was spielen.
 | Wo | Was es festlegt | Wofür |
 |---|---|---|
 | **REGLER ▸ Überall, und jedes Keyboard** | Die Aufgabe eines Pedals oder einer Taste; bei einem einfachen MIDI-Keyboard, welcher Controller jeder Drehregler ist | Das Rig oder dieses Keyboard, in jedem Sound |
-| Die Taste **Drehregler** eines Instruments | Was die acht Drehregler am Plugin drehen, in Seiten | Das Plugin, in jedem Sound, der es hat, auf jedem Keyboard -- und Bühnenansicht und Tablet zeigen dieselbe Seite |
+| Die Taste **Physische Regler** eines Instruments | Was die acht Drehregler am Plugin drehen, in Seiten | Das Plugin, in jedem Sound, der es hat, auf jedem Keyboard -- und Bühnenansicht und Tablet zeigen dieselbe Seite |
 | **REGLER ▸ Dieser Sound** | Ein Pedal, Rad oder Schieber auf einen Parameter (eine MIDI-Zuordnung), und die Controller, die den eigenen Reglern des Sounds angelernt sind | Nur dieser Sound |
-| Rechtsklick auf einen Regler im eigenen Kasten eines Sounds ▸ **Lernen** | Der Controller, der diesen Regler dreht oder diesen Schalter drückt (siehe [Eigene Drehregler](#eigene-drehregler-für-einen-sound-und-seine-effekte)) | Nur dieser Sound |
+| Rechtsklick auf einen Regler im eigenen Kasten eines Sounds ▸ **Lernen** | Der Controller, der diesen Regler dreht oder diesen Schalter drückt (siehe [Bildschirm-Regler](#bildschirm-regler-für-einen-sound-und-seine-effekte)) | Nur dieser Sound |
 
 **Was die Drehregler drehen.** Jedes Instrument hat Seiten mit acht Drehreglern,
 ermittelt aus einer von drei Quellen, in dieser Reihenfolge versucht; die erste,
 die Seiten liefert, gewinnt:
 
 1. **Ihre eigene Belegung.** Eine Datei im Ordner `Knob layouts` neben den
-   Einstellungen von StageRig, am Instrument gewählt (im Drehregler-Fenster
+   Einstellungen von StageRig, am Instrument gewählt (im Fenster Physische Regler
    **Belegung: Ihre: ...**): Seiten mit acht Drehreglern, von denen jeder einen
    Parameter mit seiner ID nennt (und mit seinem Namen, damit ein Plugin, das
    seine Parameter umnummeriert, trotzdem passt), mit einer optionalen kurzen
    Beschriftung für das Display des Keyboards. Die automatischen Seiten werden
-   zu einer solchen, sobald Sie im Drehregler-Fenster etwas ändern; die meisten
+   zu einer solchen, sobald Sie im Fenster Physische Regler etwas ändern; die meisten
    Ihrer Belegungen beginnen also als 2 oder 3 und werden bearbeitet.
 2. **Die Seiten des Herstellers.** Ein Plugin, dessen Hersteller seine Regler
    für die Keyboards von Native Instruments angeordnet hat („NKS ready“:
@@ -2178,7 +2178,7 @@ Ein Plugin, das unbrauchbare Parameternamen veröffentlicht -- manche
 Windows-Plugins, die über Wine laufen, nennen jeden Parameter `<unassigned>` --,
 bekommt automatische Seiten mit acht `<unassigned>`-Reglern; mehr gibt seine
 Liste nicht her. Abhilfe schafft eine eigene Belegung: Öffnen Sie sein
-Drehregler-Fenster, klicken Sie auf einen Regler, drücken Sie **Im Fenster des
+Fenster Physische Regler, klicken Sie auf einen Regler, drücken Sie **Im Fenster des
 Plugins wählen**, bewegen Sie das Bedienelement im eigenen Fenster des Plugins
 und geben Sie ihm einen kurzen Namen; einmal reicht, für jeden Sound mit diesem
 Plugin.
@@ -2198,7 +2198,7 @@ Kontrol MK1 beginnt einfach, da StageRig mit ihm auf eine selbst ermittelte Art
 spricht) -- und, bei einem, das MIDI 2.0 spricht, **Als MIDI 1.0 hören**. Was
 seine Pedale, Tasten und Regler tun, steht nicht hier: Das steht unter **Pedale
 und Tasten**, mit den eigenen Aufgaben des Keyboards unter seinem Namen, und im
-Fenster **Drehregler** jedes Instruments. **Bericht kopieren** legt das, was
+Fenster **Physische Regler** jedes Instruments. **Bericht kopieren** legt das, was
 StageRig über Ihre Keyboards und MIDI-Ports weiß und was sie ihm zuletzt gesagt
 haben, in die Zwischenablage, zum Einfügen in eine Nachricht, wenn etwas nicht
 funktioniert.
@@ -2258,7 +2258,7 @@ ein Effekt an oder aus), die Räder und Aftertouch gehen immer direkt durch. Die
 Regler und Drehknöpfe auf dem Bildschirm werden nie zurückgehalten. Ein Regler,
 der den Wert hat, gibt ihn ab, wenn etwas anderes ihn bewegt, und wartet wieder.
 
-**Das Drehregler-Fenster.** Die Taste **Drehregler** an einem Instrument zeigt
+**Das Fenster Physische Regler.** Die Taste **Physische Regler** an einem Instrument zeigt
 die acht Drehregler als acht Kästen, in der Reihenfolge, in der sie an jedem
 Keyboard sitzen, jeder mit dem Parameter, den er dreht, seinem Wert und einem
 Balken, wie weit er aufgedreht ist; der Kasten eines Reglers, den Sie am
@@ -3499,7 +3499,7 @@ mit dem Namen der Seite und Pfeilen neben dem Instrument. Auf die Frage
 Keyboard und am Tablet. Ein Sound mit mehreren Instrumenten zeigt über den
 Reglern für jedes eine Schaltfläche; ein Druck darauf gibt die Regler überall
 diesem Instrument. Klicken Sie mit der rechten Maustaste auf einen Regler, um
-zu ändern, was die Regler drehen: Es öffnet sich das Drehregler-Fenster des
+zu ändern, was die Regler drehen: Es öffnet sich das Fenster Physische Regler des
 Instruments. Ein Parameter mit zwei Zuständen -- langsam/schnell bei einem
 Leslie, Percussion an/aus -- ist hier, auf dem Tablet und auf dem Display des
 Keyboards ein Schalter, der mit einem Klick oder Tipp umspringt; am Drehregler
@@ -4076,7 +4076,7 @@ Fader können 0 bis 1 senden oder die 0 bis 127 von MIDI; beides wird verstanden
 | `/stagerig/part <number or name>` | Ein Teil des gespielten Songs |
 | `/stagerig/part/next`, `/part/previous` | Der nächste oder vorige Teil |
 | `/stagerig/sound <input> <number or name>` | Ein Sound an einem Eingang |
-| `/stagerig/knob <input> <knob> <value>` | Ein Regler oder Schalter des eigenen Bedienfelds des Sounds (*Eigene Drehregler*), nach Name oder Platz |
+| `/stagerig/knob <input> <knob> <value>` | Ein Regler oder Schalter des eigenen Bedienfelds des Sounds (*Bildschirm-Regler*), nach Name oder Platz |
 | `/stagerig/cc <input> <controller> <value>` | Ein Controller in einen Eingang, als hätte dessen Keyboard ihn gesendet: So funktioniert jede MIDI-Zuordnung auch über OSC |
 | `/stagerig/note <input> <note> <velocity>` | Eine Note in einen Eingang; Velocity 0 lässt sie los |
 | `/stagerig/play`, `/stop`, `/playstop` | Der Backing-Track |
@@ -4798,7 +4798,7 @@ hinzu, und wählen Sie sie unter **Presets... ▸ Soundfont**.
 **Seine Regler.** Jedes Sample-Instrument hat **Volume**, **Pan** und
 **Expression**. Viele haben weitere, die bei der Erstellung benannt wurden --
 Reverb, Release, der Pegel eines zweiten Mikrofons --, und die erscheinen unter
-diesen Namen. Alle liegen auf den **Drehregler**-Seiten des Instruments, die Regler
+diesen Namen. Alle liegen auf den **Physische Regler**-Seiten des Instruments, die Regler
 Ihres Keyboards drehen sie also, und seine Displays zeigen ihre Namen; ein Pedal
 oder ein Fader wird im Bereich Regler einem davon zugeordnet, wie bei jedem
 Plugin-Parameter; und das Instrumentenfeld auf dem Tablet hat für jeden einen
@@ -5058,7 +5058,7 @@ getan haben und wann.
 | `~/.config/StageRig/StageRig.settings` | Fenster, Audiogerät, Scan-Ordner, bekannte Plugins, Optionen zur Feinabstimmung. |
 | `~/.config/StageRig/autosave.stagerig.json` | Die laufende automatische Sicherung. |
 | `~/.config/StageRig/mapping-templates.json` | Ihre gespeicherten Zuordnungsvorlagen für einzelne Plugins. |
-| `~/.config/StageRig/Knob layouts/` | Ihre Reglerbelegungen, je eine `*.stagerig-controls`-Datei: Importieren und exportieren Sie sie über die Schaltfläche **Drehregler** eines Instruments. |
+| `~/.config/StageRig/Knob layouts/` | Ihre Reglerbelegungen, je eine `*.stagerig-controls`-Datei: Importieren und exportieren Sie sie über die Schaltfläche **Physische Regler** eines Instruments. |
 | `~/.config/StageRig/icons/` | Zwischengespeicherte Plugin-Symbole. |
 | `~/.config/StageRig/Instruments/` | Sample-Instrumente für den eingebauten Sampler: je ein Ordner mit seiner `.sfz`-Datei und den Aufnahmen. |
 | `~/.config/StageRig/Instrument levels.json` | Wie weit jedes hinzugefügte Sample-Instrument angehoben oder abgesenkt wird, damit es zu den anderen passt; so wird es nur einmal gemessen. |

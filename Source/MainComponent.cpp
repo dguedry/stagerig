@@ -1222,7 +1222,7 @@ public:
         last.removeFromRight (6);
         if (shareBtn.isVisible()) { shareBtn.setBounds (last.removeFromRight (70)); last.removeFromRight (6); }
         if (keepBtn.isVisible())  { keepBtn.setBounds (last.removeFromRight (70)); last.removeFromRight (6); }
-        if (knobsBtn.isVisible()) knobsBtn.setBounds (last.removeFromRight (76));
+        if (knobsBtn.isVisible()) knobsBtn.setBounds (last.removeFromRight (126));
     }
 
     void paint (Graphics& g) override
@@ -1308,9 +1308,9 @@ private:
             caption.setText (what.isEmpty() ? String (tr ("turns nothing yet"))
                              : what.size() <= 2 ? what.joinIntoString ("\n")
                              : what[0] + "\n" + tr ("and {n} more", { { "n", String (what.size() - 1) } }), dontSendNotification);
-            const auto tip = (what.isEmpty() ? tr ("{name}: turns nothing yet (Knobs... gives it something)", { { "name", k.name } })
+            const auto tip = (what.isEmpty() ? tr ("{name}: turns nothing yet (On-screen knobs... gives it something)", { { "name", k.name } })
                                               : tr ("{name} turns  {what}", { { "name", k.name }, { "what", what.joinIntoString (",  ") } }))
-                             + (k.cc > 0 ? tr ("   [CC {cc}]", { { "cc", String (k.cc) } }) : String()) + "   " + tr ("Right-click: learn a keyboard knob or pedal for it");
+                             + (k.cc > 0 ? tr ("   [CC {cc}]", { { "cc", String (k.cc) } }) : String()) + "   " + tr ("Right-click: learn a physical knob or pedal for it");
             const auto a = chain.address();
             const bool waiting = chain.owner.isLearningPanelKnob (a.first, a.second, chain.slot, index);
             ccTag.setText (k.cc > 0 ? tr ("CC {cc}", { { "cc", String (k.cc) } }) : String(), dontSendNotification);
@@ -1360,10 +1360,10 @@ private:
             PopupMenu m;
             m.addSectionHeader (cc > 0 ? tr ("{name}: CC {cc} turns it too", { { "name", name }, { "cc", String (cc) } }) : name);
             if (chain.owner.isLearningPanelKnob (a.first, a.second, chain.slot, index)) m.addItem (1, tr ("Stop waiting for a controller"));
-            else m.addItem (1, tr ("Learn: move a keyboard knob or pedal..."));
+            else m.addItem (1, tr ("Learn: move a physical knob or pedal..."));
             if (cc > 0) m.addItem (2, tr ("Forget CC {cc}", { { "cc", String (cc) } }));
             m.addSeparator();
-            m.addItem (3, tr ("Knobs..."));
+            m.addItem (3, tr ("On-screen knobs..."));
             m.showMenuAsync (PopupMenu::Options().withTargetComponent (this), [self = SafePointer<PanelControl> (this), a] (int r)
             {
                 if (self == nullptr || r <= 0) return;
@@ -1990,7 +1990,7 @@ private:
             if (const auto* def = engine.programAt (a0.first, a0.second); def != nullptr && slot < 0)
                 for (const auto& sd : def->slots) anyHere = anyHere || sd.isPlugin();
         }
-        const String knobsItem (tr ("Knobs of your own...  (one knob or switch turning several settings)"));
+        const String knobsItem (tr ("On-screen knobs...  (one knob or switch turning several settings)"));
         // Built in, for a singer: they play the keys of the keyboard the microphone hears
         PopupMenu voiceMenu;
         voiceMenu.addItem (harmonyId, tr ("Harmony  ({whatItDoes})", { { "whatItDoes", BuiltInEffectsFormat::whatItDoes ("stagerig:harmony") } }));
@@ -2153,7 +2153,7 @@ private:
     int slot;
     TextButton addBtn { tr ("+ Add effect...") };
     std::vector<std::unique_ptr<Row>> rows;
-    TextButton knobsBtn { tr ("Knobs...") }, keepBtn { tr ("Keep...") }, shareBtn { tr ("Share...") };
+    TextButton knobsBtn { tr ("On-screen knobs...") }, keepBtn { tr ("Keep...") }, shareBtn { tr ("Share...") };
     std::vector<std::unique_ptr<PanelControl>> controls;
     Rectangle<int> panelBox;
     std::vector<int> lit;
@@ -3118,7 +3118,7 @@ public:
             removeBtn.setBounds (top.removeFromRight (28));
             top.removeFromRight (4);
             guiBtn.setBounds (top.removeFromRight (64));
-            if (knobsBtn.isVisible()) { top.removeFromRight (4); knobsBtn.setBounds (top.removeFromRight (70)); }
+            if (knobsBtn.isVisible()) { top.removeFromRight (4); knobsBtn.setBounds (top.removeFromRight (roomFor (knobsBtn, 104, 18))); }
             if (soundsBtn.isVisible()) { top.removeFromRight (4); soundsBtn.setBounds (top.removeFromRight (76)); }
             name.setBounds (top);
 
@@ -3402,7 +3402,7 @@ public:
         bool noAudio = false;          // a MIDI device whose sound does not come back: notes only
         Label noAudioNote;
         TextButton inCh { tr ("All channels") };
-        TextButton guiBtn { tr ("Window") }, knobsBtn { tr ("Knobs") }, soundsBtn { tr ("Presets...") }, removeBtn { "X" };
+        TextButton guiBtn { tr ("Window") }, knobsBtn { tr ("Physical knobs") }, soundsBtn { tr ("Presets...") }, removeBtn { "X" };
         EffectChainComponent midiChain, chain;
     };
 
@@ -3807,7 +3807,7 @@ private:
                 }
                 if (n > 0)
                 {
-                    ready.addSubMenu (tr ("With their own knobs  ({n})", { { "n", String (n) } }), knobsMenu);
+                    ready.addSubMenu (tr ("With on-screen knobs  ({n})", { { "n", String (n) } }), knobsMenu);
                     ready.addSeparator();
                 }
             }
@@ -4400,7 +4400,7 @@ public:
         table.repaint();
         updateButtons();
         const auto summary = owner.keyboardKnobsSummary();
-        knobsLine.setText (summary.isNotEmpty() ? tr ("Keyboard knobs 1-8: {summary}", { { "summary", summary } }) : String (tr ("Keyboard knobs 1-8: set on each instrument, with its Knobs button")), dontSendNotification);
+        knobsLine.setText (summary.isNotEmpty() ? tr ("Physical knobs 1-8: {summary}", { { "summary", summary } }) : String (tr ("Physical knobs 1-8: set on each instrument, with its Physical knobs button")), dontSendNotification);
         knobsBtn.setEnabled (summary.isNotEmpty());
     }
 
@@ -4411,8 +4411,8 @@ public:
     {
         learnBtn.setToggleState (false, dontSendNotification);
         haveSource = false;
-        sourceLabel.setText (tr ("keyboard knob {knob}", { { "knob", String (knob + 1) } }), dontSendNotification);
-        owner.showStatus (tr ("That is keyboard knob {knob}: it follows the instrument's Knobs layout, so it is never a mapping. Learn a pedal, wheel or slider instead.", { { "knob", String (knob + 1) } }));
+        sourceLabel.setText (tr ("physical knob {knob}", { { "knob", String (knob + 1) } }), dontSendNotification);
+        owner.showStatus (tr ("That is physical knob {knob}: it follows the instrument's Physical knobs, so it is never a mapping. Learn a pedal, wheel or slider instead.", { { "knob", String (knob + 1) } }));
         updateButtons();
     }
 
@@ -4457,7 +4457,7 @@ public:
         if (knobsLine.isVisible())
         {
             auto knobsRow = r.removeFromTop (22);
-            knobsBtn.setBounds (knobsRow.removeFromRight (80).reduced (0, 1));
+            knobsBtn.setBounds (knobsRow.removeFromRight (124).reduced (0, 1));
             knobsRow.removeFromRight (6);
             knobsLine.setBounds (knobsRow);
             r.removeFromTop (2);
@@ -4533,7 +4533,7 @@ public:
             case colSource:
             {
                 const int taken = engine.keyboardKnobFor (realInput(), k.cc);
-                return tr ("CC {cc}{taken}", { { "cc", String (k.cc) }, { "taken", (taken >= 0 ? "  " + tr ("(taken by keyboard knob {n})", { { "n", String (taken + 1) } }) : String()) } });
+                return tr ("CC {cc}{taken}", { { "cc", String (k.cc) }, { "taken", (taken >= 0 ? "  " + tr ("(taken by physical knob {n})", { { "n", String (taken + 1) } }) : String()) } });
             }
             case colTarget: return tr (k.isSwitch ? "Switch: {name}" : "Knob: {name}", { { "name", k.name } });
             case colParam:
@@ -4575,7 +4575,7 @@ public:
                 // A controller the keyboard's knobs take never reaches a mapping: say so where it is set.
                 if (m.source == MappingDef::Source::CC)
                     if (const int k = engine.keyboardKnobFor (realInput(), m.number); k >= 0)
-                        text << "  " << tr ("(taken by keyboard knob {n})", { { "n", String (k + 1) } });
+                        text << "  " << tr ("(taken by physical knob {n})", { { "n", String (k + 1) } });
                 break;
             case colTarget: text = targetLabel (m.slot, m.effect); break;
             case colParam:  text = (m.paramName.isNotEmpty() ? m.paramName : m.paramId) + (m.toggle ? "   " + tr ("(each press flips it)") : String()); break;
@@ -4785,7 +4785,7 @@ private:
     MainComponent& owner;
     Label header { {}, tr ("MIDI MAPPINGS  (this sound only: a pedal, wheel or slider moves one parameter)") };
     Label knobsLine;
-    TextButton knobsBtn { tr ("Knobs") };
+    TextButton knobsBtn { tr ("Physical knobs") };
     TableListBox table;
     ComboBox targetBox;
     ParamPicker paramBox;
@@ -5792,7 +5792,7 @@ void MainComponent::showKnobsFor (int input, int program, int slot)
     const auto& inputs = engine.getSetup().inputs;
     if (input >= 0 && input < (int) inputs.size() && program >= 0 && program < InputDef::numPrograms
         && slot >= 0 && slot < (int) inputs[(size_t) input].programs[(size_t) program].slots.size()
-        && raiseWindow (tr ("Knobs: {name}", { { "name", inputs[(size_t) input].programs[(size_t) program].slots[(size_t) slot].plugin.name } }))) return;
+        && raiseWindow (tr ("Physical knobs: {name}  (every sound with it)", { { "name", inputs[(size_t) input].programs[(size_t) program].slots[(size_t) slot].plugin.name } }))) return;
     controllerWindows.push_back (showControlMapEditor (engine, *surfaceHub, *controlMaps, input, program, slot, [this] { markDirty(); }));
 }
 
@@ -7012,7 +7012,7 @@ void MainComponent::learnedKeyboardKnob (int, int knob)
     if (panelLearn.knob >= 0)
     {
         engine.setLearnArmed (true);
-        sayPanelLearn (tr ("That is keyboard knob {knob}, which turns the instrument's own page of knobs. Move another control. Still waiting...", { { "knob", String (knob + 1) } }));
+        sayPanelLearn (tr ("That is physical knob {knob}, which turns the instrument's own page of knobs. Move another control. Still waiting...", { { "knob", String (knob + 1) } }));
         return;
     }
     mappingsPanel->onKeyboardKnob (knob);
@@ -9716,7 +9716,7 @@ public:
         view.setViewedComponent (&list, false);
         view.setScrollBarsShown (true, false);
         nameLabel.setText (tr ("Name"), dontSendNotification);
-        ccLabel.setText (tr ("Keyboard knob or pedal"), dontSendNotification);
+        ccLabel.setText (tr ("Physical knob or pedal"), dontSendNotification);
         turnsLabel.setText (tr ("WHAT IT TURNS"), dontSendNotification);
         turnsLabel.setFont (FontOptions (12.0f, Font::bold));
         tryLabel.setText (tr ("Try it"), dontSendNotification);
@@ -10191,7 +10191,12 @@ void MainComponent::editPanel (int address, int program, int slot, int knob)
     if (chain->empty() && ! anyInstrument) { showStatus (tr ("Add an instrument or an effect first: the knobs turn their settings.")); return; }
     auto* content = new PanelEditor (engine, *this, address, program, slot, knob);
     content->setSize (700, 430);
-    perf::theme::launchDialog (content, tr ("Knobs of your own"), 0, 0);
+    // How far they reach, said on the window: one sound's, one input's in every sound, or the whole rig's.
+    const String title = Engine::isInputRackAddress (address) ? tr ("On-screen knobs  (this input, in every sound)")
+                       : Engine::isSharedAddress (address)    ? tr ("On-screen knobs  (every sound that uses this shared instrument)")
+                       : address < 0                          ? tr ("On-screen knobs  (the whole rig, in every sound)")
+                                                              : tr ("On-screen knobs  (this sound only)");
+    perf::theme::launchDialog (content, title, 0, 0);
 }
 
 void MainComponent::keepEffects (int address, int program, int slot)

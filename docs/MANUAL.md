@@ -290,7 +290,7 @@ sound (a MIDI mapping); its **Everywhere, and each keyboard** tab is the
 jobs of the rig -- the set list, the track, the tempo, the loop, an
 output's volume -- and, under each keyboard's name, its sounds, knob pages
 and, on a plain MIDI keyboard, its knobs. What the keyboard's eight knobs
-turn on an instrument is its **Knobs** button. Which keyboards are
+turn on an instrument is its **Physical knobs** button. Which keyboards are
 connected and how StageRig talks to each is **Your keyboards**.
 
 **Out**, beside the tempo, is the level going out of the first output, after
@@ -660,7 +660,7 @@ longest, is laid out by instrument (Acoustic pianos, Electric pianos, Clavinets
 and harpsichords), and a sound that comes in several variations has them in a
 menu under its name. A sound with a panel of knobs made for it (the modelled
 pianos, the Rhodes, the tonewheel organs) says *knobs* at the right, and **With
-their own knobs**, at the top, lists just those. Choose one
+on-screen knobs**, at the top, lists just those. Choose one
 and it becomes the sound you are on, named after it. From there it is an ordinary sound: change anything.
 
 When the sound you are on already has instruments, StageRig asks which:
@@ -838,7 +838,7 @@ transpose, curve and channels decide which notes enter at all. Left to right:
 | **Icon** | The plugin's own icon where it has one, otherwise a coloured badge with its initials. |
 | **Name** | Plugin name and format, and the sound it was given with **Presets...** (`Super 8: Moon Harp`). Red means it failed to load; hover for the reason. |
 | **Presets...** | The plugin's sounds, from wherever StageRig can find them, to try while you play and keep one in this sound (see *A plugin's own presets* below). Plugins only. |
-| **Knobs** | What the keyboard's eight knobs turn on this plugin, shown as the eight knobs, and how its keys light. The same on any keyboard and in every sound with the plugin (see *Keyboards: knobs, buttons, screens and lights*). Plugins only. |
+| **Physical knobs** | What the keyboard's eight knobs turn on this plugin, shown as the eight knobs, and how its keys light. The same on any keyboard and in every sound with the plugin (see *Keyboards: knobs, buttons, screens and lights*). Plugins only. |
 | **Window** | Opens the plugin's own window. Shows **Reload** instead if the plugin crashed and was left off (see *When something fails on stage*); a MIDI device has **Device...** here, the General MIDI player **Presets...**. |
 | **X** | Removes the instrument, and asks first. |
 | **LEVEL** | Level of this instrument, applied after its effects, from -60 to +12 dB. Double-click for 0 dB. A MIDI device shows it (with **PAN**, **TO OUTPUT** and its effects) only once its audio comes back on interface inputs (see *MIDI devices*). |
@@ -949,7 +949,7 @@ keyboard's knobs, the Stage view and the tablet take that preset's own pages
 (its maker's names, in its maker's order), so two sounds with two Kontakt
 instruments each have the right knobs. An instrument chosen in the plugin's
 own window and kept with **Keep...** has no such pages: StageRig picks from
-the parameters the plugin shows, and **Knobs** on the instrument is where you
+the parameters the plugin shows, and **Physical knobs** on the instrument is where you
 lay them out and name the layout (one per instrument inside the plugin,
 chosen per sound).
 
@@ -983,7 +983,7 @@ chosen per sound).
   library** adds ones you downloaded, as a .zip file or as a folder, and
   **Choose an instrument file** takes a single SFZ or Decent Sampler file
   from anywhere. From there it is a plugin like any other: its controls are on
-  **Knobs**, a pedal can be mapped to one, the tablet shows them as sliders,
+  **Physical knobs**, a pedal can be mapped to one, the tablet shows them as sliders,
   and **Presets...** keeps a setting of them under a name. It reads the
   start of every recording into memory and the rest from disk as you play,
   so a piano of two gigabytes costs a small part of that, and is ready in
@@ -1640,7 +1640,7 @@ effects, the same window the sounds have:
 file from anywhere, such as one downloaded from the library's web page, and
 files it under Ready effects.
 
-### Knobs of your own for a sound and its effects
+### On-screen knobs for a sound and its effects
 
 A sound, or any set of effects, can have its own small panel: knobs and switches that you
 name, each turning one or more settings of the effects, or of
@@ -1648,8 +1648,8 @@ the sound's instruments, at once. One knob
 called *Process* can raise an EQ's high shelf and an exciter's amount
 together; one switch can turn both effects off.
 
-**Knobs...** beside the effects opens the window where they are made (also in
-**+ Add effect... ▸ Knobs of your own...**). A sound has it as soon as it has a
+**On-screen knobs...** beside the effects opens the window where they are made (also in
+**+ Add effect... ▸ On-screen knobs...**). A sound has it as soon as it has a
 plugin instrument, with or without effects:
 
 1. **New knob** or **New switch**, and give it a name.
@@ -1661,7 +1661,7 @@ plugin instrument, with or without effects:
    the plugin shows it. Or **Open their windows**, put the plugin
    where an end should be and click **Low = now** or **High = now**. A high
    end below the low one turns that setting the other way.
-4. **Keyboard knob or pedal** gives it a controller, so a real knob turns it
+4. **Physical knob or pedal** gives it a controller, so a real knob turns it
    too: press **Learn** and move the control, or pick its number. On a sound's or an input's effects it is that input's controller; on
    an output's or a send's effects it works from any keyboard, as an output's
    volume does.
@@ -1673,7 +1673,7 @@ plugin instrument, with or without effects:
    that sound.
 
 You can also teach a knob without that window: **right-click** the knob or
-switch in its box under the effects, choose **Learn: move a keyboard knob or
+switch in its box under the effects, choose **Learn: move a physical knob or
 pedal...** and move the control. Its CC number then shows in the knob's
 corner, and **Forget** in the same menu takes it off. A control that already
 turns another knob there is not taken from it: StageRig says so and goes on
@@ -1726,7 +1726,7 @@ More of the stand's sliders come from the effects around the sound:
 
 Any heading folds its knobs away with a tap, and each tablet remembers its own.
 To keep a set of knobs off the tablets altogether, untick **Show these knobs on
-the tablet** in the window where the knobs are made (**Knobs...**). A sound's
+the tablet** in the window where the knobs are made (**On-screen knobs...**). A sound's
 and an input's start ticked; a send's start unticked. An output's knobs are
 never on the tablet: nobody should reach the master limiter from a music
 stand.
@@ -1822,7 +1822,7 @@ effect**, **Parameter**, **Min**, **Max** and **Pass through**.
 6. Press **Add**.
 
 A knob or switch you made for the sound itself is taught where it is:
-right-click it and choose **Learn**. See [Knobs of your own](#knobs-of-your-own-for-a-sound-and-its-effects).
+right-click it and choose **Learn**. See [On-screen knobs](#on-screen-knobs-for-a-sound-and-its-effects).
 
 **Use last moved** is often faster: open the plugin's own window, move the knob
 you care about, press the button, and StageRig selects that parameter.
@@ -1845,11 +1845,11 @@ To change a mapping, select it in the table: **Min**, **Max** and **Pass
 through** take effect as you change them; a different controller, target or
 parameter takes **Update**. **Remove** deletes the selected one.
 
-The line above the table, *Keyboard knobs 1-8: ...*, says what the
-keyboard's own eight knobs turn in this sound, with a **Knobs** button to
-change it. Those knobs follow the instrument's Knobs layout, so one of them
+The line above the table, *Physical knobs 1-8: ...*, says what the
+keyboard's own eight knobs turn in this sound, with a **Physical knobs** button to
+change it. Those knobs follow the instrument's Physical knobs layout, so one of them
 cannot be learned as a mapping: StageRig says so, and the table marks a row
-*taken by keyboard knob N*.
+*taken by physical knob N*.
 
 **Suggest...** proposes a whole set at once. If you saved a template for that
 plugin it offers that; otherwise it matches parameter names against the General
@@ -1883,21 +1883,21 @@ play what.
 | Where | What it says | For |
 |---|---|---|
 | **CONTROLS ▸ Everywhere, and each keyboard** | A pedal or button's job; on a plain MIDI keyboard, which controller each knob is | The rig, or that keyboard, in every sound |
-| An instrument's **Knobs** button | What the eight knobs turn on the plugin, in pages | The plugin, in every sound that has it, on any keyboard -- and the Stage view and the tablet show the same page |
+| An instrument's **Physical knobs** button | What the eight knobs turn on the plugin, in pages | The plugin, in every sound that has it, on any keyboard -- and the Stage view and the tablet show the same page |
 | **CONTROLS ▸ This sound** | One pedal, wheel or slider to one parameter (a MIDI mapping), and the controllers taught to the sound's own knobs | This sound only |
-| Right-click a knob in a sound's own box ▸ **Learn** | The controller that turns that knob or presses that switch (see [Knobs of your own](#knobs-of-your-own-for-a-sound-and-its-effects)) | This sound only |
+| Right-click a knob in a sound's own box ▸ **Learn** | The controller that turns that knob or presses that switch (see [On-screen knobs](#on-screen-knobs-for-a-sound-and-its-effects)) | This sound only |
 
 **What the knobs turn.** Each instrument has pages of eight knobs, worked
 out from one of three places, tried in this order; the first that gives
 pages wins:
 
 1. **Your own layout.** A file in the `Knob layouts` folder beside
-   StageRig's settings, chosen on the instrument (the Knobs window's
+   StageRig's settings, chosen on the instrument (the Physical knobs window's
    **Layout: Yours: ...**): pages of eight knobs, each naming a parameter
    by its id (and by name, so a plugin that renumbers its parameters still
    matches) with an optional short label for the keyboard's screen. The
    automatic pages become one of these the moment you change anything in
-   the Knobs window, so most of yours start as 2 or 3 and get edited.
+   the Physical knobs window, so most of yours start as 2 or 3 and get edited.
 2. **The maker's pages.** A plugin whose maker laid out its knobs for
    Native Instruments' keyboards ("NKS ready": Super 8, Spitfire's BBC
    Symphony Orchestra, Audio Modeling's SWAM instruments, Arturia, u-he and
@@ -1935,7 +1935,7 @@ moves them on.
 A plugin that publishes useless parameter names -- some Windows plugins run
 through Wine name every parameter `<unassigned>` -- gets automatic pages
 of eight `<unassigned>` knobs, which is all its list allows. The cure is a
-layout of your own: open its Knobs window, click a knob, press **Pick it in
+layout of your own: open its Physical knobs window, click a knob, press **Pick it in
 the plugin's window** and move the control in the plugin's own window, and
 give it a short name; once is enough, for every sound with that plugin.
 
@@ -1952,7 +1952,7 @@ nothing; tick it for a keyboard that misbehaves when StageRig talks to it
 worked out itself) -- and, for one that speaks MIDI 2.0, **Hear as MIDI
 1.0**. What its pedals, buttons and knobs do is not here: that is **Pedals
 and buttons**, with the keyboard's own jobs under its name, and each
-instrument's **Knobs** window. **Copy report** puts what StageRig knows
+instrument's **Physical knobs** window. **Copy report** puts what StageRig knows
 about your keyboards and MIDI ports, and what they have said to it lately,
 on the clipboard, to paste into a message when something does not work.
 
@@ -2008,7 +2008,7 @@ always go straight through. The knobs and dials on the screen are never
 held back. A knob that has the value lets go of it when something else
 moves it, and waits again.
 
-**The Knobs window.** The **Knobs** button on an instrument shows the
+**The Physical knobs window.** The **Physical knobs** button on an instrument shows the
 eight knobs as eight boxes, in the order they sit on any keyboard, each
 with the parameter it turns, its value, and a bar of how far up it is; the
 box of a knob you turn on the keyboard lights up. The layout belongs to the
@@ -3625,7 +3625,7 @@ when pressed and 0 when let go does its job on the press only. Faders can send
 | `/stagerig/part <number or name>` | A part of the song in play |
 | `/stagerig/part/next`, `/part/previous` | The next or previous part |
 | `/stagerig/sound <input> <number or name>` | A sound on an input |
-| `/stagerig/knob <input> <knob> <value>` | A knob or switch of the sound's own panel (*Knobs of your own*), by name or place |
+| `/stagerig/knob <input> <knob> <value>` | A knob or switch of the sound's own panel (*On-screen knobs*), by name or place |
 | `/stagerig/cc <input> <controller> <value>` | A controller into an input, as if its keyboard had sent it: every MIDI mapping works from OSC this way |
 | `/stagerig/note <input> <note> <velocity>` | A note into an input; velocity 0 lets it go |
 | `/stagerig/play`, `/stop`, `/playstop` | The backing track |
@@ -4293,7 +4293,7 @@ and choose it under **Presets... ▸ Soundfont**.
 **Its controls.** Every sampled instrument has **Volume**, **Pan** and
 **Expression**. Many have more that their maker named -- reverb, release,
 the level of a second microphone -- and those appear by those names. All of
-them are on the instrument's **Knobs** pages, so the knobs of your keyboard
+them are on the instrument's **Physical knobs** pages, so the knobs of your keyboard
 turn them and its screens name them; a pedal or a fader is mapped to one in
 the Controls panel like any plugin's parameter; and the tablet's instrument
 panel has a slider for each. **Window** opens them as plain sliders on the
@@ -4536,7 +4536,7 @@ problem, include the log and say what you were doing and when.
 | `~/.config/StageRig/StageRig.settings` | Window, audio device, scan folders, known plugins, tuning options. |
 | `~/.config/StageRig/autosave.stagerig.json` | The rolling autosave. |
 | `~/.config/StageRig/mapping-templates.json` | Your saved per-plugin mapping templates. |
-| `~/.config/StageRig/Knob layouts/` | Your knob layouts, one `*.stagerig-controls` file each: import and export them from an instrument's **Knobs** button. |
+| `~/.config/StageRig/Knob layouts/` | Your knob layouts, one `*.stagerig-controls` file each: import and export them from an instrument's **Physical knobs** button. |
 | `~/.config/StageRig/icons/` | Cached plugin icons. |
 | `~/.config/StageRig/Instruments/` | Sampled instruments for the built-in sampler: a folder each, with its `.sfz` file and recordings. |
 | `~/.config/StageRig/Instrument levels.json` | How far each sampled instrument you have added is turned to match the others, so it is measured once. |

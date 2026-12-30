@@ -3431,7 +3431,7 @@ std::vector<Engine::ControlUse> Engine::controlUses (int inputIndex) const
                                               : tr ("{setting} in {n} sounds", { { "setting", target }, { "n", String (sounds.size()) } }));
 
     for (int k = 0; k < SurfaceControls::numKnobs; ++k)
-        if (const int cc = def.controls.knobCC[(size_t) k]; cc > 0) jobs[cc].add (tr ("keyboard knob {knob}", { { "knob", String (k + 1) } }));
+        if (const int cc = def.controls.knobCC[(size_t) k]; cc > 0) jobs[cc].add (tr ("physical knob {knob}", { { "knob", String (k + 1) } }));
     for (int a = 0; a < SurfaceControls::numActions; ++a)
         if (const int cc = SurfaceControls::ccOf (def.controls.buttons[(size_t) a]); cc > 0)
             jobs[cc].add (tr ("the {job} button", { { "job", SurfaceControls::actionName (a) } }));

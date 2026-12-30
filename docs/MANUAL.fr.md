@@ -324,7 +324,7 @@ qui bouge un paramètre de plugin dans ce son (une assignation MIDI) ; son ongle
 la set list, la piste, le tempo, la boucle, le volume d'une sortie -- et, sous
 le nom de chaque clavier, ses sons, ses pages de boutons et, sur un clavier MIDI
 simple, ses boutons rotatifs. Ce que les huit boutons du clavier tournent sur un
-instrument, c'est son bouton **Boutons**. Quels claviers sont connectés et
+instrument, c'est son bouton **Boutons physiques**. Quels claviers sont connectés et
 comment StageRig parle à chacun, c'est **Vos claviers**.
 
 **Sortie**, à côté du tempo, est le niveau qui part de la première sortie, après
@@ -741,7 +741,7 @@ instruments échantillonnés. Pianos et claviers, le plus long, est rangé par
 instrument (Pianos acoustiques, Pianos électriques, Clavinets et clavecins), et un
 son qui existe en plusieurs variantes les a dans un menu sous son nom. Un son doté d'un panneau de boutons fait pour lui
 (les pianos modélisés, le Rhodes, les orgues à roues phoniques) porte la mention
-*boutons* à droite, et **Avec leurs propres boutons**, tout en haut, ne liste que
+*boutons* à droite, et **Avec des boutons à l'écran**, tout en haut, ne liste que
 ceux-là. Choisissez-en un et il devient le son sur lequel vous
 êtes, et lui donne son nom. À partir de là, c'est un son ordinaire : changez ce
 que vous voulez.
@@ -943,7 +943,7 @@ entrent. De gauche à droite :
 | **Icône** | L'icône du plugin quand il en a une, sinon une pastille de couleur avec ses initiales. |
 | **Nom** | Le nom et le format du plugin, et le son qui lui a été donné avec **Presets...** (`Super 8: Moon Harp`). En rouge, il n'a pas pu se charger ; survolez-le pour savoir pourquoi. |
 | **Presets...** | Les sons du plugin, de partout où StageRig peut les trouver, à essayer en jouant pour en garder un dans ce son (voyez *Les presets du plugin* plus bas). Plugins seulement. |
-| **Boutons** | Ce que les huit boutons du clavier tournent sur ce plugin, montré sous la forme des huit boutons, et comment ses touches s'allument. Identique sur n'importe quel clavier et dans chaque son qui a ce plugin (voyez *Claviers : boutons rotatifs, touches de commande, écrans et lumières*). Plugins seulement. |
+| **Boutons physiques** | Ce que les huit boutons du clavier tournent sur ce plugin, montré sous la forme des huit boutons, et comment ses touches s'allument. Identique sur n'importe quel clavier et dans chaque son qui a ce plugin (voyez *Claviers : boutons rotatifs, touches de commande, écrans et lumières*). Plugins seulement. |
 | **Fenêtre** | Ouvre la fenêtre du plugin. Affiche **Recharger** à la place si le plugin a planté et a été laissé éteint (voyez *Quand quelque chose lâche sur scène*) ; un appareil MIDI a ici **Appareil...**, le lecteur General MIDI **Presets...**. |
 | **X** | Retire l'instrument, après avoir demandé confirmation. |
 | **NIVEAU** | Le niveau de cet instrument, appliqué après ses effets, de -60 à +12 dB. Double-cliquez pour 0 dB. Un appareil MIDI ne le montre (avec **PAN**, **VERS LA SORTIE** et ses effets) qu'une fois que son audio revient sur des entrées de l'interface (voyez *Appareils MIDI*). |
@@ -1064,7 +1064,7 @@ de ce preset (les noms de son éditeur, dans l'ordre de son éditeur) : deux son
 avec deux instruments Kontakt ont donc chacun les bons boutons. Un instrument
 choisi dans la fenêtre du plugin et gardé avec **Garder...** n'a pas de telles
 pages : StageRig choisit parmi les paramètres que montre le plugin, et c'est avec
-**Boutons**, sur l'instrument, que vous les disposez et donnez un nom à la
+**Boutons physiques**, sur l'instrument, que vous les disposez et donnez un nom à la
 disposition (une par instrument contenu dans le plugin, choisie son par son).
 
 
@@ -1100,7 +1100,7 @@ disposition (une par instrument contenu dans le plugin, choisie son par son).
   sous forme de fichier .zip ou de dossier, et **Choisir un fichier
   d'instrument** prend un seul fichier SFZ ou Decent Sampler, où qu'il soit. À
   partir de là, c'est un plugin comme un autre : ses commandes sont sous
-  **Boutons**, une pédale peut être assignée à l'une d'elles, la tablette les
+  **Boutons physiques**, une pédale peut être assignée à l'une d'elles, la tablette les
   montre sous forme de curseurs, et **Presets...** en garde un réglage sous un
   nom. Il lit en mémoire le début de chaque enregistrement et le reste sur le
   disque pendant que vous jouez : un piano de deux gigaoctets n'en coûte donc
@@ -1818,7 +1818,7 @@ sur ses jeux d'effets, dans la même fenêtre que pour les sons :
 `.stagerig-effects` venu de n'importe où, par exemple téléchargé depuis la page web
 de la bibliothèque, et le range sous Effets prêts.
 
-### Vos propres boutons pour un son et ses effets
+### Boutons à l'écran pour un son et ses effets
 
 Un son, ou n'importe quel jeu d'effets, peut avoir son propre petit panneau : des
 boutons et des interrupteurs que vous nommez, chacun tournant un ou plusieurs
@@ -1826,8 +1826,8 @@ réglages des effets, ou des instruments du son, à la fois. Un bouton appelé
 *Process* peut monter ensemble l'étagère haute d'un EQ et la quantité d'un
 exciter ; un seul interrupteur peut couper les deux effets.
 
-**Boutons...** à côté des effets ouvre la fenêtre où on les crée (aussi dans
-**+ Ajouter un effet... ▸ Vos propres boutons...**). Un son en dispose dès qu'il a
+**Boutons à l'écran...** à côté des effets ouvre la fenêtre où on les crée (aussi dans
+**+ Ajouter un effet... ▸ Boutons à l'écran...**). Un son en dispose dès qu'il a
 un plugin d'instrument, avec ou sans effets :
 
 1. **Nouveau bouton** ou **Nouvel interrupteur**, et donnez-lui un nom.
@@ -1840,7 +1840,7 @@ un plugin d'instrument, avec ou sans effets :
    le plugin là où doit être une extrémité et cliquez sur **Bas = actuel** ou
    **Haut = actuel**. Une extrémité haute plus basse que l'autre tourne ce réglage
    dans l'autre sens.
-4. **Bouton ou pédale du clavier** lui donne un contrôleur, pour qu'un vrai bouton le
+4. **Bouton physique ou pédale** lui donne un contrôleur, pour qu'un vrai bouton le
    tourne aussi : appuyez sur **Apprendre** et bougez la commande, ou choisissez son
    numéro. Sur les effets d'un son ou d'une entrée, c'est le contrôleur de cette
    entrée ; sur les effets d'une sortie ou d'un départ, il fonctionne depuis
@@ -1854,7 +1854,7 @@ un plugin d'instrument, avec ou sans effets :
 
 Vous pouvez aussi associer un bouton sans cette fenêtre : faites un **clic droit**
 sur le bouton ou l'interrupteur dans son cadre sous les effets, choisissez
-**Apprendre : bougez un bouton ou une pédale du clavier...** et bougez la commande.
+**Apprendre : bougez un bouton physique ou une pédale...** et bougez la commande.
 Son numéro de CC s'affiche alors dans le coin du bouton, et **Oublier** dans le même
 menu l'enlève. Une commande qui tourne déjà un autre bouton à cet endroit ne lui est
 pas prise : StageRig le dit et continue d'attendre. Choisissez **Ne plus attendre de
@@ -1913,7 +1913,7 @@ D'autres curseurs du pupitre viennent des effets autour du son :
 N'importe quel titre replie ses boutons d'un toucher, et chaque tablette retient les
 siens. Pour garder un jeu de boutons complètement hors des tablettes, décochez
 **Afficher ces boutons sur la tablette** dans la fenêtre où on crée les boutons
-(**Boutons...**). Ceux d'un son et d'une entrée sont cochés au départ ; ceux d'un
+(**Boutons à l'écran...**). Ceux d'un son et d'une entrée sont cochés au départ ; ceux d'un
 départ sont décochés. Les boutons d'une sortie ne sont jamais sur la tablette :
 personne ne devrait pouvoir toucher au limiteur général depuis un pupitre.
 
@@ -2012,7 +2012,7 @@ passer**.
 6. Appuyez sur **Ajouter**.
 
 Un bouton ou un interrupteur que vous avez créé pour le son lui-même s'associe là où il
-est : faites un clic droit dessus et choisissez **Apprendre**. Voir [Vos propres boutons](#vos-propres-boutons-pour-un-son-et-ses-effets).
+est : faites un clic droit dessus et choisissez **Apprendre**. Voir [Boutons à l'écran](#boutons-à-lécran-pour-un-son-et-ses-effets).
 
 **Utiliser le dernier bougé** est souvent plus rapide : ouvrez la fenêtre du plugin,
 bougez le bouton qui vous intéresse, appuyez sur le bouton, et StageRig sélectionne ce
@@ -2037,11 +2037,11 @@ Pour changer une assignation, sélectionnez-la dans le tableau : **Min**, **Max*
 paramètre différent demande **Mettre à jour**. **Retirer** supprime celle qui est
 sélectionnée.
 
-La ligne au-dessus du tableau, *Boutons 1-8 du clavier : ...*, dit ce que tournent dans
-ce son les huit boutons rotatifs du clavier, avec un bouton **Boutons** pour le changer.
-Ceux-ci suivent la disposition Boutons de l'instrument : l'un d'eux ne peut donc pas être
+La ligne au-dessus du tableau, *Boutons physiques 1-8 : ...*, dit ce que tournent dans
+ce son les huit boutons rotatifs du clavier, avec un bouton **Boutons physiques** pour le changer.
+Ceux-ci suivent la disposition Boutons physiques de l'instrument : l'un d'eux ne peut donc pas être
 appris comme assignation. StageRig le dit, et le tableau marque une ligne *pris par le
-bouton N du clavier*.
+bouton physique N*.
 
 **Suggérer...** propose tout un ensemble d'un coup. Si vous avez enregistré un modèle
 pour ce plugin, c'est lui qui est proposé ; sinon, les noms des paramètres sont comparés
@@ -2075,21 +2075,21 @@ rotatif ; un clavier avec des lumières montre quelles touches jouent quoi.
 | Où | Ce que cela dit | Pour |
 |---|---|---|
 | **CONTRÔLES ▸ Partout, et chaque clavier** | La tâche d'une pédale ou d'un bouton ; sur un clavier en MIDI simple, quel contrôleur est chaque bouton rotatif | Le rig, ou ce clavier, dans tous les sons |
-| Le bouton **Boutons** d'un instrument | Ce que les huit boutons rotatifs tournent dans le plugin, par pages | Le plugin, dans tous les sons qui l'ont, sur n'importe quel clavier -- et la vue Scène et la tablette montrent la même page |
+| Le bouton **Boutons physiques** d'un instrument | Ce que les huit boutons rotatifs tournent dans le plugin, par pages | Le plugin, dans tous les sons qui l'ont, sur n'importe quel clavier -- et la vue Scène et la tablette montrent la même page |
 | **CONTRÔLES ▸ Ce son** | Une pédale, une molette ou un curseur vers un paramètre (une assignation MIDI), et les contrôleurs associés aux boutons propres au son | Ce son seulement |
-| Clic droit sur un bouton dans le cadre d'un son ▸ **Apprendre** | Le contrôleur qui tourne ce bouton ou actionne cet interrupteur (voir [Vos propres boutons](#vos-propres-boutons-pour-un-son-et-ses-effets)) | Ce son seulement |
+| Clic droit sur un bouton dans le cadre d'un son ▸ **Apprendre** | Le contrôleur qui tourne ce bouton ou actionne cet interrupteur (voir [Boutons à l'écran](#boutons-à-lécran-pour-un-son-et-ses-effets)) | Ce son seulement |
 
 **Ce que tournent les boutons.** Chaque instrument a des pages de huit boutons, établies
 à partir d'une de ces trois sources, essayées dans cet ordre ; la première qui donne des
 pages l'emporte :
 
 1. **Votre propre disposition.** Un fichier dans le dossier `Knob layouts` à côté des
-   réglages de StageRig, choisi sur l'instrument (dans la fenêtre Boutons,
+   réglages de StageRig, choisi sur l'instrument (dans la fenêtre Boutons physiques,
    **DISPOSITION : La vôtre : ...**) : des pages de huit boutons, chacun désignant un
    paramètre par son identifiant (et par son nom, pour qu'un plugin qui renumérote ses
    paramètres corresponde encore), avec si vous voulez un nom court pour l'écran du
    clavier. Les pages automatiques en deviennent une dès que vous changez quoi que ce
-   soit dans la fenêtre Boutons : la plupart des vôtres commencent donc par le cas 2 ou 3
+   soit dans la fenêtre Boutons physiques : la plupart des vôtres commencent donc par le cas 2 ou 3
    et sont ensuite modifiées.
 2. **Les pages du fabricant.** Un plugin dont le fabricant a disposé les boutons pour les
    claviers Native Instruments (« NKS ready » : Super 8, le BBC Symphony Orchestra de
@@ -2127,7 +2127,7 @@ le premier ; **Instrument suivant** (ou les boutons de la vue Scène) les fait a
 Un plugin qui publie des noms de paramètres inutilisables -- certains plugins Windows
 exécutés par Wine nomment tous leurs paramètres `<unassigned>` -- reçoit des pages
 automatiques de huit boutons `<unassigned>`, car sa liste ne permet rien de mieux. Le
-remède est une disposition à vous : ouvrez sa fenêtre Boutons, cliquez sur un bouton,
+remède est une disposition à vous : ouvrez sa fenêtre Boutons physiques, cliquez sur un bouton,
 appuyez sur **Le choisir dans la fenêtre du plugin** et bougez la commande dans la fenêtre
 du plugin, puis donnez-lui un nom court ; une fois suffit, pour tous les sons qui ont ce
 plugin.
@@ -2144,7 +2144,7 @@ cochez-le pour un clavier qui se comporte mal quand StageRig lui parle (un Kompl
 MK1 commence en MIDI simple, puisque StageRig lui parle d'une façon qu'il a découverte
 lui-même) -- et, pour un clavier qui parle MIDI 2.0, **Entendre en MIDI 1.0**. Ce que font
 ses pédales et ses boutons n'est pas ici : c'est dans **Pédales et boutons**, avec les
-tâches propres au clavier sous son nom, et dans la fenêtre **Boutons** de chaque
+tâches propres au clavier sous son nom, et dans la fenêtre **Boutons physiques** de chaque
 instrument. **Copier le rapport** met dans le presse-papiers ce que StageRig sait de vos
 claviers et de vos ports MIDI, et ce qu'ils lui ont dit dernièrement, à coller dans un
 message quand quelque chose ne marche pas.
@@ -2199,7 +2199,7 @@ et rapide d'une Leslie, un effet activé ou coupé), les molettes et l'aftertouc
 toujours directement. Les boutons et cadrans à l'écran ne sont jamais retenus. Un bouton
 qui tient la valeur la lâche quand autre chose la bouge, et attend de nouveau.
 
-**La fenêtre Boutons.** Le bouton **Boutons** d'un instrument montre les huit boutons
+**La fenêtre Boutons physiques.** Le bouton **Boutons physiques** d'un instrument montre les huit boutons
 rotatifs sous forme de huit cases, dans l'ordre où ils se trouvent sur n'importe quel
 clavier, chacune avec le paramètre qu'il tourne, sa valeur, et une barre montrant à quelle
 hauteur il est ; la case d'un bouton que vous tournez sur le clavier s'éclaire. La
@@ -3426,7 +3426,7 @@ boutons*, plus haut), avec le nom de la page et les flèches à côté de l'inst
 question « quels boutons ai-je sous les yeux ? », il n'y a qu'une réponse, sur le portable,
 sur le clavier et sur la tablette. Un son à plusieurs instruments montre une touche pour chacun
 au-dessus des boutons ; appuyer sur l'une d'elles donne partout les boutons à cet instrument.
-Faites un clic droit sur un bouton pour changer ce que tournent les boutons : c'est la fenêtre Boutons
+Faites un clic droit sur un bouton pour changer ce que tournent les boutons : c'est la fenêtre Boutons physiques
 de l'instrument. Un paramètre à deux états -- lent/rapide d'une Leslie, percussion oui/non --
 est ici un interrupteur, comme sur la tablette et sur l'écran du clavier, qui bascule d'un
 clic ou d'un toucher ; sur le bouton rotatif du clavier, il bascule passé le milieu. Quand
@@ -3937,7 +3937,7 @@ de 0 à 1 ou, comme en MIDI, de 0 à 127 ; les deux sont compris.
 | `/stagerig/part <number or name>` | Une partie du morceau en cours |
 | `/stagerig/part/next`, `/part/previous` | La partie suivante ou précédente |
 | `/stagerig/sound <input> <number or name>` | Un son sur une entrée |
-| `/stagerig/knob <input> <knob> <value>` | Un bouton ou un interrupteur du panneau propre au son (*Vos propres boutons*), par son nom ou sa place |
+| `/stagerig/knob <input> <knob> <value>` | Un bouton ou un interrupteur du panneau propre au son (*Boutons à l'écran*), par son nom ou sa place |
 | `/stagerig/cc <input> <controller> <value>` | Un contrôleur dans une entrée, comme si son clavier l'avait envoyé : toutes les assignations MIDI marchent ainsi depuis OSC |
 | `/stagerig/note <input> <note> <velocity>` | Une note dans une entrée ; la vélocité 0 la relâche |
 | `/stagerig/play`, `/stop`, `/playstop` | La piste d'accompagnement |
@@ -4635,7 +4635,7 @@ force de jeu, les volumes, l'accordage, l'attaque et le relâchement, les round
 robins, les bruits de relâchement et de pédale, et les boucles. Les boutons de
 l'instrument partent de la position choisie par son auteur, et ceux qui changent
 l'enveloppe du son ou un volume -- *Release*, *Attack*, un *Room mic* --
-deviennent ses contrôles dans StageRig, sur ses pages Boutons et sur la tablette
+deviennent ses contrôles dans StageRig, sur ses pages Boutons physiques et sur la tablette
 comme n'importe quels autres. Ce qui ne l'est pas : son propre écran, sa
 réverbération et ses autres effets (utilisez ceux de StageRig), les boutons qui
 allument et éteignent certains de ses éléments (il joue tel qu'il démarre), et
@@ -4653,7 +4653,7 @@ choisissez-la sous **Presets... ▸ Soundfont**.
 **Ses contrôles.** Chaque instrument échantillonné a **Volume**, **Pan** et
 **Expression**. Beaucoup en ont d'autres, nommés par leur auteur --
 réverbération, relâchement, niveau d'un second micro --, et ceux-là apparaissent
-sous ces noms. Tous sont sur les pages **Boutons** de l'instrument : les boutons
+sous ces noms. Tous sont sur les pages **Boutons physiques** de l'instrument : les boutons
 de votre clavier les tournent donc et ses écrans les nomment ; une pédale ou un
 fader s'assigne à l'un d'eux dans le panneau Contrôles, comme pour le paramètre
 de n'importe quel plugin ; et le panneau d'instrument de la tablette a un curseur
@@ -4915,7 +4915,7 @@ vous faisiez et à quel moment.
 | `~/.config/StageRig/StageRig.settings` | Fenêtre, appareil audio, dossiers à scanner, plugins connus, options de réglage fin. |
 | `~/.config/StageRig/autosave.stagerig.json` | L'enregistrement automatique, réécrit au fil de l'eau. |
 | `~/.config/StageRig/mapping-templates.json` | Vos modèles d'assignations enregistrés pour chaque plugin. |
-| `~/.config/StageRig/Knob layouts/` | Vos dispositions de boutons, un fichier `*.stagerig-controls` chacune : importez-les et exportez-les avec le bouton **Boutons** d'un instrument. |
+| `~/.config/StageRig/Knob layouts/` | Vos dispositions de boutons, un fichier `*.stagerig-controls` chacune : importez-les et exportez-les avec le bouton **Boutons physiques** d'un instrument. |
 | `~/.config/StageRig/icons/` | Les icônes de plugins gardées en cache. |
 | `~/.config/StageRig/Instruments/` | Les instruments échantillonnés pour l'échantillonneur intégré : un dossier chacun, avec son fichier `.sfz` et ses enregistrements. |
 | `~/.config/StageRig/Instrument levels.json` | De combien le niveau de chaque instrument échantillonné que vous avez ajouté est corrigé pour s'accorder aux autres, afin de ne le mesurer qu'une fois. |

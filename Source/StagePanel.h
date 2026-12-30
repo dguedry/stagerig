@@ -239,7 +239,7 @@ private:
         if (byPlugin) m.addItem (3, tr ("The plugin says this one is on or off: it is shown as a switch here"), false, false);
         else if (isSwitch) m.addItem (5, tr ("Back to a knob  (turns through a range)"));
         m.addSeparator();
-        m.addItem (2, tr ("Change what the knobs turn...  (the Knobs window)"));
+        m.addItem (2, tr ("Change what the knobs turn...  (the Physical knobs window)"));
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target),
                          [sp = juce::Component::SafePointer<StagePanel> (this), in, program, sl, k] (int r)
         {
@@ -281,7 +281,7 @@ private:
         m.addItem (2, tr ("Move later"), b < count - 1);
         m.addSeparator();
         m.addItem (3, tr ("Take it out of the buttons"));
-        m.addItem (4, tr ("Names, and adding buttons...  (the Knobs window)"));
+        m.addItem (4, tr ("Names, and adding buttons...  (the Physical knobs window)"));
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target),
                          [sp = juce::Component::SafePointer<StagePanel> (this), in, b] (int r)
         {

@@ -85,7 +85,7 @@ public:
 
         addAndMakeVisible (title);
         title.setFont (FontOptions (18.0f, Font::bold));
-        title.setText (tr ("Knobs for {plugin}", { { "plugin", plugin.name } }), dontSendNotification);
+        title.setText (tr ("Physical knobs for {plugin}", { { "plugin", plugin.name } }), dontSendNotification);
         addAndMakeVisible (subtitle);
         subtitle.setColour (Label::textColourId, textDim);
         subtitle.setJustificationType (Justification::topLeft);
@@ -1143,7 +1143,7 @@ public:
         explain.setJustificationType (Justification::topLeft);
         explain.setText (tr ("StageRig talks to a keyboard the most standard way it knows -- MIDI-CI, else its maker's own protocol -- and plays any other "
                          "as plain MIDI. What a keyboard's pedals, buttons and knobs do is set in the Controls panel of the main window, where its own jobs "
-                         "are listed under its name; what its knobs turn on an instrument is that instrument's Knobs window."), dontSendNotification);
+                         "are listed under its name; what its knobs turn on an instrument is that instrument's Physical knobs window."), dontSendNotification);
         showKeyboards();
         startTimer (500);
     }
@@ -1510,7 +1510,7 @@ private:
                 }
             bool anyTaught = false;
             for (int cc : inputs[(size_t) i].controls.knobCC) if (cc > 0) anyTaught = true;
-            if (byItself.isNotEmpty())    addNote (tr ("Its knobs work by themselves: what they turn is each instrument's Knobs window."));
+            if (byItself.isNotEmpty())    addNote (tr ("Its knobs work by themselves: what they turn is each instrument's Physical knobs window."));
             else if (silent.isNotEmpty()) addNote (tr ("Its knobs send no MIDI while it is plain MIDI: untick Plain MIDI in Options > Inputs > Your keyboards and they work by themselves."));
             if ((silent.isEmpty() && byItself.isEmpty()) || anyTaught)
             {
@@ -1668,7 +1668,7 @@ Component* showControlMapEditor (Engine& engine, SurfaceHub& hub, ControlMapLibr
     const auto& prog = inputs[(size_t) input].programs[(size_t) program];
     if (slot < 0 || slot >= (int) prog.slots.size() || ! prog.slots[(size_t) slot].isPlugin()) return nullptr;
     return launch (new ControlMapEditor (engine, hub, library, input, program, slot, std::move (changed)),
-            tr ("Knobs: {name}", { { "name", prog.slots[(size_t) slot].plugin.name } }), 900, i18n::current() == "en" ? 502 : 518);
+            tr ("Physical knobs: {name}  (every sound with it)", { { "name", prog.slots[(size_t) slot].plugin.name } }), 900, i18n::current() == "en" ? 502 : 518);
 }
 
 Component* showControllers (Engine& engine, SurfaceHub& hub, std::function<void()> changed)
