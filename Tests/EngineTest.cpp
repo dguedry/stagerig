@@ -651,6 +651,24 @@ static void checkOrganControls()
             const float peak = level();
             std::printf ("     a note of it: %.4f\n", peak);
             CHECK (peak > 0.01f);
+            /* Its Drive is heard while it plays, not only when the sound is opened: setBfree listens
+               for its amplifier's gain on no controller of its own, so a sound's state has to say
+               which (C midi.controller.upper.21=overdrive.inputgain), or the knob turned nothing. */
+            {
+                const auto all = engine.getPanel (0, 1, -1);
+                auto turn = [&] (const String& n, float v) { for (int i = 0; i < (int) all.size(); ++i) if (all[(size_t) i].name == n) engine.setPanelKnob (0, 1, -1, i, v); render (engine, 8); pump (100); render (engine, 8); };
+                if (std::any_of (all.begin(), all.end(), [] (const PanelKnob& pk) { return pk.name == "Drive"; }))
+                {
+                    turn ("Overdrive", 1.0f);       // where the amplifier is on a switch
+                    turn ("Drive", 0.0f); const float low = level();
+                    turn ("Drive", 1.0f); const float high = level();
+                    std::printf ("     Drive down %.4f, up %.4f\n", low, high);
+                    // One that turns the gain going in alone is far louder turned up; one that takes the
+                    // gain coming out down to match stays about as loud, and proves nothing by its level.
+                    for (const auto& pk : all)
+                        if (pk.name == "Drive" && pk.targets.size() == 1) CHECK (high > low * 1.5f || low > high * 1.5f);
+                }
+            }
         }
         engine.selectProgram (0, 0);
         settle();
