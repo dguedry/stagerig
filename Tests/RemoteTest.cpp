@@ -16,6 +16,7 @@
 #include "Notation.h"
 #include "NotationPaint.h"
 #include "PluginHost.h"
+#include "VoiceEffects.h"
 #include <thread>
 #include <atomic>
 
@@ -417,6 +418,14 @@ int main()
                 auto find = [] (const Array<var>& ks, const String& id) { for (const auto& k : ks) if (k["id"].toString() == id) return k; return var(); };
                 const int send = engine.addSend ("Reverb");
                 check (send == 0, "a send effect to send to");
+                check (find (knobsNow ("0"), "s:0").isVoid(), "a send with no effect on it has no slider: it would do nothing");
+                {
+                    const auto page = JSON::parse (ask ("/api/mixer?t=LAYERS"));
+                    check (page["busEmpty"].size() == 1 && (bool) page["busEmpty"][0], "...and the mixer says it is empty");
+                    String error;
+                    check (engine.addEffect (perf::Engine::sendAddress (send), 0, -1, perf::BuiltInEffectsFormat::describe ("stagerig:vocoder"), error), "an effect goes on it");
+                    check (! (bool) JSON::parse (ask ("/api/mixer?t=LAYERS"))["busEmpty"][0], "...and it is empty no more");
+                }
                 perf::PanelKnob gate; gate.name = "Gate"; gate.value = 0.3f;
                 const int rack = perf::Engine::inputRackAddress (0), sendAt = perf::Engine::sendAddress (send);
                 engine.setPanel (rack, 0, -1, { gate });

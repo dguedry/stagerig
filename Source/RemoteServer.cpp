@@ -428,6 +428,7 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
   #desk .fx.lit { color:var(--text); }
   #desk .fx.lit::before { background:var(--accent); }
   #desk .kn { display:flex; align-items:center; gap:5px; }
+  #desk .kn.none div { white-space:normal; line-height:1.2; padding:3px 0; }
   #desk .kn svg { width:38px; height:38px; flex:none; touch-action:none; cursor:ns-resize; }
   #desk .kn div { min-width:0; font-size:11px; line-height:1.3; color:var(--dim); overflow:hidden; }
   #desk .kn div b { display:block; font-size:12px; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -1042,7 +1043,7 @@ function showFeedback(d) {
     const pick = (label, o) => { const b = document.createElement("button"); b.textContent = label; b.className = d.viewMix === o ? "lit" : ""; if (o >= 1000 && d.viewMix !== o) b.style.color = sendColour(o - 1000); b.onclick = () => { viewMix = o; mixKey = ""; pollMixer(); }; picks.appendChild(b); };
     pick(T("House"), -1);
     d.mixes.forEach(m => pick(m.name, m.output));
-    (d.sendPicks || []).forEach((name, k) => pick(T("Sends to {name}", { name: name }), 1000 + k));       // one send effect on the faders
+    (d.sendPicks || []).forEach((name, k) => (d.busEmpty || [])[k] || pick(T("Sends to {name}", { name: name }), 1000 + k));       // one send effect on the faders
   }
   {
     // What the faders are now, in a line, as over the computer's
@@ -1151,6 +1152,14 @@ function deskKnob(name, colour, middle, pos, text, send, home) {
   k.show(pos, text(pos));
   return k;
 }
+/* A send with no effect on it yet: what to do about it, in place of a knob that would do nothing. */
+function emptySend(name) {
+  const box = document.createElement("div"); box.className = "kn none";
+  const words = document.createElement("div");
+  if (name) { const nm = document.createElement("b"); nm.textContent = name; words.appendChild(nm); }
+  words.appendChild(document.createTextNode(T("Empty: choose an effect at the computer"))); box.appendChild(words);
+  return box;
+}
 function panSay(v) { const n = Math.round(Math.abs(v) * 100); return !n ? T("Centre") : v < 0 ? T("L {n}", { n: n }) : T("R {n}", { n: n }); }
 /* The inputs whose sound's instruments are beside their channel. Kept on the tablet. */
 let unfolded = []; try { unfolded = JSON.parse(localStorage.getItem("openSounds") || "[]") || []; } catch (e) {}
@@ -1206,11 +1215,13 @@ function buildMixer(d) {
       if ((st.sends || []).length) {
         tops.appendChild(make("div", "cap", T("SENDS")));
         st.sends.forEach((sd, k) => {
+          if ((d.busEmpty || [])[k]) { el.sends.push(null); tops.appendChild(emptySend((d.buses || [])[k] || "")); return; }
           const text = p => mixDb(posToDb(p)).replace(" dB", "") + (st.sends[k].pre ? " " + T("(pre)") : "");
           const kn = deskKnob((d.buses || [])[k] || "", sendColour(k), false, dbToPos(sd.db), text, p => mixSet({ k: "x", a: st.a, b: k, c: 0 }, "db=" + posToDb(p)), 0);
           kn.text = text; el.sends.push(kn); tops.appendChild(kn.box);
         });
       }
+      if (st.k === "s" && (d.busEmpty || [])[st.a]) tops.appendChild(emptySend(""));
       strip.appendChild(tops);
       if (st.k === "c") {
         el.pan = deskKnob(T("Pan"), "var(--dim)", true, (st.pan + 1) / 2, p => panSay(p * 2 - 1), p => mixSet(st, "pan=" + (p * 2 - 1).toFixed(2)), 0.5);
@@ -1259,7 +1270,7 @@ async function pollMixer() {
   try { d = await api("/api/mixer" + (asked >= 0 ? "?mix=" + asked : "")); } catch (e) { return; }
   d.viewMix = viewMix; d.mixes = engineer && lastState ? (lastState.mixes || []) : [];
   d.sendPicks = engineer ? (d.buses || []) : [];
-  if (viewMix >= 1000 && viewMix - 1000 >= (d.buses || []).length) { viewMix = d.viewMix = -1; return; }       // that send effect was removed
+  if (viewMix >= 1000 && (viewMix - 1000 >= (d.buses || []).length || (d.busEmpty || [])[viewMix - 1000])) { viewMix = d.viewMix = -1; return; }       // that send effect was removed
   if (viewMix >= 0 && viewMix < 1000) {
     d.groups = d.groups.filter(g => g.strips.some(s => s.k === "m"));
     const mix = d.mixes.find(x => x.output === viewMix);
@@ -1273,7 +1284,7 @@ async function pollMixer() {
   });
   if (tab === "mixer") {
     d.groups = deskGroups(d);
-    const key = JSON.stringify([d.buses, d.groups.map(g => [g.title, g.strips.map(s => [s.k, s.a, s.b, s.c, s.name, s.sound, s.tuner, (s.fx || []).map(f => f.name)])])]);
+    const key = JSON.stringify([d.buses, d.busEmpty, d.groups.map(g => [g.title, g.strips.map(s => [s.k, s.a, s.b, s.c, s.name, s.sound, s.tuner, (s.fx || []).map(f => f.name)])])]);
     if (key !== mixKey) { mixKey = key; buildMixer(d); }
     if (!(mine >= 0 || myInputs.length)) showFeedback(d);        // the whole band's: not on a player's own page
     { const hh = document.getElementById("hearHouse"); if (hh) hh.classList.toggle("solo", !!d.hearsHouse); }
@@ -1283,7 +1294,7 @@ async function pollMixer() {
       if (!el.held) el.level(s.db);
       if (el.on) el.on.classList.toggle("lit", !!s.on);
       if (el.pan && !el.pan.held) el.pan.show((s.pan + 1) / 2, panSay(s.pan));
-      el.sends.forEach((k, i) => { const sd = (s.sends || [])[i]; if (sd) { el.st.sends[i].pre = sd.pre; if (!k.held) k.show(dbToPos(sd.db), k.text(dbToPos(sd.db))); } });
+      el.sends.forEach((k, i) => { const sd = (s.sends || [])[i]; if (sd && k) { el.st.sends[i].pre = sd.pre; if (!k.held) k.show(dbToPos(sd.db), k.text(dbToPos(sd.db))); } });
       el.fx.forEach((b, i) => { const f = (s.fx || [])[i]; if (f) b.classList.toggle("lit", !!f.on); });
       if (el.mute) el.mute.classList.toggle("muted", !!s.mute);
       if (el.solo) el.solo.classList.toggle("solo", !!s.solo);
@@ -4029,6 +4040,7 @@ String RemoteServer::panelJson (int input) const
     const bool sounds = hasSlot || ! prog.effects.empty() || in.isAudio();      // an empty sound sends nothing: no slider for it
     for (int k = 0; sounds && k < (int) engine.getSetup().sends.size(); ++k)
     {
+        if (engine.getSetup().sends[(size_t) k].chain.effects.empty()) continue;        // nothing on it yet: a slider that does nothing
         const auto sl = prog.sendLevel (k);
         knob ("s:" + String (k), tr ("{name} send", { { "name", engine.getSetup().sends[(size_t) k].name } }), (sl.gainDb + 60.0) / 72.0,
               sl.gainDb <= -59.9f ? tr ("off") : (sl.gainDb >= 0.0f ? "+" : "") + String (sl.gainDb, 1) + " dB");
@@ -4309,9 +4321,10 @@ String RemoteServer::mixerJson (int myMix)
         root->setProperty ("myMix", myMix);
     }
     {
-        Array<var> buses;
-        for (const auto& sd : setup.sends) buses.add (sd.name);
+        Array<var> buses, empty;
+        for (const auto& sd : setup.sends) { buses.add (sd.name); empty.add (sd.chain.effects.empty()); }
         root->setProperty ("buses", buses);
+        root->setProperty ("busEmpty", empty);          // no effect on it yet: words, not a knob that does nothing
     }
     if (toSend >= 0)
     {

@@ -2828,6 +2828,43 @@ private:
 /** The send effects: a reverb or delay the whole setup shares. Each sound
     sends to it at its own level (under its effects); the plugins load once,
     so changing sounds loads nothing and the tail rings on. */
+/** The name of a send made for this effect: what it is ("Reverb") for the
+    usual ones, else the plugin's own name; its own too where another send has
+    the plain one already. */
+static String sendTitle (const PluginDescription& plugin, const Setup& setup, int except = -1)
+{
+    String title = plugin.name;
+    for (const auto& u : usualEffects ({ plugin })) title = u.title;
+    for (int k = 0; k < (int) setup.sends.size(); ++k)
+        if (k != except && setup.sends[(size_t) k].name == title) return plugin.name;
+    return title;
+}
+
+/** A name StageRig gave a send, not the player: an effect's, or one from when
+    sends were made empty and called "Reverb", whatever went there, if anything did. */
+static bool isUnchosenSendName (Engine& engine, const String& name)
+{
+    for (const auto& d : engine.getPluginHost().getKnownPlugins().getTypes())
+        if (! d.isInstrument && d.name == name) return true;
+    if (name == tr ("Chorus")) return true;
+    if (name == "Reverb" || name == "Delay" || name == tr ("Reverb") || name == tr ("Delay")) return true;
+    for (int n = 1; n <= Setup::maxSends; ++n)
+        if (name == "Send " + String (n) || name == tr ("Send {n}", { { "n", String (n) } })) return true;
+    return false;
+}
+
+/** A send gets its first effect: a name nobody chose becomes the effect's. */
+static void nameSendByEffect (Engine& engine, int send, const String& title)
+{
+    const auto& name = engine.getSetup().sends[(size_t) send].name;
+    if (isUnchosenSendName (engine, name) && title.isNotEmpty() && ! title.containsIgnoreCase (name)) engine.setSendName (send, title);
+}
+
+static bool sendIsEmpty (const Setup& setup, int send)
+{
+    return send >= 0 && send < (int) setup.sends.size() && setup.sends[(size_t) send].chain.effects.empty();
+}
+
 /** What a send effect needs to be heard, done as an effect goes onto it.
     The plugin is set all wet: left as it loads, it passes the sound on as
     well, and the send only made the sound louder. And when it is the
@@ -2843,6 +2880,11 @@ static void sendGotEffects (Engine& engine, MainComponent& owner, int send, int&
     const int before = seen, count = (int) setup.sends[(size_t) send].chain.effects.size();
     seen = count;
     if (count <= before) return;
+    if (before == 0)
+    {
+        nameSendByEffect (engine, send, sendTitle (setup.sends[(size_t) send].chain.effects.front().plugin, setup, send));
+        engine.sendsWereChanged();
+    }
     bool used = false;
     for (auto& in : setup.inputs)
     {
@@ -2874,12 +2916,12 @@ public:
         removeBtn.setTooltip (tr ("Remove this send effect; every sound forgets its level for it"));
         addBtn.onClick = [this]
         {
-            const int n = (int) engine.getSetup().sends.size();
-            const int k = engine.addSend (n == 0 ? tr ("Reverb") : n == 1 ? tr ("Delay") : tr ("Send {n}", { { "n", String (n + 1) } }));
-            if (k < 0) { owner.showStatus (tr ("That is as many send effects as there can be ({maxSends}).", { { "maxSends", String (Setup::maxSends) } })); return; }
-            owner.markDirty();
-            list.updateContent();
-            list.selectRow (k);
+            owner.pickSendEffect (addBtn, -1, [self = SafePointer<SendsComponent> (this)] (int k)
+            {
+                if (self == nullptr) return;
+                self->list.updateContent();
+                self->list.selectRow (k);
+            });
         };
         removeBtn.onClick = [this]
         {
@@ -2913,7 +2955,7 @@ public:
         }
         about.setJustificationType (Justification::topLeft);
         about.setText (tr ("Each sound sends to it at its own level: under the sound's effects, SENDS. The plugin loads once, "
-                       "so changing sounds loads nothing and the reverb's tail rings on."), dontSendNotification);
+                       "so changing sounds loads nothing and what it is playing rings on."), dontSendNotification);
         addAndMakeVisible (chainLabel);
         chainLabel.setFont (FontOptions (13.0f, Font::bold));
         chainLabel.setColour (Label::textColourId, perf::theme::heading);
@@ -2921,7 +2963,6 @@ public:
         addAndMakeVisible (chain);
         chain.address = [this] { return std::make_pair (Engine::sendAddress (list.getSelectedRow()), 0); };
 
-        if (engine.getSetup().sends.empty() && select >= 0) addBtn.triggerClick();
         list.updateContent();
         list.selectRow (jlimit (0, jmax (0, (int) engine.getSetup().sends.size() - 1), select));
         refresh();
@@ -2954,7 +2995,8 @@ public:
         for (int o = 0; o < (int) engine.getSetup().outputs.size(); ++o)
             outputBox.addItem (engine.getSetup().outputs[(size_t) o].name, o + 1);
         outputBox.setSelectedId (def.output + 1, dontSendNotification);
-        chainLabel.setText (tr ("EFFECTS ON THE SEND  (put the reverb or delay here; StageRig sets it all wet where it can)"), dontSendNotification);
+        chainLabel.setText (def.chain.effects.empty() ? tr ("EMPTY: CHOOSE AN EFFECT  (until then nothing comes back from it)")
+                                                          : tr ("EFFECTS ON THE SEND  (StageRig sets them all wet where it can)"), dontSendNotification);
         chain.rebuild (def.chain.effects, Engine::sendAddress (s), 0);
         resized();
     }
@@ -2997,6 +3039,7 @@ public:
         int users = 0;
         for (auto& in : engine.getSetup().inputs)
             for (auto& pd : in.programs) if (pd.sendLevel (row).isUsed()) ++users;
+        if (d.chain.effects.empty()) { g.drawText (tr ("Empty: choose an effect"), 8, 21, w - 12, 16, Justification::centredLeft, true); return; }
         g.drawText (trn ((int) d.chain.effects.size(), "{n} effect", "{n} effects") + ", "
                     + trn (users, "{n} sound sends here", "{n} sounds send here"), 8, 21, w - 12, 16, Justification::centredLeft, true);
     }
@@ -3014,11 +3057,11 @@ private:
         if (effectsSeen.size() > setup.sends.size()) effectsSeen.resize (setup.sends.size());
         for (int k = 0; k < (int) setup.sends.size(); ++k)
         {
-            if ((size_t) k >= effectsSeen.size()) effectsSeen.resize ((size_t) k + 1, 0);
+            if ((size_t) k >= effectsSeen.size()) effectsSeen.push_back ((int) setup.sends[(size_t) k].chain.effects.size());      // made with its effect on it, and seen to there
             sendGotEffects (engine, owner, k, effectsSeen[(size_t) k]);
         }
     }
-    std::vector<int> effectsSeen;      // how many effects each send had when last looked at; a send made here starts at none
+    std::vector<int> effectsSeen;      // how many effects each send had when last looked at; one made since comes with its own
 
     Engine& engine;
     MainComponent& owner;
@@ -3848,11 +3891,25 @@ public:
             header.setFont (FontOptions (13.0f, Font::bold));
             header.setColour (Label::textColourId, perf::theme::heading);
             addAndMakeVisible (setupBtn);
-            setupBtn.onClick = [this] { panel.owner.showSends (panel.engine.getSetup().sends.empty() ? 0 : -1); };
+            setupBtn.onClick = [this] { if (panel.engine.getSetup().sends.empty()) choose (setupBtn, -1); else panel.owner.showSends (-1); };
+        }
+
+        /** The effect first, then a send for it (or this empty one filled), with this sound going there. */
+        void choose (Component& under, int send)
+        {
+            panel.owner.pickSendEffect (under, send, [&e = panel.engine, in = input, prog = program] (int k)
+            {
+                if (in < 0 || in >= (int) e.getSetup().inputs.size() || prog < 0 || prog >= (int) e.getSetup().inputs[(size_t) in].programs.size()) return;
+                SendLevel heard;
+                heard.gainDb = SendLevel::startDb;
+                e.setProgramSend (in, prog, k, heard);
+                e.sendsWereChanged();
+            });
         }
 
         void update (const ProgramDef& def, int in, int prog)
         {
+            input = in; program = prog;
             lines.clear();
             const auto& all = panel.engine.getSetup().sends;
             setupBtn.setButtonText (all.empty() ? tr ("+ Add a send effect...") : tr ("Send effects..."));
@@ -3864,10 +3921,20 @@ public:
                 /* A sound that has never sent here is shown as a box to tick, with the
                    level it will send at beside it. It used to be a bar at the bottom
                    reading "none", which looked like a send effect that did not work. */
+                line->name.setText (all[(size_t) k].name, dontSendNotification);
+                line->name.setFont (FontOptions (13.0f));
+                addAndMakeVisible (line->name);
+                if (all[(size_t) k].chain.effects.empty())
+                {
+                    // Nothing on it yet: no level that would do nothing, but the way to give it an effect
+                    addAndMakeVisible (line->fill);
+                    line->fill.onClick = [this, k, l = line.get()] { choose (l->fill, k); };
+                    lines.push_back (std::move (line));
+                    continue;
+                }
                 auto sl = def.sendLevel (k);
                 const bool never = ! sl.isUsed();
                 if (never) { sl.gainDb = SendLevel::startDb; sl.on = false; }
-                line->name.setText (all[(size_t) k].name, dontSendNotification);
                 line->on.setToggleState (sl.on, dontSendNotification);
                 line->on.setTooltip (never ? tr ("Tick to send this sound to {name}", { { "name", all[(size_t) k].name } })
                                            : String (tr ("On (off = this sound sends nothing there, and keeps its level for when it is on again)")));
@@ -3894,8 +3961,7 @@ public:
                     if (never && ! l->on.getToggleState()) l->on.setToggleState (true, dontSendNotification);
                     send();
                 };
-                for (auto* c : std::initializer_list<Component*> { &line->on, &line->name, &line->level }) addAndMakeVisible (c);
-                line->name.setFont (FontOptions (13.0f));
+                for (auto* c : std::initializer_list<Component*> { &line->on, &line->level }) addAndMakeVisible (c);
                 lines.push_back (std::move (line));
             }
             resized();
@@ -3920,10 +3986,12 @@ public:
                 l->on.setBounds (row.removeFromLeft (24));
                 l->name.setBounds (row.removeFromLeft (140));
                 l->level.setBounds (row.removeFromLeft (jmin (300, row.getWidth())));
+                l->fill.setBounds (l->level.getBounds());
             }
         }
 
-        struct Line { ToggleButton on; Label name; Slider level; };
+        struct Line { ToggleButton on; Label name; Slider level; TextButton fill { tr ("Empty: choose an effect") }; };
+        int input = -1, program = -1;
         SlotsPanel& panel;
         Label header { {}, tr ("SENDS  (to the effects every sound shares)") };
         TextButton setupBtn;
@@ -6697,7 +6765,7 @@ void MainComponent::showSoundFinder()
     if (auto* w = theme::launchDialog (finder, title, 0, 0)) controllerWindows.push_back (w);
 }
 
-void MainComponent::showPluginFinder (bool instruments, int address, int program, int slot)
+void MainComponent::showPluginFinder (bool instruments, int address, int program, int slot, std::function<void (const PluginDescription&)> take)
 {
     const juce::String title = instruments ? tr ("Find a plugin") : tr ("Find an effect");
     // One at a time: an open one was for another place, so it goes.
@@ -6728,7 +6796,8 @@ void MainComponent::showPluginFinder (bool instruments, int address, int program
     }
     finder->sortChanged = [sp] (bool on) { if (sp != nullptr) { sp->settings.setValue ("pluginFinderBestRated", on); sp->settings.saveIfNeeded(); } };
     if (settings.getBoolValue ("pluginFinderBestRated", false)) finder->sortBestRated (true);
-    if (instruments)
+    if (take != nullptr) finder->add = std::move (take);
+    else if (instruments)
     {
         // Into the sound being edited when it is chosen, wherever that is by then.
         finder->add = [sp] (const PluginDescription& d)
@@ -8014,13 +8083,21 @@ public:
         knob.onValueChange = [this] { engine.setInputSendDb (input, send, (float) knob.getValue()); owner.markDirty(); repaint(); };
         knob.asked = [this] { showMenu(); };
         knob.colour = sendColour (send);
-        addMouseListener (this, true);          // pointing at the knob is pointing at the send
+        knob.addMouseListener (this, false);    // pointing at the knob is pointing at the send
         sync();
     }
     void sync()
     {
         const auto& setup = engine.getSetup();
         if (input >= (int) setup.inputs.size() || send >= (int) setup.sends.size()) return;
+        if (const bool none = sendIsEmpty (setup, send); none != empty)
+        {
+            // Nothing on it yet: words to press, not a knob that does nothing
+            empty = none;
+            knob.setVisible (! empty);
+            setMouseCursor (empty ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
+            repaint();
+        }
         const auto s = setup.inputs[(size_t) input].channelSend (send);
         const auto& called = setup.sends[(size_t) send].name;
         if (! knob.isMouseButtonDown() && ! approximatelyEqual ((float) knob.getValue(), s.db)) { knob.setValue (s.db, dontSendNotification); repaint(); }
@@ -8033,6 +8110,21 @@ public:
     void resized() override { knob.setBounds (getLocalBounds().removeFromLeft (height).reduced (1)); }
     void paint (Graphics& g) override
     {
+        if (empty)
+        {
+            auto all = getLocalBounds().reduced (2, 1);
+            const bool over = isMouseOver (true);
+            g.setColour (over ? accent : perf::theme::border);
+            g.drawRoundedRectangle (all.toFloat().reduced (0.5f), 4.0f, 1.0f);
+            all.reduce (3, 1);
+            g.setColour (textDim);
+            g.setFont (FontOptions (12.0f));
+            g.drawFittedText (name, all.removeFromTop (all.getHeight() / 2), Justification::centred, 1, 0.7f);
+            g.setColour (over ? text : textDim);
+            g.setFont (FontOptions (11.0f));
+            g.drawFittedText (tr ("Empty: choose an effect"), all, Justification::centred, 1, 0.7f);
+            return;
+        }
         auto r = getLocalBounds().withTrimmedLeft (height + 2);
         const bool off = knob.getValue() <= -59.95;
         g.setColour (off ? textDim : text);
@@ -8042,11 +8134,24 @@ public:
         g.setFont (FontOptions (11.0f));
         g.drawFittedText ((off ? String (tr ("Off")) : tr ("{v} dB", { { "v", String (knob.getValue(), 1) } })) + (pre ? " " + String (tr ("(pre)")) : String()), r, Justification::topLeft, 1, 0.7f);
     }
-    void mouseDown (const MouseEvent& e) override { if (e.mods.isPopupMenu() && e.eventComponent == this) showMenu(); }
+    void mouseDown (const MouseEvent& e) override { if (e.mods.isPopupMenu() && e.eventComponent == this && ! empty) showMenu(); }
+    void mouseUp (const MouseEvent& e) override
+    {
+        if (empty && e.eventComponent == this && ! e.mods.isPopupMenu() && getLocalBounds().contains (e.getPosition())) chooseFor (engine, owner, input, *this, send);
+    }
+    /** The effect first, then a send for it (or this empty one filled), with this channel going there. */
+    static void chooseFor (Engine& e, MainComponent& o, int channel, Component& under, int send)
+    {
+        o.pickSendEffect (under, send, [&e, channel] (int k)
+        {
+            if (channel < (int) e.getSetup().inputs.size() && ! e.getSetup().inputs[(size_t) channel].channelSend (k).isUsed())
+                e.setInputSendDb (channel, k, SendLevel::startDb);
+        });
+    }
     /** The send effect it feeds, while the mouse is on it; -1 as it leaves. */
     std::function<void (int)> onPointed;
-    void mouseEnter (const MouseEvent&) override { if (onPointed) onPointed (send); }
-    void mouseExit (const MouseEvent&) override  { if (onPointed && ! isMouseOver (true)) onPointed (-1); }
+    void mouseEnter (const MouseEvent&) override { if (empty) repaint(); if (onPointed) onPointed (send); }
+    void mouseExit (const MouseEvent&) override  { if (empty) repaint(); if (onPointed && ! isMouseOver (true)) onPointed (-1); }
 
 private:
     struct Knob : public DeskKnob
@@ -8073,7 +8178,7 @@ private:
     Engine& engine;
     MainComponent& owner;
     int input, send;
-    bool pre = false;
+    bool pre = false, empty = false;
     String name;
     Knob knob;
 };
@@ -8133,7 +8238,7 @@ public:
             if (kind != Row::effect)
             {
                 g.setColour (lit ? text : textDim);
-                g.drawFittedText (kind == Row::add ? tr ("+ Effect") : tr ("{n} more...", { { "n", String (count() - i) } }), r.reduced (4, 0), Justification::centred, 1, 0.7f);
+                g.drawFittedText (kind == Row::add ? (count() == 0 && Engine::isSendAddress (addr) ? tr ("Choose an effect") : tr ("+ Effect")) : tr ("{n} more...", { { "n", String (count() - i) } }), r.reduced (4, 0), Justification::centred, 1, 0.7f);
                 continue;
             }
             const auto& it = items[(size_t) i];
@@ -8428,6 +8533,7 @@ private:
         for (int k = 1; k < (int) setup.outputs.size(); ++k)
             if (setup.outputs[(size_t) k].monitor) views.push_back ({ setup.outputs[(size_t) k].name, tr ("In-ear mix: {name}", { { "name", setup.outputs[(size_t) k].name } }), k, -1 });
         for (int k = 0; k < (int) setup.sends.size(); ++k)
+            if (! sendIsEmpty (setup, k))           // faders for an empty one would do nothing
             views.push_back ({ setup.sends[(size_t) k].name, tr ("Sends to {name}", { { "name", setup.sends[(size_t) k].name } }), 0, k });
         for (int k = 0; k < (int) views.size(); ++k)
         {
@@ -8519,7 +8625,7 @@ private:
             if (u.title == tr ("Reverb") || u.title == tr ("Delay"))
                 shared.addItem (2000 + u.plugin, u.title, (int) setup.sends.size() < Setup::maxSends);
         shared.addSeparator();
-        shared.addItem (2, tr ("Another effect..."));
+        shared.addItem (2, tr ("Another effect..."), (int) setup.sends.size() < Setup::maxSends);
         m.addSubMenu (tr ("An in-ear mix for a player"), ears);
         m.addSubMenu (tr ("An effect the channels share"), shared);
         m.addItem (3, tr ("A group  (one fader over several channels)"));
@@ -8527,7 +8633,7 @@ private:
         {
             if (self == nullptr || r <= 0) return;
             if (r == 1) self->owner.showOutputs();
-            else if (r == 2) self->owner.showSends (0);
+            else if (r == 2) self->owner.pickSendEffect (self->addMix, -1, [self] (int k) { if (self != nullptr) self->show ({ {}, {}, 0, k }); });
             else if (r == 3) self->newGroup();
             else if (r >= 2000) self->newShared (effects[r - 2000]);
             else self->newEars (r - 1000);
@@ -8536,15 +8642,9 @@ private:
 
     void newShared (const PluginDescription& plugin)
     {
-        String title = plugin.name;
-        for (const auto& u : usualEffects ({ plugin })) title = u.title;
-        const int k = engine.addSend (title);
+        // No channel sends there by itself: the faders for how much of each does are what comes up next
+        const int k = owner.putOnSend (-1, {}, plugin);
         if (k < 0) return;
-        owner.markDirty();
-        String error;
-        if (! engine.addEffect (Engine::sendAddress (k), 0, -1, plugin, error)) { owner.showStatus (error); return; }
-        // No sound sends there by itself, as from the Send effects window: the channels' faders for it are what comes up next
-        owner.setAllWetOnceLoaded (k, 0, -1, -1);
         show ({ {}, {}, 0, k });
     }
 
@@ -8710,7 +8810,7 @@ private:
                                                        : tr ("How much of this channel goes to each send effect, whatever sound it is on"));
                 sendsBtn.onClick = [this]
                 {
-                    if (sendKnobs.empty()) mixer.owner.showSends (0);
+                    if (sendKnobs.empty()) ChannelSendKnob::chooseFor (mixer.engine, mixer.owner, a, sendsBtn, -1);
                     else CallOutBox::launchAsynchronously (std::make_unique<ChannelSendsBox> (mixer.engine, mixer.owner, a), sendsBtn.getScreenBounds(), nullptr);
                 };
                 addAndMakeVisible (groupsBtn);
@@ -9008,7 +9108,7 @@ private:
             }
         }
         for (const auto& gr : setup.mixGroups) s << "|g" << gr.name;
-        for (const auto& sd : setup.sends) s << "|s" << sd.name;
+        for (const auto& sd : setup.sends) s << "|s" << sd.name << (sd.chain.effects.empty() ? "#empty" : "");
         for (const auto& o : setup.outputs) s << "|o" << o.name << (o.monitor ? "m" : "");
         s << "|mix" << shownMix << "|send" << shownSend;
         for (int n : openSounds) s << "|open" << n;
@@ -9029,7 +9129,7 @@ private:
         /* An in-ear mix on the faders: its own level, then every input, the backing
            track and the send effects as they are heard there. Nothing here moves the house. */
         if (shownMix >= (int) setup.outputs.size() || (shownMix > 0 && ! setup.outputs[(size_t) shownMix].monitor)) shownMix = 0;
-        if (shownSend >= (int) setup.sends.size()) shownSend = -1;
+        if (shownSend >= (int) setup.sends.size() || sendIsEmpty (setup, shownSend)) shownSend = -1;
         makeTabs();
         if (shownSend >= 0)
         {
@@ -9231,6 +9331,7 @@ private:
                     {
                         dB = setup.sends[(size_t) s->a].returnDb;
                         showCount (s->fxBtn, (int) setup.sends[(size_t) s->a].chain.effects.size());
+                        if (sendIsEmpty (setup, s->a)) s->fxBtn.setButtonText (tr ("Choose an effect"));
                     }
                     break;
                 case What::toSend:
@@ -9468,6 +9569,99 @@ void MainComponent::showSends (int select)
     auto* content = new SendsComponent (engine, *this, select);
     content->setSize (760, 460);
     perf::theme::launchDialog (content, tr ("Send effects"), 0, 0);
+}
+
+int MainComponent::putOnSend (int into, const String& wasNamed, const String& title, const std::function<bool (int address)>& add)
+{
+    const auto& sends = engine.getSetup().sends;
+    if (into >= 0 && (! sendIsEmpty (engine.getSetup(), into) || sends[(size_t) into].name != wasNamed))
+    {
+        showStatus (tr ("The send this was for has changed or gone. Choose again."));
+        return -1;
+    }
+    const int k = into >= 0 ? into : engine.addSend (title);
+    if (k < 0) { showStatus (tr ("That is as many send effects as there can be ({maxSends}).", { { "maxSends", String (Setup::maxSends) } })); return -1; }
+    if (! add (Engine::sendAddress (k)) || sendIsEmpty (engine.getSetup(), k))
+    {
+        if (into < 0) engine.removeSend (k);         // no send without its effect
+        return -1;
+    }
+    nameSendByEffect (engine, k, title);
+    setAllWetOnceLoaded (k, (int) sends[(size_t) k].chain.effects.size() - 1, -1, -1);
+    engine.sendsWereChanged();
+    markDirty();
+    return k;
+}
+
+int MainComponent::putOnSend (int into, const String& wasNamed, const PluginDescription& plugin)
+{
+    return putOnSend (into, wasNamed, sendTitle (plugin, engine.getSetup(), into), [this, &plugin] (int address)
+    {
+        String error;
+        const bool ok = engine.addEffect (address, 0, -1, plugin, error);
+        showStatus (ok ? tr ("Added effect {name}", { { "name", plugin.name } }) : tr ("Could not load {name}: {error}", { { "name", plugin.name }, { "error", error } }));
+        return ok;
+    });
+}
+
+void MainComponent::pickSendEffect (Component& under, int into, std::function<void (int)> made)
+{
+    const auto& setup = engine.getSetup();
+    if (into < 0 && (int) setup.sends.size() >= Setup::maxSends)
+    {
+        showStatus (tr ("That is as many send effects as there can be ({maxSends}).", { { "maxSends", String (Setup::maxSends) } }));
+        return;
+    }
+    const String wasNamed = into >= 0 && into < (int) setup.sends.size() ? setup.sends[(size_t) into].name : String();
+    Array<PluginDescription> effects;
+    for (const auto& d : engine.getPluginHost().getKnownPlugins().getTypes()) if (! d.isInstrument) effects.add (d);
+    constexpr int readyBase = 400000, findId = 399993;
+    auto& icons = engine.getPluginHost().getIcons();
+    PopupMenu menu;
+    if (effects.isEmpty()) menu.addItem (-1, tr ("No effect plugins known yet: scan under Plugins..."), false);
+    else
+    {
+        menu.addSectionHeader (tr ("Which effect is it for?"));
+        for (const auto& u : usualEffects (effects))
+            if (u.title == tr ("Reverb") || u.title == tr ("Delay") || u.title == tr ("Chorus"))
+                menu.addItem (1 + u.plugin, u.title + "   (" + effects[u.plugin].name + ")", true, false, icons.get (effects[u.plugin], 32));
+    }
+    const auto ready = EffectChains::installed (settingsFolder(), engine.getPluginHost());
+    PopupMenu sets;
+    for (const auto& kind : EffectChains::kinds())
+    {
+        PopupMenu sub;
+        for (int i = 0; i < ready.size(); ++i)
+            if (ready[i].kind == kind && ready[i].needs.isEmpty()) sub.addItem (readyBase + i, ready[i].name);
+        if (sub.getNumItems() > 0) sets.addSubMenu (tr (kind), sub);
+    }
+    if (sets.getNumItems() > 0) menu.addSubMenu (tr ("Ready effects"), sets);
+    if (! effects.isEmpty())
+    {
+        menu.addSeparator();
+        menu.addItem (findId, tr ("Find an effect...  (type to search every effect plugin, and star your favorites)"));
+        menu.addSeparator();
+        addPluginsToMenu (menu, effects, icons, 1, favoriteSounds (settings, pluginFavorites));
+    }
+    menu.showMenuAsync (PopupMenu::Options().withTargetComponent (&under),
+                        [self = SafePointer<MainComponent> (this), effects, ready, into, wasNamed, made = std::move (made)] (int r)
+    {
+        if (self == nullptr || r <= 0) return;
+        auto put = [self, into, wasNamed, made] (const PluginDescription& d)
+        {
+            if (self == nullptr) return;
+            if (const int k = self->putOnSend (into, wasNamed, d); k >= 0 && made) made (k);
+        };
+        if (r == findId) { self->showPluginFinder (false, -1, -1, -1, put); return; }
+        if (r >= readyBase && r < readyBase + ready.size())
+        {
+            const auto& set = ready[r - readyBase];
+            const int k = self->putOnSend (into, wasNamed, set.name, [&] (int address) { self->addReadyEffects (address, 0, -1, set.file); return true; });
+            if (k >= 0 && made) made (k);
+            return;
+        }
+        if (r <= effects.size()) put (effects[r - 1]);
+    });
 }
 
 void MainComponent::sendsChanged()

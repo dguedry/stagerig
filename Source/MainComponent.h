@@ -85,6 +85,12 @@ public:
     void showSendEffects (int send);
     /** The send effects window; `select` picks one, or 0 with none makes the first. -1: as it is. */
     void showSends (int select);
+    /** Asks which effect a send is for, and only then makes the send, named for it
+        (`into` -1), or puts it on that empty one. `made` gets the send's number. */
+    void pickSendEffect (juce::Component& under, int into, std::function<void (int send)> made);
+    /** The same without asking: the send's number, or -1 with the reason in the status line. */
+    int putOnSend (int into, const juce::String& wasNamed, const juce::PluginDescription&);
+    int putOnSend (int into, const juce::String& wasNamed, const juce::String& title, const std::function<bool (int address)>& add);
     void showMixer();
     void showOutputs();
     void showMidiMonitor();
@@ -165,7 +171,7 @@ public:
     void showSoundFinder();
     bool setupIsEmpty() const;        // no songs and nothing in any sound
     /** Find a plugin (PluginFinder): the effects, for that chain, or the instruments, for the sound being edited; typed to narrow, starred to keep at hand. */
-    void showPluginFinder (bool instruments, int address, int program, int slot);
+    void showPluginFinder (bool instruments, int address, int program, int slot, std::function<void (const juce::PluginDescription&)> take = {});
     /** A sound from Find a sound into that program: a ready sound as Ready sound opens it, anything else as a new instrument playing it. */
     void addFoundSound (int input, int program, const struct FoundSound&);
     /** A General MIDI player with one of its sounds (an instrument or a kit) added to this sound. */

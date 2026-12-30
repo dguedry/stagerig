@@ -1791,10 +1791,10 @@ that stops dead when you change sounds. A **send effect** is loaded once for the
 whole setup: each sound says how much of itself goes there.
 
 1. Under a sound's effects, the **SENDS** row has **+ Add a send effect...**.
-   It makes one called *Reverb* and opens **Send effects** (also under
-   **Options ▸ Audio and sync**).
-2. Under **EFFECTS ON THE SEND**, **+ Add effect...** and choose the reverb or
-   delay. StageRig sets it all wet (its dry level off, or its mix at 100%):
+   Choose the effect it is for: a reverb, a delay, or any other you have. The
+   send is made with that effect on it, and named for it.
+2. **Send effects...** on the same row (also under **Options ▸ Audio and sync**)
+   has its settings, and more of them. StageRig sets the effect all wet (its dry level off, or its mix at 100%):
    the dry sound still comes from the sound itself, and a send effect that
    passes it on only makes the sound louder. The line at the bottom of the
    window says so; where it says the plugin's dry level could not be found,
@@ -1810,7 +1810,8 @@ whole setup: each sound says how much of itself goes there.
    switches the send off again and keeps the level.
 
 No reverb on a sound? Look at its **SENDS** row first: an empty box means this
-sound sends nothing there. Tick it.
+sound sends nothing there. Tick it. **Empty: choose an effect** in place of the
+slider means there is no effect on that send yet; press it to choose one.
 
 Changing sounds loads nothing, and the reverb's tail rings on under the next
 sound. Up to eight send effects -- a hall, a plate, a tempo delay.
@@ -2281,7 +2282,9 @@ a sound's own **SENDS** come on top of it. It is taken after the fader, so the
 reverb goes down with the singer, and it follows the pan. Right-click it for
 **Ahead of the fader**, and the effect stays as it is when the fader moves,
 in the centre; the knob then says *(pre)*. **Mute** silences both kinds. With
-no send effect made yet, **+ Send** makes the first.
+no send effect made yet, **+ Send** asks which effect you want, makes the first
+one and sends this channel to it. A send whose effects have all been removed
+reads **Empty: choose an effect** in place of its knob: press it to give it one.
 
 To set one effect for the whole band, press its tab under **Sends to:**. The
 first fader is what comes back, and the others are how much of each channel

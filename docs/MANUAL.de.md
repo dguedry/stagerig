@@ -2013,10 +2013,12 @@ der abrupt abbricht, wenn Sie den Sound wechseln. Ein **Send-Effekt** wird für
 das ganze Setup einmal geladen: Jeder Sound sagt, wie viel von ihm dorthin geht.
 
 1. Unter den Effekten eines Sounds hat die Zeile **SENDS** den Eintrag **+
-   Send-Effekt hinzufügen...**. Er legt einen namens *Reverb* an und öffnet
-   **Send-Effekte** (auch unter **Optionen ▸ Audio und Sync**).
-2. Unter **EFFEKTE AUF DEM SEND** drücken Sie **+ Effekt hinzufügen...** und
-   wählen den Hall oder das Delay. StageRig stellt ihn auf 100 % Effekt (seinen
+   Send-Effekt hinzufügen...**. Wählen Sie den Effekt, für den er ist: einen
+   Hall, ein Delay oder jeden anderen, den Sie haben. Der Send wird mit diesem
+   Effekt angelegt und nach ihm benannt.
+2. **Send-Effekte...** in derselben Zeile (auch unter **Optionen ▸ Audio und
+   Sync**) enthält seine Einstellungen und weitere Sends. StageRig stellt den
+   Effekt auf 100 % Effekt (seinen
    Dry-Pegel aus oder seinen Mix auf 100 %): Der trockene Klang kommt weiterhin
    vom Sound selbst, und ein Send-Effekt, der ihn durchreicht, macht den Sound
    nur lauter. Die Zeile unten im Fenster sagt es; steht dort, dass der
@@ -2035,6 +2037,8 @@ das ganze Setup einmal geladen: Jeder Sound sagt, wie viel von ihm dorthin geht.
 
 Kein Hall auf einem Sound? Sehen Sie zuerst in seine Zeile **SENDS**: Ein leeres
 Kästchen heißt, dass dieser Sound nichts dorthin sendet. Haken Sie es an.
+**Leer: Effekt wählen** anstelle des Schiebers heißt, dass auf diesem Send noch
+kein Effekt liegt; drücken Sie darauf, um einen zu wählen.
 
 Beim Soundwechsel wird nichts geladen, und die Hallfahne klingt unter dem
 nächsten Sound weiter. Bis zu acht Send-Effekte -- ein Hall, eine Plate, ein
@@ -2562,7 +2566,10 @@ Sounds kommen dazu. Er wird nach dem Fader abgenommen, der Hall geht also mit
 der Stimme herunter, und er folgt dem Panorama. Mit einem Rechtsklick wählen Sie
 **Vor dem Fader**: Dann bleibt der Effekt, wie er ist, wenn sich der Fader
 bewegt, in der Mitte, und der Regler zeigt *(pre)*. **Mute** schaltet beide
-stumm. Gibt es noch keinen Send-Effekt, legt **+ Send** den ersten an.
+stumm. Gibt es noch keinen Send-Effekt, fragt **+ Send**, welchen Effekt Sie
+wollen, legt den ersten an und sendet diesen Kanal dorthin. Ein Send, dessen
+Effekte alle entfernt wurden, zeigt **Leer: Effekt wählen** anstelle seines
+Reglers: Drücken Sie darauf, um ihm einen zu geben.
 
 Um einen Effekt für die ganze Band einzustellen, drücken Sie seinen Reiter unter
 **Sends an:**. Der erste Fader ist das, was zurückkommt, die anderen sind, wie

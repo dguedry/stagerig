@@ -1977,10 +1977,11 @@ qui s'arrête net quand vous changez de son. Un **effet de départ** est chargé
 seule fois pour toute la configuration : chaque son dit quelle part de lui-même y va.
 
 1. Sous les effets d'un son, la ligne **DÉPARTS** a **+ Ajouter un effet de
-   départ...**. Il en crée un appelé *Reverb* et ouvre **Effets de départ** (aussi
-   sous **Options ▸ Audio et synchro**).
-2. Sous **EFFETS SUR LE DÉPART**, **+ Ajouter un effet...** et choisissez la réverb ou
-   le delay. StageRig le règle 100 % traité (son niveau direct coupé, ou son mix à
+   départ...**. Choisissez l'effet voulu : une réverb, un delay, ou n'importe quel
+   autre que vous avez. Le départ est créé avec cet effet, et en porte le nom.
+2. **Effets de départ...** sur la même ligne (aussi sous **Options ▸ Audio et
+   synchro**) contient ses réglages, et permet d'en ajouter d'autres. StageRig règle
+   l'effet 100 % traité (son niveau direct coupé, ou son mix à
    100 %) : le son direct vient toujours du son lui-même, et un effet de départ qui le
    laisse passer ne fait que rendre le son plus fort. La ligne en bas de la fenêtre le
    dit ; là où elle indique que le niveau direct du plugin n'a pas été trouvé,
@@ -1996,7 +1997,9 @@ seule fois pour toute la configuration : chaque son dit quelle part de lui-même
    nouveau l'envoi et garde le niveau.
 
 Pas de réverb sur un son ? Regardez d'abord sa ligne **DÉPARTS** : une case vide veut
-dire que ce son n'y envoie rien. Cochez-la.
+dire que ce son n'y envoie rien. Cochez-la. **Vide : choisir un effet** à la place du
+curseur veut dire qu'il n'y a pas encore d'effet sur ce départ ; appuyez dessus pour en
+choisir un.
 
 Changer de son ne charge rien, et la queue de la réverb continue de sonner sous le son
 suivant. Jusqu'à huit effets de départ -- un hall, une plate, un delay au tempo.
@@ -2491,7 +2494,9 @@ si bien que la réverbération baisse avec la voix, et il suit le panoramique.
 Faites un clic droit dessus et choisissez **Avant le fader** : l'effet reste
 alors tel quel quand le fader bouge, au centre, et le bouton indique *(pré)*.
 **Muet** coupe les deux. Tant qu'aucun effet de départ n'existe, **+ Départ**
-crée le premier.
+demande quel effet vous voulez, crée le premier et y envoie ce canal. Un départ dont
+tous les effets ont été retirés affiche **Vide : choisir un effet** à la place de son
+bouton : appuyez dessus pour lui en donner un.
 
 Pour régler un effet pour tout le groupe, appuyez sur son onglet sous **Départs
 vers :**. Le premier fader est ce qui revient, les autres sont ce que chaque
