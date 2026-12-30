@@ -7679,7 +7679,10 @@ void Engine::removeEffect (int inputIndex, int program, int slot, int effect)
         if (a.effect > effect) --a.effect;
         return true;
     });
+    const auto takenOff = (*chainDef)[(size_t) effect].plugin.name;
     chainDef->erase (chainDef->begin() + effect);
+    if (isSendAddress (inputIndex))
+        if (const int k = sendFromAddress (inputIndex); k >= 0 && k < (int) setup.sends.size()) setup.sends[(size_t) k].dropEffectName (k, takenOff);
     if (chainDef->empty())          // no effects left: its knobs go, but for one that turns an instrument
         def.panel.erase (std::remove_if (def.panel.begin(), def.panel.end(), [slot] (const PanelKnob& k)
         {

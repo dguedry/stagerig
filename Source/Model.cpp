@@ -741,6 +741,13 @@ SendDef SendDef::fromVar (const var& v)
     return d;
 }
 
+void SendDef::dropEffectName (int place, const String& takenOff)
+{
+    if (! chain.effects.empty()) return;
+    if (name == "Reverb" || name == "Delay" || name == "Chorus" || (takenOff.isNotEmpty() && name == takenOff))
+        name = "Send " + String (place + 1);
+}
+
 //==============================================================================
 var InputDef::toVar() const
 {
@@ -1552,7 +1559,11 @@ Setup Setup::fromVar (const var& v)
                 if (sd.isShared() && (sd.sharedIndex < 0 || sd.sharedIndex >= (int) s.shared.size())) sd.sharedIndex = -1;
     if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("sends").getArray() : nullptr)
         for (auto& sv : *arr)
-            if ((int) s.sends.size() < maxSends) s.sends.push_back (SendDef::fromVar (sv));
+            if ((int) s.sends.size() < maxSends)
+            {
+                s.sends.push_back (SendDef::fromVar (sv));
+                s.sends.back().dropEffectName ((int) s.sends.size() - 1);      // older versions made it empty and called it "Reverb"
+            }
     if (s.soloOutput >= (int) s.outputs.size()) s.soloOutput = -1;
     // An input on an output that is not there lands on the first one rather than nowhere.
     for (auto& in : s.inputs)

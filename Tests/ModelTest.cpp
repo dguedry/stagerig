@@ -365,6 +365,17 @@ int main()
             const auto back = Setup::fromVar (withSends.toVar());
             CHECK (back.sends.size() == 2 && back.sends[1].name == "Delay" && back.sends[1].output == 1
                    && back.sends[1].returnDb == -3.0f && back.sends[1].chain.effects.size() == 1);
+            // The first has no effect, so it is not called a reverb; a name the player chose stays.
+            CHECK (back.sends[0].name == "Send 1");
+            {
+                Setup named = withSends;
+                named.sends[0].name = "Big hall";
+                CHECK (Setup::fromVar (named.toVar()).sends[0].name == "Big hall");
+                named.sends[0].dropEffectName (0, "Big hall");
+                CHECK (named.sends[0].name == "Send 1");
+                named.sends[1].dropEffectName (1);
+                CHECK (named.sends[1].name == "Delay");
+            }
             const auto& bp = back.inputs[0].programs[5];
             CHECK (bp.sendLevel (1).gainDb == -12.0f && ! bp.sendLevel (1).on && ! bp.sendLevel (0).isUsed() && ! bp.sendLevel (7).isUsed());
             CHECK (MappingDef::sendOf (MappingDef::sendTarget (3)) == 3 && MappingDef::sendOf (-1) == -1 && MappingDef::sendOf (2) == -1);

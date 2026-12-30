@@ -425,6 +425,10 @@ int main()
                     String error;
                     check (engine.addEffect (perf::Engine::sendAddress (send), 0, -1, perf::BuiltInEffectsFormat::describe ("stagerig:vocoder"), error), "an effect goes on it");
                     check (! (bool) JSON::parse (ask ("/api/mixer?t=LAYERS"))["busEmpty"][0], "...and it is empty no more");
+                    engine.removeEffect (perf::Engine::sendAddress (send), 0, -1, 0);
+                    check (engine.getSetup().sends[0].name == "Send 1", "its effect taken off, it is not called a reverb any more");
+                    engine.setSendName (send, "Reverb");
+                    check (engine.addEffect (perf::Engine::sendAddress (send), 0, -1, perf::BuiltInEffectsFormat::describe ("stagerig:vocoder"), error), "...and it takes an effect again");
                 }
                 perf::PanelKnob gate; gate.name = "Gate"; gate.value = 0.3f;
                 const int rack = perf::Engine::inputRackAddress (0), sendAt = perf::Engine::sendAddress (send);

@@ -480,6 +480,11 @@ struct SendDef
 
     juce::var toVar() const;
     static SendDef fromVar (const juce::var&);
+    /** With no effect on it, a name that promises one is wrong: "Reverb" on
+        the desk with no reverb anywhere. Such a name, or the one of the effect
+        just taken off, becomes "Send 1" (by its place); the next effect names
+        it again. A name the player chose stays. */
+    void dropEffectName (int place, const juce::String& takenOff = {});
 };
 
 //==============================================================================
