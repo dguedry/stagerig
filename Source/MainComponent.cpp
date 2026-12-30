@@ -7978,10 +7978,10 @@ private:
         }
         if (shownSend >= 0)
         {
-            /* One send effect on the faders: what comes back, then how much of every channel goes there. */
+            /* One send effect on the faders: its own level, then how much of every channel goes there. */
             builtShape = shape();
             Group g; g.title = tr ("Sends to {name}", { { "name", setup.sends[(size_t) shownSend].name } }); g.first = 0;
-            add (What::send, shownSend, 0, 0, tr ("What comes back"));
+            add (What::send, shownSend, 0, 0, tr ("{name} level", { { "name", setup.sends[(size_t) shownSend].name } }));
             for (int i = 0; i < (int) setup.inputs.size(); ++i) add (What::toSend, shownSend, i, 0, setup.inputs[(size_t) i].name);
             g.count = (int) strips_.size();
             groups.push_back (g);

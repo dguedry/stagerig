@@ -65,7 +65,13 @@ String OscControl::start (int listenPort, int answerPort, const String& answerHo
     stop();
     if (listenPort < 1 || listenPort > 65535) return tr ("Choose a port from 1 to 65535.");
     const String taken = tr ("Port {port} is taken by another program. Choose another one, and the same in the controller.", { { "port", String (listenPort) } });
-    if (! udpPortFree (listenPort)) return taken;
+    /* A program StageRig is starting at this moment (a plugin's host) has a copy of the port just let go
+       until it is under way, some thousandths of a second: worth waiting for before calling it taken. */
+    for (int tries = 0; ! udpPortFree (listenPort); ++tries)
+    {
+        if (tries == 10) return taken;
+        Thread::sleep (10);
+    }
     listenSocket = std::make_unique<DatagramSocket> (false);
     keepToOurselves (*listenSocket);
     if (! listenSocket->bindToPort (listenPort) || ! receiver.connectToSocket (*listenSocket)) { listenSocket.reset(); return taken; }

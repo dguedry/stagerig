@@ -4146,7 +4146,7 @@ String RemoteServer::mixerJson (int myMix)
     {
         // How much of every channel goes to it, whatever sound each is on; and what comes back
         Array<var> strips;
-        strips.add (var (strip ("s", toSend, 0, 0, tr ("What comes back"), setup.sends[(size_t) toSend].returnDb, engine.takeSendPeak (toSend)).get()));
+        strips.add (var (strip ("s", toSend, 0, 0, tr ("{name} level", { { "name", setup.sends[(size_t) toSend].name } }), setup.sends[(size_t) toSend].returnDb, engine.takeSendPeak (toSend)).get()));
         for (int i = 0; i < (int) setup.inputs.size(); ++i)
         {
             const auto cs = setup.inputs[(size_t) i].channelSend (toSend);

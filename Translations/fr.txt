@@ -3351,6 +3351,6 @@ countries: fr be ch lu mc ca
 "How much of this channel goes to the send effect, whatever sound it is on" = "Combien de ce canal va à l'effet de départ, quel que soit son son"
 "Sends..." = "Départs..."
 "Sends ({n})..." = "Départs ({n})..."
-"What comes back" = "Ce qui revient"
+"{name} level" = "Niveau : {name}"
 "Everything this output plays goes through these, just ahead of its fader: an EQ for the room, a compressor, a limiter last." = "Tout ce que joue cette sortie passe par ces effets, juste avant son fader : un EQ pour la salle, un compresseur, un limiteur en dernier."
 "{name}: output effects" = "{name} : effets de sortie"
