@@ -369,6 +369,10 @@ public:
     void setInputMuted (int inputIndex, bool muted);
     void setInputPan (int inputIndex, float pan);
     void setInputGroups (int inputIndex, int mask);
+    /** The channel's own send to a send effect (InputDef::channelSends): -60 is off;
+        after the fader, or ahead of it. */
+    void setInputSendDb (int inputIndex, int send, float dB);
+    void setInputSendPre (int inputIndex, int send, bool pre);
     /** Solo: hear these channels alone. With a listening output chosen (an output
         for the engineer's headphones) that output plays the soloed channels by
         themselves, as they are ahead of their faders, and the house is untouched.
@@ -1166,6 +1170,9 @@ private:
        block (deskFrom, deskTo: what its sends and instruments on outputs of their own
        take), and its mute alone (deskPreFrom, deskPreTo: what the monitor mixes take). */
     float deskFrom = 1.0f, deskTo = 1.0f, deskPreFrom = 1.0f, deskPreTo = 1.0f;
+    /* Audio thread: the same for the channel's own sends, by send effect: where each starts and
+       ends this block, fader and all. An instrument on an output of its own goes there from these. */
+    float chanSendFrom[Setup::maxSends] = {}, chanSendTo[Setup::maxSends] = {};
     std::atomic<float> clickGainNow { 1.0f };
     std::atomic<int> soloCount { 0 }, soloOut { -1 };        // how many channels are soloed, and the output they are listened to on (-1: in place)
     juce::AudioBuffer<float> houseMix;                       // audio thread: the first output as it left this block, for an in-ear mix listening to it

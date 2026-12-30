@@ -374,6 +374,20 @@ int main()
                 engine.removeOutput (mon);
                 check (engine.getSetup().inputs[0].monitorDb.size() <= 1, "its levels go with the output");
             }
+            // One send effect on the faders, from the engineer's tablet: every channel's own send to it
+            {
+                const int fx = engine.addSend ("Verb");
+                const auto page = JSON::parse (ask ("/api/mixer?mix=" + String (1000 + fx) + "&t=LAYERS"));
+                check (page["buses"].size() == 1 && page["buses"][0].toString() == "Verb", "the mixer names the send effects");
+                check (page["groups"].size() == 1 && page["groups"][0]["strips"].size() == 1 + (int) engine.getSetup().inputs.size()
+                       && page["groups"][0]["strips"][1]["k"].toString() == "x" && (double) page["groups"][0]["strips"][1]["db"] == -60.0, "one send effect on the faders: every channel, off");
+                ask ("/api/mixset?k=x&a=0&b=" + String (fx) + "&db=-9&pre=1&t=LAYERS");
+                MessageManager::getInstance()->runDispatchLoopUntil (100);
+                const auto now = JSON::parse (ask ("/api/mixer?mix=" + String (1000 + fx) + "&t=LAYERS"))["groups"][0]["strips"][1];
+                check ((double) now["db"] == -9.0 && (bool) now["pre"], "a channel's send set from the stand, ahead of its fader");
+                engine.removeSend (fx);
+                check (engine.getSetup().inputs[0].sendsArePlain(), "the send goes, and the channels forget it");
+            }
             // A keyboard muted from the stand, and played again
             {
                 auto mutedNow = [&] { const auto s = JSON::parse (ask ("/api/state?t=LAYERS")); return (bool) s["inputs"][0]["muted"]; };

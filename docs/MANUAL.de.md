@@ -2016,6 +2016,10 @@ Beim Soundwechsel wird nichts geladen, und die Hallfahne klingt unter dem
 nächsten Sound weiter. Bis zu acht Send-Effekte -- ein Hall, eine Plate, ein
 Tempo-Delay.
 
+Soll ein Eingang immer dorthin gehen, egal auf welchem Sound er ist -- eine
+Stimme, die immer den Hall will --, nehmen Sie den Send seines Kanals im
+[Mixer](#der-mixer).
+
 Ein Pedal oder Regler bedient den Send eines Sounds über **REGLER ▸ Dieser
 Sound**: In der Liste der Ziele steht **An Reverb senden**, mit **An / aus** für
 ein Pedal und **Pegel** für einen Regler.
@@ -2463,8 +2467,10 @@ jeder Pegel mit einer Anzeige:
   er gerade spielt (und bei einem Audioeingang sein **Eingangspegel**);
 - unter **Gruppen** die Gruppen, die Sie angelegt haben (siehe unten);
 - unter **Klick** der Pegel des Klicks und des Einzählers;
-- unter **Send-Effekte**, wie laut jeder zurückkommt;
-- unter **Ausgänge** die Lautstärke jedes Ausgangs und darunter eine
+- unter **Send-Effekte**, wie laut jeder zurückkommt, und **Effekte...** für
+  den Hall oder das Delay selbst;
+- unter **Ausgänge** die Lautstärke jedes Ausgangs, **Effekte...** für seine
+  Master-Effekte und darunter eine
   Schaltfläche: **Sein Mix...** bei einem In-Ear-Ausgang, für den Pegel jedes
   Eingangs in diesem Mix, oder **Einrichten...** für die Kanäle, Master-Effekte
   und das Lautstärkepedal des Ausgangs.
@@ -2480,6 +2486,26 @@ wer singt und zwischen den Songs stummgeschaltet ist, hört sich also weiterhin.
 **Effekte...** öffnet die eigenen Effekte des Eingangs (ein EQ, ein Kompressor,
 ein Gate), mit einer Anzahl, sobald er welche hat. Der Balken unter dem Namen
 ist das Panorama: nach links oder rechts ziehen, Doppelklick für die Mitte.
+
+**Die Sends des Kanals.** Jeder Kanal hat für jeden
+[Send-Effekt](#send-effekte-ein-hall-für-alle-sounds) einen Send:
+einen Balken mit dem Namen des Effekts und der Menge, die dorthin geht. Ziehen
+Sie ihn; ein Doppelklick schaltet ihn aus. Er gehört zum Kanal, eine Stimme
+behält ihren Hall also auf jedem Sound, und die eigenen Sends eines Sounds
+kommen dazu. Er wird nach dem Fader abgenommen, der Hall geht also mit der
+Stimme herunter, und er folgt dem Panorama. Mit einem Rechtsklick wählen Sie
+**Vor dem Fader**: Dann bleibt der Effekt, wie er ist, wenn sich der Fader
+bewegt, in der Mitte, und der Balken zeigt *(pre)*. **Mute** schaltet beide
+stumm. In einem niedrigen Mixer liegen die Balken hinter der Schaltfläche
+**Sends...** des Kanals: Ziehen Sie den Mixer höher oder öffnen Sie ihn in einem
+eigenen Fenster, um sie im Kanalzug zu haben. Gibt es noch keinen Send-Effekt,
+legt die Schaltfläche den ersten an.
+
+Um einen Effekt für die ganze Band einzustellen, wählen Sie unten links unter
+**Mix:** **Sends an Reverb**: Der erste Fader ist das, was zurückkommt, die
+anderen sind, wie viel von jedem Kanal dorthin geht, mit **Pre** unter jedem.
+*Der Saal* bringt den Mixer zurück. Der eigene Mix eines Songs behält die Fader
+und Stummschaltungen; die Sends sind in jedem Song dieselben.
 
 **Die In-Ear-Mixe auf den Fadern.** Sobald ein Ausgang ein In-Ear-Mix ist (siehe
 [Monitormixe](#monitormixe-für-jeden-der-eigene-mix-auf-den-in-ears)), erscheint unten
@@ -3754,9 +3780,10 @@ erscheint, senkt es ab, und jede vorgenommene Absenkung steht daneben, zum
 Wegtippen. Jeder Kanal hat neben seinem **Mute** ein **Solo**; wo ein Solo zu
 hören ist, wird am Laptop gewählt. Ein Tablet, dem kein eigener In-Ear-Mix
 gegeben wurde -- das an der Tontechnik --, hat über der Liste eine Reihe
-Schaltflächen, **Der Saal** und eine für jeden In-Ear-Mix: Tippen Sie einen
-davon an, und die Seite stellt das ein, was die betreffende Person auf den Ohren
-hat; tippen Sie auf **Der Saal**, um zurückzukommen. Ein Schieber geht von
+Schaltflächen, **Der Saal**, eine für jeden In-Ear-Mix und eine für jeden
+Send-Effekt: Tippen Sie einen Mix an, und die Seite stellt das ein, was die
+betreffende Person auf den Ohren hat; tippen Sie auf **Sends an Reverb**, und sie
+zeigt, wie viel von jedem Kanal dorthin geht; tippen Sie auf **Der Saal**, um zurückzukommen. Ein Schieber geht von
 aus (-60 dB) bis +12 dB, und ein Doppeltipp stellt ihn auf 0 dB. Unter jedem
 Schieber ist eine Pegelanzeige, die nahe dem oberen Ende bernsteinfarben wird und
 rot, kurz bevor es übersteuert. Das sind dieselben Pegel wie am Laptop, sodass

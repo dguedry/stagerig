@@ -8934,6 +8934,51 @@ int main()
                 const auto back = levels (8);
                 CHECK (std::abs (back[2] - back[0] * 0.5f) < back[0] * 0.1f);  // as it was: the house full, the mix at -6 dB
                 CHECK (Setup::fromVar (engine.getSetup().toVar()).neededFormatVersion() < 8);
+                /* The channel's own sends. A send effect with nothing in it gives back what it is
+                   sent, so at 0 dB the house is twice as loud. After the fader the send goes down
+                   with it; ahead of it, it stays; muted, neither sends; the pan reaches the one after. */
+                {
+                    const float dry = back[0];
+                    const int fx = engine.addSend ("Verb");
+                    CHECK (fx == 0);
+                    engine.setMonitorLevel (mon, Engine::monitorEffects, -60.0f);
+                    auto house = [&] { levels (2); return levels (8); };
+                    CHECK (std::abs (house()[0] - dry) < dry * 0.06f);                      // off until it is turned up
+                    engine.setInputSendDb (0, fx, 0.0f);
+                    const auto post0 = house();
+                    engine.setInputLevelDb (0, -6.0f);
+                    const auto post6 = house();
+                    engine.setInputSendPre (0, fx, true);
+                    const auto pre6 = house();
+                    std::printf ("     a channel's send at 0 dB: dry %.3f, with it %.3f; fader at -6: after it %.3f, ahead of it %.3f\n", dry, post0[0], post6[0], pre6[0]);
+                    CHECK (std::abs (post0[0] - dry * 2.0f) < dry * 0.12f);
+                    CHECK (std::abs (post6[0] - dry) < dry * 0.08f);
+                    CHECK (std::abs (pre6[0] - dry * 1.5f) < dry * 0.1f);
+                    CHECK (std::abs (pre6[2] - back[2]) < back[2] * 0.1f);                  // the in-ear mix, its effects off, hears none of it
+                    engine.setInputMuted (0, true);
+                    CHECK (house()[0] < 1e-4f);
+                    engine.setInputMuted (0, false);
+                    const auto kept9 = Setup::fromVar (engine.getSetup().toVar());
+                    CHECK (kept9.neededFormatVersion() == 9 && kept9.inputs[0].channelSend (fx).db == 0.0f && kept9.inputs[0].channelSend (fx).pre);
+                    engine.setInputLevelDb (0, 0.0f);
+                    engine.setInputSendPre (0, fx, false);
+                    engine.setInputPan (0, -1.0f);
+                    const auto side = house();
+                    CHECK (side[0] > 0.02f && side[1] < 1e-4f);
+                    engine.setInputPan (0, 0.0f);
+                    // One removed ahead of it: its level goes with it to its new number
+                    const int second = engine.addSend ("Echo");
+                    engine.setInputSendDb (0, second, -6.0f);
+                    engine.removeSend (fx);
+                    CHECK (engine.getSetup().inputs[0].channelSends.size() == 1 && engine.getSetup().inputs[0].channelSend (0).db == -6.0f);
+                    const auto moved = house();
+                    std::printf ("     one send removed, the other at -6 dB: %.3f\n", moved[0]);
+                    CHECK (std::abs (moved[0] - dry * 1.5f) < dry * 0.1f);
+                    engine.removeSend (0);
+                    engine.setMonitorLevel (mon, Engine::monitorEffects, 0.0f);
+                    CHECK (std::abs (house()[0] - dry) < dry * 0.06f);
+                    CHECK (Setup::fromVar (engine.getSetup().toVar()).neededFormatVersion() < 8);
+                }
             }
             // The in-ear mix listening to the house: what leaves the first output, whatever its own mix holds
             {

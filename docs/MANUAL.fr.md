@@ -1977,6 +1977,10 @@ dire que ce son n'y envoie rien. Cochez-la.
 Changer de son ne charge rien, et la queue de la réverb continue de sonner sous le son
 suivant. Jusqu'à huit effets de départ -- un hall, une plate, un delay au tempo.
 
+Pour y envoyer une entrée quel que soit son son -- une voix qui veut toujours la
+réverbération --, utilisez le départ de son canal dans
+[la table de mixage](#la-table-de-mixage).
+
 Une pédale ou un bouton commande le départ d'un son depuis **CONTRÔLES ▸ Ce son** : la
 liste des cibles contient **Envoyer à Reverb**, avec **Marche / arrêt** pour une pédale
 et **Niveau** pour un bouton.
@@ -2393,8 +2397,10 @@ chaque niveau avec son vumètre :
   qu'elle joue en ce moment (et, pour une entrée audio, son **Niveau d'entrée**) ;
 - sous **Groupes**, les groupes que vous avez créés (voir plus bas) ;
 - sous **Clic**, le niveau du clic et du décompte ;
-- sous **Effets de départ**, le niveau auquel chacun revient ;
-- sous **Sorties**, le volume de chaque sortie, et un bouton en dessous :
+- sous **Effets de départ**, le niveau auquel chacun revient, et **Effets...**
+  pour la réverbération ou le delay lui-même ;
+- sous **Sorties**, le volume de chaque sortie, **Effets...** pour ses effets
+  master, et un bouton en dessous :
   **Son mix...** sur une sortie in-ears, pour le niveau de chaque entrée dans ce
   mix, ou **Régler...** pour les canaux, les effets master et la pédale de
   volume de la sortie.
@@ -2410,6 +2416,25 @@ elle-même. **Effets...** ouvre les effets propres à l'entrée (un égaliseur, 
 compresseur, un gate), avec leur nombre dès qu'il y en a. La barre sous le nom
 est le panoramique : faites-la glisser à gauche ou à droite, double-cliquez pour
 le centre.
+
+**Les départs du canal.** Chaque canal a un départ vers chaque
+[effet de départ](#effets-de-départ--une-réverb-pour-tous-les-sons) : une barre avec le nom de l'effet et la quantité envoyée.
+Faites-la glisser ; double-cliquez pour couper. Le départ appartient au canal :
+une voix garde donc sa réverbération quel que soit son son, et les départs
+propres à un son s'y ajoutent. Il est pris après le fader, si bien que la
+réverbération baisse avec la voix, et il suit le panoramique. Faites un clic
+droit dessus et choisissez **Avant le fader** : l'effet reste alors tel quel
+quand le fader bouge, au centre, et la barre indique *(pré)*. **Muet** coupe les
+deux. Dans une table de mixage basse, les barres sont derrière le bouton
+**Départs...** du canal : agrandissez la table, ou ouvrez-la dans sa propre
+fenêtre, pour les avoir sur la tranche. Tant qu'aucun effet de départ n'existe,
+le bouton crée le premier.
+
+Pour régler un effet pour tout le groupe, choisissez **Départs vers Reverb**
+dans **Mix :** en bas à gauche : le premier fader est ce qui revient, les autres
+sont ce que chaque canal y envoie, avec **Pré** sous chacun. *La salle* ramène
+la table de mixage. Le mix propre à un morceau garde les faders et les coupures ;
+les départs sont les mêmes dans tous les morceaux.
 
 **Les mix in-ears sur les faders.** Dès qu'une sortie est un mix in-ears (voir
 [Mix de retour](#mix-de-retour--à-chacun-son-propre-mix-dans-les-in-ears)), **Mix :**
@@ -3645,9 +3670,10 @@ le larsen** guette un sifflement comme sur le portable : le bouton rouge qui
 apparaît le coupe, et chaque coupure faite est listée à côté pour être retirée d'un toucher. Chaque
 canal a **Solo** à côté de **Muet** ; l'endroit où s'entend un solo se choisit sur
 le portable. Une tablette à laquelle on n'a pas attribué son propre mix in-ear --
-celle de la régie -- a une rangée de boutons au-dessus de la liste, **La salle** et un
-pour chaque mix in-ear : touchez celui d'un membre du groupe et la page devient ses oreilles, à
-régler à sa place ; touchez **La salle** pour revenir. Un curseur va de coupé (-60 dB) à +12 dB, et un double toucher le met
+celle de la régie -- a une rangée de boutons au-dessus de la liste, **La salle**, un
+pour chaque mix in-ear et un pour chaque effet de départ : touchez celui d'un membre du groupe et la page devient ses oreilles, à
+régler à sa place ; touchez **Départs vers Reverb** et elle montre ce que chaque canal y
+envoie ; touchez **La salle** pour revenir. Un curseur va de coupé (-60 dB) à +12 dB, et un double toucher le met
 à 0 dB. Chaque curseur a sous lui un vumètre qui passe à l'ambre près du haut et
 au rouge quand le signal est sur le point de saturer. Ce sont les mêmes niveaux que sur le portable : un
 mouvement fait ici est enregistré avec la configuration, et pour la partie quand un morceau à parties

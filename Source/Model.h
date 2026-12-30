@@ -610,6 +610,14 @@ struct InputDef
     struct Notch { float hz = 1000.0f; float db = -12.0f; };
     static constexpr int maxNotches = 6;
     std::vector<Notch> notches;
+    /* The channel's own sends, a level for each of the setup's send effects, by its number:
+       the input goes there whatever sound it is on, besides what the sound itself sends
+       (ProgramDef::sends). After the fader, as an effect's send on a desk is, so the reverb
+       goes down with the singer; or ahead of it (pre). A mute silences both. */
+    struct ChannelSend { float db = -60.0f; bool pre = false; bool isUsed() const { return db > -59.95f; } bool isPlain() const { return ! isUsed() && ! pre; } };
+    std::vector<ChannelSend> channelSends;
+    ChannelSend channelSend (int k) const { return k >= 0 && k < (int) channelSends.size() ? channelSends[(size_t) k] : ChannelSend(); }
+    bool sendsArePlain() const { for (const auto& s : channelSends) if (! s.isPlain()) return false; return true; }
     bool channelIsPlain() const { return levelDb == 0.0f && ! muted && pan == 0.0f && groups == 0 && notches.empty(); }
     /** A keyboard that speaks MIDI 2.0 is heard as MIDI 2.0, its controllers
         at full resolution (Midi2Inputs.h); this hears it as MIDI 1.0 instead,
@@ -945,7 +953,7 @@ struct Setup
         7: Falls and shakes. 8: the mixing desk (channel levels, groups, the click's level). A
         file with a higher number was made by a newer StageRig and may hold
         things this one drops. */
-    static constexpr int formatVersion = 8;
+    static constexpr int formatVersion = 9;
     /** The oldest format that holds what this setup uses: 2 for the basics,
         3 with shared instruments, 4 with input effects or send effects. */
     int neededFormatVersion() const;

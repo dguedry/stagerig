@@ -1789,6 +1789,9 @@ sound sends nothing there. Tick it.
 Changing sounds loads nothing, and the reverb's tail rings on under the next
 sound. Up to eight send effects -- a hall, a plate, a tempo delay.
 
+To send an input there whatever sound it is on -- a singer who always wants
+the reverb -- use its channel's send in [the mixer](#the-mixer).
+
 A pedal or knob works a sound's send from **CONTROLS ▸ This sound**: the targets list
 has **Send to Reverb**, with **On / off** for a pedal and **Level** for a knob.
 
@@ -2188,8 +2191,10 @@ a meter:
   it is playing now (and, for an audio input, its **Input level**);
 - under **Groups**, the groups you have made (see below);
 - under **Click**, the level of the click and the count-in;
-- under **Send effects**, how loud each one comes back;
-- under **Outputs**, each output's volume, and a button under it: **Its
+- under **Send effects**, how loud each one comes back, and **Effects...**
+  for the reverb or the delay itself;
+- under **Outputs**, each output's volume, **Effects...** for its master
+  effects, and a button under it: **Its
   mix...** on an in-ear output, for every input's level in that mix, or
   **Set up...** for the output's channels, master effects and volume pedal.
 
@@ -2203,6 +2208,24 @@ singer muted between songs still hears themselves. **Effects...** opens the
 input's own effects (an EQ, a compressor, a gate), with a count once it has
 some. The bar under the name is the pan: drag it left or right, double-click for the
 centre.
+
+**The channel's sends.** Each channel has a send for every
+[send effect](#send-effects-one-reverb-for-every-sound): a bar with the effect's
+name and how much goes there. Drag it; double-click for off. It belongs to the
+channel, so a singer keeps their reverb whatever sound they are on, and a
+sound's own **SENDS** come on top of it. It is taken after the fader, so the
+reverb goes down with the singer, and it follows the pan. Right-click it for
+**Ahead of the fader**, and the effect stays as it is when the fader moves,
+in the centre; the bar then says *(pre)*. **Mute** silences both kinds. In a
+low mixer the bars are behind the channel's **Sends...** button: drag the
+mixer taller, or open it in its own window, to have them on the strip. With no
+send effect made yet, the button makes the first.
+
+To set one effect for the whole band, choose **Sends to Reverb** from **Mix:**
+at the bottom left: the first fader is what comes back, and the others are how
+much of each channel goes there, with **Pre** under each. *The house* brings
+the mixer back. A song's own mix keeps the faders and the mutes; the sends are
+the same in every song.
 
 **The in-ear mixes on the faders.** Once an output is an in-ear mix (see
 [Monitor mixes](#monitor-mixes-each-players-own-mix-for-in-ears)), **Mix:**
@@ -3333,9 +3356,10 @@ feedback** listens for a ring as the laptop's does: the red button that
 appears cuts it, and each cut made is listed beside it to tap away again. Each
 channel has **Solo** beside its **Mute**; where a solo is heard is chosen at
 the laptop. A tablet that has not been given an in-ear mix of its own --
-the engineer's -- has a row of buttons over the list, **The house** and one
-for each in-ear mix: tap a player's and the page is that player's ears, to
-set for them; tap **The house** to come back. A slider runs from off (-60 dB) to +12 dB, and a double tap puts it
+the engineer's -- has a row of buttons over the list, **The house**, one
+for each in-ear mix and one for each send effect: tap a player's and the page is that player's ears, to
+set for them; tap **Sends to Reverb** and it is how much of each channel goes
+there; tap **The house** to come back. A slider runs from off (-60 dB) to +12 dB, and a double tap puts it
 at 0 dB. Every slider has a meter under it that turns amber near the top and
 red when it is about to clip. These are the same levels as on the laptop, so
 a move here is saved with the setup, and for the part when a song with parts

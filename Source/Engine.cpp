@@ -447,6 +447,12 @@ struct Engine::InputRuntime
        mute, the mute alone, and its pan; what the audio thread last played them at. */
     std::atomic<float> chanGain { 1.0f }, chanPre { 1.0f }, chanPan { 0.0f }, chanPeak { 0.0f }, prePeak { 0.0f };
     float chanGainWas = -1.0f, chanPreWas = -1.0f;
+    /* The channel's own sends: each one's level, whether it is ahead of the fader, the gate a
+       mute or another's solo closes, and what the audio thread last sent at (-1: not yet). */
+    std::atomic<float> chanSend[Setup::maxSends] = {};
+    std::atomic<bool> chanSendPre[Setup::maxSends] = {};
+    std::atomic<float> chanGate { 1.0f };
+    float chanSendWas[Setup::maxSends] = { -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f };
     std::atomic<bool> solo { false };            // soloed on the desk: for now, never saved
     /* An audio input's notches (InputDef::notches): the filters, a pair each for the two
        sides, and the buffer the signal is cut in. numNotches: how many are in use. */
@@ -2457,10 +2463,20 @@ void Engine::removeSend (int send)
     for (auto& in : setup.inputs)
         for (auto& pd : in.programs) forget (pd);
     for (auto& pd : setup.shared) forget (pd);
+    for (auto& in : setup.inputs)           // ...and every channel
+        if (send < (int) in.channelSends.size()) in.channelSends.erase (in.channelSends.begin() + send);
 
     std::unique_ptr<SendRuntime> gone;
     {
         const ScopedLock sl (lock);
+        for (auto& rt : runtimes)
+            for (int k = send; k < Setup::maxSends; ++k)
+            {
+                const bool last = k + 1 >= Setup::maxSends;
+                rt->chanSend[k].store (last ? 0.0f : rt->chanSend[k + 1].load());
+                rt->chanSendPre[k].store (! last && rt->chanSendPre[k + 1].load());
+                rt->chanSendWas[k] = last ? 0.0f : rt->chanSendWas[k + 1];
+            }
         if (send < (int) sends.size())
         {
             gone = std::move (sends[(size_t) send]);
@@ -2732,6 +2748,13 @@ void Engine::syncDesk()
         rt.chanGain.store (mute ? 0.0f : g);
         rt.chanPre.store (1.0f);          // a mute is the house's: the in-ear mixes keep the input, as their sends on a desk do
         rt.chanPan.store (d.pan);
+        rt.chanGate.store (mute || (soloInPlace && ! rt.solo.load()) ? 0.0f : 1.0f);
+        for (int k = 0; k < Setup::maxSends; ++k)
+        {
+            const auto cs = k < (int) setup.sends.size() ? d.channelSend (k) : InputDef::ChannelSend();
+            rt.chanSend[k].store (cs.isUsed() ? Decibels::decibelsToGain (cs.db, -59.9f) : 0.0f);
+            rt.chanSendPre[k].store (cs.pre);
+        }
     }
     clickGainNow.store (Decibels::decibelsToGain (setup.clickDb, -59.9f));
     const ScopedLock sl (lock);
@@ -2772,6 +2795,28 @@ void Engine::setInputPan (int i, float pan)
 {
     if (! validInput (i)) return;
     setup.inputs[(size_t) i].pan = jlimit (-1.0f, 1.0f, pan);
+    syncDesk();
+    listeners.call ([] (Listener& l) { l.deskChanged(); });
+}
+
+static InputDef::ChannelSend& channelSendOf (InputDef& in, int send)
+{
+    if ((int) in.channelSends.size() <= send) in.channelSends.resize ((size_t) send + 1);
+    return in.channelSends[(size_t) send];
+}
+
+void Engine::setInputSendDb (int i, int send, float dB)
+{
+    if (! validInput (i) || send < 0 || send >= (int) setup.sends.size()) return;
+    channelSendOf (setup.inputs[(size_t) i], send).db = jlimit (-60.0f, 12.0f, dB);
+    syncDesk();
+    listeners.call ([] (Listener& l) { l.deskChanged(); });
+}
+
+void Engine::setInputSendPre (int i, int send, bool pre)
+{
+    if (! validInput (i) || send < 0 || send >= (int) setup.sends.size()) return;
+    channelSendOf (setup.inputs[(size_t) i], send).pre = pre;
     syncDesk();
     listeners.call ([] (Listener& l) { l.deskChanged(); });
 }
@@ -9650,6 +9695,13 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
             deskPreFrom = rt->chanPreWas < 0.0f ? deskPreTo : rt->chanPreWas;
             rt->chanGainWas = deskTo;
             rt->chanPreWas = deskPreTo;
+            const float gate = rt->chanGate.load (std::memory_order_relaxed);
+            for (int k = 0; k < Setup::maxSends; ++k)
+            {
+                chanSendTo[k] = k < (int) sends.size() ? rt->chanSend[k].load (std::memory_order_relaxed) * (rt->chanSendPre[k].load (std::memory_order_relaxed) ? gate : deskTo) : 0.0f;
+                chanSendFrom[k] = rt->chanSendWas[k] < 0.0f ? chanSendTo[k] : rt->chanSendWas[k];
+                rt->chanSendWas[k] = chanSendTo[k];
+            }
             /* Played into a buffer of its own, then onto its output (and into each
                monitor mix): kept there for the block, it is what a sidechain listening
                to this input hears. */
@@ -9684,13 +9736,27 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
                     home.mix.addFromWithRamp (0, 0, own.getReadPointer (0), n, from * pl, to * pl);
                     home.mix.addFromWithRamp (1, 0, own.getReadPointer (1), n, from * pr, to * pr);
                 }
+                /* The channel's own sends, whatever sound it is on. One after the fader follows the
+                   pan too, so the effect sits where the player does. */
+                for (int k = 0; k < (int) sends.size() && k < Setup::maxSends; ++k)
+                {
+                    if (chanSendFrom[k] <= 0.0f && chanSendTo[k] <= 0.0f) continue;
+                    auto& bus = sends[(size_t) k]->mix;
+                    if (bus.getNumSamples() < n) continue;
+                    const bool pre = rt->chanSendPre[k].load (std::memory_order_relaxed);
+                    const float l = pre ? 1.0f : pl, r = pre ? 1.0f : pr;
+                    bus.addFromWithRamp (0, 0, own.getReadPointer (0), n, chanSendFrom[k] * l, chanSendTo[k] * l);
+                    bus.addFromWithRamp (1, 0, own.getReadPointer (1), n, chanSendFrom[k] * r, chanSendTo[k] * r);
+                }
                 if (monitors) toMonitors (own, idx, [&rt] (OutputRuntime&, int m) { return rt->monGain[m].load (std::memory_order_relaxed); }, deskPreFrom, deskPreTo);
                 deskFrom = deskTo = deskPreFrom = deskPreTo = 1.0f;
+                for (int k = 0; k < Setup::maxSends; ++k) chanSendFrom[k] = chanSendTo[k] = 0.0f;
                 continue;
             }
             float* busOut[2] = { outputs[(size_t) idx]->mix.getWritePointer (0), outputs[(size_t) idx]->mix.getWritePointer (1) };
             processInput (*rt, inChunk, numIn, busOut, 2, n, panicNow);
             deskFrom = deskTo = deskPreFrom = deskPreTo = 1.0f;
+            for (int k = 0; k < Setup::maxSends; ++k) chanSendFrom[k] = chanSendTo[k] = 0.0f;
         }
 
         /* The shared instruments, once each, after every input has sent them
@@ -10902,6 +10968,9 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
                 const float g = prog.sendGain[(size_t) k].load (std::memory_order_relaxed);
                 if (g > 0.0f && sends[(size_t) k]->mix.getNumSamples() >= numSamples) addInto (sends[(size_t) k]->mix, g * deskFrom, g * deskTo);
             }
+            for (int k = 0; k < (int) sends.size() && k < Setup::maxSends; ++k)      // and its channel's own sends
+                if ((chanSendFrom[k] > 0.0f || chanSendTo[k] > 0.0f) && sends[(size_t) k]->mix.getNumSamples() >= numSamples)
+                    addInto (sends[(size_t) k]->mix, chanSendFrom[k], chanSendTo[k]);
             continue;
         }
         addInto (mix, 1.0f);

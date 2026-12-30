@@ -816,6 +816,18 @@ var InputDef::toVar() const
         }
         o->setProperty ("notches", a);
     }
+    if (! sendsArePlain())
+    {
+        Array<var> a;
+        for (const auto& s : channelSends)
+        {
+            auto* e = new DynamicObject();
+            e->setProperty ("db", s.db);
+            if (s.pre) e->setProperty ("pre", true);
+            a.add (var (e));
+        }
+        o->setProperty ("channelSends", a);
+    }
     if (midi1Only) o->setProperty ("midi1Only", true);
     o->setProperty ("programChangeChannel", programChangeChannel);
     o->setProperty ("currentProgram", currentProgram);
@@ -919,6 +931,10 @@ InputDef InputDef::fromVar (const var& v)
             if ((int) in.notches.size() < maxNotches)
                 in.notches.push_back ({ jlimit (40.0f, 16000.0f, (float) (double) e.getProperty ("hz", 1000.0)),
                                         jlimit (-36.0f, -3.0f, (float) (double) e.getProperty ("db", -12.0)) });
+    if (auto* a = v["channelSends"].getArray())
+        for (auto& e : *a)
+            if ((int) in.channelSends.size() < Setup::maxSends)
+                in.channelSends.push_back ({ jlimit (-60.0f, 12.0f, (float) prop<double> (e, "db", -60.0)), prop<bool> (e, "pre", false) });
     in.midi1Only              = prop<bool> (v, "midi1Only", false);
     in.programChangeChannel   = juce::jlimit (-1, 16, prop<int> (v, "programChangeChannel", InputDef::pcChannelSameAsNotes));
     in.currentProgram         = jlimit (0, numPrograms - 1, prop<int> (v, "currentProgram", 0));
@@ -1353,6 +1369,7 @@ int Setup::neededFormatVersion() const
         return false;
     };
     auto hasVoice = [&has] (const std::vector<ProgramDef>& programs) { return has (programs, EffectDef::Kind::voice); };
+    for (auto& in : inputs) if (! in.sendsArePlain()) return 9;                    // the channels' own sends
     if (! mixGroups.empty() || clickDb != 0.0f) return 8;                          // the mixing desk
     for (auto& in : inputs) if (! in.channelIsPlain()) return 8;
     for (auto& sg : songs) if (sg.ownMix) return 8;                                // a song's own mix

@@ -1004,15 +1004,16 @@ let fbKey = "", viewMix = -1;
 function hzText(hz) { return hz >= 1000 ? (hz / 1000).toFixed(2) + " kHz" : Math.round(hz) + " Hz"; }
 function showFeedback(d) {
   const box = document.getElementById("mixfb"); if (!box) return;
-  const key = JSON.stringify([d.finding, d.ring ? [d.ring.input, Math.round(d.ring.hz)] : 0, d.cuts, d.viewMix, d.mixes, d.song]);
+  const key = JSON.stringify([d.finding, d.ring ? [d.ring.input, Math.round(d.ring.hz)] : 0, d.cuts, d.viewMix, d.mixes, d.sendPicks, d.song]);
   if (key === fbKey) return;
   fbKey = key; box.textContent = "";
   const post = q => api("/api/feedback?" + q, { method: "POST" }).catch(e => { if (!e.gate) show(e.message); });
-  if ((d.mixes || []).length) {
+  if ((d.mixes || []).length || (d.sendPicks || []).length) {
     // Which mix the page is: the house, or one of the in-ear mixes
     const pick = (label, o) => { const b = document.createElement("button"); b.textContent = label; b.className = d.viewMix === o ? "lit" : ""; b.onclick = () => { viewMix = o; mixKey = ""; pollMixer(); }; box.appendChild(b); };
     pick(T("The house"), -1);
     d.mixes.forEach(m => pick(m.name, m.output));
+    (d.sendPicks || []).forEach((name, k) => pick(T("Sends to {name}", { name: name }), 1000 + k));       // one send effect on the faders
     const gap = document.createElement("span"); gap.style.flexBasis = "100%"; box.appendChild(gap);
   }
   if (d.song && d.viewMix === -1 && !d.myMix) {
@@ -1091,6 +1092,11 @@ function buildMixer(d) {
           so.onclick = () => { const next = !so.classList.contains("solo"); so.classList.toggle("solo", next); mixSet(st, "solo=" + (next ? 1 : 0)); };
           el.solo = so; pair.appendChild(mu); pair.appendChild(so); row.appendChild(pair);
         } else row.appendChild(mu);
+      } else if (st.k === "x") {
+        // Ahead of the channel's fader, or (unlit) after it
+        const pr = document.createElement("button"); pr.className = "on" + (st.pre ? " lit" : ""); pr.textContent = T("Pre");
+        pr.onclick = () => { const next = !pr.classList.contains("lit"); pr.classList.toggle("lit", next); mixSet(st, "pre=" + (next ? 1 : 0)); };
+        el.pre = pr; row.appendChild(pr);
       } else row.appendChild(document.createElement("span"));
       box.appendChild(row); mixEls.push(el);
     });
@@ -1103,11 +1109,13 @@ async function pollMixer() {
   /* A tablet with no mix of its own (the engineer's) can look at any of them:
      then the page is that mix and nothing else, and the house is one tap back. */
   const engineer = mine < 0 && !myInputs.length;
-  if (!engineer || !(lastState && (lastState.mixes || []).some(x => x.output === viewMix))) viewMix = -1;
+  if (!engineer || (viewMix < 1000 && !(lastState && (lastState.mixes || []).some(x => x.output === viewMix)))) viewMix = -1;
   const asked = mine >= 0 ? mine : viewMix;
   try { d = await api("/api/mixer" + (asked >= 0 ? "?mix=" + asked : "")); } catch (e) { return; }
   d.viewMix = viewMix; d.mixes = engineer && lastState ? (lastState.mixes || []) : [];
-  if (viewMix >= 0) {
+  d.sendPicks = engineer ? (d.buses || []) : [];
+  if (viewMix >= 1000 && viewMix - 1000 >= (d.buses || []).length) { viewMix = d.viewMix = -1; return; }       // that send effect was removed
+  if (viewMix >= 0 && viewMix < 1000) {
     d.groups = d.groups.filter(g => g.strips.some(s => s.k === "m"));
     const mix = d.mixes.find(x => x.output === viewMix);
     if (mix) d.groups.forEach(g => { g.title = T("In-ear mix: {name}", { name: mix.name }); });
@@ -1130,6 +1138,7 @@ async function pollMixer() {
       if (el.on) { el.on.classList.toggle("lit", !!s.on); el.on.textContent = s.on ? T("On") : T("Off"); }
       if (el.mute) el.mute.classList.toggle("muted", !!s.mute);
       if (el.solo) el.solo.classList.toggle("solo", !!s.solo);
+      if (el.pre) el.pre.classList.toggle("lit", !!s.pre);
       const pct = meterPct(s.peak);
       el.shown = Math.max(pct, el.shown - 4);                    // falls back gently, like the computer's
       el.bar.style.width = el.shown + "%";
@@ -4083,6 +4092,7 @@ String RemoteServer::mixerJson (int myMix)
     DynamicObject::Ptr root (new DynamicObject());
     const auto& setup = engine.getSetup();
     Array<var> groups;
+    const int toSend = myMix >= 1000 && myMix - 1000 < (int) setup.sends.size() ? myMix - 1000 : -1;     // one send effect on the faders
     if (myMix <= 0 || myMix >= (int) setup.outputs.size() || ! setup.outputs[(size_t) myMix].monitor) myMix = -1;
     auto strip = [] (const char* kind, int a, int b, int c, const String& name, float dB, float peak) -> DynamicObject::Ptr
     {
@@ -4127,8 +4137,28 @@ String RemoteServer::mixerJson (int myMix)
         root->setProperty ("hearsHouse", engine.outputHearsHouse (myMix));
         root->setProperty ("myMix", myMix);
     }
+    {
+        Array<var> buses;
+        for (const auto& sd : setup.sends) buses.add (sd.name);
+        root->setProperty ("buses", buses);
+    }
+    if (toSend >= 0)
+    {
+        // How much of every channel goes to it, whatever sound each is on; and what comes back
+        Array<var> strips;
+        strips.add (var (strip ("s", toSend, 0, 0, tr ("What comes back"), setup.sends[(size_t) toSend].returnDb, engine.takeSendPeak (toSend)).get()));
+        for (int i = 0; i < (int) setup.inputs.size(); ++i)
+        {
+            const auto cs = setup.inputs[(size_t) i].channelSend (toSend);
+            const float pre = engine.takeInputPrePeak (i), post = engine.takeInputPeak (i);
+            auto o = strip ("x", i, toSend, 0, setup.inputs[(size_t) i].name, cs.db, cs.isUsed() ? (cs.pre ? pre : post) * Decibels::decibelsToGain (cs.db, -59.9f) : 0.0f);
+            o->setProperty ("pre", cs.pre);
+            strips.add (var (o.get()));
+        }
+        group (tr ("Sends to {name}", { { "name", setup.sends[(size_t) toSend].name } }), strips, -1);
+    }
     float groupPeak[Setup::maxMixGroups] = {};     // a group's meter: the loudest of its channels
-    for (int i = 0; i < (int) setup.inputs.size(); ++i)
+    for (int i = 0; toSend < 0 && i < (int) setup.inputs.size(); ++i)
     {
         const auto& in = setup.inputs[(size_t) i];
         const int p = in.currentProgram;
@@ -4159,7 +4189,7 @@ String RemoteServer::mixerJson (int myMix)
         }
         if (! strips.isEmpty()) group (in.name + (prog.name.isNotEmpty() ? ": " + prog.name : String()), strips, in.isAudio() ? i : -1, in.name);
     }
-    if (! setup.mixGroups.empty())
+    if (toSend < 0 && ! setup.mixGroups.empty())
     {
         Array<var> strips;
         for (int k = 0; k < (int) setup.mixGroups.size(); ++k)
@@ -4170,18 +4200,20 @@ String RemoteServer::mixerJson (int myMix)
         }
         group (tr ("Groups"), strips, -1, {}, true);
     }
+    if (toSend < 0)
     {
         Array<var> strips;
         strips.add (var (strip ("k", 0, 0, 0, tr ("Click and count-in"), setup.clickDb, 0.0f).get()));
         group (tr ("Click"), strips, -1, {}, true);
     }
-    if (! setup.sends.empty())
+    if (toSend < 0 && ! setup.sends.empty())
     {
         Array<var> strips;
         for (int k = 0; k < (int) setup.sends.size(); ++k)
             strips.add (var (strip ("s", k, 0, 0, setup.sends[(size_t) k].name, setup.sends[(size_t) k].returnDb, engine.takeSendPeak (k)).get()));
         group (tr ("Send effects"), strips, -1, {}, true);
     }
+    if (toSend < 0)
     {
         Array<var> strips;
         for (int k = 0; k < (int) setup.outputs.size(); ++k)
@@ -4625,10 +4657,11 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
         const String kind = query.count ("k") ? query["k"] : String();
         const int a = arg ("a"), b = arg ("b"), c = arg ("c");
         const bool hasDb = query.count ("db") > 0, hasOn = query.count ("on") > 0, hasMute = query.count ("mute") > 0, hasSolo = query.count ("solo") > 0;
+        const bool hasPre = query.count ("pre") > 0, pre = arg ("pre") != 0;
         const bool mute = arg ("mute") != 0, solo = arg ("solo") != 0;
         const float dB = hasDb ? jlimit (-60.0f, 12.0f, query["db"].getFloatValue()) : 0.0f;
         const bool on = arg ("on") != 0;
-        MessageManager::callAsync ([this, stillHere = alive, kind, a, b, c, hasDb, hasOn, dB, on, hasMute, mute, hasSolo, solo]
+        MessageManager::callAsync ([this, stillHere = alive, kind, a, b, c, hasDb, hasOn, dB, on, hasMute, mute, hasSolo, solo, hasPre, pre]
         {
             if (! stillHere->load()) return;
             if (onEdited) onEdited();
@@ -4640,6 +4673,7 @@ void RemoteServer::handle (StreamingSocket& sock, bool& takeOver)
             else if (kind == "h") { if (hasOn) engine.setOutputHearsHouse (a, on); }      // an in-ear mix on the house, for now
             else if (kind == "t") { if (hasDb) engine.setProgramInputGainDb (a, b, dB); }
             else if (kind == "s") { if (hasDb) engine.setSendReturnDb (a, dB); }
+            else if (kind == "x") { if (hasDb) engine.setInputSendDb (a, b, dB); if (hasPre) engine.setInputSendPre (a, b, pre); }      // a channel's own send
             else if (kind == "o") { if (hasDb) engine.setOutputGainDb (a, dB); }
             else if (kind == "m") { if (hasDb) engine.setMonitorLevel (a, b, dB); }       // a source's level in a monitor mix
         });

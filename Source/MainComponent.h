@@ -80,6 +80,8 @@ public:
     void openPluginEditor (int inputIndex, int program, int slot, int effect = -1);
     /** An input's own effects, and the pedals and knobs that work them. */
     void showInputEffects (int input);
+    /** An output's master effects alone, from its strip on the mixer. */
+    void showOutputEffects (int output);
     /** The send effects window; `select` picks one, or 0 with none makes the first. -1: as it is. */
     void showSends (int select);
     void showMixer();
