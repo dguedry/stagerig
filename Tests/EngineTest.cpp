@@ -8814,6 +8814,24 @@ int main()
                 feed (2); pump (30);
                 CHECK (! engine.getSetup().inputs[(size_t) ai].rack.effects[0].bypassed);
             }
+            // As the effects window's Learn makes it: each press flips it, and it stays with its effect when that is moved.
+            {
+                CHECK (engine.addEffect (rackAt, 0, -1, anyFx, err)); settle();
+                MappingDef m;
+                m.source = MappingDef::Source::CC; m.number = 23; m.slot = -1; m.effect = 0; m.paramId = "#toggle";
+                engine.addMapping (rackAt, 0, m);
+                const auto& effects = engine.getSetup().inputs[(size_t) ai].rack.effects;
+                auto press = [&] { engine.injectMidi (ai, MidiMessage::controllerEvent (1, 23, 127)); feed (2); pump (30);
+                                   engine.injectMidi (ai, MidiMessage::controllerEvent (1, 23, 0));   feed (2); pump (30); };
+                press(); CHECK (effects[0].bypassed && ! effects[1].bypassed);
+                press(); CHECK (! effects[0].bypassed && ! effects[1].bypassed);
+                engine.moveEffect (rackAt, 0, -1, 0, 1); settle();
+                press(); CHECK (! effects[0].bypassed && effects[1].bypassed);
+                press();
+                engine.moveEffect (rackAt, 0, -1, 1, 0); settle();
+                engine.removeMapping (rackAt, 0, 1);
+                engine.removeEffect (rackAt, 0, -1, 1); settle();
+            }
             // Saved with the input, mappings and all.
             {
                 const auto saved = engine.captureSetup();

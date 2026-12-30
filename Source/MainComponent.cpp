@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "ColumnScroll.h"
 #include "FitRow.h"
 #include "OpenOutside.h"
 #include "VelocityCurveEditor.h"
@@ -302,6 +303,8 @@ public:
         }
     }
 
+    void mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w) override { if (! scroll.wheel (w)) Component::mouseWheelMove (e, w); }
+
     void setSelected (int idx)
     {
         rebuildShown();
@@ -435,15 +438,17 @@ public:
 
     void resized() override
     {
-        auto r = getLocalBounds().reduced (6);
+        const bool audio = audioBox.isVisible();
+        const int editorHeight = (audio ? 308 : 216) + (findBtn.isVisible() ? 25 : 0) + (extrasBtn.isVisible() ? 25 : 0)
+                                 + (effectsBtn.isVisible() ? 30 : 0) + (muteToggle.isVisible() ? 36 : 0);
+        // Too short a window for all of it: the column scrolls, with up to three inputs in the list
+        auto r = scroll.area (12 + 22 + jlimit (1, 3, (int) shown.size()) * list.getRowHeight() + 4 + 26 + editorHeight).reduced (6);
         header.setBounds (r.removeFromTop (22));
         /* Tall enough for what is actually in it: name, device, channel, the
            Program Change toggle and its channel -- 164px of rows and padding.
            It was 150, so the last row was being clipped, which is why the PC
            channel selector looked squeezed. */
-        const bool audio = audioBox.isVisible();
-        auto editor = r.removeFromBottom ((audio ? 308 : 216) + (findBtn.isVisible() ? 25 : 0) + (extrasBtn.isVisible() ? 25 : 0)
-                                          + (effectsBtn.isVisible() ? 30 : 0) + (muteToggle.isVisible() ? 36 : 0));
+        auto editor = r.removeFromBottom (editorHeight);
         auto buttons = r.removeFromBottom (26);
         r.removeFromBottom (4);
         list.setBounds (r);
@@ -620,6 +625,7 @@ private:
         for (int i = 0; i < (int) inputs.size(); ++i) if (track || ! inputs[(size_t) i].isTrack()) shown.push_back (i);
     }
     int rowOf (int input) const { for (size_t r = 0; r < shown.size(); ++r) if (shown[r] == input) return (int) r; return -1; }
+    ColumnScroll scroll { *this };
     int selectedInput() const { const int r = list.getSelectedRow(); return r >= 0 && r < (int) shown.size() ? shown[(size_t) r] : -1; }
     std::vector<int> shown;
 
@@ -1162,8 +1168,22 @@ public:
         through Engine::outputAddress(). The program chains follow the
         selection; the Outputs window sets its own. */
     std::function<std::pair<int, int>()> address;
+    /** A card's pedal was learned or forgotten. */
+    std::function<void()> onLearned;
 
     void setSlot (int s) { slot = s; }
+
+    /** In a window of its own (EffectsWindow): each effect a card to switch,
+        open and drag into place, and the knobs across the whole width. */
+    void showAsCards()
+    {
+        cards = true;
+        panelHeight = 122;
+        addBtn.setButtonText (tr ("+ Add effect..."));
+    }
+    static constexpr int cardHeight = 60, footHeight = 42, emptyHeight = 150;
+    int rowH() const { return cards ? cardHeight : rowHeight; }
+
     bool isMidi() const  { return ProgramDef::isMidiChain (slot); }
 
     void rebuild (const std::vector<EffectDef>& effects, int inputIndex, int program)
@@ -1213,27 +1233,45 @@ public:
         resized();
     }
 
-    static constexpr int panelHeight = 108;
+    int panelHeight = 108;
     /** A sound with all its drawbars has more than fit side by side: two lines of them then. */
     int panelLines() const { return controls.empty() ? 0 : controls.size() > 10 ? 2 : 1; }
-    int preferredHeight() const { return (int) rows.size() * rowHeight + panelLines() * panelHeight + (addBtn.isVisible() ? rowHeight : 0); }
+    int preferredHeight() const
+    {
+        if (cards) return rows.empty() ? emptyHeight : (int) rows.size() * cardHeight + panelLines() * panelHeight + footHeight;
+        return (int) rows.size() * rowHeight + panelLines() * panelHeight + (addBtn.isVisible() ? rowHeight : 0);
+    }
 
     void resized() override
     {
         auto r = getLocalBounds();
+        if (cards && rows.empty())
+        {
+            addBtn.setBounds (r.withHeight (emptyHeight).withTrimmedTop (84).withSizeKeepingCentre (180, 34));
+            if (knobsBtn.isVisible()) knobsBtn.setVisible (false);
+            return;
+        }
         for (auto& row : rows)
-            row->setBounds (r.removeFromTop (rowHeight));
+            row->setBounds (r.removeFromTop (rowH()));
         if (! controls.empty())
         {
             const int lines = panelLines(), perLine = ((int) controls.size() + lines - 1) / lines;
             auto strip = r.removeFromTop (lines * panelHeight).reduced (0, 3);
-            strip.removeFromLeft (18);
+            if (! cards) strip.removeFromLeft (18);
             const int each = jlimit (60, 150, (strip.getWidth() - 8) / jmax (1, perLine));
-            panelBox = strip.withWidth (jmin (strip.getWidth(), each * perLine + 8));
+            panelBox = cards ? strip : strip.withWidth (jmin (strip.getWidth(), each * perLine + 8));
             strip = panelBox.reduced (4, 2);
             const int high = strip.getHeight() / lines;
             for (int i = 0; i < (int) controls.size(); ++i)
                 controls[(size_t) i]->setBounds (strip.getX() + (i % perLine) * each, strip.getY() + (i / perLine) * high, each, high);
+        }
+        if (cards)
+        {
+            auto foot = r.removeFromTop (footHeight).withTrimmedTop (8).withHeight (30);
+            addBtn.setBounds (foot.removeFromLeft (roomFor (addBtn, 130, 30)));
+            for (auto* b : { &shareBtn, &keepBtn, &knobsBtn })
+                if (b->isVisible()) { b->setBounds (foot.removeFromRight (roomFor (*b, 74, 30))); foot.removeFromRight (6); }
+            return;
         }
         auto last = r.removeFromTop (rowHeight).reduced (0, 2);
         addBtn.setBounds (last.removeFromRight (110));
@@ -1245,6 +1283,25 @@ public:
 
     void paint (Graphics& g) override
     {
+        if (cards)
+        {
+            if (rows.empty())
+            {
+                auto r = getLocalBounds().withHeight (emptyHeight);
+                g.setColour (perf::theme::text);
+                g.setFont (FontOptions (16.0f, Font::bold));
+                g.drawText (tr ("No effects yet"), r.withTrimmedTop (22).withHeight (22), Justification::centred, true);
+                g.setColour (textDim);
+                g.setFont (FontOptions (13.0f));
+                g.drawText (tr ("An EQ, a compressor, a reverb... or a ready set of them"), r.withTrimmedTop (48).withHeight (20), Justification::centred, true);
+            }
+            if (controls.empty()) return;
+            g.setColour (perf::theme::bgRow);
+            g.fillRoundedRectangle (panelBox.toFloat(), 8.0f);
+            g.setColour (perf::theme::border);
+            g.drawRoundedRectangle (panelBox.toFloat().reduced (0.5f), 8.0f, 1.0f);
+            return;
+        }
         if (rows.empty()) return;
         g.setColour (isMidi() ? accent.withAlpha (0.55f) : textDim.withAlpha (0.35f));
         g.drawVerticalLine (10, 0.0f, (float) rows.size() * rowHeight);
@@ -1410,7 +1467,8 @@ private:
         LeftOnly<ToggleButton> toggle;
     };
 
-    struct Row : public Component
+    struct Row : public Component,
+                 public SettableTooltipClient
     {
         Row (EffectChainComponent& c, int idx) : chain (c), index (idx)
         {
@@ -1418,11 +1476,26 @@ private:
             addAndMakeVisible (icon);
             addAndMakeVisible (name);
             addAndMakeVisible (guiBtn);
+            if (chain.cards)
+            {
+                // The card is what is dragged: its words and picture let the mouse through to it
+                name.setInterceptsMouseClicks (false, false);
+                icon.setInterceptsMouseClicks (false, false);
+                about.setInterceptsMouseClicks (false, false);
+                about.setFont (FontOptions (12.0f));
+                about.setColour (Label::textColourId, textDim);
+                about.setMinimumHorizontalScale (0.8f);
+                addAndMakeVisible (about);
+                addAndMakeVisible (moreBtn);
+                moreBtn.setTooltip (tr ("Move it, remove it, or switch it with a pedal"));
+                moreBtn.onClick = [this] { showMore(); };
+                on.addMouseListener (this, false);
+            }
             addChildComponent (sideBtn);
             addAndMakeVisible (upBtn);
             addAndMakeVisible (downBtn);
             addAndMakeVisible (removeBtn);
-            name.setFont (FontOptions (13.0f));
+            name.setFont (chain.cards ? FontOptions (15.0f, Font::bold) : FontOptions (13.0f));
             on.setTooltip (chain.isMidi() ? tr ("Active (off = bypassed: the notes go past it)") : tr ("Effect active (off = bypassed)"));
             upBtn.setTooltip (tr ("Move up: the signal reaches it sooner"));
             downBtn.setTooltip (tr ("Move down: the signal reaches it later"));
@@ -1445,6 +1518,126 @@ private:
         }
 
         /** The plugin's sidechain input: nothing, the backing track's audio, or another input's sound. */
+        bool hasSidechain() const
+        {
+            const auto a = chain.address();
+            return ! def.isSend() && ! def.isBuiltIn()
+                   && (def.sidechain != EffectDef::sidechainNone || chain.engine.effectHasSidechain (a.first, a.second, chain.slot, index));
+        }
+
+        //---------------------------------------------------------------- as a card
+        /** The pedal or button that switches it, as a place in its chain's mappings; -1: none. */
+        int switchedBy() const
+        {
+            const auto a = chain.address();
+            if (const auto* d = chain.engine.programAt (a.first, a.second))
+                for (int i = 0; i < (int) d->mappings.size(); ++i)
+                    if (const auto& m = d->mappings[(size_t) i]; m.slot == chain.slot && m.effect == index && (m.paramId == "#toggle" || m.paramId == "#on") && m.source == MappingDef::Source::CC) return i;
+            return -1;
+        }
+        /** An output's and a send's effects have no mappings: only an input's hear its pedals. */
+        bool canLearn() const { return Engine::isInputRackAddress (chain.address().first); }
+
+        void learnSwitch()
+        {
+            const auto a = chain.address();
+            MappingDef fresh;
+            fresh.slot = chain.slot; fresh.effect = index;
+            fresh.paramId = "#toggle";
+            fresh.paramName = tr ("On / off, toggled by each press");
+            Engine::ControlJob job;
+            job.kind = Engine::ControlJob::Kind::mapping;
+            job.a = a.first; job.b = a.second; job.c = switchedBy();
+            job.what = tr ("{name}: on / off", { { "name", def.displayName() } });
+            chain.owner.learn (std::move (job), [c = SafePointer<EffectChainComponent> (&chain)] { if (c != nullptr && c->onLearned) c->onLearned(); }, std::move (fresh));
+        }
+
+        void showMore()
+        {
+            PopupMenu m;
+            m.addSectionHeader (def.displayName());
+            if (canLearn()) m.addItem (1, tr ("Switch it with a pedal or button: Learn..."));
+            if (hasSidechain()) m.addItem (2, tr ("Sidechain: what it listens to..."));
+            if (canLearn() || hasSidechain()) m.addSeparator();
+            m.addItem (3, tr ("Move up"), index > 0);
+            m.addItem (4, tr ("Move down"), index + 1 < (int) chain.rows.size());
+            m.addSeparator();
+            m.addItem (5, tr ("Remove"));
+            m.showMenuAsync (PopupMenu::Options().withTargetComponent (&moreBtn), [self = SafePointer<Row> (this)] (int r)
+            {
+                if (self == nullptr) return;
+                if (r == 1) self->learnSwitch();
+                else if (r == 2) self->showSidechainMenu();
+                else if (r == 3) self->upBtn.onClick();
+                else if (r == 4) self->downBtn.onClick();
+                else if (r == 5) self->removeBtn.onClick();
+            });
+        }
+
+        void mouseDown (const MouseEvent& e) override
+        {
+            if (! chain.cards) return;
+            if (e.mods.isPopupMenu()) showMore();
+        }
+        void mouseDoubleClick (const MouseEvent& e) override
+        {
+            if (chain.cards && e.eventComponent == this && guiBtn.isEnabled()) guiBtn.onClick();
+        }
+        void mouseDrag (const MouseEvent& e) override
+        {
+            if (! chain.cards || e.eventComponent != this || e.mods.isPopupMenu() || (int) chain.rows.size() < 2) return;
+            if (! dragged && std::abs (e.getDistanceFromDragStartY()) < 6) return;
+            if (! dragged) { dragged = true; toFront (false); }
+            const int last = ((int) chain.rows.size() - 1) * cardHeight;
+            setTopLeftPosition (getX(), jlimit (0, last, index * cardHeight + e.getDistanceFromDragStartY()));
+            // The others make room where it would land
+            const int to = landing();
+            for (auto& other : chain.rows)
+                if (other.get() != this)
+                {
+                    int place = other->index;
+                    if (index < to && place > index && place <= to) --place;
+                    else if (to < index && place >= to && place < index) ++place;
+                    other->setTopLeftPosition (other->getX(), place * cardHeight);
+                }
+            repaint();
+        }
+        void mouseUp (const MouseEvent&) override
+        {
+            if (! dragged) return;
+            dragged = false;
+            const int to = landing();
+            if (to == index) { chain.resized(); repaint(); return; }
+            const auto a = chain.address();
+            auto& o = chain.owner;
+            chain.engine.moveEffect (a.first, a.second, chain.slot, index, to);     // last: it may make the cards anew
+            o.markDirty();
+        }
+        int landing() const { return jlimit (0, (int) chain.rows.size() - 1, (getY() + cardHeight / 2) / cardHeight); }
+
+        void showAsCard (bool loading, const String& error)
+        {
+            name.setText (def.displayName(), dontSendNotification);
+            name.setTooltip ({});
+            name.setColour (Label::textColourId, def.bypassed || loading ? textDim : perf::theme::text);
+            setTooltip (error);
+            if (! loading && alive) guiBtn.setButtonText (tr ("Open"));
+            String line;
+            if (loading) line = tr ("loading...");
+            else if (error.isNotEmpty()) line = error;
+            else
+            {
+                line = def.plugin.manufacturerName.isNotEmpty() ? def.plugin.manufacturerName : def.plugin.pluginFormatName;
+                if (def.bypassed) line = tr ("Off") + "  -  " + line;
+                const auto a = chain.address();
+                if (const int k = switchedBy(); k >= 0)
+                    line << "  -  " << tr ("{control} switches it", { { "control", controlText (chain.engine, canLearn() ? Engine::inputFromRackAddress (a.first) : a.first,
+                                                                          Engine::ControlJob::By::controller, chain.engine.programAt (a.first, a.second)->mappings[(size_t) k].number) } });
+            }
+            about.setColour (Label::textColourId, error.isNotEmpty() ? Colours::orangered : textDim);
+            about.setText (line, dontSendNotification);
+        }
+
         void showSidechainMenu()
         {
             auto& e = chain.engine;
@@ -1457,9 +1650,9 @@ private:
             for (int i = 0; i < (int) inputs.size(); ++i)
                 if (i != a.first)          // its own input is already what goes through it
                     m.addItem (10 + i, inputs[(size_t) i].name, true, def.sidechain == i);
-            m.showMenuAsync (PopupMenu::Options().withTargetComponent (&sideBtn), [this, a] (int r)
+            m.showMenuAsync (PopupMenu::Options().withTargetComponent (chain.cards ? &moreBtn : &sideBtn), [this, safe = SafePointer<Row> (this), a] (int r)
             {
-                if (r <= 0) return;
+                if (r <= 0 || safe == nullptr) return;
                 const int source = r == 1 ? (int) EffectDef::sidechainNone : r == 2 ? (int) EffectDef::sidechainTrack : r - 10;
                 chain.engine.setEffectSidechain (a.first, a.second, chain.slot, index, source);
                 chain.owner.markDirty();
@@ -1475,7 +1668,7 @@ private:
         void showSidechain()
         {
             const auto a = chain.address();
-            const bool has = ! def.isSend() && ! def.isBuiltIn()
+            const bool has = ! chain.cards && ! def.isSend() && ! def.isBuiltIn()
                              && (def.sidechain != EffectDef::sidechainNone || chain.engine.effectHasSidechain (a.first, a.second, chain.slot, index));
             sideBtn.setVisible (has);
             const auto& ins = chain.engine.getSetup().inputs;
@@ -1544,10 +1737,26 @@ private:
             upBtn.setEnabled (canUp);
             downBtn.setEnabled (canDown);
             showSidechain();
+            if (chain.cards) showAsCard (loading, error);
         }
 
         void paint (Graphics& g) override
         {
+            if (chain.cards)
+            {
+                const auto card = getLocalBounds().toFloat().withTrimmedBottom (6.0f).reduced (0.5f);
+                g.setColour (dragged ? perf::theme::bgRaised : perf::theme::bgRow);
+                g.fillRoundedRectangle (card, 8.0f);
+                g.setColour (dragged || chain.isLit (index) ? accent : perf::theme::border);
+                g.drawRoundedRectangle (card, 8.0f, 1.0f);
+                if (chain.rows.size() > 1)      // what it is dragged by
+                {
+                    g.setColour (textDim.withAlpha (0.6f));
+                    for (int x = 0; x < 2; ++x) for (int y = 0; y < 3; ++y)
+                        g.fillEllipse (9.0f + 5.0f * (float) x, card.getCentreY() - 7.0f + 6.0f * (float) y, 2.5f, 2.5f);
+                }
+                return;
+            }
             if (! chain.isLit (index)) return;
             auto r = getLocalBounds().toFloat().reduced (14.0f, 1.0f);
             g.setColour (accent.withAlpha (0.22f)); g.fillRoundedRectangle (r, 4.0f);
@@ -1556,6 +1765,22 @@ private:
 
         void resized() override
         {
+            if (chain.cards)
+            {
+                auto r = getLocalBounds().withTrimmedBottom (6);
+                r.removeFromLeft (26);
+                on.setBounds (r.removeFromLeft (28).withSizeKeepingCentre (26, 26));
+                r.removeFromLeft (6);
+                icon.setBounds (r.removeFromLeft (34).withSizeKeepingCentre (34, 34));
+                r.removeFromLeft (8); r.removeFromRight (10);
+                moreBtn.setBounds (r.removeFromRight (36).withSizeKeepingCentre (36, 28)); r.removeFromRight (6);
+                guiBtn.setBounds (r.removeFromRight (roomFor (guiBtn, 76, 28)).withSizeKeepingCentre (roomFor (guiBtn, 76, 28), 28)); r.removeFromRight (8);
+                for (auto* b : { &upBtn, &downBtn, &removeBtn }) b->setVisible (false);
+                r = r.withSizeKeepingCentre (r.getWidth(), 40);
+                name.setBounds (r.removeFromTop (22));
+                about.setBounds (r);
+                return;
+            }
             auto r = getLocalBounds().reduced (0, 2);
             r.removeFromLeft (18);   // indent under the chain line
             on.setBounds (r.removeFromLeft (24));
@@ -1574,7 +1799,9 @@ private:
         EffectDef def;
         ToggleButton on;
         ImageComponent icon;
-        Label name;
+        Label name, about;
+        bool dragged = false;
+        TextButton moreBtn { "..." };
         TextButton guiBtn { tr ("Window") }, upBtn { "^" }, downBtn { "v" }, removeBtn { "X" }, sideBtn { tr ("Side") };
     };
 
@@ -2160,7 +2387,7 @@ public:
     void setNotesOnly (bool only) { notesOnly = only; }
 
 private:
-    bool notesOnly = false;
+    bool notesOnly = false, cards = false;
     Engine& engine;
     MainComponent& owner;
     int slot;
@@ -2534,6 +2761,32 @@ private:
 /** The send effects: a reverb or delay the whole setup shares. Each sound
     sends to it at its own level (under its effects); the plugins load once,
     so changing sounds loads nothing and the tail rings on. */
+/** What a send effect needs to be heard, done as an effect goes onto it.
+    The plugin is set all wet: left as it loads, it passes the sound on as
+    well, and the send only made the sound louder. And when it is the
+    send's first effect and nothing sends there yet, the sound in play
+    does, at a level that is heard: left at "none", the reverb just added
+    made no difference at all and looked broken. Only as the effect goes
+    in: a send nobody uses is not switched on again each time its window
+    opens. `seen`: how many effects it had when last looked at. */
+static void sendGotEffects (Engine& engine, MainComponent& owner, int send, int& seen)
+{
+    const auto& setup = engine.getSetup();
+    if (send < 0 || send >= (int) setup.sends.size()) return;
+    const int before = seen, count = (int) setup.sends[(size_t) send].chain.effects.size();
+    seen = count;
+    if (count <= before) return;
+    bool used = false;
+    for (auto& in : setup.inputs)
+    {
+        used = used || in.channelSend (send).isUsed();
+        for (auto& pd : in.programs) used = used || pd.sendLevel (send).isUsed();
+    }
+    const int input = owner.getSelectedInput();
+    const bool sendFrom = before == 0 && ! used && input >= 0 && input < (int) setup.inputs.size() && ! setup.inputs[(size_t) input].isTrack();
+    owner.setAllWetOnceLoaded (send, count - 1, sendFrom ? input : -1, sendFrom ? setup.inputs[(size_t) input].currentProgram : -1);
+}
+
 class SendsComponent : public Component,
                        private ListBoxModel,
                        private Engine::Listener
@@ -2688,14 +2941,6 @@ private:
     void setupChanged() override { refresh(); }
     void outputsChanged() override { refresh(); }
 
-    /** What a send effect needs to be heard, done as an effect goes onto it.
-        The plugin is set all wet: left as it loads, it passes the sound on as
-        well, and the send only made the sound louder. And when it is the
-        send's first effect and no sound sends there yet, the sound in play
-        does, at a level that is heard: left at "none", the reverb just added
-        made no difference at all and looked broken. Only as the effect goes
-        in: a send nobody uses is not switched on again each time this window
-        opens. */
     void startSendingToNew()
     {
         const auto& setup = engine.getSetup();
@@ -2703,16 +2948,7 @@ private:
         for (int k = 0; k < (int) setup.sends.size(); ++k)
         {
             if ((size_t) k >= effectsSeen.size()) effectsSeen.resize ((size_t) k + 1, 0);
-            const int before = effectsSeen[(size_t) k];
-            const int count = (int) setup.sends[(size_t) k].chain.effects.size();
-            effectsSeen[(size_t) k] = count;
-            if (count <= before) continue;
-
-            bool used = false;
-            for (auto& in : setup.inputs) for (auto& pd : in.programs) used = used || pd.sendLevel (k).isUsed();
-            const int input = owner.getSelectedInput();
-            const bool sendFrom = before == 0 && ! used && input >= 0 && input < (int) setup.inputs.size() && ! setup.inputs[(size_t) input].isTrack();
-            owner.setAllWetOnceLoaded (k, count - 1, sendFrom ? input : -1, sendFrom ? setup.inputs[(size_t) input].currentProgram : -1);
+            sendGotEffects (engine, owner, k, effectsSeen[(size_t) k]);
         }
     }
     std::vector<int> effectsSeen;      // how many effects each send had when last looked at; a send made here starts at none
@@ -4814,85 +5050,144 @@ private:
 };
 
 //==============================================================================
-/** An input's own effects: kept whatever sound it is on, worked by its own
-    pedals and knobs. The mappings table is the sound's own, pointed at them. */
-class InputEffectsComponent : public Component,
-                              private Engine::Listener
+/** The ranges of an input's own effects' pedals and knobs, for who wants more
+    than Learn: the mappings table of a sound, pointed at the input's effects. */
+class InputEffectControls : public Component,
+                            private Engine::Listener
 {
 public:
-    InputEffectsComponent (Engine& e, MainComponent& o, int inputIndex)
-        : engine (e), owner (o), input (inputIndex), chain (e, o, -1), mappings (e, o)
+    InputEffectControls (Engine& e, MainComponent& o, int inputIndex) : engine (e), input (inputIndex), mappings (e, o)
     {
         engine.addListener (this);
-        chain.address    = [this] { return std::make_pair (Engine::inputRackAddress (input), 0); };
         mappings.address = [this] { return std::make_pair (Engine::inputRackAddress (input), 0); };
         mappings.showAsRack();
-
-        for (auto* l : { &chainLabel, &mapLabel })
-        {
-            addAndMakeVisible (l);
-            l->setFont (FontOptions (13.0f, Font::bold));
-            l->setColour (Label::textColourId, perf::theme::heading);
-        }
-        addAndMakeVisible (about);
-        about.setColour (Label::textColourId, textDim);
-        about.setFont (FontOptions (12.5f));
-        about.setJustificationType (Justification::topLeft);
-        mapLabel.setText (tr ("PEDALS AND KNOBS  (switch an effect on and off, or turn one of its settings)"), dontSendNotification);
-        addAndMakeVisible (chain);
         addAndMakeVisible (mappings);
-        refresh();
-    }
-    ~InputEffectsComponent() override { engine.removeListener (this); }
-
-    void refresh()
-    {
-        const auto& inputs = engine.getSetup().inputs;
-        if (input < 0 || input >= (int) inputs.size()) { setEnabled (false); return; }
-        const auto& def = inputs[(size_t) input];
-        chainLabel.setText (tr ("EFFECTS ON {toUpperCase}  (the same whatever sound it is on)", { { "toUpperCase", i18n::upper (def.name) } }), dontSendNotification);
-        about.setText (def.isAudio()
-                         ? tr ("What comes in goes through these first, then through the sound you choose: a noise gate or a compressor "
-                           "before the amp. Changing sounds never touches them, so a pedal you switch stays switched.")
-                         : tr ("Everything this input plays goes through these, after its sound's own effects. Changing sounds never "
-                           "touches them, so a pedal you switch stays switched."),
-                       dontSendNotification);
-        chain.rebuild (def.rack.effects, Engine::inputRackAddress (input), 0);
         mappings.refresh();
-        resized();
     }
-
-    void resized() override
-    {
-        auto r = getLocalBounds().reduced (10);
-        chainLabel.setBounds (r.removeFromTop (20));
-        about.setBounds (r.removeFromTop (36));
-        r.removeFromTop (4);
-        chain.setBounds (r.removeFromTop (jmax (chain.preferredHeight(), 30)));
-        r.removeFromTop (12);
-        mapLabel.setBounds (r.removeFromTop (20));
-        mappings.setBounds (r);
-    }
+    ~InputEffectControls() override { engine.removeListener (this); }
+    void resized() override { mappings.setBounds (getLocalBounds().reduced (6)); }
 
 private:
-    // Deferred, as the Outputs window does: a chain row's button may be the one asking.
     void inputEffectsChanged (int i) override
     {
-        if (i == input)
-            MessageManager::callAsync ([self = SafePointer<InputEffectsComponent> (this)] { if (self != nullptr) self->refresh(); });
+        if (i == input) MessageManager::callAsync ([self = SafePointer<InputEffectControls> (this)] { if (self != nullptr) self->mappings.refresh(); });
     }
-    void setupChanged() override { refresh(); }
+    void setupChanged() override { mappings.refresh(); }
     void parameterTouched (int inputIndex, int program, int slot, int effect, int paramIndex) override
     {
         if (inputIndex == Engine::inputRackAddress (input) && program == 0) mappings.onTouched (slot, effect, paramIndex);
     }
 
     Engine& engine;
-    MainComponent& owner;
     int input;
-    Label chainLabel, mapLabel, about;
-    EffectChainComponent chain;
     MappingsPanel mappings;
+};
+
+/** The effects of an input, an output or a send effect: one window for all
+    three, each effect a card in the order the sound goes through them. */
+class EffectsWindow : public Component,
+                      private Engine::Listener
+{
+public:
+    enum class Of { input, output, send };
+
+    EffectsWindow (Engine& e, MainComponent& o, Of whose, int which) : engine (e), owner (o), of (whose), index (which), chain (e, o, -1)
+    {
+        engine.addListener (this);
+        chain.showAsCards();
+        chain.address = [this] { return std::make_pair (addr(), 0); };
+        chain.onLearned = [this] { later(); };
+        addAndMakeVisible (about);
+        about.setColour (Label::textColourId, textDim);
+        about.setFont (FontOptions (13.0f));
+        about.setJustificationType (Justification::centredLeft);
+        about.setMinimumHorizontalScale (0.8f);
+        addAndMakeVisible (view);
+        view.setViewedComponent (&chain, false);
+        view.setScrollBarsShown (true, false);
+        addChildComponent (moreBtn);
+        if (of == Of::input)
+        {
+            moreBtn.setButtonText (tr ("Pedal ranges..."));
+            moreBtn.setTooltip (tr ("For more than Learn does: which setting each pedal or knob moves, and how far"));
+            moreBtn.onClick = [this]
+            {
+                auto* content = new InputEffectControls (engine, owner, index);
+                content->setSize (700, 380);
+                perf::theme::launchDialog (content, tr ("{name}: pedals and knobs on its effects", { { "name", name() } }), 0, 0);
+            };
+        }
+        else if (of == Of::send)
+        {
+            moreBtn.setVisible (true);
+            moreBtn.setButtonText (tr ("Send settings..."));
+            moreBtn.setTooltip (tr ("Its name, its level and the output it plays on; and adding or removing send effects"));
+            moreBtn.onClick = [this] { owner.showSends (index); };
+            if (const auto* d = def()) seen = (int) d->effects.size();
+        }
+        refresh();
+        // As tall as what is in it, with room for an effect more
+        const int around = 10 + 24 + 8 + 8 + 28 + 10;
+        setSize (620, jlimit (300, 600, chain.preferredHeight() + EffectChainComponent::cardHeight + around));
+    }
+    ~EffectsWindow() override { engine.removeListener (this); }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (14, 10);
+        about.setBounds (r.removeFromTop (24));
+        r.removeFromTop (8);
+        if (moreBtn.isVisible())
+        {
+            auto foot = r.removeFromBottom (28);
+            moreBtn.setBounds (foot.removeFromRight (roomFor (moreBtn, 120, 28)));
+            r.removeFromBottom (8);
+        }
+        view.setBounds (r);
+        chain.setSize (view.getMaximumVisibleWidth(), chain.preferredHeight());
+        chain.setSize (view.getMaximumVisibleWidth(), chain.preferredHeight());     // the scroll bar may have come with that
+    }
+
+private:
+    int addr() const { return of == Of::input ? Engine::inputRackAddress (index) : of == Of::output ? Engine::outputAddress (index) : Engine::sendAddress (index); }
+    const ProgramDef* def() const { return engine.programAt (addr(), 0); }
+    String name() const
+    {
+        const auto& s = engine.getSetup();
+        if (of == Of::input)  return index < (int) s.inputs.size()  ? s.inputs[(size_t) index].name  : String();
+        if (of == Of::output) return index < (int) s.outputs.size() ? s.outputs[(size_t) index].name : String();
+        return index < (int) s.sends.size() ? s.sends[(size_t) index].name : String();
+    }
+
+    void refresh()
+    {
+        const auto* d = def();
+        if (d == nullptr || name().isEmpty()) { setEnabled (false); return; }
+        const auto& inputs = engine.getSetup().inputs;
+        about.setText (of == Of::output ? tr ("On everything {name} plays, just before its fader.", { { "name", name() } })
+                       : of == Of::send ? tr ("What the channels send to {name} goes through these.", { { "name", name() } })
+                       : inputs[(size_t) index].isTrack() ? tr ("On the instruments that play your songs' MIDI files.")
+                       : inputs[(size_t) index].isAudio() ? tr ("On {name}, before its sound: they stay when you change sounds.", { { "name", name() } })
+                                                          : tr ("On {name}, after its sound: they stay when you change sounds.", { { "name", name() } }), dontSendNotification);
+        chain.rebuild (d->effects, addr(), 0);
+        if (of == Of::input) moreBtn.setVisible (! d->effects.empty());
+        resized();
+    }
+    // Deferred, as the Outputs window does: a card's button may be the one asking.
+    void later() { MessageManager::callAsync ([self = SafePointer<EffectsWindow> (this)] { if (self != nullptr) self->refresh(); }); }
+    void inputEffectsChanged (int i) override { if (of == Of::input && i == index) later(); }
+    void outputsChanged() override            { if (of == Of::output) later(); }
+    void sendsChanged() override              { if (of == Of::send) { sendGotEffects (engine, owner, index, seen); later(); } }
+    void setupChanged() override              { later(); }
+
+    Engine& engine;
+    MainComponent& owner;
+    Of of;
+    int index, seen = 0;
+    Label about;
+    Viewport view;
+    TextButton moreBtn;
+    EffectChainComponent chain;
 };
 
 //==============================================================================
@@ -7750,7 +8045,7 @@ private:
                 addAndMakeVisible (fxBtn);
                 fxBtn.setTooltip (what == What::output ? tr ("This output's master effects: an EQ for the room, a compressor, a limiter")
                                                        : tr ("The effects on this send: the reverb or the delay itself"));
-                fxBtn.onClick = [this, w] { if (w == What::output) mixer.owner.showOutputEffects (a); else mixer.owner.showSends (a); };
+                fxBtn.onClick = [this, w] { if (w == What::output) mixer.owner.showOutputEffects (a); else mixer.owner.showSendEffects (a); };
             }
             if (what == What::toSend)
             {
@@ -8011,12 +8306,13 @@ private:
             resized();
             return;
         }
-        for (int i = 0; i < (int) setup.inputs.size(); ++i)
+        auto addInput = [&] (int i)
         {
             const auto& in = setup.inputs[(size_t) i];
             const int p = in.currentProgram;
-            if (p < 0 || p >= (int) in.programs.size()) continue;
+            if (p < 0 || p >= (int) in.programs.size()) return;
             const auto& prog = in.programs[(size_t) p];
+            if (in.isTrack() && prog.slots.empty()) return;      // no song's MIDI file in play: nothing to mix
             Group g;
             g.title = in.name + (prog.name.isNotEmpty() ? ": " + prog.name : String());
             g.first = (int) strips_.size();
@@ -8026,7 +8322,11 @@ private:
                 if (! prog.slots[(size_t) k].isInput()) add (What::instrument, i, p, k, prog.slots[(size_t) k].displayName());
             g.count = (int) strips_.size() - g.first;
             if (g.count > 0) groups.push_back (g);
-        }
+        };
+        // The players first; what plays the songs' MIDI files is nobody's input, and comes after them
+        for (const bool track : { false, true })
+            for (int i = 0; i < (int) setup.inputs.size(); ++i)
+                if (setup.inputs[(size_t) i].isTrack() == track) addInput (i);
         if (! setup.mixGroups.empty())
         {
             Group g; g.title = tr ("Groups"); g.first = (int) strips_.size(); g.count = (int) setup.mixGroups.size();
@@ -8389,68 +8689,24 @@ void MainComponent::showInputEffects (int input)
 {
     const auto& inputs = engine.getSetup().inputs;
     if (input < 0 || input >= (int) inputs.size()) return;
-    auto* content = new InputEffectsComponent (engine, *this, input);
-    content->setSize (760, 560);
-    perf::theme::launchDialog (content, tr ("{name}: input effects", { { "name", inputs[(size_t) input].name } }), 0, 0);
+    auto* content = new EffectsWindow (engine, *this, EffectsWindow::Of::input, input);
+    perf::theme::launchDialog (content, tr ("{name}: effects", { { "name", inputs[(size_t) input].name } }), 0, 0);
 }
-
-/** An output's master effects in a window of their own: the inserts of its strip on the desk. */
-class OutputEffectsComponent : public Component,
-                               private Engine::Listener
-{
-public:
-    OutputEffectsComponent (Engine& e, MainComponent& o, int outputIndex) : engine (e), output (outputIndex), chain (e, o, -1)
-    {
-        engine.addListener (this);
-        chain.address = [this] { return std::make_pair (Engine::outputAddress (output), 0); };
-        addAndMakeVisible (about);
-        about.setColour (Label::textColourId, textDim);
-        about.setFont (FontOptions (12.5f));
-        about.setJustificationType (Justification::topLeft);
-        about.setText (tr ("Everything this output plays goes through these, just ahead of its fader: an EQ for the room, a compressor, a limiter last."), dontSendNotification);
-        addAndMakeVisible (view);
-        view.setViewedComponent (&chain, false);
-        view.setScrollBarsShown (true, false);
-        refresh();
-    }
-    ~OutputEffectsComponent() override { engine.removeListener (this); }
-
-    void resized() override
-    {
-        auto r = getLocalBounds().reduced (10);
-        about.setBounds (r.removeFromTop (36));
-        r.removeFromTop (4);
-        view.setBounds (r);
-        chain.setSize (view.getMaximumVisibleWidth(), jmax (30, chain.preferredHeight()));
-    }
-
-private:
-    void refresh()
-    {
-        const auto& outs = engine.getSetup().outputs;
-        if (output < 0 || output >= (int) outs.size()) { setEnabled (false); return; }
-        chain.rebuild (outs[(size_t) output].chain.effects, Engine::outputAddress (output), 0);
-        resized();
-    }
-    // Deferred, as the Outputs window does: a chain row's button may be the one asking.
-    void later() { MessageManager::callAsync ([self = SafePointer<OutputEffectsComponent> (this)] { if (self != nullptr) self->refresh(); }); }
-    void outputsChanged() override { later(); }
-    void setupChanged() override   { later(); }
-
-    Engine& engine;
-    int output;
-    Label about;
-    Viewport view;
-    EffectChainComponent chain;
-};
 
 void MainComponent::showOutputEffects (int output)
 {
     const auto& outs = engine.getSetup().outputs;
     if (output < 0 || output >= (int) outs.size()) return;
-    auto* content = new OutputEffectsComponent (engine, *this, output);
-    content->setSize (640, 380);
-    perf::theme::launchDialog (content, tr ("{name}: output effects", { { "name", outs[(size_t) output].name } }), 0, 0);
+    auto* content = new EffectsWindow (engine, *this, EffectsWindow::Of::output, output);
+    perf::theme::launchDialog (content, tr ("{name}: effects", { { "name", outs[(size_t) output].name } }), 0, 0);
+}
+
+void MainComponent::showSendEffects (int send)
+{
+    const auto& sends = engine.getSetup().sends;
+    if (send < 0 || send >= (int) sends.size()) return;
+    auto* content = new EffectsWindow (engine, *this, EffectsWindow::Of::send, send);
+    perf::theme::launchDialog (content, tr ("{name}: effects", { { "name", sends[(size_t) send].name } }), 0, 0);
 }
 
 void MainComponent::playInstrumentFromKeyboard (int slot)

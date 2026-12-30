@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ColumnScroll.h"
 #include "Engine.h"
 #include "I18n.h"
 #include <functional>
@@ -52,6 +53,7 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
     /** Called when the setup changes underneath us -- a song selected from the
         tablet, a footswitch step, a file opened. */
@@ -112,6 +114,7 @@ private:
     /** A chart just put in the charts folder: its pages drawn now, ready for the stand. */
     void prepareChart (const juce::File&, int songIndex);
 
+    ColumnScroll scroll { *this };
     Engine& engine;
 
     juce::Label songsHeader { {}, tr ("SONGS") }, setHeader { {}, tr ("SET LIST") };

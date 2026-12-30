@@ -268,10 +268,10 @@ Tag eine unkenntlich gemachte Kopie dieser Zahl auf; daher weiß StageRig, wie v
 Leute es spielen und welche Pakete sie benutzen. Ist der Server nicht
 erreichbar, antwortet stattdessen GitHub, und nichts wird gezählt.
 
-**Optionen ▸ StageRig ▸ Größe** zeichnet alles größer: die Wörter, die
-Schaltflächen, die Listen, in allen StageRig-Fenstern zugleich. Wählen Sie
-110 %, 125 %, 150 % oder mehr, wenn der Bildschirm klein ist oder weit von Ihnen
-weg steht; 100 % ist die Größe, für die es entworfen wurde. Angeboten werden nur
+**Optionen ▸ StageRig ▸ Größe** zeichnet alles größer oder kleiner: die Wörter,
+die Schaltflächen, die Listen, in allen StageRig-Fenstern zugleich. Wählen Sie
+110 %, 125 %, 150 % oder mehr, wenn der Bildschirm weit von Ihnen weg steht, oder
+75 %, damit auf einen kleinen mehr passt; 100 % ist die Größe, für die es entworfen wurde. Angeboten werden nur
 die Größen, für die Ihr Bildschirm Platz hat, sodass die Schaltflächen des
 Fensters nie über den Rand geraten, und ein Fenster, das höher als der
 Bildschirm wäre, wird in ihn hineingeholt. Größer heißt, dass weniger
@@ -1983,15 +1983,19 @@ der Eingänge (die Taste zeigt, wie viele es sind).
   ausgeschalteter Effekt bleibt aus, und die Wiederholungen eines Delays laufen
   in den nächsten Sound hinein.
 
-Die untere Hälfte des Fensters, **PEDALE UND REGLER**, bedient sie mit den
-eigenen Pedalen und Reglern des Eingangs, wie es die MIDI-Zuordnungen des Sounds
-tun: **MIDI lernen** drücken, das Pedal drücken, den Effekt und **An / aus**
-wählen (oder **An / aus, bei jedem Druck umgeschaltet** für einen Fußschalter,
-der nur einen kurzen Impuls sendet), dann **Hinzufügen**. Ein Regler kann
-stattdessen jede Einstellung des Effekts drehen -- die Stellung des Wah, den Mix
-des Delays. Was diese aufnehmen, ist dort verbraucht (außer **Durchlassen** ist
-angehakt); ein Pedal, das das Gate umgeht, erreicht also nicht auch noch den
-Sound.
+Jeder Effekt ist eine Karte, in der Reihenfolge, in der der Klang sie durchläuft.
+Ihr Häkchen schaltet ihn ein und aus, **Öffnen** zeigt das Fenster des Plugins, und
+Ziehen verschiebt die Karte nach oben oder unten. Rechtsklick darauf oder **...**
+zeigt den Rest.
+
+Um einen mit einem Pedal zu schalten, wählen Sie dort **Mit einem Pedal oder Taster
+schalten: Lernen...** und treten auf das Pedal: Jeder Druck schaltet den Effekt dann
+ein oder aus, und die Karte sagt, welches Pedal es tut. Für einen Regler auf einer
+seiner Einstellungen legen Sie einen Bildschirm-Regler an (**Bildschirm-Regler...**)
+und wählen per Rechtsklick darauf **Lernen...**. **Pedalbereiche...** unten zeigt alle
+Pedale und Regler dieser Effekte in einer Tabelle, und wie weit jeder seine
+Einstellung bewegt. Was diese aufnehmen, ist dort verbraucht (außer **Durchlassen** ist
+angehakt); ein Pedal, das das Gate umgeht, erreicht also nicht auch noch den Sound.
 
 ### Send-Effekte: ein Hall für alle Sounds
 
@@ -2481,6 +2485,8 @@ jeder Pegel mit einer Anzeige:
   er bleibt also, wo Sie ihn hinstellen, während Sounds und Songs wechseln;
 - daneben ein Fader und ein Schalter **An** für jedes Instrument des Sounds, den
   er gerade spielt (und bei einem Audioeingang sein **Eingangspegel**);
+- nach den Eingängen der **Backing-Track**, wenn der laufende Song eine MIDI-Datei
+  hat: die Instrumente, die ihre Stimmen spielen;
 - unter **Gruppen** die Gruppen, die Sie angelegt haben (siehe unten);
 - unter **Klick** der Pegel des Klicks und des Einzählers;
 - unter **Send-Effekte**, wie laut jeder zurückkommt, und **Effekte...** für

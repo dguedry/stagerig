@@ -182,9 +182,15 @@ void SongsPanel::paint (Graphics& g)
     g.fillRoundedRectangle (getLocalBounds().toFloat(), 6.0f);
 }
 
+void SongsPanel::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
+{
+    if (! scroll.wheel (w)) Component::mouseWheelMove (e, w);
+}
+
 void SongsPanel::resized()
 {
-    auto r = getLocalBounds().reduced (6);
+    // Too short a window for all of it: the column scrolls, with three songs in the list and five in the set list
+    auto r = scroll.area (500).reduced (6);
 
     auto top = r.removeFromTop (24);
     const int third = top.getWidth() / 3;

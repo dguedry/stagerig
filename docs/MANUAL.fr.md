@@ -272,9 +272,10 @@ et quels packs elles utilisent.
 Quand le serveur est injoignable, c'est GitHub qui répond, et rien n'est
 compté.
 
-**Options ▸ StageRig ▸ Taille** dessine tout en plus grand : les mots, les
-boutons, les listes, dans toutes les fenêtres de StageRig à la fois. Choisissez
-110 %, 125 %, 150 % ou plus quand l'écran est petit ou loin de vous ; 100 % est
+**Options ▸ StageRig ▸ Taille** dessine tout en plus grand ou en plus petit : les
+mots, les boutons, les listes, dans toutes les fenêtres de StageRig à la fois.
+Choisissez 110 %, 125 %, 150 % ou plus quand l'écran est loin de vous, ou 75 % pour
+en faire tenir plus sur un petit écran ; 100 % est
 la taille pour laquelle il a été conçu. Seules les tailles pour lesquelles votre
 écran a la place sont proposées, si bien que les boutons de la fenêtre ne se
 retrouvent jamais hors de l'écran, et une fenêtre qui serait plus haute que
@@ -1949,14 +1950,18 @@ combien il y en a).
   vous avez coupé reste coupé, et les répétitions d'un delay se poursuivent dans le
   son suivant.
 
-La moitié basse de la fenêtre, **PÉDALES ET BOUTONS**, les commande depuis les pédales
-et boutons propres à l'entrée, comme le font les assignations MIDI du son : appuyez
-sur **Apprendre MIDI**, appuyez sur la pédale, choisissez l'effet et **Marche /
-arrêt** (ou **Marche / arrêt, basculé à chaque appui** pour une pédale qui envoie une
-impulsion), puis **Ajouter**. Un bouton peut aussi tourner n'importe quel réglage de
-l'effet -- la position de la wah, le mix du delay. Ce que ces commandes prennent est
-absorbé à cet endroit (sauf si **Laisser passer** est coché) : une pédale qui
-contourne le gate n'atteint donc pas aussi le son.
+Chaque effet est une carte, dans l'ordre où le son les traverse. Sa case le met en
+marche ou à l'arrêt, **Ouvrir** montre la fenêtre du plugin, et faire glisser la
+carte la déplace vers le haut ou le bas. Clic droit dessus, ou **...**, pour le reste.
+
+Pour en commuter un avec une pédale, choisissez-y **Le commuter avec une pédale ou un
+bouton : Apprendre...** et appuyez sur la pédale : chaque appui met alors l'effet en
+marche ou à l'arrêt, et la carte dit quelle pédale le fait. Pour un bouton sur un de
+ses réglages, faites un bouton à l'écran (**Boutons à l'écran...**), puis clic droit
+dessus et **Apprendre...**. **Plages des pédales...**, en bas, montre dans un tableau
+toutes les pédales et tous les boutons de ces effets, et jusqu'où chacun déplace son
+réglage. Ce que ces commandes prennent est absorbé à cet endroit (sauf si **Laisser
+passer** est coché) : une pédale qui contourne le gate n'atteint donc pas aussi le son.
 
 ### Effets de départ : une réverb pour tous les sons
 
@@ -2411,6 +2416,8 @@ chaque niveau avec son vumètre :
   reste donc où vous l'avez mis quand les sons et les morceaux changent ;
 - à côté, un fader et un interrupteur **Marche** pour chaque instrument du son
   qu'elle joue en ce moment (et, pour une entrée audio, son **Niveau d'entrée**) ;
+- après les entrées, **Piste d'accompagnement**, quand le morceau en cours a un
+  fichier MIDI : les instruments qui jouent ses parties ;
 - sous **Groupes**, les groupes que vous avez créés (voir plus bas) ;
 - sous **Clic**, le niveau du clic et du décompte ;
 - sous **Effets de départ**, le niveau auquel chacun revient, et **Effets...**

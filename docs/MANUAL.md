@@ -245,10 +245,10 @@ and which packs they use.
 When the server cannot be reached, GitHub answers instead and nothing is
 counted.
 
-**Options ▸ StageRig ▸ Size** draws everything bigger: the words, the
-buttons, the lists, in every StageRig window at once. Choose 110%, 125%,
-150% or more when the screen is small or sits far from you; 100% is the
-size it was designed at. Only the sizes your screen has room for are
+**Options ▸ StageRig ▸ Size** draws everything bigger or smaller: the
+words, the buttons, the lists, in every StageRig window at once. Choose 110%,
+125%, 150% or more when the screen sits far from you, or 75% to fit more on
+a small one; 100% is the size it was designed at. Only the sizes your screen has room for are
 offered, so the window's buttons never end up off its edge, and a window
 that would be taller than the screen is brought inside it. Bigger means
 less fits: at 150% a 1920 x 1080 screen holds what a 1280 x 720 one does at
@@ -1764,13 +1764,18 @@ are).
 - **A program change never touches them.** They stay loaded, an effect you
   switched off stays off, and a delay's repeats carry on into the next sound.
 
-The lower half of the window, **PEDALS AND KNOBS**, works them from the input's
-own pedals and knobs, as the sound's MIDI mappings do: press **Learn MIDI**,
-press the pedal, pick the effect and **On / off** (or **On / off, toggled by
-each press** for a footswitch that sends a tap), then **Add**. A knob can turn
-any of the effect's settings instead -- the wah's position, the delay's mix.
-What these take is used up there (unless **Pass through** is ticked), so a
-pedal that bypasses the gate does not also reach the sound.
+Each effect is a card, in the order the sound goes through them. Its tick
+switches it on and off, **Open** shows the plugin's own window, and dragging
+the card moves it up or down. Right-click it, or press **...**, for the rest.
+
+To switch one with a pedal, choose **Switch it with a pedal or button:
+Learn...** there and press the pedal: each press then turns the effect on or
+off, and the card says which pedal does it. For a knob on one of its settings,
+make an on-screen knob (**On-screen knobs...**) and right-click that for
+**Learn...**. **Pedal ranges...** at the bottom has every pedal and knob on
+these effects in a table, with how far each one moves its setting. What these
+take is used up there (unless **Pass through** is ticked), so a pedal that
+bypasses the gate does not also reach the sound.
 
 ### Send effects: one reverb for every sound
 
@@ -2208,6 +2213,8 @@ a meter:
   stays where you put it as sounds and songs change;
 - beside it, a fader and an **On** switch for every instrument of the sound
   it is playing now (and, for an audio input, its **Input level**);
+- after the inputs, **Backing track**, when the song in play has a MIDI file:
+  the instruments that play its parts;
 - under **Groups**, the groups you have made (see below);
 - under **Click**, the level of the click and the count-in;
 - under **Send effects**, how loud each one comes back, and **Effects...**

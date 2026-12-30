@@ -193,7 +193,7 @@ inline juce::LookAndFeel_V4::ColourScheme colourScheme()
     STAGERIG_SETTINGS_DIR) so it is never taken for the rig playing beside it. */
 /** How big everything is drawn: the sizes on offer, in percent. Kept in the
     settings as "uiSize"; 100 is as designed. */
-inline const int uiSizes[] = { 100, 110, 125, 150, 175, 200 };
+inline const int uiSizes[] = { 75, 100, 110, 125, 150, 175, 200 };
 
 /** The biggest size at which the main window still fits this screen at its
     smallest (960 x 600 and a title bar): a notebook is not offered a size
@@ -206,14 +206,14 @@ inline int largestUiSizeThatFits()
     const float now = desktop.getGlobalScaleFactor();
     const float room = juce::jmin ((float) display->userArea.getWidth() * now / 960.0f, (float) display->userArea.getHeight() * now / 640.0f);
     int best = 100;
-    for (const int s : uiSizes) if ((float) s <= room * 100.0f + 0.5f) best = s;
+    for (const int s : uiSizes) if (s > 100 && (float) s <= room * 100.0f + 0.5f) best = s;
     return best;
 }
 
-/** Draws everything at this size, every window at once. Plugins' own windows are other programs' and keep theirs. */
+/** Draws everything at this size (75%: more fits on a small screen), every window at once. Plugins' own windows are other programs' and keep theirs. */
 inline void applyUiSize (int percent)
 {
-    juce::Desktop::getInstance().setGlobalScaleFactor ((float) juce::jlimit (100, 200, percent) / 100.0f);
+    juce::Desktop::getInstance().setGlobalScaleFactor ((float) juce::jlimit (75, 200, percent) / 100.0f);
 }
 
 inline juce::String windowTitle (const juce::String& title)
