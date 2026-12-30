@@ -4088,6 +4088,9 @@ LATENCE** :
   ralentisse pas entre les notes et ne réponde pas en retard, cause fréquente de craquements. L'ordinateur
   revient à son mode habituel quand StageRig se ferme ou plante. Nécessite
   le service power-profiles du système, présent dans Ubuntu, Mint et Fedora.
+  Le décocher demande d'abord confirmation. Tant qu'il est désactivé, la barre d'état affiche
+  *mode performance désactivé* en orange, la vérification d'avant-concert le signale comme un problème,
+  et le journal le note à chaque démarrage.
 - **Volume Linux** (JACK seulement) -- le volume de Linux lui-même pour l'interface choisie : le même
   réglage que le curseur de volume du bureau pour cet appareil. Il s'applique après
   les niveaux de StageRig, à tous les programmes qui jouent sur cette interface : ce n'est donc pas
@@ -4164,7 +4167,8 @@ quelques minutes, en surveillant la barre d'état en bas de la fenêtre principa
 Quelques coupures pendant le chargement d'un son sont normales et ne s'entendent pas.
 Les deux compteurs repartent de zéro à chaque démarrage de StageRig, et chaque sous-alimentation est
 notée dans le journal avec l'heure et la taille du tampon, à consulter après un
-concert.
+concert. Les coupures y sont notées aussi, avec le nom du plugin qui a
+répondu en retard.
 
 ### Quand le son craque
 

@@ -76,6 +76,7 @@ struct Engine::PluginNode : public RemotePlugin::Listener
     std::unique_ptr<RemotePlugin> plugin;
     String loadError;
     MidiBuffer midi;
+    int lateSaid = 0;                  // message thread: its late blocks already in the log
 };
 
 struct Engine::EffectRuntime : public PluginNode
@@ -8826,6 +8827,22 @@ void Engine::housekeeping()
     if (++bridgedRaiseTick % 6 == 0 && LowLatency::realtimeSchedulingAvailable())
         if (const int n = LowLatency::raiseBridgedAudioThreads (80); n > 0)
             std::fprintf (stderr, "[audio] %d Windows plugin audio thread%s raised to realtime priority 80\n", n, n == 1 ? "" : "s");
+    /* Which plugin answered late, in the log: the device's underruns are there already, and a
+       plugin late for its block is the other way sound breaks up -- silent in every counter the
+       sound system keeps. Every few seconds, each plugin's blocks since it was last said. */
+    if (bridgedRaiseTick % 7 == 0)
+        for (auto& [id, node] : nodeRegistry)
+        {
+            ignoreUnused (id);
+            if (node->plugin == nullptr || node->loading.load()) { node->lateSaid = 0; continue; }
+            const int late = node->plugin->getMissedBlocks();
+            if (late < node->lateSaid) node->lateSaid = 0;      // started again
+            if (late > node->lateSaid)
+                std::fprintf (stderr, "[audio] %s answered late for %d block%s (%d since it loaded)%s\n", node->plugin->getName().toRawUTF8(),
+                              late - node->lateSaid, late - node->lateSaid == 1 ? "" : "s", late,
+                              settings.getBoolValue ("performanceMode", true) ? "" : "; performance power mode is off");
+            node->lateSaid = late;
+        }
     // Restarts that did not load, tried again.
     for (size_t i = 0; i < loadRetries.size();)
     {
@@ -11101,6 +11118,8 @@ std::vector<Engine::CheckItem> Engine::showCheck() const
     }
     for (auto& w : deviceWarnings (false))      // realtime is said once, above
         add (CheckItem::warning, w);
+    if (! settings.getBoolValue ("performanceMode", true))
+        add (CheckItem::problem, tr ("Performance power mode is off, so the processor can slow down between notes and the sound crackle. Turn it on in Audio...: Keep the processor at full speed."));
 
     if (const int late = getRecentLateBlocks(); late > 0)
         add (CheckItem::warning, trn (late, "{n} audio block was late in the last minute: a plugin is not keeping up. Raise the buffer size in Audio..., or look for the plugin that is loading.",

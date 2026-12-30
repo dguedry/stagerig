@@ -41,12 +41,27 @@ public:
                                     "does not slow down between notes and answer late (a cause of crackle). Put back when StageRig quits."));
         performance.onClick = [this]
         {
-            const bool on = performance.getToggleState();
-            settings.setValue ("performanceMode", on);
-            settings.saveIfNeeded();
-            const bool ok = LowLatency::holdPerformanceMode (on);
-            if (on && ! ok && onStatus) onStatus (tr ("This computer has no performance power mode to hold (power-profiles-daemon)."));
-            refreshStatus();
+            auto apply = [this] (bool on)
+            {
+                settings.setValue ("performanceMode", on);
+                settings.saveIfNeeded();
+                const bool ok = LowLatency::holdPerformanceMode (on);
+                std::fprintf (stderr, "[audio] performance power mode turned %s in Audio...\n", on ? "on" : "OFF");
+                if (on && ! ok && onStatus) onStatus (tr ("This computer has no performance power mode to hold (power-profiles-daemon)."));
+                refreshStatus();
+            };
+            if (performance.getToggleState()) { apply (true); return; }
+            // Off is asked about: one stray click here was an evening of crackle, with nothing to say why.
+            performance.setToggleState (true, juce::dontSendNotification);
+            juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::WarningIcon, tr ("Turn performance power mode off?"),
+                tr ("Without it the processor slows down between notes, plugins answer late and the sound can crackle. Leave it on for playing live."),
+                tr ("Turn it off"), tr ("Leave it on"), this,
+                juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<AudioSettingsComponent> (this), apply] (int r)
+                {
+                    if (safe == nullptr || r != 1) return;
+                    safe->performance.setToggleState (false, juce::dontSendNotification);
+                    apply (false);
+                }));
         };
 
         addAndMakeVisible (volumeLabel);
@@ -237,6 +252,8 @@ private:
         if (settings.getBoolValue ("performanceMode", true))
             txt << "\n" << (LowLatency::performanceModeHeld() ? tr ("Processor held at full speed (performance power mode)")
                                                                : tr ("WARNING: the processor could not be held at full speed: no performance power mode here"));
+        else
+            txt << "\n" << tr ("WARNING: performance power mode is off, so the processor can slow down between notes and the sound crackle");
         // The rest is the computer's sound system's, which StageRig does not play through on ALSA.
         if (! onPipeWire())
         {

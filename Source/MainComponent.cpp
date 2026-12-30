@@ -6737,13 +6737,17 @@ void MainComponent::timerCallback()
             dev = tr ("{currentSampleRate} kHz / {smp} samples ({currentSampleRate2} ms)", { { "currentSampleRate", String (d->getCurrentSampleRate() / 1000.0, 1) }, { "smp", String (smp) }, { "currentSampleRate2", String (1000.0 * smp / d->getCurrentSampleRate(), 1) } });
         }
         else dev = tr ("no audio device: open Audio...");
+        // Said for as long as it is so: off, the processor slows down between notes and plugins answer late.
+        const bool powerOff = ! settings.getBoolValue ("performanceMode", true);
+        if (powerOff) dev << "  |  " << tr ("performance mode off");
         const int wanted = settings.getBoolValue ("pipewireTakeover", true) ? settings.getIntValue ("pipewireQuantum", 128) : 0;
         const bool clockHeld = wanted > 0 && engine.getLastBlockSize() > wanted
                                && engine.getDeviceManager().getCurrentAudioDevice() != nullptr
                                && engine.getDeviceManager().getCurrentAudioDevice()->getTypeName() == "JACK";
         cpuLabel.setText (tr ("{recordingSeconds}CPU {cpuUsage}%  |  {dev}{clockHeld}{lateBlockCount}{deviceXrunCount}", { { "recordingSeconds", (engine.isRecording() ? tr ("REC") + " " + formatElapsed (engine.getRecordingSeconds()) + "  |  " : String()) }, { "cpuUsage", String (engine.getCpuUsage() * 100.0, 1) }, { "dev", dev }, { "clockHeld", (clockHeld ? "  |  " + tr ("clock held by another app") : String()) }, { "lateBlockCount", (engine.getLateBlockCount() > 0 ? "  |  " + trn ((int) engine.getLateBlockCount(), "{n} dropout", "{n} dropouts") : String()) }, { "deviceXrunCount", (engine.getDeviceXrunCount() > 0 ? "  |  " + trn ((int) engine.getDeviceXrunCount(), "{n} underrun", "{n} underruns") : String()) } }), dontSendNotification);
-        cpuLabel.setTooltip (clockHeld ? tr ("StageRig asked for a {wanted}-sample buffer but the system is running a bigger one: another application (Bitwig, for example) has forced it. Close that app, or set its buffer to {wanted2}.", { { "wanted", String (wanted) }, { "wanted2", String (wanted) } }) : String());
-        cpuLabel.setColour (Label::textColourId, (engine.getLateBlockCount() > 0 || clockHeld) ? Colours::orange
+        cpuLabel.setTooltip (clockHeld ? tr ("StageRig asked for a {wanted}-sample buffer but the system is running a bigger one: another application (Bitwig, for example) has forced it. Close that app, or set its buffer to {wanted2}.", { { "wanted", String (wanted) }, { "wanted2", String (wanted) } })
+                             : powerOff ? tr ("The computer is not held in its performance power mode, so the processor may answer late and the sound crackle. Turn it on in Audio...: Keep the processor at full speed.") : String());
+        cpuLabel.setColour (Label::textColourId, (engine.getLateBlockCount() > 0 || clockHeld || powerOff) ? Colours::orange
                                                  : engine.isRecording() ? Colour (0xffe05a5a) : textDim);
     }
     if (statusText.isNotEmpty() && now - statusTime > 8000.0)

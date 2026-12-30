@@ -3776,6 +3776,9 @@ LATENCY** section:
   slow down between notes and answer late, a common cause of crackle. The
   computer goes back to its usual mode when StageRig quits, or crashes. Needs
   the system's power-profiles service, which Ubuntu, Mint and Fedora have.
+  Unticking it asks first. While it is off the status bar says *performance mode
+  off* in orange, the pre-show check lists it as a problem, and the log notes
+  it at every start.
 - **Linux volume** (JACK only) -- Linux's own volume for the chosen interface: the same
   setting as the desktop's volume slider for that device. It is applied after
   StageRig's levels, to every program playing on that interface, so it is not
@@ -3852,7 +3855,8 @@ few minutes, watching the status bar at the bottom of the main window:
 A few dropouts while a sound is loading are normal and are not heard.
 Both counts start from zero each time StageRig starts, and each underrun is
 written in the log with the time and the buffer size, to look at after a
-show.
+show. Dropouts are written there too, with the name of the plugin that
+answered late.
 
 ### When the sound clicks
 

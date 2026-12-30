@@ -170,6 +170,8 @@ public:
         if (settings->getBoolValue ("performanceMode", true))
             std::fprintf (stderr, "[audio] performance power mode %s\n",
                           perf::LowLatency::holdPerformanceMode (true) ? "held while StageRig runs" : "not available");
+        else
+            std::fprintf (stderr, "[audio] performance power mode is OFF (Audio... > Keep the processor at full speed): the processor may slow down and answer late\n");
         std::fprintf (stderr, "[audio] pipewire-jack %s, requested quantum %d @ 48 kHz, clock takeover %s%s\n",
                       pwJack ? "loaded" : "not found", quantum, takeover ? (clockTakenOver ? "applied" : "FAILED") : "off",
                       takeover ? (" (was force-quantum '" + previousClock.forceQuantum + "')").toRawUTF8() : "");
@@ -179,6 +181,8 @@ public:
         // The size the player chose for everything on screen, never more than this screen has room for.
         perf::theme::applyUiSize (juce::jmin (settings->getIntValue ("uiSize", 100), perf::theme::largestUiSizeThatFits()));
         mainWindow = std::make_unique<MainWindow> (getApplicationName(), *engine, *settings, initialSetup, [this] { languageChosen(); });
+        if (! settings->getBoolValue ("performanceMode", true))
+            mainWindow->say (tr ("Performance power mode is off: the processor may answer late and the sound crackle. Turn it on in Audio...: Keep the processor at full speed."));
 
         std::signal (SIGTERM, onQuitSignal);
         std::signal (SIGINT,  onQuitSignal);

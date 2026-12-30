@@ -4238,6 +4238,9 @@ Abschnitt von StageRig, **PEGEL UND LATENZ**:
   häufige Ursache für Knistern. Der Computer kehrt in seinen üblichen Modus
   zurück, wenn StageRig beendet wird oder abstürzt. Braucht den Dienst des Systems
   für Energieprofile, den Ubuntu, Mint und Fedora haben.
+  Beim Abhaken wird erst nachgefragt. Solange er aus ist, zeigt die Statusleiste
+  *Leistungsmodus aus* in Orange, die Prüfung vor dem Auftritt führt ihn als
+  Problem auf, und das Protokoll vermerkt es bei jedem Start.
 - **Linux-Lautstärke** (nur JACK) -- die Lautstärke von Linux selbst für das
   gewählte Interface: dieselbe Einstellung wie der Lautstärkeregler des Desktops
   für dieses Gerät. Sie wirkt nach den Pegeln von StageRig, auf jedes Programm, das
@@ -4322,7 +4325,8 @@ im Hauptfenster:
 Ein paar Aussetzer, während ein Sound lädt, sind normal und nicht zu hören. Beide
 Zähler beginnen bei jedem Start von StageRig bei null, und jeder Unterlauf wird
 mit Uhrzeit und Puffergröße ins Protokoll geschrieben, zum Nachsehen nach einer
-Show.
+Show. Aussetzer stehen dort ebenfalls, mit dem Namen des Plugins, das zu spät
+geantwortet hat.
 
 ### Wenn der Ton knackst
 
