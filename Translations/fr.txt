@@ -3320,3 +3320,5 @@ countries: fr be ch lu mc ca
 "Continue in the background" = "Continuer en arrière-plan"
 "Closes this window; the download carries on, and the line at the bottom of StageRig says how far it is." = "Ferme cette fenêtre ; le téléchargement continue, et la ligne en bas de StageRig indique où il en est."
 "The sounds download carries on in the background; Options > Sounds and plugins > Download sounds and plugins... shows it." = "Le téléchargement des sons continue en arrière-plan ; Options > Sons et plugins > Télécharger des sons et des plugins... le montre."
+"Acoustic pianos" = "Pianos acoustiques"
+"Clavinets and harpsichords" = "Clavinets et clavecins"

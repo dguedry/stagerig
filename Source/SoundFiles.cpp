@@ -348,6 +348,27 @@ void SoundFiles::resolveProgram (const var& asWritten, const File& here, const F
     }
 }
 
+/* Pianos & Keys is by far the longest kind (61 sounds in StageRig Sounds alone), and what
+   it was sorted by, the first word of the name, hid the best piano from the others called
+   "StageRig ...". It is laid out by instrument instead. */
+StringArray SoundFiles::groupsOf (const String& kind)
+{
+    static const auto keys = trNames ("Acoustic pianos", "Electric pianos", "Clavinets and harpsichords");
+    return kind == "Pianos & Keys" ? keys : StringArray();
+}
+
+String SoundFiles::groupOf (const String& kind, const String& name)
+{
+    const auto groups = groupsOf (kind);
+    if (groups.isEmpty()) return {};
+    const auto n = name.toLowerCase();
+    auto has = [&n] (std::initializer_list<const char*> words) { for (auto* w : words) if (n.contains (w)) return true; return false; };
+    if (has ({ "clav", "harpsichord" })) return groups[2];
+    if (has ({ "rhodes", "electric", "wurli", "pianet", "suitcase", "cp-80", "keys", "tine", "reed" })) return groups[1];
+    if (has ({ "piano", "grand", "upright" })) return groups[0];
+    return {};
+}
+
 String SoundFiles::withEngine (const String& name, const String& engine)
 {
     return engine.isEmpty() || name.containsIgnoreCase (engine) ? name : name + " (" + engine + ")";
@@ -422,6 +443,8 @@ Array<SoundFiles::Info> SoundFiles::installed (const File& settingsFolder, Plugi
                     c.info.kind = v.getProperty ("kind", var()).toString();
                     c.info.first = (bool) v.getProperty ("first", false);
                     if (! SfzSynth::categories().contains (c.info.kind)) c.info.kind = SfzSynth::categoryOf (c.info.name);
+                    c.info.group = v.getProperty ("group", var()).toString().trim();
+                    if (c.info.group.isEmpty()) c.info.group = groupOf (c.info.kind, c.info.name);
                     const auto here_ = f.getParentDirectory();
                     if (auto* slots = v.getProperty ("program", var()).getProperty ("slots", var()).getArray())
                         for (const auto& sv : *slots)

@@ -737,7 +737,10 @@ leurs superpositions et leurs niveaux, ses effets, ses assignations de boutons.
 **+ Ajouter un instrument... ▸ Son prêt** liste ceux de cet ordinateur par type
 de son (Pianos et claviers, Cordes, Orgues...), chacun avec ce qui le produit
 entre parenthèses : le plugin, *Warm Pad (Surge XT)*, ou *échantillonné* pour les
-instruments échantillonnés. Choisissez-en un et il devient le son sur lequel vous
+instruments échantillonnés. Pianos et claviers, le plus long, est rangé par
+instrument (Pianos acoustiques, Pianos électriques, Clavinets et clavecins), et un
+son qui existe en plusieurs variantes les a dans un menu sous son nom.
+Choisissez-en un et il devient le son sur lequel vous
 êtes, et lui donne son nom. À partir de là, c'est un son ordinaire : changez ce
 que vous voulez.
 

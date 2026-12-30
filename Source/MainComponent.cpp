@@ -7,6 +7,7 @@
 #include "SystemVolume.h"
 #include "Confirm.h"
 #include <map>
+#include <set>
 #include "TimeText.h"
 #include "Theme.h"
 #include "GmSynth.h"
@@ -3795,6 +3796,46 @@ private:
                 if (it != byKind.end())
                 {
                     count += (int) it->second.size();
+                    /* A kind laid out in groups ("Acoustic pianos"): a menu each, its leading sound
+                       (the file says "first") at the top of its own group and not above them all,
+                       where it was looked for in vain; a sound's variations ("StageRig Rhodes -
+                       Chorus") in a menu under its name. What belongs in no group follows. */
+                    bool grouped = false;
+                    for (int i : it->second) grouped = grouped || sounds.getReference (i).group.isNotEmpty();
+                    if (grouped)
+                    {
+                        StringArray order = SoundFiles::groupsOf (k);
+                        for (int i : it->second) if (const auto& g = sounds.getReference (i).group; g.isNotEmpty()) order.addIfNotAlreadyThere (g);
+                        std::vector<int> loose;
+                        for (int i : it->second) if (sounds.getReference (i).group.isEmpty()) loose.push_back (i);
+                        for (const auto& g : order)
+                        {
+                            std::vector<int> leading, rest;
+                            for (int i : it->second)
+                                if (sounds.getReference (i).group == g) (sounds.getReference (i).first ? leading : rest).push_back (i);
+                            if (leading.empty() && rest.empty()) continue;
+                            PopupMenu gm;
+                            for (int i : leading) item (gm, i);
+                            if (! leading.empty() && ! rest.empty()) gm.addSeparator();
+                            auto base = [&] (int i) { return sounds.getReference (i).name.upToFirstOccurrenceOf (" - ", false, false).trim(); };
+                            std::map<String, std::vector<int>> byBase;
+                            for (int i : rest) byBase[base (i)].push_back (i);
+                            std::set<String> done;
+                            for (int i : rest)
+                            {
+                                const auto& run = byBase[base (i)];
+                                if (run.size() < 3) { item (gm, i); continue; }
+                                if (! done.insert (base (i)).second) continue;
+                                PopupMenu variations;
+                                for (int j : run) item (variations, j);
+                                gm.addSubMenu (base (i) + "  (" + String ((int) run.size()) + ")", variations);
+                            }
+                            kindMenu.addSubMenu (tr (g) + "  (" + String ((int) (leading.size() + rest.size())) + ")", gm);
+                        }
+                        if (! loose.empty()) { kindMenu.addSeparator(); addRun (kindMenu, loose, {}); }
+                    }
+                    else
+                    {
                     // A kind's leading sounds (the file says "first") stay at its top, above the menus by first word.
                     std::map<String, std::vector<int>> byWord;
                     std::vector<int> rest;
@@ -3812,6 +3853,7 @@ private:
                     std::sort (loose.begin(), loose.end());      // installed() sorted them by name
                     if (! loose.empty() && kindMenu.getNumItems() > leading) kindMenu.addSeparator();
                     addRun (kindMenu, loose, {});
+                    }
                 }
                 if (! gmHere.empty())
                 {

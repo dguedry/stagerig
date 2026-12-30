@@ -739,7 +739,10 @@ Splits, Layer und Pegel, seine Effekte, seine Reglerzuordnungen. **+ Instrument
 hinzufügen... ▸ Fertiger Sound** listet die auf diesem Computer nach Art auf
 (Klaviere und Tasten, Streicher, Orgeln...), jeden mit dem, was ihn erzeugt, in
 Klammern: das Plugin, *Warm Pad (Surge XT)*, oder *gesampelt* bei
-Sample-Instrumenten. Wählen Sie einen, und er wird zu dem Sound, auf dem Sie
+Sample-Instrumenten. Klaviere und Tasten, die längste Art, ist nach Instrument
+geordnet (Akustische Klaviere, E-Pianos, Clavinets und Cembali), und ein Sound,
+den es in mehreren Varianten gibt, hat sie in einem Menü unter seinem Namen.
+Wählen Sie einen, und er wird zu dem Sound, auf dem Sie
 sind, und gibt ihm seinen Namen. Von da an ist es ein gewöhnlicher Sound: Ändern
 Sie, was Sie wollen.
 

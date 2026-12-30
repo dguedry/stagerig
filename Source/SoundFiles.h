@@ -34,14 +34,22 @@ struct SoundFiles
         juce::String engine;
         /** The plugins it plays that this computer does not have, by name. */
         juce::StringArray needs;
-        /** Heads its kind, before the rest by name: the file says "first" (StageRig Sounds' own piano). */
+        /** Leads its group (or its kind, where the kind has no groups), before the rest by name:
+            the file says "first" (StageRig Sounds' own piano). */
         bool first = false;
+        /** The menu within its kind that it is found in ("Acoustic pianos"): what the file says,
+            else groupOf. Empty for a kind that needs none. */
+        juce::String group;
 
         /** The name with the engine after it, "Warm Pad (Surge XT)"; alone when it says the engine already ("Six Sines Bass"). */
         juce::String title() const { return withEngine (name, engine); }
     };
 
     static juce::String withEngine (const juce::String& name, const juce::String& engine);
+    /** The groups a kind is laid out in, in menu order; none for most kinds. */
+    static juce::StringArray groupsOf (const juce::String& kind);
+    /** Which of them a sound of that name belongs in, by the instrument its name says; empty when it says none. */
+    static juce::String groupOf (const juce::String& kind, const juce::String& name);
     /** Info::engine for a sound playing these instruments. */
     static juce::String engineOf (const std::vector<juce::PluginDescription>& instruments);
 
