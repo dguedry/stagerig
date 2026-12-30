@@ -3756,8 +3756,11 @@ private:
             auto item = [&] (PopupMenu& m, int i)
             {
                 const auto& snd = sounds.getReference (i);
-                m.addItem (330000 + i, snd.needs.isEmpty() ? snd.title() : tr ("{title}  -- needs {joinIntoString}", { { "title", snd.title() }, { "joinIntoString", snd.needs.joinIntoString (", ") } }),
-                           snd.needs.isEmpty());
+                PopupMenu::Item it (snd.needs.isEmpty() ? snd.title() : tr ("{title}  -- needs {joinIntoString}", { { "title", snd.title() }, { "joinIntoString", snd.needs.joinIntoString (", ") } }));
+                it.itemID = 330000 + i;
+                it.isEnabled = snd.needs.isEmpty();
+                if (snd.knobs) it.shortcutKeyDescription = tr ("knobs");     // at the right, dim: it has a panel made for it
+                m.addItem (it);
             };
             auto addRun = [&] (PopupMenu& into, const std::vector<int>& run, const String& prefix)
             {
@@ -3783,6 +3786,30 @@ private:
                 addRun (favMenu, favorites, {});
                 ready.addSubMenu (tr ("Favorites  ({favorites})", { { "favorites", String ((int) favorites.size()) } }), favMenu);
                 ready.addSeparator();
+            }
+            /* The sounds with a panel of knobs made for them, a few among hundreds (the grands,
+               the Rhodes, the organs...): together in one menu, by kind, and each still in its place below. */
+            {
+                PopupMenu knobsMenu;
+                int n = 0;
+                for (const auto& k : SfzSynth::categories())
+                {
+                    std::vector<int> run;
+                    if (auto it = byKind.find (k); it != byKind.end())
+                        for (int i : it->second) if (sounds.getReference (i).knobs) run.push_back (i);
+                    if (run.empty()) continue;
+                    // installed() put a kind's leading sounds first; here it is by name alone
+                    std::sort (run.begin(), run.end(), [&] (int a, int b) { return sounds.getReference (a).name.compareNatural (sounds.getReference (b).name, false) < 0; });
+                    PopupMenu sub;
+                    addRun (sub, run, {});
+                    knobsMenu.addSubMenu (tr (k) + "  (" + String ((int) run.size()) + ")", sub);
+                    n += (int) run.size();
+                }
+                if (n > 0)
+                {
+                    ready.addSubMenu (tr ("With their own knobs  ({n})", { { "n", String (n) } }), knobsMenu);
+                    ready.addSeparator();
+                }
             }
             for (const auto& k : SfzSynth::categories())
             {

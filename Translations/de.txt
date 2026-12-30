@@ -3322,3 +3322,5 @@ countries: de at ch li lu
 "The sounds download carries on in the background; Options > Sounds and plugins > Download sounds and plugins... shows it." = "Der Download der Sounds läuft im Hintergrund weiter; Optionen > Sounds und Plugins > Sounds und Plugins herunterladen... zeigt ihn."
 "Acoustic pianos" = "Akustische Klaviere"
 "Clavinets and harpsichords" = "Clavinets und Cembali"
+"knobs" = "Drehregler"
+"With their own knobs  ({n})" = "Mit eigenen Drehreglern  ({n})"

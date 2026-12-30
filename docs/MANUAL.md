@@ -658,7 +658,9 @@ Keys, Strings, Organs...), each with what makes it in parentheses: the
 plugin, *Warm Pad (Surge XT)*, or *sampled* for sampled instruments. Pianos & Keys, the
 longest, is laid out by instrument (Acoustic pianos, Electric pianos, Clavinets
 and harpsichords), and a sound that comes in several variations has them in a
-menu under its name. Choose one
+menu under its name. A sound with a panel of knobs made for it (the modelled
+pianos, the Rhodes, the tonewheel organs) says *knobs* at the right, and **With
+their own knobs**, at the top, lists just those. Choose one
 and it becomes the sound you are on, named after it. From there it is an ordinary sound: change anything.
 
 When the sound you are on already has instruments, StageRig asks which:

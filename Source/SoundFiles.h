@@ -40,6 +40,8 @@ struct SoundFiles
         /** The menu within its kind that it is found in ("Acoustic pianos"): what the file says,
             else groupOf. Empty for a kind that needs none. */
         juce::String group;
+        /** It has a panel of knobs and switches made for it (StageRig's own grands, Rhodes, organs; a player's too). */
+        bool knobs = false;
 
         /** The name with the engine after it, "Warm Pad (Surge XT)"; alone when it says the engine already ("Six Sines Bass"). */
         juce::String title() const { return withEngine (name, engine); }

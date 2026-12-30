@@ -445,6 +445,7 @@ Array<SoundFiles::Info> SoundFiles::installed (const File& settingsFolder, Plugi
                     if (! SfzSynth::categories().contains (c.info.kind)) c.info.kind = SfzSynth::categoryOf (c.info.name);
                     c.info.group = v.getProperty ("group", var()).toString().trim();
                     if (c.info.group.isEmpty()) c.info.group = groupOf (c.info.kind, c.info.name);
+                    if (auto* panel = v.getProperty ("program", var()).getProperty ("panel", var()).getArray()) c.info.knobs = ! panel->isEmpty();
                     const auto here_ = f.getParentDirectory();
                     if (auto* slots = v.getProperty ("program", var()).getProperty ("slots", var()).getArray())
                         for (const auto& sv : *slots)

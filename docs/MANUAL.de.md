@@ -741,8 +741,10 @@ hinzufügen... ▸ Fertiger Sound** listet die auf diesem Computer nach Art auf
 Klammern: das Plugin, *Warm Pad (Surge XT)*, oder *gesampelt* bei
 Sample-Instrumenten. Klaviere und Tasten, die längste Art, ist nach Instrument
 geordnet (Akustische Klaviere, E-Pianos, Clavinets und Cembali), und ein Sound,
-den es in mehreren Varianten gibt, hat sie in einem Menü unter seinem Namen.
-Wählen Sie einen, und er wird zu dem Sound, auf dem Sie
+den es in mehreren Varianten gibt, hat sie in einem Menü unter seinem Namen. Ein Sound mit einem eigens für ihn
+gemachten Reglerfeld (die modellierten Klaviere, das Rhodes, die
+Zugriegelorgeln) trägt rechts den Vermerk *Drehregler*, und **Mit eigenen
+Drehreglern**, ganz oben, listet nur diese. Wählen Sie einen, und er wird zu dem Sound, auf dem Sie
 sind, und gibt ihm seinen Namen. Von da an ist es ein gewöhnlicher Sound: Ändern
 Sie, was Sie wollen.
 
