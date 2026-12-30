@@ -666,6 +666,12 @@ public:
     void moveInSet (int setIndex, int position, int delta);
     /** A copy of a set list under a new name -- last gig's set with three changes. Returns its index, or -1. */
     int duplicateSet (int setIndex, const juce::String& name);
+    /** A song in a set list put straight at another place in it. The song in play keeps its place. */
+    void placeInSet (int setIndex, int from, int to);
+    /** A copy of a song, with instruments of its own for its MIDI files. Its number, or -1. */
+    int duplicateSong (int songIndex, const juce::String& name = {});
+    /** The song that Next goes to, as a place in the set list being played; -1 at its end, or with none. */
+    int nextInSet() const;
 
     /** Which set is being played and how far into it. -1 = none. */
     int getCurrentSet() const        { return setup.currentSet; }
@@ -757,6 +763,8 @@ public:
         once when the scene is chosen, from Next, the section footswitch or
         the tablet. Entering the song enters its first scene. */
     bool songHasScenes (int songIndex) const;
+    /** True while an instrument is on or off, or at a level, or an effect is on or bypassed, for now only: what plays is not quite the sounds as saved. */
+    bool partChangedLive() const;
     int  getScene() const                           { return currentScene; }     // the scene in play, or -1
     int  getSceneCount() const;                                                  // of the song in play
     void selectScene (int index);                                                // does its actions now
@@ -1240,7 +1248,28 @@ private:
     /** Audio thread: where an effect's sidechain comes from this block, or false for silence. */
     bool sidechainFor (int source, int numSamples, const float*& left, const float*& right) const;
     void renumberSidechains (int removedInput);
-    const std::atomic<float>* tapGains = nullptr;            // audio thread: the input being played's levels in the monitor mixes
+    bool tapping = false;                                    // audio thread: the input being played goes to the monitor mixes...
+    float tapFrom[maxMonitorOutputs] = {}, tapTo[maxMonitorOutputs] = {};      // ...at these levels, this block
+    float deskPanFrom[2] = { 1.0f, 1.0f }, deskPanTo[2] = { 1.0f, 1.0f };      // ...and its channel's pan
+    /* Audio thread: the instruments of the input being played that go to an output of their own.
+       They are past its fader's buffer, but a solo, its recorded file, its meter and a sidechain have them too. */
+    juce::AudioBuffer<float> directMix;
+    bool collectDirect = false, directUsed = false;
+    bool clickHeard = false;                                // audio thread: it sounded in the block before
+    juce::AudioBuffer<float> clickMix;                       // audio thread: the click and count-in, on their own
+    /** A song's own mix and the setup's reach every channel and group there now is. */
+    void fillMixes();
+    int setGap = -1;                                         // where the song being played was, when it was taken out of the set list: Next goes on from there
+    /** Parts made by hand have no times: a song that gets a track or a click has them set out along it. True if it did. */
+    bool spreadParts (int songIndex);
+    /** Recording while the inputs or outputs change: the take ends before and a new one begins after, as its files are by their number. */
+    struct NewTake
+    {
+        explicit NewTake (Engine& e) : engine (e), was (e.isRecording()) { if (was) engine.stopRecording(); }
+        ~NewTake() { if (was) { juce::String error; engine.startRecording (error); } }
+        Engine& engine; const bool was;
+    };
+    std::atomic<bool> takeBroken { false };                  // the device came back at another rate: a new take, from the message thread
 
     /** The shared instruments' runtimes, one program of one slot each, in
         Setup::shared's order; same lock as runtimes. */

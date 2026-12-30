@@ -618,6 +618,9 @@ private:
     std::vector<bool> midiShownLit;
 
 public:
+    /** The first steps' button for it: as if Find it had been pressed here. */
+    void findKeyboard() { findBtn.triggerClick(); }
+
     /** The input was chosen elsewhere (the Stage view's readout): the list and its editor show that one too. */
     void followSelection (int row)
     {
@@ -1860,7 +1863,7 @@ private:
         Label name, about;
         bool dragged = false;
         TextButton moreBtn { "..." };
-        TextButton guiBtn { tr ("Window") }, upBtn { "^" }, downBtn { "v" }, removeBtn { "X" }, sideBtn { tr ("Side") };
+        TextButton guiBtn { tr ("Window") }, upBtn { String (CharPointer_UTF8 ("\xe2\x96\xb2")) }, downBtn { String (CharPointer_UTF8 ("\xe2\x96\xbc")) }, removeBtn { "X" }, sideBtn { tr ("Side") };
     };
 
     /** A send's port, channel and patch recall. */
@@ -3029,6 +3032,101 @@ private:
 };
 
 //==============================================================================
+/** What an empty setup shows where its instruments will be: the three things
+    between it and a first sound, each with the button that does it and a tick
+    once it is done. Gone as soon as there is a sound. */
+class FirstSteps : public Component, private Timer
+{
+public:
+    std::function<void()> onAudio, onFindKeyboard, onKeys, onSound, onDemo;
+
+    explicit FirstSteps (Engine& e) : engine (e)
+    {
+        for (auto* l : { &title, &sayAudio, &sayKeyboard, &saySound })
+        {
+            addAndMakeVisible (l);
+            l->setColour (Label::textColourId, text);
+            l->setMinimumHorizontalScale (0.75f);
+        }
+        title.setFont (FontOptions (17.0f, Font::bold));
+        saySound.setText (tr ("Pick a sound to play. You can change it, or add more to it, at any time."), dontSendNotification);
+        for (auto* b : { &audio, &find, &keys, &sound, &demo }) addAndMakeVisible (b);
+        sound.setColour (TextButton::buttonColourId, accentDim);
+        audio.onClick = [this] { if (onAudio) onAudio(); };
+        find.onClick  = [this] { if (onFindKeyboard) onFindKeyboard(); };
+        keys.onClick  = [this] { if (onKeys) onKeys(); };
+        sound.onClick = [this] { if (onSound) onSound(); };
+        demo.onClick  = [this] { if (onDemo) onDemo(); };
+    }
+
+    /** The input the keyboard step is about. */
+    void setInput (int i) { input = i; look(); }
+
+    void visibilityChanged() override { if (isVisible()) { look(); startTimer (700); } else stopTimer(); }
+
+    void paint (Graphics& g) override
+    {
+        const bool done[] { audioDone, keyboardDone, false };
+        for (int i = 0; i < 3; ++i)
+        {
+            auto c = rows[i].withWidth (26).withSizeKeepingCentre (26, 26).toFloat();
+            g.setColour (done[i] ? accent : border);
+            if (done[i]) g.fillEllipse (c); else g.drawEllipse (c.reduced (1.0f), 1.5f);
+            g.setColour (done[i] ? Colours::white : text);
+            if (done[i])
+            {
+                Path tick; tick.startNewSubPath (c.getX() + 7.5f, c.getCentreY() + 0.5f); tick.lineTo (c.getX() + 11.5f, c.getCentreY() + 4.5f); tick.lineTo (c.getX() + 18.5f, c.getCentreY() - 4.5f);
+                g.strokePath (tick, PathStrokeType (2.2f, PathStrokeType::curved, PathStrokeType::rounded));
+            }
+            else { g.setFont (FontOptions (14.0f, Font::bold)); g.drawText (String (i + 1), c, Justification::centred); }
+        }
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().withSizeKeepingCentre (jmin (getWidth() - 16, 620), jmin (getHeight(), 250));
+        title.setBounds (r.removeFromTop (30));
+        const int rowHeight = jmin (56, (r.getHeight() - 30) / 3);
+        const int buttons = 170;
+        Label* says[] { &sayAudio, &sayKeyboard, &saySound };
+        for (int i = 0; i < 3; ++i)
+        {
+            auto row = r.removeFromTop (rowHeight);
+            rows[i] = row;
+            row.removeFromLeft (34);
+            auto b = row.removeFromRight (buttons).withSizeKeepingCentre (buttons, jmin (52, rowHeight - 4));
+            row.removeFromRight (8);
+            says[i]->setBounds (row);
+            if (i == 1) { find.setBounds (b.removeFromTop (b.getHeight() / 2).reduced (0, 1)); keys.setBounds (b.reduced (0, 1)); }
+            else (i == 0 ? audio : sound).setBounds (b.withSizeKeepingCentre (buttons, 28));
+        }
+        demo.setBounds (r.removeFromBottom (26).withSizeKeepingCentre (jmin (r.getWidth(), 260), 24));
+    }
+
+private:
+    void timerCallback() override { look(); }
+
+    void look()
+    {
+        auto* d = engine.getDeviceManager().getCurrentAudioDevice();
+        const auto& inputs = engine.getSetup().inputs;
+        const auto device = input >= 0 && input < (int) inputs.size() ? inputs[(size_t) input].midiDeviceName : String();
+        const bool a = d != nullptr, k = device.isNotEmpty();
+        const auto say = [] (Label& l, const String& s) { if (l.getText() != s) l.setText (s, dontSendNotification); };
+        say (sayAudio, a ? tr ("Sound comes out of {device}.", { { "device", d->getName() } }) : tr ("Choose what the sound comes out of: your audio interface, or the computer itself."));
+        say (sayKeyboard, k ? tr ("{device} plays this input.", { { "device", device } }) : tr ("Say which keyboard you play. None here? Play the keys on the screen."));
+        if (a != audioDone || k != keyboardDone) { audioDone = a; keyboardDone = k; repaint(); }
+    }
+
+    Engine& engine;
+    int input = -1;
+    bool audioDone = false, keyboardDone = false;
+    Rectangle<int> rows[3];
+    Label title { {}, tr ("Three steps to your first sound") }, sayAudio, sayKeyboard, saySound;
+    TextButton audio { tr ("Audio...") }, find { tr ("Find it: play a key...") }, keys { tr ("Keys on the screen") }, sound { tr ("Find a sound...") }, demo { tr ("Or look around the demo first") };
+};
+
+//==============================================================================
 class SlotsPanel : public Component
 {
 public:
@@ -3853,6 +3951,7 @@ public:
            land on it: with no instrument yet, "+ Add effect" did nothing. For
            an audio input that is the normal state, not a passing one. */
         emptyLabel.setInterceptsMouseClicks (false, false);
+        addChildComponent (firstSteps);
 
         // Audio inputs only: the level arriving, and the trim on the signal before the chain.
         addChildComponent (tunerBtn);
@@ -3933,7 +4032,12 @@ public:
         emptyLabel.setText (audioInput ? tr ("No effects in this sound. The signal passes straight through; add an effect below.")
                             : trackInput ? tr ("No backing-track parts yet. Add a MIDI file to the song (Parts and backing track... under the songs) and pick what plays each of its parts there.")
                                          : tr ("No instruments in this sound. Click \"Add instrument...\""), dontSendNotification);
-        emptyLabel.setVisible (rows.empty() && (programChain == nullptr || def_hasNoEffects (in, prog)));
+        const bool starting = ! audioInput && ! trackInput && rows.empty() && owner.setupIsEmpty();
+        firstSteps.setInput (in);
+        firstSteps.setVisible (starting);
+        viewport.setVisible (! starting);        // a sound's effects and sends, once there is one
+        msgBtn.setVisible (! audioInput && ! starting);
+        emptyLabel.setVisible (! starting && rows.empty() && (programChain == nullptr || def_hasNoEffects (in, prog)));
         resized();
     }
 
@@ -3957,10 +4061,11 @@ public:
             top.removeFromRight (6);
             msgBtn.setBounds (top.removeFromRight (msgBtn.getBestWidthForHeight (24) + 6));
         }
-        msgBtn.setVisible (! audioInput);
+        msgBtn.setVisible (! audioInput && ! firstSteps.isVisible());
         header.setBounds (top);
         r.removeFromTop (4);
         viewport.setBounds (r);
+        firstSteps.setBounds (r);
         emptyLabel.setBounds (r.withTrimmedBottom (r.getHeight() / 3));
         layoutRows();
     }
@@ -4417,6 +4522,10 @@ private:
 
     friend struct SlotRow;
     friend struct ProgramChainRow;
+
+public:
+    /** Shown in an empty setup; what its buttons do is set by the window. After `engine`, which it is made with. */
+    FirstSteps firstSteps { engine };
 };
 
 //==============================================================================
@@ -5449,6 +5558,11 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
         resized();
     };
     keyboardBtn.setToggleState (settings.getBoolValue ("showKeyboard", false), dontSendNotification);
+    slotsPanel->firstSteps.onAudio        = [this] { showAudioSettings(); };
+    slotsPanel->firstSteps.onFindKeyboard = [this] { inputsPanel->findKeyboard(); };
+    slotsPanel->firstSteps.onKeys         = [this] { keyboardBtn.setToggleState (true, sendNotificationSync); };
+    slotsPanel->firstSteps.onSound        = [this] { showSoundFinder(); };
+    slotsPanel->firstSteps.onDemo         = [this] { openDemo(); };
     keyboardPanel->setVisible (keyboardBtn.getToggleState());
     addAndMakeVisible (mixerBtn);
     mixerBtn.setClickingTogglesState (true);
@@ -5502,6 +5616,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
        the rest of the time. */
     songsPanel = std::make_unique<SongsPanel> (engine);
     songsPanel->onShowPedals = [this] { showPedals(); };
+    songsPanel->onStatus = [this] (const String& s) { showStatus (s); };
     songsPanel->onSongLibrary = [this] (bool shareNow) { showSongLibrary (shareNow); };
     songsPanel->selectedInputProvider = [this] { return getSelectedInput(); };
     songsPanel->settings = &settings;
@@ -6812,7 +6927,7 @@ void MainComponent::resized()
     // Room for what it says: the tempo, a song's transpose, and Link with its peers.
     const int tempoRoom = 70 + (engine.getTranspose() != 0 ? 52 : 0) + (engine.isLinkEnabled() ? (engine.getLinkPeers() > 0 ? 66 : 46) : 0) + (shownClockTag == 1 ? 52 : shownClockTag == 2 ? 74 : 0);
     // A longer word than Tail is there while the tempo keeps its room; the slider's tooltip says it too.
-    int tailRoom = 26;
+    int tailRoom = toolbar.getWidth() - 8 - 44 - tempoRoom >= 26 ? 26 : 0;
     if (i18n::current() != "en") { tailRoom = jmin (56, toolbar.getWidth() - 8 - 44 - tempoRoom); if (tailRoom < 38) tailRoom = 0; }
     tailLabel.setBounds (toolbar.removeFromRight (tailRoom));     toolbar.removeFromRight (8);
     tapButton.setBounds (toolbar.removeFromRight (42));     toolbar.removeFromRight (2);
@@ -7128,7 +7243,7 @@ void MainComponent::timerCallback()
         cpuLabel.setText (tr ("{recordingSeconds}CPU {cpuUsage}%  |  {dev}{clockHeld}{lateBlockCount}{deviceXrunCount}", { { "recordingSeconds", (engine.isRecording() ? tr ("REC") + " " + formatElapsed (engine.getRecordingSeconds()) + "  |  " : String()) }, { "cpuUsage", String (engine.getCpuUsage() * 100.0, 1) }, { "dev", dev }, { "clockHeld", (clockHeld ? "  |  " + tr ("clock held by another app") : String()) }, { "lateBlockCount", (engine.getLateBlockCount() > 0 ? "  |  " + trn ((int) engine.getLateBlockCount(), "{n} dropout", "{n} dropouts") : String()) }, { "deviceXrunCount", (engine.getDeviceXrunCount() > 0 ? "  |  " + trn ((int) engine.getDeviceXrunCount(), "{n} underrun", "{n} underruns") : String()) } }), dontSendNotification);
         cpuLabel.setTooltip (clockHeld ? tr ("StageRig asked for a {wanted}-sample buffer but the system is running a bigger one: another application (Bitwig, for example) has forced it. Close that app, or set its buffer to {wanted2}.", { { "wanted", String (wanted) }, { "wanted2", String (wanted) } })
                              : powerOff ? tr ("The computer is not held in its performance power mode, so the processor may answer late and the sound crackle. Turn it on in Audio...: Keep the processor at full speed.") : String());
-        cpuLabel.setColour (Label::textColourId, (engine.getLateBlockCount() > 0 || clockHeld || powerOff) ? Colours::orange
+        cpuLabel.setColour (Label::textColourId, (engine.getDeviceManager().getCurrentAudioDevice() == nullptr || engine.getLateBlockCount() > 0 || clockHeld || powerOff) ? Colours::orange
                                                  : engine.isRecording() ? Colour (0xffe05a5a) : textDim);
     }
     if (statusText.isNotEmpty() && now - statusTime > 8000.0)

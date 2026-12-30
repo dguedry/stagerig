@@ -172,6 +172,11 @@ everything** (Ctrl+A).
 **New** starts an empty setup, and asks first when the current one has unsaved
 changes. **Open...** opens a setup file.
 
+An empty setup shows **Three steps to your first sound** in place of the
+instruments: choose what the sound comes out of, say which keyboard you play
+(or play the keys on the screen), and pick a sound. Each step is ticked as it
+is done, and the steps go away with the first sound.
+
 **Options** opens a window of the things set once, in five tabs. Each row
 is a button or a tick with a line beside it saying what it does, so nothing
 needs looking up; each is explained where it matters below.
@@ -1391,7 +1396,7 @@ effects with a coloured line. Add them with the instrument's **+ Add...**:
   plugin piano and double it on a hardware synth; with the send after an
   arpeggiator, the synth gets the arpeggio.
 
-The blocks run top to bottom; **^** and **v** reorder them, the checkbox
+The blocks run top to bottom; **▲** and **▼** reorder them, the checkbox
 bypasses one (the notes go past it), **X** removes it. A MIDI effect that is
 still loading, or has crashed, is passed by the same way. **PANIC** reaches
 everything after a MIDI effect even if the effect does not pass it on.
@@ -1463,7 +1468,7 @@ There are four places for effects:
   once, that each sound sends to at its own level. See
   [Send effects](#send-effects-one-reverb-for-every-sound).
 
-Each effect has a checkbox to bypass it, **^** and **v** to reorder, **Window**
+Each effect has a checkbox to bypass it, **▲** and **▼** to reorder, **Window**
 and **X**. Effects receive the same MIDI as their instrument, so tempo-synced
 and MIDI-controlled effects work.
 
@@ -2381,14 +2386,18 @@ beside **Play** says *loading*.
 ### Making a song
 
 Get it right first: pick the sound on each keyboard, set the tempo.
-Then press **+**. The dialog shows exactly what is about to be stored and
+Then press **+ New song**. The dialog shows exactly what is about to be stored and
 asks for a name.
 
 That is the whole idea -- a song remembers what was loaded when you captured it,
 rather than being filled in by hand. To change which sounds a song uses:
 select the song, set each keyboard to the sound you want, press **Capture**.
 It stores what each keyboard is playing now, plus the tempo and transpose
-(a song whose transpose moves the chart keeps its own).
+(a song whose transpose moves the chart keeps its own), and the status line
+says what was stored. When the song being played has parts, the button reads
+**Capture part** and stores into the part that is up, since the parts are what
+the song plays. When the song selected is not the one being played, it asks
+first.
 
 A song holds a **program number per input**, not a copy of the plugins. So
 editing sound 002 changes every song that uses it: one place to fix a sound.
@@ -2440,9 +2449,13 @@ it so.
 - **Find a song** above the list narrows it as you type -- by name, by stage
   notes, or by what it loads ("kontakt", "002") -- for a list that has grown
   past scrolling. Escape clears it; the selection follows the song.
-- **-** deletes the selected song, and takes it out of every set list that
-  used it.
-- **^ v** beside the songs list reorder it. Set lists keep playing their own
+- **Delete...** deletes the selected song, after saying how many set lists it
+  will be taken out of. It cannot be undone.
+- **Right-click a song**, in either list, for a menu that does not play it:
+  **Edit...**, **Duplicate song**, moving it to the top or the end of the set
+  list, taking it out, and **Delete song...**. The arrow keys also choose a song without
+  playing it; **Return** plays it.
+- **▲ ▼** beside the songs list reorder it. Set lists keep playing their own
   order: they follow the song, not its position.
 - **Chart...** is the song's sheet music: open one, **New chord chart...**,
   **Attach a file...** and **Remove** (see *Charts on the stand*).
@@ -2455,14 +2468,18 @@ it so.
 
 **Set list...** is the menu for set lists: the ones you have are listed under
 **Set lists** -- click one to make it the active set list -- then **New set
-list...**, **Rename this set list...**, **Move up**, **Move down** and
-**Delete this set list** (which asks first; the songs themselves are kept).
-With a song selected, **Add to set list >** puts it at the end; **^ v** beside
-the set list order it, and **< Remove** takes it out of the set list without
-deleting the song.
+list...**, **Rename this set list...**, **Duplicate this set list**, **Move this set
+list up**, **Move this set list down** and **Delete this set list...** (which
+asks first; the songs themselves are kept).
 
-All of this can be done from the tablet too: **Edit** beside its find box
-(see *Set list* under *The tablet*).
+**Drag a song** from **SONGS** to its place in the set list, or drag a row of
+the set list to another place: a line shows where it will land. Or, with a
+song selected, **Add to set list** puts it at the end, **▲ ▼** beside the set
+list order it, and **Take out** takes it out of the set list without deleting
+the song.
+
+Set lists can be made, ordered, copied and deleted from the tablet too:
+**Edit** beside its find box (see *Set list* under *The tablet*).
 
 A song can appear in more than one set list, and more than once in the same one
 -- encores happen.
@@ -2471,13 +2488,20 @@ A song can appear in more than one set list, and more than once in the same one
 
 Click a song to load it: every input it names, and its tempo, at once. A click
 in **SET LIST** also moves the position the footswitches step from; a click in
-**SONGS** loads the song without moving it.
+**SONGS** loads the song without moving it. While a song from outside the set
+list plays, the song that **Next song** goes to is marked **NEXT**. Taking the
+song you are playing out of the set list does not lose your place either:
+**Next song** goes on from where it was.
+
+A click on the song that is playing already, with its backing track running,
+does nothing, so a stray click cannot start it over: press **Stop** first.
+**Previous song** and **Next song** above the set list step through it.
 
 Loading a song is a program change on every input it names, so **Tail** and
 held notes apply as they do when you change a sound by hand: nothing is cut
 off mid-note. Changing a sound on a keyboard does not change the song.
 
-Two footswitches step through the set list. **Pedals...** learns them: on
+Two footswitches do the same. **Pedals...** learns them: on
 the **Next song** and **Previous song** rows press **Learn...**, then the pedal,
 rather than looking up what it sends, and **OK** (**Forget** unlearns one). They work whatever is loaded and whatever input they arrive
 on, and they say where you are ("2/8 Green Onions") in the status bar,
@@ -2557,9 +2581,10 @@ in ten parts takes one sound, not ten. The same goes for a sound you use
 in many songs: one B3 sound with an amp simulator on it, the amp bypassed
 in the songs that want it clean, on in the ones that want it driven, with
 the part deciding. In the window each part has **Go** (go there now),
-**Capture** (make it what is playing now, keeping its other actions),
+**Capture** (make it what is playing now, keeping its other actions; the
+button then reads **Undo**, which puts back what the part held),
 **Actions...** (a backing-track part muted, a cue to a lighting desk
-or a hardware synth, or any instrument or effect by hand) and **^** to move
+or a hardware synth, or any instrument or effect by hand) and **▲** to move
 it up (a part of a backing track has its time and a **Vamp** tick there
 instead); click a name to rename it. Entering the song enters its first part,
 and the part in play is lit.
@@ -2951,8 +2976,7 @@ go when the track stops or jumps, and starting from a part in the middle
 sets the General MIDI player to what the file had chosen by then. Your own
 instruments keep their patches whatever the file says.
 
-On the tablet, the same parts appear under **Parts** on the Play
-bar, to mute one or open its plugin from the stand (see *The tablet*).
+On the tablet, the same parts appear under **Track instruments** on the Play bar, to mute one or open its plugin from the stand (see *The tablet*).
 
 ### The Backing track input's sound
 
@@ -3274,7 +3298,7 @@ The tablet opens on the set list: the current song large, with what each
 keyboard is playing and your stage notes, the rest of the running order
 compact. Tap any song to jump to it, or use **← PREV SONG** and **NEXT SONG
 →**. When there is more than one set list, a row of buttons at the top picks
-the active one.
+the active one. With no set list yet, all your songs are listed.
 
 Songs that are not in the current set list are listed underneath, under
 **SONGS NOT IN THIS SET LIST**, A to Z. Tap one and it plays -- it lights up
@@ -3328,7 +3352,7 @@ line under them says what a tap does right now:
   vamp, so nothing moves under your finger mid-song.
 
 **Click: on** / **Click: off** turns the song's metronome on or off (see
-*Backing tracks*). **Parts** lists the MIDI files' parts --
+*Backing tracks*). **Track instruments** lists the MIDI files' parts --
 *Piano: Acoustic Grand Piano · General MIDI*, *Strings: Upper: Big Strings*
 -- each with **Mute** (for the part you will play yourself tonight) and, when a
 plugin in the song's own sound plays it, **GUI** to open that plugin's

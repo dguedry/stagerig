@@ -59,7 +59,7 @@ SongsPanel::SongsPanel (Engine& e) : engine (e)
 
     songsList.setModel (&songsModel);
     setList.setModel (&setModel);
-    for (auto* b : { &songsList, &setList })
+    for (ListBox* b : { &songsList, static_cast<ListBox*> (&setList) })
     {
         addAndMakeVisible (b);
         b->setRowHeight (34);          // two lines: the name, and what it loads
@@ -152,6 +152,16 @@ SongsPanel::SongsPanel (Engine& e) : engine (e)
        tablet, a program change. Polling rather than listening keeps this panel
        out of the Engine's listener list, which is already long, and ten times a
        second is plenty for a list of songs. */
+    addAndMakeVisible (prevSongBtn);
+    prevSongBtn.setTooltip (tr ("The song before this one in the set list"));
+    prevSongBtn.onClick = [this] { if (! alreadyGoing (engine.currentSongIndex())) { engine.previousSong(); refresh(); } };
+    addAndMakeVisible (nextSongBtn);
+    nextSongBtn.setTooltip (tr ("The next song in the set list, as a pedal set to Next song does"));
+    nextSongBtn.onClick = [this] { if (! alreadyGoing (engine.currentSongIndex())) { engine.nextSong(); refresh(); } };
+    // Let go of, not pressed: a song picked up to be dragged is not played
+    songsList.setRowSelectedOnMouseDown (false);
+    setList.setRowSelectedOnMouseDown (false);
+
     startTimerHz (10);
     refresh();
 }
@@ -190,7 +200,7 @@ void SongsPanel::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w
 void SongsPanel::resized()
 {
     // Too short a window for all of it: the column scrolls, with three songs in the list and five in the set list
-    auto r = scroll.area (500).reduced (6);
+    auto r = scroll.area (554).reduced (6);
 
     auto top = r.removeFromTop (24);
     const int third = top.getWidth() / 3;
@@ -235,6 +245,8 @@ void SongsPanel::resized()
     findRow.removeFromRight (4);
     findBox.setBounds (findRow);
     songsArea.removeFromTop (3);
+    auto partsRow = songsArea.removeFromBottom (26);
+    songsArea.removeFromBottom (2);
     auto songFiles = songsArea.removeFromBottom (26);
     songsArea.removeFromBottom (2);
     auto songButtons = songsArea.removeFromBottom (26);
@@ -246,17 +258,22 @@ void SongsPanel::resized()
     songsArea.removeFromRight (4);
     songsList.setBounds (songsArea);
 
-    addBtn.setBounds (songButtons.removeFromLeft (28).reduced (1, 0));
-    removeBtn.setBounds (songButtons.removeFromLeft (28).reduced (1, 0));
-    captureBtn.setBounds (songButtons.removeFromLeft (songButtons.getWidth() / 2).reduced (1, 0));
-    editBtn.setBounds (songButtons.reduced (1, 0));
-    fitRow ({ &captureBtn, &editBtn });
-    chartBtn.setBounds (songFiles.removeFromLeft (songFiles.getWidth() * 24 / 100).reduced (1, 0));
-    keyBtn.setBounds (songFiles.removeFromLeft (songFiles.getWidth() * 34 / 100).reduced (1, 0));
-    songBtn.setBounds (songFiles.reduced (1, 0));
-    if (i18n::current() != "en") fitRow ({ &chartBtn, &keyBtn, &songBtn });     // the English was measured by hand
+    addBtn.setBounds (songButtons.removeFromLeft (songButtons.getWidth() * 40 / 100).reduced (1, 0));
+    editBtn.setBounds (songButtons.removeFromLeft (songButtons.getWidth() / 2).reduced (1, 0));
+    removeBtn.setBounds (songButtons.reduced (1, 0));
+    fitRow ({ &addBtn, &editBtn, &removeBtn });
+    captureBtn.setBounds (songFiles.removeFromLeft (songFiles.getWidth() * 40 / 100).reduced (1, 0));
+    chartBtn.setBounds (songFiles.removeFromLeft (songFiles.getWidth() / 2).reduced (1, 0));
+    keyBtn.setBounds (songFiles.reduced (1, 0));
+    fitRow ({ &captureBtn, &chartBtn, &keyBtn });
+    songBtn.setBounds (partsRow.reduced (1, 0));
 
     setHeader.setBounds (r.removeFromTop (14));
+    auto stepRow = r.removeFromTop (26);
+    prevSongBtn.setBounds (stepRow.removeFromLeft (stepRow.getWidth() / 2).reduced (1, 0));
+    nextSongBtn.setBounds (stepRow.reduced (1, 0));
+    fitRow ({ &prevSongBtn, &nextSongBtn });
+    r.removeFromTop (3);
     auto setButtons = r.removeFromBottom (26);
     r.removeFromBottom (4);
     auto moveCol = r.removeFromRight (28);
@@ -283,7 +300,7 @@ void SongsPanel::refresh()
     shownSongs.clear();
     for (int i = 0; i < (int) songs.size(); ++i)
         if (songMatches (songs[(size_t) i], query)) shownSongs.push_back (i);
-    songsHeader.setText (songs.empty() ? tr ("SONGS  (none yet: + stores what is loaded now as a song)")
+    songsHeader.setText (songs.empty() ? tr ("SONGS  (none yet: + New song stores what is playing)")
                        : query.isEmpty() ? tr ("SONGS  ({count})", { { "count", String ((int) songs.size()) } })
                                          : tr ("SONGS  ({count} of {total} match)", { { "count", String ((int) shownSongs.size()) }, { "total", String ((int) songs.size()) } }),
                          dontSendNotification);
@@ -305,6 +322,19 @@ void SongsPanel::refresh()
                                                   && (up != songLastUp || selectedSong < 0 || selectedSong >= (int) songs.size()))
         selectedSong = up;
     songLastUp = engine.currentSongIndex();
+    // Another set list is up, or this one got shorter: no row of it is chosen until one is.
+    if (set != setShown || (set >= 0 && set < (int) sets.size() && selectedInSet >= (int) sets[(size_t) set].songs.size()))
+    {
+        setShown = set;
+        selectedInSet = -1;
+        setList.deselectAllRows();
+    }
+    // The show moved on -- a pedal, the tablet -- and the chosen row with it.
+    if (const int at = engine.getCurrentSongInSet(); at != setPosLastUp)
+    {
+        setPosLastUp = at;
+        if (at >= 0 && selectedInSet != at) { selectedInSet = at; }
+    }
     const bool haveSong = selectedSong >= 0 && selectedSong < (int) songs.size();
     const bool haveSet  = set >= 0 && set < (int) sets.size();
     removeBtn.setEnabled (haveSong);
@@ -317,8 +347,12 @@ void SongsPanel::refresh()
     toSetBtn.setEnabled (haveSong && haveSet);
     toSetBtn.setTooltip (haveSet ? tr ("Put the selected song at the end of the set list") : tr ("Make or choose a set list first (Set list...)"));
     fromSetBtn.setEnabled (haveSet && selectedInSet >= 0);
-    songUpBtn.setEnabled (haveSong && selectedSong > 0);
-    songDownBtn.setEnabled (haveSong && selectedSong < (int) songs.size() - 1);
+    // Not while the list is a search's: the song it would trade places with may not be in it
+    songUpBtn.setEnabled (haveSong && query.isEmpty() && selectedSong > 0);
+    songDownBtn.setEnabled (haveSong && query.isEmpty() && selectedSong < (int) songs.size() - 1);
+    prevSongBtn.setEnabled (haveSet && (engine.getCurrentSongInSet() > 0 || (engine.getCurrentSongInSet() < 0 && engine.nextInSet() > 0)));
+    nextSongBtn.setEnabled (haveSet && engine.nextInSet() >= 0);
+    captureBtn.setButtonText (partToCapture() >= 0 ? tr ("Capture part") : tr ("Capture"));
     upBtn.setEnabled (haveSet && selectedInSet > 0);
     downBtn.setEnabled (haveSet && selectedInSet >= 0
                         && selectedInSet < (int) sets[(size_t) set].songs.size() - 1);
@@ -333,6 +367,11 @@ void SongsPanel::refresh()
     }
     /* The chosen song is kept in view: when another is chosen -- here, from a footswitch, from the tablet -- the
        list moves to it. Only then, so that scrolling the list to look for something is not undone. */
+    if (selectedInSet != setList.getSelectedRow())
+    {
+        if (selectedInSet >= 0) setList.selectRow (selectedInSet, true);
+        else setList.deselectAllRows();
+    }
     keepChosenInView();
     songsList.repaint();
     setList.repaint();
@@ -555,7 +594,7 @@ void SongsPanel::ListProxy::paintListBoxItem (int row, Graphics& g, int w, int h
     else
     {
         songIndex = owner.songAtSetPosition (row);
-        playing = row == owner.engine.getCurrentSongInSet();
+        playing = row == owner.engine.getCurrentSongInSet() && songIndex == owner.engine.currentSongIndex();
         prefix = String (row + 1) + ".  ";
     }
     if (songIndex < 0 || songIndex >= (int) songs.size()) return;
@@ -565,6 +604,14 @@ void SongsPanel::ListProxy::paintListBoxItem (int row, Graphics& g, int w, int h
     g.fillAll (playing ? amberDim : (selected ? perf::theme::border : bgRow));
     // The chosen one, when it is not the one playing: the song Edit..., Chart... and Capture act on.
     if (selected && ! playing) { g.setColour (amber); g.fillRect (0, 0, 3, h); }
+    /* Where Next goes, while a song from outside the set list is being played: without it the list
+       looks as if it had lost its place. */
+    bool nextUp = false;
+    if (isSet && ! playing && row == owner.engine.nextInSet()
+        && owner.songAtSetPosition (owner.engine.getCurrentSongInSet()) != owner.engine.currentSongIndex() && owner.engine.currentSongIndex() >= 0)
+    {
+        nextUp = true;
+    }
 
     auto r = Rectangle<int> (0, 0, w, h).reduced (6, 0);
 
@@ -591,23 +638,110 @@ void SongsPanel::ListProxy::paintListBoxItem (int row, Graphics& g, int w, int h
 
     const auto& inputs = owner.engine.getSetup().inputs;
     StringArray parts;
+    bool anySound = false;
     for (int i = 0; i < (int) inputs.size(); ++i)
     {
         const int prog = sg.programFor (i);
         if (prog < 0 || inputs[(size_t) i].isTrack()) continue;     // this song leaves that keyboard alone; the track's program is the song itself
         const auto& pd = inputs[(size_t) i].programs[(size_t) prog];
+        anySound = true;
+        if (pd.name.isEmpty() && pd.slots.empty()) continue;        // a microphone's empty sound: its number says nothing
         parts.add (String (prog).paddedLeft ('0', 3)
                      + (pd.name.isNotEmpty() ? " " + pd.name : ""));
     }
     if (! sg.charts.empty())
         parts.add (String (CharPointer_UTF8 ("\xe2\x99\xaa")) + (sg.charts.size() > 1 ? tr (" charts") : tr (" chart")));
     g.setColour (playing ? Colours::white.withAlpha (0.8f) : textDim);
+    if (nextUp)
+    {
+        g.setFont (FontOptions (10.5f, Font::bold));
+        g.drawText (tr ("NEXT"), r.removeFromRight (GlyphArrangement::getStringWidthInt (g.getCurrentFont(), tr ("NEXT")) + 6), Justification::centredRight);
+    }
     g.setFont (FontOptions (10.5f));
-    g.drawText (parts.isEmpty() ? tr ("(no sounds stored yet: press Capture)") : parts.joinIntoString ("   "),
+    g.drawText (parts.isEmpty() && anySound ? tr ("(empty)") : parts.isEmpty() ? tr ("(no sounds stored yet: press Capture)") : parts.joinIntoString ("   "),
                 r, Justification::centredLeft, true);
 }
 
-void SongsPanel::ListProxy::listBoxItemClicked (int row, const MouseEvent&)
+void SongsPanel::ListProxy::selectedRowsChanged (int last)
+{
+    // The arrow keys move the lit row: the buttons act on that one, and nothing is loaded by it.
+    if (isSet)
+    {
+        if (last == owner.selectedInSet) return;
+        owner.selectedInSet = last;
+        if (const int s = owner.songAtSetPosition (last); s >= 0) owner.selectedSong = s;
+    }
+    else
+    {
+        const int s = owner.songAtRow (last);
+        if (s < 0 || s == owner.selectedSong) return;
+        owner.selectedSong = s;
+    }
+    owner.refresh();
+}
+
+var SongsPanel::ListProxy::getDragSourceDescription (const SparseSet<int>& rows)
+{
+    if (rows.isEmpty()) return {};
+    return isSet ? "set:" + String (rows[0]) : "song:" + String (owner.songAtRow (rows[0]));
+}
+
+bool SongsPanel::DropList::isInterestedInDragSource (const SourceDetails& d)
+{
+    const auto what = d.description.toString();
+    return panel.engine.getCurrentSet() >= 0 && (what.startsWith ("set:") || what.startsWith ("song:"));
+}
+
+void SongsPanel::DropList::itemDragMove (const SourceDetails& d)
+{
+    const int was = at;
+    at = getInsertionIndexForPosition (d.localPosition.x, d.localPosition.y);
+    if (at < 0) at = getListBoxModel() != nullptr ? getListBoxModel()->getNumRows() : 0;
+    if (at != was) repaint();
+}
+
+void SongsPanel::DropList::itemDropped (const SourceDetails& d)
+{
+    itemDragMove (d);
+    const int to = at, set = panel.engine.getCurrentSet();
+    at = -1;
+    const auto what = d.description.toString();
+    const int n = what.fromFirstOccurrenceOf (":", false, false).getIntValue();
+    int landed = to;
+    if (what.startsWith ("set:"))
+    {
+        landed = to > n ? to - 1 : to;                       // the row itself is lifted out first
+        panel.engine.placeInSet (set, n, landed);
+    }
+    else
+    {
+        panel.engine.addSongToSet (set, n);
+        panel.engine.placeInSet (set, (int) panel.engine.getSets()[(size_t) set].songs.size() - 1, to);
+    }
+    panel.selectedInSet = landed;
+    panel.refresh();
+    selectRow (landed);
+    repaint();
+    // The picture of the row that was dragged is done with, now that the row itself is here
+    MessageManager::callAsync ([] { Desktop::getInstance().getAnimator().cancelAllAnimations (false); });
+}
+
+void SongsPanel::DropList::paintOverChildren (Graphics& g)
+{
+    if (at < 0) return;
+    const int y = jlimit (1, getHeight() - 2, at * getRowHeight() - getViewport()->getViewPositionY());
+    g.setColour (amber);
+    g.fillRect (0, y - 1, getWidth(), 3);
+}
+
+bool SongsPanel::alreadyGoing (int songIndex)
+{
+    if (songIndex < 0 || songIndex != engine.currentSongIndex() || ! engine.isTrackRunning()) return false;
+    if (onStatus) onStatus (tr ("{name} is playing already. Press Stop first to start it over.", { { "name", engine.getSongs()[(size_t) songIndex].name } }));
+    return true;
+}
+
+void SongsPanel::ListProxy::listBoxItemClicked (int row, const MouseEvent& e)
 {
     /* One click loads it. That is what a tap does on the tablet and what a
        click does in the programs list, and a set list whose songs need
@@ -624,6 +758,12 @@ void SongsPanel::ListProxy::listBoxItemClicked (int row, const MouseEvent&)
             owner.selectedSong = sets[(size_t) set].songs[(size_t) row];
     }
     else owner.selectedSong = owner.songAtRow (row);
+    if (e.mods.isPopupMenu())          // the menu works on a song without playing it
+    {
+        owner.refresh();
+        owner.showSongMenu (owner.selectedSong, isSet ? row : -1);
+        return;
+    }
     play (row);
 }
 
@@ -632,12 +772,13 @@ void SongsPanel::ListProxy::play (int row)
     /* In the set that means "start here", which also moves the position a
        footswitch will step from; in the song list it is just "load this",
        without touching the set. */
+    if (owner.alreadyGoing (isSet ? owner.songAtSetPosition (row) : owner.songAtRow (row))) { owner.refresh(); return; }
     if (isSet) owner.engine.selectSongInSet (row);
     else       owner.engine.selectSong (owner.songAtRow (row));
     owner.refresh();
 }
 
-void SongsPanel::ListProxy::listBoxItemDoubleClicked (int row, const MouseEvent&) { play (row); }
+void SongsPanel::ListProxy::listBoxItemDoubleClicked (int, const MouseEvent&)    {}      // its first click has loaded it
 void SongsPanel::ListProxy::returnKeyPressed (int row)                            { play (row); }
 
 int SongsPanel::songAtSetPosition (int position) const
@@ -700,8 +841,10 @@ void SongsPanel::addSong()
         auto name = w->getTextEditorContents ("name").trim();
         if (name.isEmpty()) name = tr ("Song {number}", { { "number", String ((int) engine.getSongs().size() + 1) } });
 
+        const bool changed = engine.partChangedLive();      // on or off, or a level, for the part that is up only
         selectedSong = engine.addSong (name);
         engine.captureSong (selectedSong);      // a new song remembers what is up now
+        if (changed) engine.addScene (selectedSong, {});        // ...those too, in a part of its own: a sound's number alone would not bring them back
         const auto notes = w->getTextEditorContents ("notes").trim();
         if (notes.isNotEmpty()) engine.setSongNotes (selectedSong, notes);
         engine.selectSong (selectedSong);       // and is the song in play: it is what is playing already
@@ -716,9 +859,14 @@ void SongsPanel::removeSong()
     if (selectedSong < 0 || selectedSong >= (int) songs.size()) return;
 
     const auto name = songs[(size_t) selectedSong].name;
-    auto* w = new AlertWindow (tr ("Delete song"), tr ("Delete \"{name}\"?\n\nIt will also be taken out of every set list that uses it.", { { "name", name } }),
+    int inSets = 0;
+    for (const auto& st : engine.getSets()) if (std::find (st.songs.begin(), st.songs.end(), selectedSong) != st.songs.end()) ++inSets;
+    auto* w = new AlertWindow (tr ("Delete song"),
+                               tr ("Delete \"{name}\"?", { { "name", name } }) + "\n\n"
+                               + (inSets > 0 ? trn (inSets, "It will also be taken out of {n} set list.", "It will also be taken out of {n} set lists.") + " " : String())
+                               + tr ("This cannot be undone."),
                               MessageBoxIconType::QuestionIcon);
-    w->addButton (tr ("Delete"), 1, KeyPress (KeyPress::returnKey));
+    w->addButton (tr ("Delete"), 1);                   // Return does not delete a song
     w->addButton (tr ("Cancel"), 0, KeyPress (KeyPress::escapeKey));
     w->enterModalState (true, ModalCallbackFunction::create ([this, w, idx = selectedSong] (int r)
     {
@@ -731,11 +879,84 @@ void SongsPanel::removeSong()
     }), false);
 }
 
+int SongsPanel::partToCapture() const
+{
+    if (selectedSong < 0 || selectedSong != engine.currentSongIndex() || ! engine.songHasScenes (selectedSong)) return -1;
+    const int part = engine.getScene();
+    return part >= 0 && part < (int) engine.getSongs()[(size_t) selectedSong].markers.size() ? part : -1;
+}
+
 void SongsPanel::captureIntoSelectedSong()
 {
     if (selectedSong < 0 || selectedSong >= (int) engine.getSongs().size()) return;
-    engine.captureSong (selectedSong, true);    // a keyboard the song leaves alone stays left alone
+    const auto name = engine.getSongs()[(size_t) selectedSong].name;
+    const auto say = [this] (const String& s) { if (onStatus) onStatus (s); };
+    /* A song with parts plays what its parts hold: stored in the song itself, it would never be
+       heard. So it is the part that is up that takes it. */
+    if (const int part = partToCapture(); part >= 0)
+    {
+        engine.captureScene (selectedSong, part);
+        say (tr ("Captured in {song}, part {part}: {what}", { { "song", name }, { "part", engine.getSongs()[(size_t) selectedSong].markers[(size_t) part].name }, { "what", describeCurrent().replace ("\n", ", ") } }));
+        refresh();
+        return;
+    }
+    auto store = [this, say, name, idx = selectedSong]
+    {
+        if (idx >= (int) engine.getSongs().size()) return;
+        engine.captureSong (idx, true);    // a keyboard the song leaves alone stays left alone
+        say (tr ("Captured in {song}: {what}", { { "song", name }, { "what", describeCurrent().replace ("\n", ", ") } }));
+        refresh();
+    };
+    if (selectedSong != engine.currentSongIndex())
+        perf::confirm (tr ("Capture"), tr ("\"{name}\" is not the song being played. Replace its sounds with what is playing now?", { { "name", name } }), tr ("Capture"), store);
+    else store();
+}
+
+void SongsPanel::duplicateSelectedSong()
+{
+    const int copy = engine.duplicateSong (selectedSong);
+    if (copy < 0) return;
+    selectedSong = copy;
+    findBox.clear();
     refresh();
+}
+
+void SongsPanel::showSongMenu (int songIndex, int setPosition)
+{
+    const auto& songs = engine.getSongs();
+    if (songIndex < 0 || songIndex >= (int) songs.size()) return;
+    const int set = engine.getCurrentSet();
+    const int count = set >= 0 ? (int) engine.getSets()[(size_t) set].songs.size() : 0;
+    PopupMenu m;
+    m.addSectionHeader (songs[(size_t) songIndex].name);
+    m.addItem (1, tr ("Edit..."));
+    m.addItem (2, tr ("Duplicate song"));
+    if (setPosition >= 0)
+    {
+        m.addSeparator();
+        m.addItem (3, tr ("Move to the top of the set list"), setPosition > 0);
+        m.addItem (4, tr ("Move to the end of the set list"), setPosition < count - 1);
+        m.addItem (5, tr ("Take out of the set list"));
+    }
+    else m.addItem (6, tr ("Add to set list"), set >= 0);
+    m.addSeparator();
+    m.addItem (7, tr ("Delete song..."));
+    m.showMenuAsync (PopupMenu::Options(), [self = SafePointer<SongsPanel> (this), set, setPosition, count] (int r)
+    {
+        if (self == nullptr) return;
+        if (r == 1) self->editSelectedSong();
+        if (r == 2) self->duplicateSelectedSong();
+        if (r == 3 || r == 4)
+        {
+            const int to = r == 3 ? 0 : count - 1;
+            self->engine.placeInSet (set, setPosition, to);
+            self->selectedInSet = to;
+            self->refresh();
+        }
+        if (r == 5) { self->selectedInSet = setPosition; self->removeFromSet(); }
+        if (r == 6) self->addToSet();
+        if (r == 7) self->removeSong();
+    });
 }
 
 void SongsPanel::editSelectedSong()
@@ -1057,9 +1278,10 @@ void SongsPanel::showSetMenu()
     if (current >= 0)
     {
         m.addItem (2, tr ("Rename this set list..."));
-        m.addItem (4, tr ("Move up"),   current > 0);
-        m.addItem (5, tr ("Move down"), current < (int) sets.size() - 1);
-        m.addItem (3, tr ("Delete this set list"));
+        m.addItem (6, tr ("Duplicate this set list"));
+        m.addItem (4, tr ("Move this set list up"),   current > 0);
+        m.addItem (5, tr ("Move this set list down"), current < (int) sets.size() - 1);
+        m.addItem (3, tr ("Delete this set list..."));
     }
 
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (setBtn), [this] (int choice)
@@ -1102,6 +1324,11 @@ void SongsPanel::showSetMenu()
                 selectedInSet = -1;
                 refresh();
             });
+        }
+        else if (choice == 6)
+        {
+            engine.selectSet (engine.duplicateSet (set, {}));
+            refresh();
         }
         else if (choice == 4 || choice == 5)
         {
@@ -2283,6 +2510,11 @@ private:
             addAndMakeVisible (capture);
             capture.setTooltip (tr ("This part becomes what every keyboard plays right now: its sound, each instrument on or off and at its level. Its other actions stay."));
             capture.onClick = [this] { owner.captureScene (index); };
+            if (owner.beforeCapture == index)
+            {
+                capture.setButtonText (tr ("Undo"));
+                capture.setTooltip (tr ("Put back what this part held before the Capture just now"));
+            }
             addAndMakeVisible (actions);
             actions.setButtonText (m.actions.empty() ? tr ("Actions...") : String ((int) m.actions.size()) + (m.actions.size() == 1 ? tr (" action...") : tr (" actions...")));
             actions.setTooltip (tr ("What happens on going to this part: each keyboard's sound and instruments, a backing-track part muted, an effect bypassed, a cue to the lights"));
@@ -2345,7 +2577,7 @@ private:
         ToggleButton vamp { tr ("Vamp") };
         ComboBox fade;
         static constexpr int fadeTimes[5] = { 1, 2, 4, 8, 16 };
-        TextButton learn, go { tr ("Go") }, actions, remove { "X" }, capture { tr ("Capture") }, up { "^" };
+        TextButton learn, go { tr ("Go") }, actions, remove { "X" }, capture { tr ("Capture") }, up { SongsPanel::arrow (true) };
     };
 
     void tell() { panel.refresh(); }
@@ -2401,18 +2633,45 @@ private:
         if (timeline != nullptr) timeline->refresh();
     }
 
-    void removeMarker (int index)
+    void removeMarker (int index, bool sure = false)
     {
         auto m = markers();
         if (index < 0 || index >= (int) m.size()) return;
+        if (! sure && ! m[(size_t) index].actions.empty())
+        {
+            confirm (tr ("Remove part"), tr ("Remove the part \"{name}\", and the sounds and actions it holds?", { { "name", m[(size_t) index].name } }), tr ("Remove"),
+                     [self = SafePointer<TracksComponent> (this), index] { if (self != nullptr) self->removeMarker (index, true); });
+            return;
+        }
+        beforeCapture = -1;
         m.erase (m.begin() + index);
         engine.setSongMarkers (songIndex, m);
         tell();
         later();
     }
 
-    void captureScene (int index) { engine.captureScene (songIndex, index); tell(); later(); }
-    void moveScene (int from, int to) { engine.moveScene (songIndex, from, to); tell(); later(); }
+    /** Stores what is playing in the part; pressed again at once, while the button says Undo, it puts back what the part held. */
+    void captureScene (int index)
+    {
+        auto m = markers();
+        if (index < 0 || index >= (int) m.size()) return;
+        if (beforeCapture == index)
+        {
+            m[(size_t) index].actions = capturedOver;
+            engine.setSongMarkers (songIndex, m);
+            beforeCapture = -1;
+        }
+        else
+        {
+            capturedOver = m[(size_t) index].actions;
+            beforeCapture = index;
+            engine.captureScene (songIndex, index);
+        }
+        tell(); later();
+    }
+    int beforeCapture = -1;                    // the part whose Capture can be undone, and what it held
+    std::vector<ActionDef> capturedOver;
+    void moveScene (int from, int to) { beforeCapture = -1; engine.moveScene (songIndex, from, to); tell(); later(); }
 
     void goToMarker (int index)
     {

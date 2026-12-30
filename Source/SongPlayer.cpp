@@ -507,7 +507,7 @@ void SongPlayer::addClickRun (float* l, float* r, int at, int64 from, int count,
     }
 }
 
-SongPlayer::Happened SongPlayer::render (float* (*outputs)[2], int numOutputs, MidiBuffer* trackMidi, int n)
+SongPlayer::Happened SongPlayer::render (float* (*outputs)[2], int numOutputs, MidiBuffer* trackMidi, int n, float* click)
 {
     auto st = getState();
     if (st == State::idle) return Happened::nothing;
@@ -563,9 +563,10 @@ SongPlayer::Happened SongPlayer::render (float* (*outputs)[2], int numOutputs, M
     {
         const int now = (int) jmin ((int64) n, countInRemaining);
         const int clickOut = countInOutput.load();
-        if (clickOut >= 0 && clickOut < numOutputs)
+        if (click != nullptr) addCountInClicks (click, nullptr, now);
+        else if (clickOut >= 0 && clickOut < numOutputs)
             addCountInClicks (outputs[clickOut][0], outputs[clickOut][1], now);
-        for (int m = 0; m < numOutputs && m < maxClickOutputs; ++m)      // and in each in-ear mix that asks for it
+        for (int m = 0; click == nullptr && m < numOutputs && m < maxClickOutputs; ++m)      // and in each in-ear mix that asks for it
             if (const float g = clickTo[m].load (std::memory_order_relaxed); g > 0.0f && m != clickOut)
                 addCountInClicks (outputs[m][0], outputs[m][1], now, g);
         countInDone += now;
@@ -665,7 +666,9 @@ SongPlayer::Happened SongPlayer::render (float* (*outputs)[2], int numOutputs, M
 
         const int o = s->output.load (std::memory_order_relaxed);
         if (o < 0 || o >= numOutputs || s->left.empty()) continue;
-        const float g = s->gain.load (std::memory_order_relaxed) / 32767.0f;
+        const float gTo = s->gain.load (std::memory_order_relaxed) / 32767.0f, gFrom = s->gainWas < 0.0f ? gTo : s->gainWas;
+        s->gainWas = gTo;
+        const float a = gFrom * startGain, b = gTo * endGain;
         const int64 stemLen = (int64) s->left.size();
 
         scratch.clear (0, n);
@@ -685,21 +688,24 @@ SongPlayer::Happened SongPlayer::render (float* (*outputs)[2], int numOutputs, M
             if (auto* dest = outputs[o][c])
             {
                 const float* src = scratch.getReadPointer (c);
-                if (startGain == endGain)
-                    FloatVectorOperations::addWithMultiply (dest + offset, src + offset, g * startGain, len);
+                if (a == b)
+                    FloatVectorOperations::addWithMultiply (dest + offset, src + offset, a, len);
                 else
                     for (int i = 0; i < len; ++i)
-                        dest[offset + i] += src[offset + i] * g * (startGain + (endGain - startGain) * (float) i / (float) len);
+                        dest[offset + i] += src[offset + i] * (a + (b - a) * (float) i / (float) len);
             }
     }
 
     if (clickOn.load (std::memory_order_relaxed) && st != State::stopping)
     {
         const int o = countInOutput.load();
-        if (o >= 0 && o < numOutputs)
+        if (click != nullptr)
+            for (int r = 0; r < numRuns; ++r)
+                addClickRun (click, nullptr, runs[r].at, runs[r].from, runs[r].count);
+        else if (o >= 0 && o < numOutputs)
             for (int r = 0; r < numRuns; ++r)
                 addClickRun (outputs[o][0], outputs[o][1], runs[r].at, runs[r].from, runs[r].count);
-        for (int m = 0; m < numOutputs && m < maxClickOutputs; ++m)      // and in each in-ear mix that asks for it
+        for (int m = 0; click == nullptr && m < numOutputs && m < maxClickOutputs; ++m)      // and in each in-ear mix that asks for it
             if (const float g = clickTo[m].load (std::memory_order_relaxed); g > 0.0f && m != o)
                 for (int r = 0; r < numRuns; ++r)
                     addClickRun (outputs[m][0], outputs[m][1], runs[r].at, runs[r].from, runs[r].count, g);

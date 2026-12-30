@@ -163,6 +163,7 @@ public:
     void showSoundsFor (int slot);
     /** Find a sound (SoundFinder): every ready sound, sampled instrument and plugin sound in files, searched together. */
     void showSoundFinder();
+    bool setupIsEmpty() const;        // no songs and nothing in any sound
     /** Find a plugin (PluginFinder): the effects, for that chain, or the instruments, for the sound being edited; typed to narrow, starred to keep at hand. */
     void showPluginFinder (bool instruments, int address, int program, int slot);
     /** A sound from Find a sound into that program: a ready sound as Ready sound opens it, anything else as a new instrument playing it. */
@@ -276,7 +277,6 @@ private:
     /** The demo (in the free-plugins pack): a fresh copy beside the settings opened,
         its keyboard input given the keyboard plugged in. What was open is kept. */
     void openDemo (bool welcome = false);
-    bool setupIsEmpty() const;
     /** The first download just finished: the demo opens once the new plugins are looked at (or after a while regardless). */
     double demoAfterScanSince = 0.0;
     juce::TextButton soundsBtn;

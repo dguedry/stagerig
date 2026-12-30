@@ -254,6 +254,7 @@ struct Engine::SlotRuntime : public PluginNode
     std::atomic<bool> velocityMapOn { false };
     std::array<std::atomic<uint8>, 128> velocityMap {};
     std::atomic<int> transpose { 0 }, lowKey { 0 }, highKey { 127 }, lowVelocity { 1 }, highVelocity { 127 }, outChannel { 0 }, listensTo { SlotDef::kAllChannels };
+    float panLWas = -1.0f, panRWas = -1.0f;      // audio thread: where the pan was last block
     std::atomic<int> output { -1 };              // an output of its own, straight; -1: the keyboard's, through the sound's effects
     /* What each key held down was sent on as (channel and note, plus one;
        0 = not held), so its release lets go of that very note: a transpose,
@@ -355,6 +356,15 @@ struct ExactValues
     }
 };
 
+/* Audio thread: a gain that moves over the block it is changed in, from where the
+   last one left it, so a fader, a pedal or a switch never steps. */
+struct Glide
+{
+    float was = -1.0f;                     // -1: not played yet
+    struct Step { float from, to; };
+    Step to (float target) { const Step s { was < 0.0f ? target : was, target }; was = target; return s; }
+};
+
 struct Engine::ProgramRuntime
 {
     int program = 0;
@@ -373,6 +383,13 @@ struct Engine::ProgramRuntime
        (a pedal switches it and keeps the level). */
     std::array<std::atomic<float>, Setup::maxSends> sendGain {};
     std::array<std::atomic<bool>, Setup::maxSends> sendOn {};
+    std::array<Glide, Setup::maxSends> sendGlide;
+    Glide trimGlide;
+    /* A shared instrument's level on the desk: the loudest of the channels playing it, worked
+       out each block (-1: none is), and whether one of them is soloed. */
+    float feedGain = -1.0f;
+    bool feedSolo = false;
+    Glide deskGlide;
 
     /* Lent to another input: a slot there names this program, so it plays
        beside the input's current one. `lent` is marked each block from the
@@ -452,6 +469,7 @@ struct Engine::InputRuntime
     std::atomic<float> chanSend[Setup::maxSends] = {};
     std::atomic<bool> chanSendPre[Setup::maxSends] = {};
     std::atomic<float> chanGate { 1.0f };
+    Glide panLeft, panRight, monGlide[Engine::maxMonitorOutputs];
     float chanSendWas[Setup::maxSends] = { -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f };
     std::atomic<bool> solo { false };            // soloed on the desk: for now, never saved
     /* An audio input's notches (InputDef::notches): the filters, a pair each for the two
@@ -562,6 +580,8 @@ struct Engine::OutputRuntime
     std::atomic<bool> monitor { false };         // a monitor mix: it also hears every input, the track and the sends
     std::atomic<bool> hearsHouse { false };      // ...playing the house instead, for now (setOutputHearsHouse)
     std::atomic<float> monTrack { 1.0f }, monEffects { 1.0f };
+    Glide gainGlide, trackGlide, effectsGlide, clickGlide, houseGlide, soloGlide;
+    Glide::Step trackStep {}, effectsStep {};    // this block's
     AudioBuffer<float> mix;
     perf::Takeover volumeTakeover;               // the MIDI thread's: a fader's hold on the volume
 };
@@ -573,6 +593,7 @@ struct Engine::SendRuntime
     std::atomic<float> gain { 1.0f };            // the return level
     std::atomic<float> peak { 0.0f };            // for the mixer's meter
     std::atomic<int> output { 0 };
+    Glide gainGlide;
     AudioBuffer<float> mix;
 };
 
@@ -584,6 +605,8 @@ Engine::Engine (PluginHost& h, PropertiesFile& s, bool startAudioDevice) : host 
     tapMix.setSize (2, blockSize);
     soloMix.setSize (2, blockSize);
     houseMix.setSize (2, blockSize);
+    directMix.setSize (2, blockSize);
+    clickMix.setSize (2, blockSize);
     trackSide.setSize (2, blockSize);
 
     /* Link is made now and switched on only if it was on last time. Its
@@ -1762,6 +1785,7 @@ void Engine::loadSetup (Setup newSetup)
     }
     teardownRuntimes (false);     // their state would be thrown away with the setup on the next line
     setup = std::move (newSetup);
+    setGap = -1;
     songInPlay = -1;                        // the set's position says which song, until one is selected
     currentScene = -1;
     // A setup with an audio input needs the device's inputs; a keyboard rig does not pay for them.
@@ -1781,6 +1805,15 @@ void Engine::loadSetup (Setup newSetup)
     pedalLearning.store (-1);
     tapTimes.clear();
     rebuildRuntimes();
+    fillMixes();                            // a file from before a song's mix had every channel
+    /* Saved with a song's own mix on the faders, and that song is not the one now up: the setup's
+       own goes back, or every move would be kept in a song nobody is playing. */
+    if (setup.mixSong >= 0 && setup.mixSong != currentSongIndex())
+    {
+        const bool own = songHasOwnMix (setup.mixSong);
+        setup.mixSong = -1;
+        if (own) { const auto base = setup.baseMix; putDesk (base); }
+    }
     /* The song the set was on gets its track back once setSetupFile() says
        where the files are -- the caller sets that right after this. */
     listeners.call ([] (Listener& l) { l.setupChanged(); });
@@ -2563,6 +2596,7 @@ Tuner::Reading Engine::readTuner()
 
 int Engine::addOutput (const String& name, int left, int right)
 {
+    const NewTake take (*this);
     OutputDef def;
     def.name = name;
     def.left = jlimit (0, 63, left);
@@ -2590,12 +2624,17 @@ void Engine::removeOutput (int output)
 {
     if (output < 0 || output >= (int) setup.outputs.size() || setup.outputs.size() <= 1) return;
 
+    const NewTake take (*this);
     std::unique_ptr<OutputRuntime> gone;
     {
         const ScopedLock sl (lock);
         gone = std::move (outputs[(size_t) output]);
         outputs.erase (outputs.begin() + output);
-        if (setup.soloOutput == output) setup.soloOutput = -1;          // solos are listened to in place again
+        if (setup.soloOutput == output)                                 // solos go with it: in place, they would silence the others in the house
+        {
+            setup.soloOutput = -1;
+            for (auto& rt : runtimes) rt->solo.store (false);
+        }
         else if (setup.soloOutput > output) --setup.soloOutput;
         soloOut.store (-1);                                             // until the desk is in step again (syncMonitorMix, below)
         // Inputs on it land on the first output; those on later outputs follow their output's new index.
@@ -2644,6 +2683,9 @@ void Engine::removeOutput (int output)
                 if (rt != nullptr && sIdx < (int) rt->slots.size()) rt->slots[(size_t) sIdx]->output.store (o);
             }
         }
+        // The in-ear mixes after it move down with their own levels, in this same moment: no player hears a neighbour's.
+        setup.outputs.erase (setup.outputs.begin() + output);
+        syncMonitorMix();
     }
     /* The songs' backing-track files, count-ins and clicks name outputs by
        number too: on the one that went, they move to the first; on later
@@ -2662,9 +2704,7 @@ void Engine::removeOutput (int output)
             if (si == trackSong && player != nullptr) player->setStemMix (t, st.output, st.gainDb);
         }
     }
-    destroyProgramPlugins (gone->chain);
-    setup.outputs.erase (setup.outputs.begin() + output);
-    syncMonitorMix();
+    destroyProgramPlugins (gone->chain);        // last: a plugin may take its time to quit
     listeners.call ([] (Listener& l) { l.outputsChanged(); l.setupChanged(); });
 }
 
@@ -2718,6 +2758,12 @@ void Engine::syncMonitorMix()
     for (int i = 0; i < (int) runtimes.size() && i < (int) setup.inputs.size(); ++i)
     {
         const auto& levels = setup.inputs[(size_t) i].monitorDb;
+        if (setup.inputs[(size_t) i].isTrack())        // a song's MIDI parts are its backing track, under the same fader
+        {
+            for (int o = 0; o < maxMonitorOutputs; ++o)
+                runtimes[(size_t) i]->monGain[o].store (o < (int) setup.outputs.size() ? Decibels::decibelsToGain (setup.outputs[(size_t) o].monitorTrackDb, -59.9f) : 1.0f);
+            continue;
+        }
         for (int o = 0; o < maxMonitorOutputs; ++o)
             runtimes[(size_t) i]->monGain[o].store (o < (int) levels.size() ? Decibels::decibelsToGain (levels[(size_t) o], -59.9f) : 1.0f);
     }
@@ -2728,8 +2774,13 @@ void Engine::syncMonitorMix()
 void Engine::syncDesk()
 {
     int solos = 0;
+    if (setup.soloOutput >= (int) setup.outputs.size())
+    {
+        // Listened to on an output that is gone: let go, or they would silence the others in the house
+        setup.soloOutput = -1;
+        for (auto& rt : runtimes) rt->solo.store (false);
+    }
     for (auto& rt : runtimes) if (rt->solo.load()) ++solos;
-    if (setup.soloOutput >= (int) setup.outputs.size()) setup.soloOutput = -1;
     const bool soloInPlace = solos > 0 && setup.soloOutput < 0;
     soloCount.store (solos);
     soloOut.store (setup.soloOutput);
@@ -2885,6 +2936,7 @@ int Engine::addMixGroup (const String& name)
     Setup::MixGroup g;
     g.name = name.trim().isNotEmpty() ? name.trim() : "Group " + String (setup.mixGroups.size() + 1);
     setup.mixGroups.push_back (g);
+    fillMixes();
     listeners.call ([] (Listener& l) { l.deskChanged(); });
     return (int) setup.mixGroups.size() - 1;
 }
@@ -2956,6 +3008,18 @@ void Engine::putDesk (const DeskMix& m)
     }
     syncDesk();
     listeners.call ([] (Listener& l) { l.deskChanged(); });
+}
+
+void Engine::fillMixes()
+{
+    const auto now = deskNow();
+    auto fill = [&now] (DeskMix& m)
+    {
+        for (size_t i = m.inputs.size(); i < now.inputs.size(); ++i) m.inputs.push_back (now.inputs[i]);
+        for (size_t k = m.groups.size(); k < now.groups.size(); ++k) m.groups.push_back (now.groups[k]);
+    };
+    if (songHasOwnMix (setup.mixSong)) fill (setup.baseMix);
+    for (auto& song : setup.songs) if (song.ownMix) fill (song.mix);
 }
 
 void Engine::keepDesk()
@@ -3138,6 +3202,7 @@ void Engine::setOutputMonitor (int output, bool monitor)
 {
     if (output <= 0 || output >= (int) setup.outputs.size() || output >= maxMonitorOutputs) return;
     setup.outputs[(size_t) output].monitor = monitor;
+    if (! monitor) outputs[(size_t) output]->hearsHouse.store (false);
     syncMonitorMix();
     listeners.call ([] (Listener& l) { l.outputsChanged(); });
 }
@@ -3251,6 +3316,7 @@ bool Engine::ensureAudioOutputsOpen (int channelsNeeded)
 
 int Engine::addInput (const String& name, InputDef::Kind kind)
 {
+    const NewTake take (*this);
     InputDef def;
     def.name = name;
     def.kind = kind;
@@ -3277,6 +3343,8 @@ int Engine::addInput (const String& name, InputDef::Kind kind)
         const ScopedLock sl (lock);
         runtimes[(size_t) idx]->active = prog;
     }
+    fillMixes();
+    syncMonitorMix();                       // with something soloed, it is quiet like the others
     refreshNotesFrom();
     listeners.call ([] (Listener& l) { l.setupChanged(); });
     return idx;
@@ -3311,6 +3379,7 @@ void Engine::removeInput (int inputIndex)
 {
     if (! validInput (inputIndex)) return;
 
+    const NewTake take (*this);
     std::unique_ptr<InputRuntime> in;
     {
         const ScopedLock sl (lock);
@@ -3335,12 +3404,17 @@ void Engine::removeInput (int inputIndex)
                 rack->address.store (inputRackAddress (i));
                 for (auto& e : rack->effects) e->inputIndex.store (inputRackAddress (i));
             }
+        // Rows that play another input's sounds follow it down in the same moment.
+        for (auto& r : runtimes)
+            for (auto& [p, rt] : r->loaded)
+                for (auto& sd : rt->slots)
+                    if (sd->isInputSlot)
+                    {
+                        const int t = sd->targetInput.load();
+                        if (t == inputIndex) sd->targetInput.store (-1);
+                        else if (t > inputIndex) sd->targetInput.store (t - 1);
+                    }
     }
-
-    for (auto& [p, rt] : in->loaded)
-        destroyProgramPlugins (*rt);
-    if (in->rack != nullptr)
-        destroyProgramPlugins (*in->rack);
 
     if (tunerInput == inputIndex) tunerInput = -1;
     else if (tunerInput > inputIndex) --tunerInput;
@@ -3378,19 +3452,12 @@ void Engine::removeInput (int inputIndex)
                     if (sd.targetInput == inputIndex)     { sd.targetInput = -1; sd.targetInputName = tr ("(removed input)"); }
                     else if (sd.targetInput > inputIndex) --sd.targetInput;
                 }
-    {
-        const ScopedLock sl (lock);
-        for (auto& r : runtimes)
-            for (auto& [p, rt] : r->loaded)
-                for (auto& sd : rt->slots)
-                    if (sd->isInputSlot)
-                    {
-                        const int t = sd->targetInput.load();
-                        if (t == inputIndex) sd->targetInput.store (-1);
-                        else if (t > inputIndex) sd->targetInput.store (t - 1);
-                    }
-    }
     refreshNotesFrom();
+    // Last: plugins may take their time to quit, and everything above must not wait for them.
+    for (auto& [p, rt] : in->loaded)
+        destroyProgramPlugins (*rt);
+    if (in->rack != nullptr)
+        destroyProgramPlugins (*in->rack);
     openMidiDevices();
     listeners.call ([] (Listener& l) { l.setupChanged(); });
 }
@@ -4352,7 +4419,11 @@ void Engine::removeSong (int songIndex)
         const auto& v = setup.sets[(size_t) setup.currentSet].songs;
         if (setup.currentSongInSet < (int) v.size())
         {
-            if (v[(size_t) setup.currentSongInSet] == songIndex) setup.currentSongInSet = -1;
+            if (v[(size_t) setup.currentSongInSet] == songIndex)
+            {
+                setGap = setup.currentSongInSet - (int) std::count (v.begin(), v.begin() + setup.currentSongInSet, songIndex);
+                setup.currentSongInSet = -1;
+            }
             else setup.currentSongInSet -= (int) std::count (v.begin(), v.begin() + setup.currentSongInSet, songIndex);
         }
     }
@@ -4369,7 +4440,7 @@ void Engine::removeSong (int songIndex)
     else if (songInPlay > songIndex) --songInPlay;
     if (setup.mixSong > songIndex)   --setup.mixSong;
     // The armed track's song follows the renumbering too.
-    if (trackSong == songIndex)      trackSong = -1;
+    if (trackSong == songIndex)      armTrack (-1);             // and stops: there would be nothing left to stop it with
     else if (trackSong > songIndex)  --trackSong;
 
     listeners.call ([] (Listener& l) { l.setupChanged(); });
@@ -4488,6 +4559,7 @@ void Engine::setSongTempo (int songIndex, double bpm)
     setup.songs[(size_t) songIndex].tempoBpm = bpm <= 0.0 ? 0.0 : jlimit (20.0, 300.0, bpm);
     // Files that know their own tempo follow the song's: re-read them when the stretch actually changes.
     if (songIndex == trackSong && std::abs (stretchOf (setup.songs[(size_t) songIndex]) - before) > 1e-9) armTrack (songIndex);
+    if (songIndex == currentSongIndex() && setup.songs[(size_t) songIndex].tempoBpm > 0.0) setTempoBpm (setup.songs[(size_t) songIndex].tempoBpm);      // it is up: now, not the next time it is picked
     listeners.call ([] (Listener& l) { l.setupChanged(); });
 }
 
@@ -4532,8 +4604,11 @@ void Engine::captureSong (int songIndex, bool keepLeftAlone)
     const auto before = s.programs;
     s.programs.assign (setup.inputs.size(), -1);
     for (size_t i = 0; i < setup.inputs.size(); ++i)
-        s.programs[i] = keepLeftAlone && i < before.size() && before[i] < 0 ? -1 : setup.inputs[i].currentProgram;
-    s.tempoBpm = setup.tempoBpm;
+        /* The backing track's is the song's own, made for its files (ensureTrackProgram): never the
+           one that happens to be up, which is another song's. */
+        s.programs[i] = setup.inputs[i].isTrack() ? (i < before.size() ? before[i] : -1)
+                      : keepLeftAlone && i < before.size() && before[i] < 0 ? -1 : setup.inputs[i].currentProgram;
+    if (! keepLeftAlone || s.tempoBpm > 0.0) s.tempoBpm = setup.tempoBpm;       // a song that leaves the tempo alone goes on doing so
     if (! s.movesChart()) s.transpose = liveTranspose.load();   // a song whose chart moves keeps its keyboards still
     listeners.call ([] (Listener& l) { l.setupChanged(); });
 }
@@ -4841,6 +4916,32 @@ int Engine::addScene (int songIndex, const String& name)
     return index;
 }
 
+bool Engine::partChangedLive() const
+{
+    for (int i = 0; i < (int) setup.inputs.size(); ++i)
+    {
+        const auto& in = setup.inputs[(size_t) i];
+        if (in.isTrack() || in.currentProgram < 0 || in.currentProgram >= (int) in.programs.size()) continue;
+        const auto& prog = in.programs[(size_t) in.currentProgram];
+        auto effectsDiffer = [&] (int chain)
+        {
+            const auto* c = prog.chainFor (chain);
+            for (int e = 0; c != nullptr && e < (int) c->size(); ++e)
+                if (effectBypassedNow (i, in.currentProgram, chain, e) != (*c)[(size_t) e].bypassed) return true;
+            return false;
+        };
+        for (int sl = 0; sl < (int) prog.slots.size(); ++sl)
+        {
+            const auto& slot = prog.slots[(size_t) sl];
+            if (slotEnabledNow (i, in.currentProgram, sl) != slot.enabled
+                || std::abs (slotGainDbNow (i, in.currentProgram, sl) - slot.gainDb) > 0.01f
+                || effectsDiffer (ProgramDef::midiChainOf (sl)) || effectsDiffer (sl)) return true;
+        }
+        if (effectsDiffer (-1)) return true;
+    }
+    return false;
+}
+
 void Engine::captureScene (int songIndex, int sceneIndex)
 {
     if (songIndex < 0 || songIndex >= (int) setup.songs.size()) return;
@@ -4914,6 +5015,7 @@ void Engine::moveScene (int songIndex, int from, int to)
 void Engine::addSongStem (int songIndex, const StemDef& d)
 {
     if (songIndex < 0 || songIndex >= (int) setup.songs.size()) return;
+    if (setup.songs[(size_t) songIndex].stems.empty() && ! setup.songs[(size_t) songIndex].click) spreadParts (songIndex);     // played by hand until now
     setup.songs[(size_t) songIndex].stems.push_back (d);
     if (d.isMidi()) ensureTrackProgram (songIndex);
     if (songIndex == trackSong) armTrack (songIndex);
@@ -5061,8 +5163,9 @@ void Engine::setSongClick (int songIndex, bool on, int beatsPerBar)
 {
     if (songIndex < 0 || songIndex >= (int) setup.songs.size()) return;
     auto& s = setup.songs[(size_t) songIndex];
-    s.click = on;
     s.beatsPerBar = jlimit (1, 16, beatsPerBar);
+    if (on && ! s.click && s.stems.empty()) spreadParts (songIndex);
+    s.click = on;
     if (songIndex == trackSong)
     {
         if (player != nullptr) player->setClick (s.click, s.beatsPerBar, s.firstBeat);
@@ -5818,7 +5921,8 @@ void Engine::removeFromSet (int setIndex, int position)
     songs.erase (songs.begin() + position);
     if (setup.currentSet == setIndex)
     {
-        if (setup.currentSongInSet == position)     setup.currentSongInSet = -1;
+        if (setup.currentSongInSet == position)     { setup.currentSongInSet = -1; setGap = position; }       // Next is the song that moved up into its place
+        else if (setup.currentSongInSet < 0 && setGap > position) --setGap;
         else if (setup.currentSongInSet > position) --setup.currentSongInSet;
     }
     listeners.call ([] (Listener& l) { l.setupChanged(); });
@@ -5839,6 +5943,59 @@ void Engine::moveInSet (int setIndex, int position, int delta)
     listeners.call ([] (Listener& l) { l.setupChanged(); });
 }
 
+void Engine::placeInSet (int setIndex, int from, int to)
+{
+    if (setIndex < 0 || setIndex >= (int) setup.sets.size()) return;
+    auto& songs = setup.sets[(size_t) setIndex].songs;
+    if (from < 0 || from >= (int) songs.size()) return;
+    to = jlimit (0, (int) songs.size() - 1, to);
+    if (from == to) return;
+    const int song = songs[(size_t) from];
+    songs.erase (songs.begin() + from);
+    songs.insert (songs.begin() + to, song);
+    if (setup.currentSet == setIndex && setup.currentSongInSet >= 0)
+    {
+        auto& at = setup.currentSongInSet;
+        if (at == from)                    at = to;
+        else if (from < at && at <= to)    --at;
+        else if (to <= at && at < from)    ++at;
+    }
+    listeners.call ([] (Listener& l) { l.setupChanged(); });
+}
+
+int Engine::duplicateSong (int songIndex, const String& name)
+{
+    if (songIndex < 0 || songIndex >= (int) setup.songs.size()) return -1;
+    SongDef copy = setup.songs[(size_t) songIndex];
+    copy.name = name.isNotEmpty() ? name : tr ("{name} copy", { { "name", copy.name } });
+    // Its MIDI files get instruments of their own: the two are changed apart from here on.
+    const int track = setup.trackInput();
+    const int theirs = track >= 0 ? copy.programFor (track) : -1;
+    if (theirs >= 0) copy.programs[(size_t) track] = -1;
+    setup.songs.push_back (std::move (copy));
+    const int at = (int) setup.songs.size() - 1;
+    if (theirs >= 0)
+        if (const int mine = ensureTrackProgram (at); mine >= 0 && mine != theirs)
+        {
+            auto sounds = captureProgram (track, theirs);
+            sounds.name = setup.songs[(size_t) at].name;
+            replaceProgram (track, mine, sounds);
+        }
+    listeners.call ([] (Listener& l) { l.setupChanged(); });
+    return at;
+}
+
+bool Engine::spreadParts (int songIndex)
+{
+    auto& s = setup.songs[(size_t) songIndex];
+    if (s.markers.size() < 2 || std::any_of (s.markers.begin(), s.markers.end(), [] (const MarkerDef& m) { return m.seconds > 0.0; })) return false;
+    // Eight bars each, at the song's tempo: somewhere to drag them from
+    const double eightBars = 8.0 * jmax (1, s.beatsPerBar) * 60.0 / (s.tempoBpm > 0.0 ? s.tempoBpm : jmax (20.0, setup.tempoBpm));
+    for (size_t i = 0; i < s.markers.size(); ++i) s.markers[i].seconds = eightBars * (double) i;
+    listeners.call ([] (Listener& l) { l.statusMessage (tr ("This song's parts are on the timeline now, eight bars each: drag each part's flag to where it starts.")); });
+    return true;
+}
+
 int Engine::duplicateSet (int setIndex, const String& name)
 {
     if (setIndex < 0 || setIndex >= (int) setup.sets.size()) return -1;
@@ -5851,9 +6008,10 @@ int Engine::duplicateSet (int setIndex, const String& name)
 
 void Engine::selectSet (int setIndex)
 {
-    if (setIndex < -1 || setIndex >= (int) setup.sets.size()) return;
+    if (setIndex < -1 || setIndex >= (int) setup.sets.size() || setIndex == setup.currentSet) return;      // the one that is up already: where the show is in it stays
     setup.currentSet = setIndex;
     setup.currentSongInSet = -1;          // chosen, not started
+    setGap = -1;
     listeners.call ([] (Listener& l) { l.setupChanged(); });
 }
 
@@ -5865,7 +6023,15 @@ void Engine::selectSongInSet (int position)
     if (position < 0 || position >= (int) st.songs.size()) return;
 
     setup.currentSongInSet = position;
+    setGap = -1;
     selectSong (st.songs[(size_t) position]);
+}
+
+int Engine::nextInSet() const
+{
+    if (setup.currentSet < 0 || setup.currentSet >= (int) setup.sets.size()) return -1;
+    const int next = setup.currentSongInSet < 0 && setGap >= 0 ? setGap : setup.currentSongInSet + 1;
+    return next < (int) setup.sets[(size_t) setup.currentSet].songs.size() ? next : -1;
 }
 
 void Engine::nextSong()
@@ -5876,14 +6042,15 @@ void Engine::nextSong()
 
     /* Stops at the end rather than wrapping. Wrapping to the first number after
        the last one is the wrong thing to do to a band that has just finished. */
-    const int next = setup.currentSongInSet + 1;
+    const int next = setup.currentSongInSet < 0 && setGap >= 0 ? setGap : setup.currentSongInSet + 1;
     if (next < (int) st.songs.size()) selectSongInSet (next);
 }
 
 void Engine::previousSong()
 {
-    if (setup.currentSet < 0) return;
-    if (setup.currentSongInSet > 0) selectSongInSet (setup.currentSongInSet - 1);
+    if (setup.currentSet < 0 || setup.currentSet >= (int) setup.sets.size()) return;
+    const int at = setup.currentSongInSet < 0 && setGap >= 0 ? jmin (setGap, (int) setup.sets[(size_t) setup.currentSet].songs.size()) : setup.currentSongInSet;
+    if (at > 0) selectSongInSet (at - 1);
 }
 
 
@@ -8911,7 +9078,14 @@ void Engine::handleAsyncUpdate()
                         { l.statusMessage (tr ("No set list chosen: choose one under Set list...")); });
                     break;
                 }
+                const int wasAt = setup.currentSongInSet;
                 if (e.a > 0) nextSong(); else previousSong();
+                if (wasAt >= 0 && setup.currentSongInSet == wasAt)
+                {
+                    const auto msg = e.a > 0 ? tr ("End of the set list.") : tr ("Start of the set list.");
+                    listeners.call ([msg] (Listener& l) { l.statusMessage (msg); });
+                    break;
+                }
 
                 // Say where we are: a footswitch gives no feedback of its own.
                 const auto& st = setup.sets[(size_t) setup.currentSet];
@@ -9033,6 +9207,7 @@ void Engine::housekeeping()
 {
     if (auto* l = liveness) l->heartbeatMs.store (livenessNowMs(), std::memory_order_relaxed);
     watchForStalls();
+    if (takeBroken.exchange (false)) { const NewTake take (*this); }
     refreshPartTriggers();                  // whatever changed the song in play, or its parts
     watchAudioDevice();
     watchUsbReconnects();
@@ -9530,6 +9705,9 @@ void Engine::audioDeviceAboutToStart (AudioIODevice* device)
     preparedBlock = blockSize;
 
     const ScopedLock sl (lock);
+    /* A take is made at one rate, for blocks up to one size: it stops here, and
+       housekeeping() goes on in a new one. */
+    if (recorder.isTaking()) { recorder.disarm(); recordInputsFrom.store (-1); takeBroken.store (true); }
     auto prep = [this] (PluginNode& node) { if (node.alive()) node.plugin->prepare (sampleRate, blockSize); };
     for (auto& in : runtimes)
     {
@@ -9550,6 +9728,8 @@ void Engine::audioDeviceAboutToStart (AudioIODevice* device)
     tapMix.setSize (2, blockSize, false, false, true);
     soloMix.setSize (2, blockSize, false, false, true);
     houseMix.setSize (2, blockSize, false, false, true);
+    directMix.setSize (2, blockSize, false, false, true);
+    clickMix.setSize (2, blockSize, false, false, true);
     trackSide.setSize (2, blockSize, false, false, true);
     for (auto& in : runtimes) in->sideBuf.setSize (2, blockSize, false, false, true);
     for (int i = 0; i < (int) runtimes.size(); ++i) syncNotches (i);       // the notches are worked out for a sample rate
@@ -9738,6 +9918,8 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
             sd->mix.clear (0, n);
         /* The backing track first: its audio onto the outputs, ahead of their
            master effects, and its MIDI into the inputs this same block. */
+        const bool clickApart = player != nullptr && clickMix.getNumSamples() >= n;
+        if (clickApart) clickMix.clear (0, n);
         if (player != nullptr)
         {
             float* trackOut[16][2];
@@ -9749,7 +9931,7 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
             }
             MidiBuffer* trackMidi = nullptr;
             for (auto& rt : runtimes) if (rt->track.load (std::memory_order_relaxed)) trackMidi = &rt->trackMidi;
-            const auto happened = player->render (trackOut, numTrackOutputs, trackMidi, n);
+            const auto happened = player->render (trackOut, numTrackOutputs, trackMidi, n, clickApart ? clickMix.getWritePointer (0) : nullptr);
             if (happened == SongPlayer::Happened::stemsStarted)
                 resetPluginPositions();
             else if (happened == SongPlayer::Happened::ended || happened == SongPlayer::Happened::stopped)
@@ -9792,22 +9974,43 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
            at its own level there. The track is all the house's outputs hold so
            far, so it is taken from them now. */
         const bool monitors = anyMonitor.load (std::memory_order_relaxed) && tapMix.getNumSamples() >= n;
-        auto toMonitors = [&] (const AudioBuffer<float>& from, int home, auto&& gainFor, float preFrom = 1.0f, float preTo = 1.0f)
+        auto toMonitors = [&] (const AudioBuffer<float>& from, int home, auto&& stepFor, float preFrom = 1.0f, float preTo = 1.0f)
         {
             for (int m = 1; m < (int) outputs.size() && m < maxMonitorOutputs; ++m)
             {
                 auto& mon = *outputs[(size_t) m];
                 if (m == home || ! mon.monitor.load (std::memory_order_relaxed)) continue;
-                const float g = gainFor (mon, m);
-                if (g <= 0.0f || (preFrom <= 0.0f && preTo <= 0.0f)) continue;
-                mon.mix.addFromWithRamp (0, 0, from.getReadPointer (0), n, g * preFrom, g * preTo);
-                mon.mix.addFromWithRamp (1, 0, from.getReadPointer (1), n, g * preFrom, g * preTo);
+                const Glide::Step g = stepFor (mon, m);
+                const float a = g.from * preFrom, b = g.to * preTo;
+                if (a <= 0.0f && b <= 0.0f) continue;
+                mon.mix.addFromWithRamp (0, 0, from.getReadPointer (0), n, a, b);
+                mon.mix.addFromWithRamp (1, 0, from.getReadPointer (1), n, a, b);
             }
         };
+        if (monitors)
+            for (auto& o : outputs)
+            {
+                o->trackStep = o->trackGlide.to (o->monTrack.load (std::memory_order_relaxed));
+                o->effectsStep = o->effectsGlide.to (o->monEffects.load (std::memory_order_relaxed));
+            }
         if (monitors && player != nullptr)
             for (auto& o : outputs)
                 if (! o->monitor.load (std::memory_order_relaxed))
-                    toMonitors (o->mix, -1, [] (OutputRuntime& mon, int) { return mon.monTrack.load (std::memory_order_relaxed); });
+                    toMonitors (o->mix, -1, [] (OutputRuntime& mon, int) { return mon.trackStep; });
+        /* The click last, so it is in no mix but those that asked: the output the song
+           sends it to, and each in-ear mix at its own Click level. */
+        const bool clickSounding = clickHeard;
+        clickHeard = clickApart && clickMix.getMagnitude (0, n) > 0.0f;
+        if (clickApart)
+            for (int m = 0; m < (int) outputs.size(); ++m)
+            {
+                const bool chosen = m == player->getClickOutput();
+                // Not since it last sounded: its first beat after a change of output is whole, not on its way in
+                if (! clickSounding) outputs[(size_t) m]->clickGlide.was = -1.0f;
+                const auto g = outputs[(size_t) m]->clickGlide.to (chosen ? 1.0f : m < SongPlayer::maxClickOutputs ? player->clickTo[m].load (std::memory_order_relaxed) : 0.0f);
+                if (g.from <= 0.0f && g.to <= 0.0f) continue;
+                for (int c = 0; c < 2; ++c) outputs[(size_t) m]->mix.addFromWithRamp (c, 0, clickMix.getReadPointer (0), n, g.from, g.to);
+            }
 
         /* Which programs are lent this block: named by a slot of a program
            that is current (or still sounding). Those play whether or not
@@ -9837,6 +10040,7 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
         const bool soloListen = soloCount.load (std::memory_order_relaxed) > 0 && soloTo >= 0 && soloTo < (int) outputs.size()
                                 && soloMix.getNumSamples() >= n;
         if (soloListen) soloMix.clear (0, n);
+        for (auto& sh : sharedRuntimes) { sh->feedGain = -1.0f; sh->feedSolo = false; }
         const int recordInputs = recordInputsFrom.load (std::memory_order_relaxed);
         /* Every input's instruments are started before any is waited for: three
            keyboards' sounds take as long as the slowest, not as long as all three. */
@@ -9869,6 +10073,18 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
             rt->chanGainWas = deskTo;
             rt->chanPreWas = deskPreTo;
             const float gate = rt->chanGate.load (std::memory_order_relaxed);
+            // A shared instrument it plays is heard at this channel's level (the loudest, where several play it)
+            if (! sharedRuntimes.empty())
+                for (auto& [p, prog] : rt->loaded)
+                    if (prog.get() == rt->active || prog->lent || rt->isReleasing (prog.get()))
+                        for (auto& slot : prog->slots)
+                            if (const int k = slot->isSharedSlot ? slot->sharedIndex.load (std::memory_order_relaxed) : -1; k >= 0 && k < (int) sharedRuntimes.size()
+                                    && slot->enabled.load (std::memory_order_relaxed))
+                            {
+                                auto& sh = *sharedRuntimes[(size_t) k];
+                                sh.feedGain = jmax (sh.feedGain, deskTo);
+                                sh.feedSolo = sh.feedSolo || rt->solo.load (std::memory_order_relaxed);
+                            }
             for (int k = 0; k < Setup::maxSends; ++k)
             {
                 chanSendTo[k] = k < (int) sends.size() ? rt->chanSend[k].load (std::memory_order_relaxed) * (rt->chanSendPre[k].load (std::memory_order_relaxed) ? gate : deskTo) : 0.0f;
@@ -9885,29 +10101,29 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
                 auto& own = *ownBuf;
                 own.clear (0, n);
                 float* ownOut[2] = { own.getWritePointer (0), own.getWritePointer (1) };
-                if (monitors) tapGains = rt->monGain;
-                processInput (*rt, inChunk, numIn, ownOut, 2, n, panicNow);
-                tapGains = nullptr;
-                notePeak (rt->prePeak, own.getMagnitude (0, n) * jmax (deskPreFrom, deskPreTo));
-                if (recordInputs >= 0)      // each input on its own, ahead of its fader
-                    recorder.writeAudio (recordInputs + (int) (&rt - runtimes.data()), own.getReadPointer (0), own.getReadPointer (1), 1.0f, n);
-                if (soloListen && rt->solo.load (std::memory_order_relaxed))
+                Glide::Step mon[maxMonitorOutputs];
+                for (int m = 0; m < maxMonitorOutputs; ++m)
                 {
-                    soloMix.addFrom (0, 0, own, 0, 0, n);
-                    soloMix.addFrom (1, 0, own, 1, 0, n);
+                    mon[m] = rt->monGlide[m].to (rt->monGain[m].load (std::memory_order_relaxed));
+                    tapFrom[m] = mon[m].from; tapTo[m] = mon[m].to;
                 }
+                float pl = 1.0f, pr = 1.0f;
+                panGains (rt->chanPan.load (std::memory_order_relaxed), pl, pr);
+                const auto panL = rt->panLeft.to (pl), panR = rt->panRight.to (pr);
+                deskPanFrom[0] = panL.from; deskPanTo[0] = panL.to; deskPanFrom[1] = panR.from; deskPanTo[1] = panR.to;
+                tapping = monitors;
+                collectDirect = directMix.getNumSamples() >= n;
+                directUsed = false;
+                processInput (*rt, inChunk, numIn, ownOut, 2, n, panicNow);
+                tapping = collectDirect = false;
                 auto& home = *outputs[(size_t) idx];
                 // A monitor mix hears the input ahead of its fader, at its level there; the house, at the fader.
                 const bool homeIsMonitor = monitors && home.monitor.load (std::memory_order_relaxed) && idx < maxMonitorOutputs;
-                const float g = homeIsMonitor ? rt->monGain[idx].load (std::memory_order_relaxed) : 1.0f;
-                const float from = g * (homeIsMonitor ? deskPreFrom : deskFrom), to = g * (homeIsMonitor ? deskPreTo : deskTo);
-                float pl = 1.0f, pr = 1.0f;
-                panGains (rt->chanPan.load (std::memory_order_relaxed), pl, pr);
+                const float from = homeIsMonitor ? mon[idx].from * deskPreFrom : deskFrom, to = homeIsMonitor ? mon[idx].to * deskPreTo : deskTo;
                 if (from > 0.0f || to > 0.0f)
                 {
-                    notePeak (rt->chanPeak, own.getMagnitude (0, n) * jmax (from, to));
-                    home.mix.addFromWithRamp (0, 0, own.getReadPointer (0), n, from * pl, to * pl);
-                    home.mix.addFromWithRamp (1, 0, own.getReadPointer (1), n, from * pr, to * pr);
+                    home.mix.addFromWithRamp (0, 0, own.getReadPointer (0), n, from * panL.from, to * panL.to);
+                    home.mix.addFromWithRamp (1, 0, own.getReadPointer (1), n, from * panR.from, to * panR.to);
                 }
                 /* The channel's own sends, whatever sound it is on. One after the fader follows the
                    pan too, so the effect sits where the player does. */
@@ -9917,11 +10133,24 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
                     auto& bus = sends[(size_t) k]->mix;
                     if (bus.getNumSamples() < n) continue;
                     const bool pre = rt->chanSendPre[k].load (std::memory_order_relaxed);
-                    const float l = pre ? 1.0f : pl, r = pre ? 1.0f : pr;
-                    bus.addFromWithRamp (0, 0, own.getReadPointer (0), n, chanSendFrom[k] * l, chanSendTo[k] * l);
-                    bus.addFromWithRamp (1, 0, own.getReadPointer (1), n, chanSendFrom[k] * r, chanSendTo[k] * r);
+                    bus.addFromWithRamp (0, 0, own.getReadPointer (0), n, chanSendFrom[k] * (pre ? 1.0f : panL.from), chanSendTo[k] * (pre ? 1.0f : panL.to));
+                    bus.addFromWithRamp (1, 0, own.getReadPointer (1), n, chanSendFrom[k] * (pre ? 1.0f : panR.from), chanSendTo[k] * (pre ? 1.0f : panR.to));
                 }
-                if (monitors) toMonitors (own, idx, [&rt] (OutputRuntime&, int m) { return rt->monGain[m].load (std::memory_order_relaxed); }, deskPreFrom, deskPreTo);
+                if (monitors) toMonitors (own, idx, [&mon] (OutputRuntime&, int m) { return mon[m]; }, deskPreFrom, deskPreTo);
+                /* It has gone where it goes. Its instruments with an output of their own join it now, for
+                   whoever wants the whole player: the meters, a solo, its recorded file, a sidechain. */
+                if (directUsed) for (int c = 0; c < 2; ++c) own.addFrom (c, 0, directMix, c, 0, n);
+                const float whole = own.getMagnitude (0, n);
+                notePeak (rt->prePeak, whole * jmax (deskPreFrom, deskPreTo));
+                notePeak (rt->chanPeak, whole * jmax (from, to));
+                if (recordInputs >= 0)      // each input on its own, ahead of its fader
+                    recorder.writeAudio (recordInputs + (int) (&rt - runtimes.data()), own.getReadPointer (0), own.getReadPointer (1), 1.0f, n);
+                if (soloListen && rt->solo.load (std::memory_order_relaxed))
+                {
+                    soloMix.addFrom (0, 0, own, 0, 0, n);
+                    soloMix.addFrom (1, 0, own, 1, 0, n);
+                }
+                for (int c = 0; c < 2; ++c) deskPanFrom[c] = deskPanTo[c] = 1.0f;
                 deskFrom = deskTo = deskPreFrom = deskPreTo = 1.0f;
                 for (int k = 0; k < Setup::maxSends; ++k) chanSendFrom[k] = chanSendTo[k] = 0.0f;
                 continue;
@@ -9938,12 +10167,7 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
         if (! outputs.empty())
         {
             static const MidiBuffer none;
-            float* busOut[2] = { outputs[0]->mix.getWritePointer (0), outputs[0]->mix.getWritePointer (1) };
-            if (monitors && ! sharedRuntimes.empty())
-            {
-                tapMix.clear (0, n);
-                busOut[0] = tapMix.getWritePointer (0); busOut[1] = tapMix.getWritePointer (1);
-            }
+            const bool apart = tapMix.getNumSamples() >= n;
             for (auto& sh : sharedRuntimes)
             {
                 if (! sh->begun)
@@ -9951,14 +10175,26 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
                     sh->received.clear();
                     sh->received.swapWith (sh->sentMidi);
                 }
+                // At the level of the channels playing it; with none of them playing (a tail), where it was
+                const auto desk = sh->deskGlide.to (sh->feedGain >= 0.0f ? sh->feedGain : sh->deskGlide.was >= 0.0f ? sh->deskGlide.was : 1.0f);
+                deskFrom = desk.from; deskTo = desk.to;
+                for (int m = 0; m < maxMonitorOutputs; ++m)
+                {
+                    const auto g = m < (int) outputs.size() ? outputs[(size_t) m]->trackStep : Glide::Step { 0.0f, 0.0f };
+                    tapFrom[m] = g.from; tapTo[m] = g.to;
+                }
+                tapping = monitors;
+                float* busOut[2] = { outputs[0]->mix.getWritePointer (0), outputs[0]->mix.getWritePointer (1) };
+                if (apart) { tapMix.clear (0, n); busOut[0] = tapMix.getWritePointer (0); busOut[1] = tapMix.getWritePointer (1); }
                 processProgram (*sh, none, &sh->received, nullptr, nullptr, busOut, 2, n, panicNow, false);
-            }
-            if (monitors && ! sharedRuntimes.empty())
-            {
+                tapping = false;
+                deskFrom = deskTo = 1.0f;
+                if (! apart) continue;
+                for (int c = 0; c < 2; ++c) outputs[0]->mix.addFromWithRamp (c, 0, tapMix.getReadPointer (c), n, desk.from, desk.to);
+                if (soloListen && sh->feedSolo)
+                    for (int c = 0; c < 2; ++c) soloMix.addFrom (c, 0, tapMix, c, 0, n);
                 // With the backing track in a monitor mix: they are the band's, not one player's
-                outputs[0]->mix.addFrom (0, 0, tapMix, 0, 0, n);
-                outputs[0]->mix.addFrom (1, 0, tapMix, 1, 0, n);
-                toMonitors (tapMix, 0, [] (OutputRuntime& mon, int) { return mon.monTrack.load (std::memory_order_relaxed); });
+                if (monitors) toMonitors (tapMix, 0, [] (OutputRuntime& mon, int) { return mon.trackStep; });
             }
         }
 
@@ -9972,30 +10208,33 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
             runChain (sd->chain.effects, noMidi, view, n);
             int o = sd->output.load (std::memory_order_relaxed);
             if (o < 0 || o >= (int) outputs.size()) o = 0;
-            const float g = sd->gain.load (std::memory_order_relaxed);
-            notePeak (sd->peak, view.getMagnitude (0, n) * g);
-            outputs[(size_t) o]->mix.addFrom (0, 0, view, 0, 0, n, g);
-            outputs[(size_t) o]->mix.addFrom (1, 0, view, 1, 0, n, g);
-            if (monitors) toMonitors (view, o, [g] (OutputRuntime& mon, int) { return g * mon.monEffects.load (std::memory_order_relaxed); });
+            const auto g = sd->gainGlide.to (sd->gain.load (std::memory_order_relaxed));
+            notePeak (sd->peak, view.getMagnitude (0, n) * jmax (g.from, g.to));
+            outputs[(size_t) o]->mix.addFromWithRamp (0, 0, view.getReadPointer (0), n, g.from, g.to);
+            outputs[(size_t) o]->mix.addFromWithRamp (1, 0, view.getReadPointer (1), n, g.from, g.to);
+            if (monitors) toMonitors (view, o, [] (OutputRuntime& mon, int) { return mon.effectsStep; }, g.from, g.to);
         }
         for (auto& o : outputs)
         {
             AudioBuffer<float> view (o->mix.getArrayOfWritePointers(), 2, n);
-            if (soloListen && (int) (&o - outputs.data()) == soloTo)
-            {
-                // The listening output, while anything is soloed: those channels and nothing else
-                view.copyFrom (0, 0, soloMix, 0, 0, n);
-                view.copyFrom (1, 0, soloMix, 1, 0, n);
-            }
             const int outIndex = (int) (&o - outputs.data());
-            // An in-ear mix listening to the house: what the first output just sent, in place of its own mix
-            if (outIndex > 0 && o->hearsHouse.load (std::memory_order_relaxed) && houseMix.getNumSamples() >= n)
+            // In place of what it holds, crossed over within the block so the switch is not a click
+            auto instead = [&] (Glide& fade, bool on, const AudioBuffer<float>* what)
             {
-                view.copyFrom (0, 0, houseMix, 0, 0, n);
-                view.copyFrom (1, 0, houseMix, 1, 0, n);
-            }
+                if (fade.was < 0.0f) fade.was = 0.0f;
+                const auto f = fade.to (on ? 1.0f : 0.0f);
+                if (f.from <= 0.0f && f.to <= 0.0f) return;
+                view.applyGainRamp (0, n, 1.0f - f.from, 1.0f - f.to);
+                if (what != nullptr) for (int c = 0; c < 2; ++c) view.addFromWithRamp (c, 0, what->getReadPointer (c), n, f.from, f.to);
+            };
+            // An in-ear mix listening to the house: what the first output just sent, in place of its own mix
+            instead (o->houseGlide, outIndex > 0 && o->hearsHouse.load (std::memory_order_relaxed) && o->monitor.load (std::memory_order_relaxed) && houseMix.getNumSamples() >= n, &houseMix);
+            // The listening output, while anything is soloed: those channels and nothing else, the house included
+            instead (o->soloGlide, soloListen && outIndex == soloTo, soloListen ? &soloMix : nullptr);
             runChain (o->chain.effects, noMidi, view, n);
-            const float g = o->gain.load (std::memory_order_relaxed);
+            const auto volume = o->gainGlide.to (o->gain.load (std::memory_order_relaxed));
+            if (volume.from == volume.to) view.applyGain (volume.to); else view.applyGainRamp (0, n, volume.from, volume.to);
+            constexpr float g = 1.0f;               // the view is at its volume from here on
             if (outIndex == 0 && houseMix.getNumSamples() >= n)
             {
                 houseMix.copyFrom (0, 0, view.getReadPointer (0), n, g);
@@ -11019,10 +11258,15 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
     // An audio input: the signal, trimmed, is what the program's chain works on.
     if (inL != nullptr)
     {
-        const float g = prog.inputGain.load (std::memory_order_relaxed);
-        mix.addFrom (0, 0, inL, numSamples, g);
-        mix.addFrom (1, 0, inR != nullptr ? inR : inL, numSamples, g);
+        const auto g = prog.trimGlide.to (prog.inputGain.load (std::memory_order_relaxed));
+        mix.addFromWithRamp (0, 0, inL, numSamples, g.from, g.to);
+        mix.addFromWithRamp (1, 0, inR != nullptr ? inR : inL, numSamples, g.from, g.to);
     }
+
+    // What it sends to the send effects this block: a level moved, or a pedal's on and off, glides
+    Glide::Step sendStep[Setup::maxSends];
+    for (int k = 0; k < Setup::maxSends; ++k)
+        sendStep[k] = prog.sendGlide[(size_t) k].to (prog.sendOn[(size_t) k].load (std::memory_order_relaxed) ? prog.sendGain[(size_t) k].load (std::memory_order_relaxed) : 0.0f);
 
     const uint32 mixNowMs = callbackCount;       // which callback this is: a slot not mixed in the last one was not playing
     for (auto& slot : prog.slots)
@@ -11109,19 +11353,18 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
         notePeak (slot->peak, stereo.getMagnitude (0, numSamples) * jmax (from, to));
         float pl = 1.0f, pr = 1.0f;
         panGains (slot->pan.load(), pl, pr);
-        // scale: at the start of the block; scaleTo: at its end (the same, when not given)
-        auto addInto = [&] (AudioBuffer<float>& dest, float scale, float scaleTo = -1.0f)
+        const float plFrom = slot->panLWas < 0.0f ? pl : slot->panLWas, prFrom = slot->panRWas < 0.0f ? pr : slot->panRWas;
+        slot->panLWas = pl; slot->panRWas = pr;
+        // scale: at the start of the block; scaleTo: at its end (the same, when not given). Panned: by its channel's pan too.
+        auto addInto = [&] (AudioBuffer<float>& dest, float scale, float scaleTo = -1.0f, bool panned = false)
         {
             if (scaleTo < 0.0f) scaleTo = scale;
-            if (from == to && scale == scaleTo)
+            for (int c = 0; c < 2; ++c)
             {
-                dest.addFrom (0, 0, stereo, 0, 0, numSamples, to * pl * scale);
-                dest.addFrom (1, 0, stereo, 1, 0, numSamples, to * pr * scale);
-            }
-            else
-            {
-                dest.addFromWithRamp (0, 0, stereo.getReadPointer (0), numSamples, from * pl * scale, to * pl * scaleTo);
-                dest.addFromWithRamp (1, 0, stereo.getReadPointer (1), numSamples, from * pr * scale, to * pr * scaleTo);
+                const float a = from * (c == 0 ? plFrom : prFrom) * scale   * (panned ? deskPanFrom[c] : 1.0f),
+                            b = to   * (c == 0 ? pl : pr)         * scaleTo * (panned ? deskPanTo[c] : 1.0f);
+                if (a == b) dest.addFrom (c, 0, stereo, c, 0, numSamples, b);
+                else        dest.addFromWithRamp (c, 0, stereo.getReadPointer (c), numSamples, a, b);
             }
         };
         /* On an output of its own it goes there now, past the sound's and the
@@ -11130,16 +11373,21 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
         if (const int own = slot->output.load (std::memory_order_relaxed); own >= 0 && own < (int) outputs.size()
                 && outputs[(size_t) own]->mix.getNumSamples() >= numSamples)
         {
-            addInto (outputs[(size_t) own]->mix, deskFrom, deskTo);      // at its channel's level on the desk
-            if (tapGains != nullptr)        // and into the monitor mixes, at its input's level there
+            addInto (outputs[(size_t) own]->mix, deskFrom, deskTo, true);      // at its channel's level and pan on the desk
+            if (collectDirect)
+            {
+                if (! directUsed) directMix.clear (0, numSamples);
+                directUsed = true;
+                addInto (directMix, 1.0f);
+            }
+            if (tapping)        // and into the monitor mixes, at its input's level there
                 for (int m = 1; m < (int) outputs.size() && m < maxMonitorOutputs; ++m)
                     if (m != own && outputs[(size_t) m]->monitor.load (std::memory_order_relaxed))
-                        if (const float g = tapGains[m].load (std::memory_order_relaxed); g > 0.0f) addInto (outputs[(size_t) m]->mix, g * deskPreFrom, g * deskPreTo);
+                        if (tapFrom[m] > 0.0f || tapTo[m] > 0.0f) addInto (outputs[(size_t) m]->mix, tapFrom[m] * deskPreFrom, tapTo[m] * deskPreTo);
             for (int k = 0; k < (int) sends.size() && k < Setup::maxSends; ++k)
             {
-                if (! prog.sendOn[(size_t) k].load (std::memory_order_relaxed)) continue;
-                const float g = prog.sendGain[(size_t) k].load (std::memory_order_relaxed);
-                if (g > 0.0f && sends[(size_t) k]->mix.getNumSamples() >= numSamples) addInto (sends[(size_t) k]->mix, g * deskFrom, g * deskTo);
+                const auto g = sendStep[k];
+                if ((g.from > 0.0f || g.to > 0.0f) && sends[(size_t) k]->mix.getNumSamples() >= numSamples) addInto (sends[(size_t) k]->mix, g.from * deskFrom, g.to * deskTo);
             }
             for (int k = 0; k < (int) sends.size() && k < Setup::maxSends; ++k)      // and its channel's own sends
                 if ((chanSendFrom[k] > 0.0f || chanSendTo[k] > 0.0f) && sends[(size_t) k]->mix.getNumSamples() >= numSamples)
@@ -11154,15 +11402,14 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
     // What the sound sends to the send effects: all of it, after its own effects.
     for (int k = 0; k < (int) sends.size() && k < Setup::maxSends; ++k)
     {
-        if (! prog.sendOn[(size_t) k].load (std::memory_order_relaxed)) continue;
-        const float g = prog.sendGain[(size_t) k].load (std::memory_order_relaxed);
-        if (g <= 0.0f) continue;
+        const auto g = sendStep[k];
+        if (g.from <= 0.0f && g.to <= 0.0f) continue;
         auto& bus = sends[(size_t) k]->mix;
         if (bus.getNumSamples() < numSamples) continue;
         // What goes to a send effect follows the channel's fader on the desk.
         if (deskFrom <= 0.0f && deskTo <= 0.0f) continue;
-        bus.addFromWithRamp (0, 0, mix.getReadPointer (0), numSamples, g * deskFrom, g * deskTo);
-        bus.addFromWithRamp (1, 0, mix.getReadPointer (1), numSamples, g * deskFrom, g * deskTo);
+        bus.addFromWithRamp (0, 0, mix.getReadPointer (0), numSamples, g.from * deskFrom, g.to * deskTo);
+        bus.addFromWithRamp (1, 0, mix.getReadPointer (1), numSamples, g.from * deskFrom, g.to * deskTo);
     }
 
     for (int c = 0; c < jmin (numOut, 2); ++c)

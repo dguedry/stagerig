@@ -22,12 +22,13 @@ namespace perf
     the rest of the window is for; so you do that, then press Capture and the
     song remembers it. Typing program numbers into boxes would be the same work
     done twice, and wrong more often. */
-class SongsPanel : public juce::Component,
+class SongsPanel : public juce::DragAndDropContainer, public juce::Component,
                    public juce::FileDragAndDropTarget,
                    private juce::ListBoxModel,
                    private juce::Timer
 {
 public:
+    static juce::String arrow (bool up)     { return juce::String (juce::CharPointer_UTF8 (up ? "\xe2\x96\xb2" : "\xe2\x96\xbc")); }       // for the buttons that move a row
     /** Which keyboard the Loop button works on: the main window says. */
     std::function<int()> selectedInputProvider;
     /* Narrow on purpose: song names and a tempo, nothing else. The panel
@@ -39,6 +40,7 @@ public:
     explicit SongsPanel (Engine&);
     /** Opens the window of every pedal and button job (MainComponent's). */
     std::function<void()> onShowPedals;
+    std::function<void (const juce::String&)> onStatus;      // a line for the status bar
     /** The community library, for songs; with `shareNow`, straight to sharing the selected one. */
     std::function<void (bool shareNow)> onSongLibrary;
     int getSelectedSong() const { return selectedSong; }
@@ -82,6 +84,8 @@ private:
         void listBoxItemClicked (int row, const juce::MouseEvent&) override;
         void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
         void returnKeyPressed (int row) override;
+        void selectedRowsChanged (int last) override;
+        juce::var getDragSourceDescription (const juce::SparseSet<int>& rows) override;
         void play (int row);
         SongsPanel& owner;
         const bool isSet;
@@ -91,6 +95,14 @@ private:
     void addSong();
     void removeSong();
     void captureIntoSelectedSong();
+    /** What Capture stores into: the part that is up, in a song with parts made by hand that is being played; otherwise the song (-1). */
+    int partToCapture() const;
+    void showSongMenu (int songIndex, int setPosition);
+    void duplicateSelectedSong();
+    /** True, and says so, if that song is up with its backing track going: a stray click must not start it over. */
+    bool alreadyGoing (int songIndex);
+    int setPosLastUp = -2;
+    int setShown = -2;                    // the set list the lists were last drawn for
     void editSelectedSong();
     void addToSet();
     void removeFromSet();
@@ -118,14 +130,28 @@ private:
     Engine& engine;
 
     juce::Label songsHeader { {}, tr ("SONGS") }, setHeader { {}, tr ("SET LIST") };
-    juce::ListBox songsList, setList;
+    /** The set list takes songs dragged to it: its own, to another place, and the songs list's. */
+    struct DropList : public juce::ListBox, public juce::DragAndDropTarget
+    {
+        explicit DropList (SongsPanel& p) : panel (p) {}
+        bool isInterestedInDragSource (const SourceDetails& d) override;
+        void itemDragMove (const SourceDetails& d) override;
+        void itemDragExit (const SourceDetails&) override   { at = -1; repaint(); }
+        void itemDropped (const SourceDetails& d) override;
+        void paintOverChildren (juce::Graphics&) override;
+        SongsPanel& panel;
+        int at = -1;                                         // the place a song let go of now would take
+    };
+    juce::ListBox songsList;
+    DropList setList { *this };
     ListProxy songsModel { *this, false }, setModel { *this, true };
 
-    juce::TextButton addBtn { "+" }, removeBtn { "-" },
+    juce::TextButton addBtn { tr ("+ New song") }, removeBtn { tr ("Delete...") },
                      captureBtn { tr ("Capture") }, editBtn { tr ("Edit...") }, chartBtn { tr ("Chart...") }, keyBtn { tr ("Key...") }, songBtn { tr ("Parts and backing track...") };
-    juce::TextButton toSetBtn { tr ("Add to set list >") }, fromSetBtn { tr ("< Remove") },
-                     upBtn { "^" }, downBtn { "v" };
-    juce::TextButton songUpBtn { "^" }, songDownBtn { "v" };
+    juce::TextButton toSetBtn { tr ("Add to set list") }, fromSetBtn { tr ("Take out") },
+                     upBtn { arrow (true) }, downBtn { arrow (false) };
+    juce::TextButton songUpBtn { arrow (true) }, songDownBtn { arrow (false) };
+    juce::TextButton prevSongBtn { tr ("Previous song") }, nextSongBtn { tr ("Next song") };
     juce::TextButton setBtn { tr ("Set list...") }, footBtn { tr ("Pedals...") };
 
     // The backing track of the song in play: start/stop, and where it is.

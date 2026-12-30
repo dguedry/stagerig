@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# The engine checks with their independent parts side by side, and the tablet's and the model's with them.
+#   scripts/engine-test [folder for the logs]
+# Everything a plain run of EngineTest checks is checked here too. Exit code 0 only if every part passed.
+set -u
+cd "$(dirname "$0")/../build" || exit 1
+logs=${1:-$(mktemp -d)}; mkdir -p "$logs"
+export STAGERIG_TEST_NO_BRIDGED_SCAN=${STAGERIG_TEST_NO_BRIDGED_SCAN-1}
+export STAGERIG_PLUGIN_HOST=${STAGERIG_PLUGIN_HOST-$(find "$PWD" -name StageRigPluginHost -type f -perm -u+x | head -1)}
+names=(); pids=()
+start() { local n=$1; shift; "$@" > "$logs/$n.log" 2>&1 & names+=("$n"); pids+=($!); }
+engine=$PWD/EngineTest_artefacts/Release/EngineTest
+for part in sounds voices setup songs levels rig; do start "$part" env STAGERIG_TEST_PART=$part xvfb-run -a "$engine"; sleep 0.3; done
+for t in RemoteTest ModelTest; do
+    bin=$(find "$PWD" -name $t -type f -perm -u+x | head -1)
+    [ -n "$bin" ] && start $t xvfb-run -a "$bin"; sleep 0.3
+done
+rc=0
+for i in "${!pids[@]}"; do
+    wait "${pids[$i]}"; r=$?
+    echo "${names[$i]}: $r (after ${SECONDS}s)"; [ $r -eq 0 ] || { rc=1; grep -an 'FAIL' "$logs/${names[$i]}.log" | head -20; }
+done
+echo "logs in $logs"
+exit $rc

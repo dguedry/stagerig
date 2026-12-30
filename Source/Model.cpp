@@ -1390,6 +1390,7 @@ var Setup::toVar() const
     auto* o = new DynamicObject();
     o->setProperty ("format", "stagerig-setup");
     o->setProperty ("version", neededFormatVersion());     // a setup that uses nothing newer still opens in an older StageRig without a warning
+    o->setProperty ("clickApart", true);        // the in-ear mixes' click levels are all the click they hear (see fromVar)
     o->setProperty ("unloadAfterChange", ! preloadAllPrograms);
     o->setProperty ("preloadAllPrograms", preloadAllPrograms);     // for StageRig 0.1.106 and older
     o->setProperty ("releaseTailSeconds", releaseTailSeconds);
@@ -1593,6 +1594,19 @@ Setup Setup::fromVar (const var& v)
             for (auto& sv : *arr) s.songs.push_back (SongDef::fromVar (sv));
         if (auto* arr = o->getProperty ("sets").getArray())
             for (auto& sv : *arr) s.sets.push_back (SetDef::fromVar (sv));
+    }
+    /* Before "clickApart", a click on one of the house's outputs reached every in-ear mix with the
+       backing track, whatever its own Click said. What a player heard then is what it is set to now. */
+    if (! prop<bool> (v, "clickApart", false))
+    {
+        const bool heard = std::any_of (s.songs.begin(), s.songs.end(), [&s] (const SongDef& g)
+        {
+            return (g.click || g.countInBeats > 0) && ! (g.countInOutput > 0 && g.countInOutput < (int) s.outputs.size() && s.outputs[(size_t) g.countInOutput].monitor);
+        });
+        if (heard)
+            for (auto& out : s.outputs)
+                if (out.monitor)
+                    out.monitorClickDb = jlimit (-60.0f, 12.0f, Decibels::gainToDecibels (Decibels::decibelsToGain (out.monitorTrackDb, -59.9f) + Decibels::decibelsToGain (out.monitorClickDb, -59.9f), -60.0f));
     }
     if (auto* arr = obj (v) != nullptr ? obj (v)->getProperty ("bookmarks").getArray() : nullptr)
         for (const auto& bv : *arr)

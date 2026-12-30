@@ -113,7 +113,10 @@ public:
         MIDI for this block, every channel as the file has it (null when
         there is no such input). `outputs[i]` holds output i's left and
         right mix buffers. */
-    Happened render (float* (*outputs)[2], int numOutputs, juce::MidiBuffer* trackMidi, int numSamples);
+    /** `click`: the click and the count-in, one side of two that are the same, added there
+        instead of to the outputs -- whoever calls sends them on (getClickOutput, clickTo). */
+    Happened render (float* (*outputs)[2], int numOutputs, juce::MidiBuffer* trackMidi, int numSamples, float* click = nullptr);
+    int getClickOutput() const                     { return countInOutput.load(); }
 
 private:
     struct Stem
@@ -123,6 +126,7 @@ private:
         std::vector<int16_t> left, right;         // at the device rate; filled by the loader
         std::atomic<int> output { 0 };
         std::atomic<float> gain { 1.0f };
+        float gainWas = -1.0f;                    // audio thread: last block's, so its fader glides
         int shift = 0;                            // semitones this file is moved by: the song's, or 0 if it stays in key
 
         // A MIDI stem: its events at device-rate sample positions, in order.

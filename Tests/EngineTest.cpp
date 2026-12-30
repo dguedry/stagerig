@@ -5022,6 +5022,160 @@ static void testSidechain (PluginHost& host, PropertiesFile& settings)
 /* A keyboard swapped for another: its pedal sends 30 where the setup's pedal
    job is on 20. Taught once, CC 30 does the job; teaching reports the number as
    the keyboard sends it and does nothing else; the setup keeps it. */
+/** The desk's own memory, with nothing playing: what a song's mix, a solo and the house switch do as channels and outputs come and go. */
+static void testDeskState (PluginHost& host, PropertiesFile& settings)
+{
+    Engine engine (host, settings, false);
+    engine.loadSetup (Setup::makeDefault());
+    const auto& s = engine.getSetup();
+    const int a = engine.addSong ("Own mix"), b = engine.addSong ("Plain"), c = engine.addSong ("Own mix too");
+    for (int k : { a, c }) { engine.selectSong (k); engine.setSongOwnMix (k, true); }
+
+    // A microphone added while one song's mix is up, and muted there: not muted anywhere else.
+    engine.selectSong (a);
+    const int mic = engine.addInput ("Guest mic");
+    const int band = engine.addMixGroup ("Band");
+    engine.setInputMuted (mic, true);
+    engine.setMixGroupMuted (band, true);
+    engine.selectSong (c);
+    CHECK (! s.inputs[(size_t) mic].muted && ! s.mixGroups[(size_t) band].muted);
+    engine.selectSong (b);
+    CHECK (! s.inputs[(size_t) mic].muted && ! s.mixGroups[(size_t) band].muted);
+    engine.selectSong (a);
+    CHECK (s.inputs[(size_t) mic].muted && s.mixGroups[(size_t) band].muted);
+
+    // Saved with that mix up and opened with no song up: the setup's own faders, and a move stays out of the song.
+    const auto saved = Setup::fromVar (s.toVar());
+    engine.loadSetup (saved);
+    CHECK (s.mixSong == -1 && ! s.inputs[(size_t) mic].muted);
+    engine.setInputLevelDb (mic, -9.0f);
+    CHECK (s.songs[(size_t) a].mix.inputs[(size_t) mic].levelDb == 0.0f);
+    engine.selectSong (a);
+    engine.selectSong (b);
+    CHECK (s.inputs[(size_t) mic].levelDb == -9.0f);
+
+    // Solos listened to on an output that is removed are let go, not turned on the house.
+    const int ears = engine.addOutput ("Ears", 2, 3);
+    engine.setSoloOutput (ears);
+    engine.setInputSolo (mic, true);
+    CHECK (engine.anySolo());
+    engine.removeOutput (ears);
+    CHECK (! engine.anySolo() && s.soloOutput == -1);
+
+    // An in-ear mix listening to the house stops when it is no longer one.
+    const int mix = engine.addOutput ("Drummer", 2, 3);
+    engine.setOutputMonitor (mix, true);
+    engine.setOutputHearsHouse (mix, true);
+    CHECK (engine.outputHearsHouse (mix));
+    engine.setOutputMonitor (mix, false);
+    CHECK (! engine.outputHearsHouse (mix));
+
+    // From before the click was apart: a mix that heard Main's click with the track is set to what it heard.
+    engine.setOutputMonitor (mix, true);
+    engine.setMonitorLevel (mix, Engine::monitorTrack, -6.0f);
+    engine.setSongCountIn (b, 4, 0);
+    auto old = s.toVar();
+    CHECK (Setup::fromVar (old).outputs[(size_t) mix].monitorClickDb == -60.0f);
+    old.getDynamicObject()->removeProperty ("clickApart");
+    CHECK (std::abs (Setup::fromVar (old).outputs[(size_t) mix].monitorClickDb + 6.0f) < 0.05f);
+    std::printf ("ok   the desk keeps its place as channels, outputs and songs come and go\n");
+}
+
+/** Songs and set lists as they are worked on in the middle of a gig: the show keeps its place, and no song takes another's. */
+static void testSongPlaces (PluginHost& host, PropertiesFile& settings, const File& scratch)
+{
+    Engine engine (host, settings, false);
+    engine.loadSetup (Setup::makeDefault());
+    engine.setSetupFile (scratch.getChildFile ("places.stagerig.json"));
+    const auto& s = engine.getSetup();
+    std::vector<int> song;
+    for (int i = 0; i < 5; ++i) song.push_back (engine.addSong ("Song " + String (i)));
+    const int set = engine.addSet ("Tonight"), other = engine.addSet ("Tomorrow");
+    engine.setSetSongs (set, song);
+    engine.setSetSongs (other, { song[4] });
+    engine.selectSet (set);
+    engine.selectSongInSet (2);
+
+    // The list that is up chosen again: still on its third song.
+    engine.selectSet (set);
+    CHECK (s.currentSongInSet == 2);
+
+    // The song being played taken out: Next is the one that moved up into its place, not the first.
+    engine.removeFromSet (set, 2);
+    CHECK (s.currentSongInSet == -1 && engine.currentSongIndex() == song[2] && engine.nextInSet() == 2);
+    engine.nextSong();
+    CHECK (s.currentSongInSet == 2 && engine.currentSongIndex() == song[3]);
+    engine.removeFromSet (set, 2);
+    engine.previousSong();
+    CHECK (s.currentSongInSet == 1);
+
+    // Deleted altogether while it is played: the same.
+    engine.setSetSongs (set, song);
+    engine.selectSongInSet (3);
+    engine.removeSong (song[3]);                                   // songs 0 1 2 4, the last now number 3
+    CHECK (s.currentSongInSet == -1 && engine.nextInSet() == 3);
+    engine.nextSong();
+    CHECK (engine.getSongs()[(size_t) engine.currentSongIndex()].name == "Song 4");
+    CHECK (engine.nextInSet() == -1);                              // the end
+    engine.nextSong();
+    CHECK (s.currentSongInSet == 3);
+
+    // Put straight at another place: the song in play stays the song in play.
+    engine.placeInSet (set, 3, 0);
+    CHECK (s.currentSongInSet == 0 && s.sets[(size_t) set].songs == (std::vector<int> { 3, 0, 1, 2 }));
+    engine.placeInSet (set, 3, 0);
+    CHECK (s.currentSongInSet == 1);
+    engine.placeInSet (set, 0, 3);
+    CHECK (s.currentSongInSet == 0 && s.sets[(size_t) set].songs == (std::vector<int> { 3, 0, 1, 2 }));
+
+    // The tempo of the song that is up, changed: heard at once. Capture leaves a song that has none without.
+    const int up = engine.currentSongIndex();
+    engine.setSongTempo (up, 126.0);
+    CHECK (s.tempoBpm == 126.0);
+    engine.setSongTempo (up, 0.0);
+    engine.captureSong (up, true);
+    CHECK (s.songs[(size_t) up].tempoBpm == 0.0);
+
+    // A song captured while another's backing track is up does not take that song's instruments.
+    const auto mid = scratch.getChildFile ("places.mid");
+    {
+        MidiMessageSequence seq;
+        seq.addEvent (MidiMessage::noteOn (1, 60, (uint8) 100), 0.0);
+        seq.addEvent (MidiMessage::noteOff (1, 60), 480.0);
+        MidiFile f;
+        f.setTicksPerQuarterNote (480);
+        f.addTrack (seq);
+        FileOutputStream out (mid);
+        CHECK (out.openedOk() && f.writeTo (out));
+    }
+    StemDef d;
+    d.file = mid.getFileName();
+    CHECK (d.isMidi());
+    engine.addSongStem (0, d);
+    engine.selectSong (0);
+    const int track = s.trackInput();
+    const int newer = engine.addSong ("Made from it");
+    engine.captureSong (newer);
+    CHECK (track >= 0 && s.songs[0].programFor (track) >= 0 && s.songs[(size_t) newer].programFor (track) == -1);
+    // A copy of it has instruments of its own.
+    const int twin = engine.duplicateSong (0);
+    CHECK (twin >= 0 && s.songs[(size_t) twin].name == s.songs[0].name + " copy"
+           && s.songs[(size_t) twin].programFor (track) >= 0 && s.songs[(size_t) twin].programFor (track) != s.songs[0].programFor (track));
+
+    // Parts made by hand, then a click through the song: they are set out along it, in order.
+    engine.selectSong (newer);
+    engine.setSongTempo (newer, 120.0);
+    engine.addScene (newer, "Verse");
+    engine.addScene (newer, "Chorus");
+    engine.setSongClick (newer, true, 4);
+    CHECK (s.songs[(size_t) newer].markers[0].seconds == 0.0 && std::abs (s.songs[(size_t) newer].markers[1].seconds - 16.0) < 1e-6);
+    // Deleted with its track up: nothing is left armed.
+    CHECK (engine.hasTrack());
+    engine.removeSong (newer);
+    CHECK (! engine.hasTrack());
+    std::printf ("ok   songs and set lists keep their place\n");
+}
+
 static void testControlSwaps (PluginHost& host, PropertiesFile& settings)
 {
     std::printf ("--- keyboard controls swapped\n");
@@ -5353,6 +5507,18 @@ static void testOsc (PluginHost& host, PropertiesFile& settings)
 int main()
 {
     ScopedJuceInitialiser_GUI init;
+    std::setvbuf (stdout, nullptr, _IOLBF, 1 << 16);      // a log file can be followed, and keeps its order with stderr
+    /* The checks that need nothing from each other can run side by side, as scripts/engine-test does:
+       STAGERIG_TEST_PART is one of them; without it they all run, one after another. */
+    const char* partEnv = std::getenv ("STAGERIG_TEST_PART");
+    const String onlyPart (partEnv != nullptr ? partEnv : "");
+    if (onlyPart.isNotEmpty() && ! StringArray ({ "sounds", "voices", "setup", "songs", "levels", "rig" }).contains (onlyPart))
+    {
+        std::printf ("EngineTest: no part called %s\n", onlyPart.toRawUTF8());
+        return 2;
+    }
+    auto wanted = [&onlyPart] (const char* part) { return onlyPart.isEmpty() || onlyPart == part; };
+    auto finished = [] { std::printf (failures == 0 ? "EngineTest: all checks passed\n" : "EngineTest: %d failure(s)\n", failures); return failures == 0 ? 0 : 1; };
     if (const char* n = std::getenv ("STAGERIG_TEST_EFFECTS_FILE"); n != nullptr && *n != 0)
     {
         const int rc = effectsOnFile (File (String (n)));
@@ -5371,7 +5537,7 @@ int main()
             testOsc (h, st);
             testControlSwaps (h, st);
             testGmSounds (h, st);
-            testSidechain (h, st);
+    testSidechain (h, st);
         }
         dir.deleteRecursively();
         std::printf (failures == 0 ? "EngineTest: OSC checks passed\n" : "EngineTest: %d failure(s)\n", failures);
@@ -5456,13 +5622,21 @@ int main()
                                 .getChildFile ("StageRigEngineTest-" + String (Time::currentTimeMillis()));
     scratchDir.createDirectory();
     struct ScratchCleanup { File d; ~ScratchCleanup() { d.deleteRecursively(); } } scratchCleanup { scratchDir };
-    testSoundBrowser();
-    testSoundIndex();
-    testClapPresets();
-    testChordFollow();
-    testVoiceEffects();
-    testVoiceEffectsStress();
-    testDw8000Banks (scratchDir);
+    if (wanted ("sounds"))
+    {
+        testSoundBrowser();
+        testSoundIndex();
+        testClapPresets();
+        testDw8000Banks (scratchDir);
+    }
+    if (wanted ("voices"))
+    {
+        testChordFollow();
+        testVoiceEffects();
+        testVoiceEffectsStress();
+    }
+    if (onlyPart == "levels") { checkOrganControls(); checkLoudness(); }      // at the end when all run
+    if (onlyPart == "sounds" || onlyPart == "voices" || onlyPart == "levels") return finished();
     TemporaryFile settingsTmp (scratchDir.getChildFile ("test.settings"));
     PropertiesFile::Options opts;
     opts.applicationName = "StageRigEngineTest";
@@ -5472,10 +5646,19 @@ int main()
     PropertiesFile settings (settingsTmp.getFile(), opts);
 
     PluginHost host (settings);
-    testOsc (host, settings);
-    testControlSwaps (host, settings);
-    testGmSounds (host, settings);
-    testSidechain (host, settings);
+    if (wanted ("setup"))
+    {
+        testOsc (host, settings);
+        testControlSwaps (host, settings);
+        testGmSounds (host, settings);
+        testDeskState (host, settings);
+        const auto places = File::createTempFile ("places");
+        places.createDirectory();
+        testSongPlaces (host, settings, places);
+        places.deleteRecursively();
+        testSidechain (host, settings);
+        if (onlyPart == "setup") return finished();
+    }
 
     // --- scan LV2 plugins and pick an instrument -------------------------------
     AudioPluginFormat* lv2 = nullptr;
@@ -5505,7 +5688,8 @@ int main()
     if (! haveSynth) { std::printf ("SKIP: no LV2 instrument available (install calf-plugins on Debian/Ubuntu, lv2-calf-plugins on Fedora)\n"); return 77; }
     std::printf ("     using instrument: %s (%s)\n", synth.name.toRawUTF8(), synth.fileOrIdentifier.toRawUTF8());
 
-    testSongFiles (host, settings, scratchDir, synth);
+    if (wanted ("songs")) testSongFiles (host, settings, scratchDir, synth);
+    if (onlyPart == "songs") return finished();
     if (const char* only = std::getenv ("STAGERIG_TEST_SONGFILES"); only != nullptr && *only != 0)
     {
         std::printf (failures == 0 ? "all checks passed\n" : "%d checks failed\n", failures);
@@ -8588,6 +8772,29 @@ int main()
         const float through = feed (4);
         std::printf ("     audio input, no effects: %.3f rms (tone 0.354)\n", through);
         CHECK (std::abs (through - 0.354f) < 0.03f);
+        /* A volume pulled all the way down in one go glides: no sample is further from the one
+           before than the tone itself ever is (0.065), where a step was as far as the tone is loud. */
+        {
+            auto jump = [&]
+            {
+                const float before = outBuf.getSample (0, kBlock - 1);
+                feed (1);
+                float most = std::abs (outBuf.getSample (0, 0) - before);
+                for (int i = 1; i < kBlock; ++i) most = jmax (most, std::abs (outBuf.getSample (0, i) - outBuf.getSample (0, i - 1)));
+                return most;
+            };
+            engine.setOutputGainDb (0, -60.0f);
+            const float down = jump();
+            engine.setOutputGainDb (0, 0.0f);
+            const float up = jump();
+            engine.setInputPan (ai, 1.0f);
+            const float panned = jump();
+            engine.setInputPan (ai, 0.0f);
+            const float back = jump();
+            std::printf ("     a volume dropped and raised, a pan thrown across: largest step %.3f %.3f %.3f %.3f\n", down, up, panned, back);
+            CHECK (jmax (jmax (down, up), jmax (panned, back)) < 0.08f);
+            feed (2);
+        }
 
         /* Finding feedback: a steady lone tone on a microphone is heard as a ring, at its
            frequency; a cut there takes it down 12 dB, a second one 6 more; taken out, it is back. */
@@ -8625,6 +8832,7 @@ int main()
         }
 
         engine.setProgramInputGainDb (ai, 0, -6.0f);
+        feed (1);                                            // it glides there over one block
         const float trimmed = feed (4);
         std::printf ("     trimmed -6 dB: %.3f rms (want 0.177)\n", trimmed);
         CHECK (std::abs (trimmed - 0.177f) < 0.02f);
@@ -8883,6 +9091,7 @@ int main()
             engine.setOutputMonitor (mon, true);
             const auto same = levels (8);
             engine.setMonitorLevel (mon, 0, -6.0f);
+            levels (1);                                          // it glides there over one block
             const auto less = levels (8);
             std::printf ("     a monitor mix: house %.3f, in the mix %.3f, at -6 dB %.3f (house still %.3f)\n", house[0], same[2], less[2], less[0]);
             CHECK (std::abs (same[2] - same[0]) < same[0] * 0.1f);
@@ -9069,6 +9278,7 @@ int main()
                 levels (2);
             }
             engine.setMonitorLevel (mon, 0, -60.0f);
+            levels (1);
             const auto off = levels (8);
             CHECK (off[2] < 1e-4f && off[0] > 0.02f);
             // Sent there itself, its level in the mix is its level
@@ -9169,6 +9379,7 @@ int main()
         engine.setOutputVolumeCC (mon, 7);
         engine.injectMidi (1, MidiMessage::controllerEvent (3, 7, 0));
         pump (60);
+        levels (1);
         CHECK (levels (4)[2] < 1e-3f);
         engine.injectMidi (1, MidiMessage::controllerEvent (3, 7, 127));
         pump (60);
@@ -10210,6 +10421,7 @@ int main()
 
         // A level change takes effect while it plays.
         engine.setSongStem (song, 0, { "stem.wav", "Tone", 0, -6.0f });
+        levels (1);
         const auto quieter = levels (4);
         std::printf ("     at -6 dB: main %.3f\n", quieter[0]);
         CHECK (std::abs (quieter[0] - 0.25f) < 0.03f);
@@ -10264,6 +10476,7 @@ int main()
             engine.setSongCountIn (song, 0, 0);
             engine.setOutputMonitor (click, true);
             engine.setMonitorLevel (click, Engine::monitorTrack, -60.0f);
+            levels (1);
             engine.startTrack();
             const auto none = levels (3);
             engine.stopTrack(); levels (4); pump (50);
@@ -10279,6 +10492,14 @@ int main()
             CHECK (none[2] < 1e-4f && full[2] > 0.2f && std::abs (half[2] - full[2] * 0.5f) < full[2] * 0.05f);
             engine.setMonitorLevel (click, Engine::monitorClick, -60.0f);
             engine.setMonitorLevel (click, Engine::monitorTrack, 0.0f);
+            // With the backing track up in that mix, the count-in on Main still does not come along with it.
+            engine.setSongCountIn (song, 2, 0);
+            engine.startTrack();
+            levels (1);
+            const auto counted = levels (40);
+            engine.stopTrack(); levels (4); pump (50);
+            std::printf ("     the count-in on Main, track up in the in-ear mix: main %.3f, the mix %.4f\n", counted[0], counted[2]);
+            CHECK (counted[0] > 0.2f && counted[2] < 1e-4f);
             engine.setOutputMonitor (click, false);
             engine.setSongCountIn (song, 0, click);
         }
@@ -11536,6 +11757,15 @@ int main()
             CHECK (engine.isPluginAlive (0, 22, 0));
             const auto d22 = playOn (22);
             CHECK (d22[0] > 0.01f && d22[1] < 1e-3f);
+            // The desk reaches it: its channel muted, it is silent; down 6 dB, it is at half.
+            engine.setInputMuted (0, true);
+            const auto muted22 = playOn (22);
+            engine.setInputMuted (0, false);
+            engine.setInputLevelDb (0, -6.0f);
+            const auto half22 = playOn (22);
+            engine.setInputLevelDb (0, 0.0f);
+            std::printf ("     a shared instrument on the desk: %.3f, channel muted %.4f, at -6 dB %.3f\n", d22[0], muted22[0], half22[0]);
+            CHECK (muted22[0] < 1e-4f && half22[0] < d22[0] * 0.75f && half22[0] > d22[0] * 0.3f);
             engine.removeSlot (0, 22, 0);
             engine.removeSharedInstrument (0);
             CHECK (engine.getSetup().shared.empty());
@@ -13109,9 +13339,10 @@ int main()
         CHECK (perf::PluginWatch::formatsToScan (seeded, folders) == StringArray ({ "VST3" }));
     }
 
-    checkOrganControls();
-    checkLoudness();
-
-    std::printf (failures == 0 ? "EngineTest: all checks passed\n" : "EngineTest: %d failure(s)\n", failures);
-    return failures == 0 ? 0 : 1;
+    if (onlyPart.isEmpty())
+    {
+        checkOrganControls();
+        checkLoudness();
+    }
+    return finished();
 }

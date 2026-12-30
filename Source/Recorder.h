@@ -31,6 +31,8 @@ public:
                 double sampleRate, int maxBlockSize, juce::String& error);
     /** Message thread, under the engine's audio lock: no more audio or MIDI is taken from here on. */
     void disarm()                                 { recording.store (false); }
+    /** Any thread: audio and MIDI are being taken. */
+    bool isTaking() const                         { return recording.load(); }
     /** Message thread: finishes the files. */
     void stop();
 

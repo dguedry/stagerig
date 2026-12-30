@@ -1706,10 +1706,10 @@ function renderSets(s) {
     setsKey = made;
   }
   const sets = s.sets || [], songs = s.songs || [];
-  if (!sets.length) {
+  if (!sets.length && !songs.length) {
     host.innerHTML = "";
     const e = document.createElement("div"); e.className = "empty";
-    e.textContent = T("No set list yet. On the computer: capture each song (its sounds and tempo) with the + button under SONGS, then put the songs in order in a set list. They appear here.");
+    e.textContent = T("No songs yet. On the computer, set your sounds and tempo and press + New song in the songs panel. Your songs appear here, and can be put in a set list from here.");
     host.appendChild(e);
     return;
   }
@@ -1757,7 +1757,7 @@ function renderSets(s) {
       catch (e) { if (!e.gate) show(e.message); }
     };
     if (s.scenes) click.style.display = "none";
-    const parts = document.createElement("button"); parts.className = "parts"; parts.textContent = T("Parts");
+    const parts = document.createElement("button"); parts.className = "parts"; parts.textContent = T("Track instruments");
     parts.title = T("The backing track's MIDI parts: mute one to play it yourself");
     parts.style.display = "none";
     parts.onclick = showParts;
@@ -1868,7 +1868,7 @@ function renderSets(s) {
     const b = document.createElement("button");
     /* The song in play lights up wherever it is: at its position in the set,
        or among the songs outside it when it was tapped there. */
-    const playing = songIndex === s.playingSong && (pos < 0 || pos === s.currentSong);
+    const playing = songIndex === s.playingSong && (pos < 0 || pos === s.currentSong || !cur || cur.songs[s.currentSong] !== s.playingSong);
     b.className = "song" + (playing ? " on" : "");
     b.dataset.k = songIndex + ":" + pos + ":" + s.currentSet;    // what a tap on it does: a row is only kept when that is the same
 
@@ -1886,9 +1886,10 @@ function renderSets(s) {
     /* What each keyboard plays: on the song being played, and on any song not
        in the set -- there the programs are the only way to tell two songs with
        the same name apart, which a list of captures tends to produce. */
-    if (sg.parts && sg.parts.length) {
+    const named = (sg.parts || []).filter(x => x.name);           // a microphone's empty sound: its number says nothing
+    if (named.length) {
       const pl = document.createElement("div"); pl.className = "parts";
-      sg.parts.forEach((x, n) => {
+      named.forEach((x, n) => {
         if (n) pl.appendChild(document.createTextNode("  \u00b7  "));
         const who = document.createElement("b"); who.textContent = x.input;
         who.style.color = hue(s.inputs.findIndex(inp => inp.name === x.input));
@@ -1953,6 +1954,8 @@ function renderSets(s) {
     }
 
     b.onclick = async () => {
+      // A stray tap on the song being played must not start its track over in the middle of it.
+      if (playing && s.trackRunning) { show(T("{name} is playing already. Press Stop first to start it over.", { name: sg.name || T("Untitled") }), 2500); return; }
       /* In the set, start there, so the footswitches step from here. Outside
          it, just load the song. */
       const path = pos >= 0 ? "/api/setsong?pos=" + pos : "/api/song?index=" + songIndex;
@@ -1964,8 +1967,13 @@ function renderSets(s) {
 
   if (!cur) {
     const e = document.createElement("div"); e.className = "empty";
-    e.textContent = editMode ? T("Make a set list above, or choose one.") : T("Choose a set list above.");
-    wrap.appendChild(e); commit(); return;
+    e.textContent = !sets.length ? T("No set list yet: these are all your songs. Edit makes one.")
+                  : editMode ? T("Make a set list above, or choose one.") : T("Choose a set list above.");
+    wrap.appendChild(e);
+    if (!sets.length) {
+      songs.map((sg, i) => [sg, i]).filter(([sg]) => matches(sg)).forEach(([sg, i]) => wrap.appendChild(songRow(sg, i, -1)));
+    }
+    commit(); return;
   }
 
   let shownInSet = 0;
@@ -1993,9 +2001,8 @@ function renderSets(s) {
     };
     return b;
   };
-  const last = cur.songs.length - 1;
-  step.appendChild(mk("← " + T("PREV SONG"), -1, s.currentSong <= 0));
-  step.appendChild(mk(T("NEXT SONG") + " →", 1, s.currentSong >= last));
+  step.appendChild(mk("← " + T("PREV SONG"), -1, s.currentSong < 0 ? s.nextSong <= 0 : s.currentSong === 0));
+  step.appendChild(mk(T("NEXT SONG") + " →", 1, s.nextSong < 0));
   if (!editMode) wrap.appendChild(step);
 
   /* Everything not in this set, underneath. A song you have captured but not
@@ -2017,7 +2024,7 @@ function renderSets(s) {
   const outside = s.playingSong >= 0 && !inSet.has(s.playingSong) && songs[s.playingSong];
   where.textContent = outside
       ? T("Playing “{name}”, outside the set list", { name: songs[s.playingSong].name || T("Untitled") })
-        + (s.currentSong >= 0 ? " — " + T("Next goes on from song {n}", { n: s.currentSong + 2 }) : "")
+        + (s.nextSong >= 0 ? " — " + T("Next goes to song {n}", { n: s.nextSong + 1 }) : "")
       : s.currentSong >= 0
       ? T("Song {n} of {songs}", { n: s.currentSong + 1, songs: cur.songs.length })
       : T(cur.songs.length === 1 ? "{n} song in this set list — tap one to start" : "{n} songs in this set list — tap one to start", { n: cur.songs.length });
@@ -3841,6 +3848,8 @@ String RemoteServer::stateJson() const
         root->setProperty ("sets", setArr);
         root->setProperty ("currentSet", engine.getCurrentSet());
         root->setProperty ("currentSong", engine.getCurrentSongInSet());
+        root->setProperty ("nextSong", engine.nextInSet());                  // where Next goes: -1 at the end
+        root->setProperty ("trackRunning", engine.isTrackRunning());
         root->setProperty ("playingSong", engine.currentSongIndex());        // the song in play, in or outside the set list
         if (const auto stands = chartStands (songs); ! stands.isEmpty())
         {

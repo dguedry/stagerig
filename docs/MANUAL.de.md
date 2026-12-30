@@ -185,6 +185,12 @@ auswählen** (Strg+A).
 **Neu** beginnt ein leeres Setup und fragt vorher nach, wenn das aktuelle nicht
 gespeicherte Änderungen hat. **Öffnen...** öffnet eine Setup-Datei.
 
+Ein leeres Setup zeigt anstelle der Instrumente **Drei Schritte bis zum ersten
+Sound**: wählen, wo der Klang herauskommt, sagen, welches Keyboard Sie spielen
+(oder die Tasten auf dem Bildschirm spielen), und einen Sound aussuchen. Jeder
+Schritt wird abgehakt, sobald er erledigt ist, und mit dem ersten Sound
+verschwinden sie.
+
 **Optionen** öffnet ein Fenster mit den Dingen, die man einmal einstellt, in
 fünf Tabs. Jede Zeile ist eine Schaltfläche oder ein Häkchen, und daneben steht,
 was sie tut, sodass man nichts nachschlagen muss; erklärt wird jedes weiter
@@ -1566,7 +1572,7 @@ Effekten mit einer farbigen Linie angezeigt. Hinzugefügt werden sie mit
   Hardware-Synth doppeln; mit dem Send hinter einem Arpeggiator bekommt der
   Synth das Arpeggio.
 
-Die Blöcke laufen von oben nach unten; **^** und **v** ordnen sie um, das
+Die Blöcke laufen von oben nach unten; **▲** und **▼** ordnen sie um, das
 Kontrollkästchen umgeht einen (die Noten gehen an ihm vorbei), **X** entfernt
 ihn. Ein MIDI-Effekt, der noch lädt oder abgestürzt ist, wird auf dieselbe Weise
 übergangen. **PANIK** erreicht alles hinter einem MIDI-Effekt, auch wenn der
@@ -1651,7 +1657,7 @@ Für Effekte gibt es vier Plätze:
   einmal geladen, an das jeder Sound mit eigenem Pegel sendet. Siehe
   [Send-Effekte](#send-effekte-ein-hall-für-alle-sounds).
 
-Jeder Effekt hat ein Kontrollkästchen zum Umgehen, **^** und **v** zum Umordnen,
+Jeder Effekt hat ein Kontrollkästchen zum Umgehen, **▲** und **▼** zum Umordnen,
 **Fenster** und **X**. Effekte empfangen dasselbe MIDI wie ihr Instrument,
 temposynchrone und per MIDI gesteuerte Effekte funktionieren also.
 
@@ -2670,7 +2676,7 @@ eines Songs eingelesen wird, steht in der Zeile neben **Play** *lädt*.
 ### Einen Song anlegen
 
 Stellen Sie zuerst alles richtig ein: Wählen Sie den Sound auf jedem Keyboard,
-stellen Sie das Tempo ein. Dann drücken Sie **+**. Der Dialog zeigt genau, was
+stellen Sie das Tempo ein. Dann drücken Sie **+ Neuer Song**. Der Dialog zeigt genau, was
 gleich gespeichert wird, und fragt nach einem Namen.
 
 Das ist die ganze Idee -- ein Song merkt sich, was geladen war, als Sie ihn
@@ -2678,7 +2684,11 @@ erfasst haben, statt von Hand ausgefüllt zu werden. Um zu ändern, welche Sound
 ein Song benutzt: Wählen Sie den Song aus, stellen Sie jedes Keyboard auf den
 gewünschten Sound, drücken Sie **Erfassen**. Gespeichert wird, was jedes
 Keyboard gerade spielt, dazu Tempo und Transponierung (ein Song, dessen
-Transponierung das Notenblatt bewegt, behält seine eigene).
+Transponierung das Notenblatt bewegt, behält seine eigene), und die Statuszeile
+sagt, was gespeichert wurde. Hat der gespielte Song Teile, heißt die
+Schaltfläche **Teil erfassen** und speichert in den aktuellen Teil, denn der Song
+spielt, was seine Teile enthalten. Ist der ausgewählte Song nicht der, der
+gerade gespielt wird, fragt sie vorher nach.
 
 Ein Song enthält eine **Programmnummer je Eingang**, keine Kopie der Plugins.
 Wenn Sie also Sound 002 bearbeiten, ändert das jeden Song, der ihn benutzt: eine
@@ -2742,9 +2752,13 @@ belässt es dabei.
   Bühnennotizen oder nach dem, was der Song lädt („kontakt“, „002“) --, für eine
   Liste, die zum Scrollen zu lang geworden ist. Escape leert das Feld; die
   Auswahl folgt dem Song.
-- **-** löscht den ausgewählten Song und nimmt ihn aus jeder Setlist, die ihn
-  benutzt hat.
-- **^ v** neben der Songliste ordnet sie um. Setlists spielen weiter ihre eigene
+- **Löschen...** löscht den ausgewählten Song und sagt vorher, aus wie vielen
+  Setlists er genommen wird. Das lässt sich nicht rückgängig machen.
+- **Rechtsklick auf einen Song**, in beiden Listen, öffnet ein Menü, das ihn nicht
+  spielt: **Bearbeiten...**, **Song duplizieren**, ihn an den Anfang oder ans Ende
+  der Setlist setzen, ihn herausnehmen und **Song löschen...**. Auch die
+  Pfeiltasten wählen einen Song, ohne ihn zu spielen; **Eingabe** spielt ihn.
+- **▲ ▼** neben der Songliste ordnet sie um. Setlists spielen weiter ihre eigene
   Reihenfolge: Sie folgen dem Song, nicht seiner Position.
 - **Noten...** sind die Notenblätter des Songs: eines öffnen, **Neues
   Akkordblatt...**, **Datei anhängen...** und **Entfernen** (siehe *Notenblätter auf dem Notenständer*). **Teile und Backing-Track...** öffnet das eigene Fenster
@@ -2757,14 +2771,19 @@ belässt es dabei.
 
 **Setlist...** ist das Menü für Setlists: Die vorhandenen stehen unter
 **Setlists** -- klicken Sie eine an, um sie zur aktiven Setlist zu machen --,
-dann kommen **Neue Setlist...**, **Diese Setlist umbenennen...**, **Nach oben**,
-**Nach unten** und **Diese Setlist löschen** (mit Rückfrage; die Songs selbst
-bleiben erhalten). Ist ein Song ausgewählt, setzt **Zur Setlist hinzufügen >**
-ihn ans Ende; **^ v** neben der Setlist ordnen sie, und **< Entfernen** nimmt
-ihn aus der Setlist, ohne den Song zu löschen.
+dann kommen **Neue Setlist...**, **Diese Setlist umbenennen...**,
+**Diese Setlist duplizieren**, **Diese Setlist nach oben**, **Diese Setlist nach
+unten** und **Diese Setlist löschen...** (mit Rückfrage; die Songs selbst bleiben
+erhalten).
 
-All das geht auch vom Tablet aus: **Bearbeiten** neben seinem Suchfeld (siehe
-*Setlist* unter *Das Tablet*).
+**Ziehen Sie einen Song** aus **SONGS** an seinen Platz in der Setlist, oder eine
+Zeile der Setlist an einen anderen Platz: Eine Linie zeigt, wo sie landet. Oder
+wählen Sie einen Song aus: **Zur Setlist hinzufügen** setzt ihn ans Ende, **▲ ▼**
+neben der Setlist ordnen sie, und **Herausnehmen** nimmt ihn aus der Setlist,
+ohne den Song zu löschen.
+
+Setlists lassen sich auch vom Tablet aus anlegen, ordnen, kopieren und löschen:
+**Bearbeiten** neben seinem Suchfeld (siehe *Setlist* unter *Das Tablet*).
 
 Ein Song kann in mehr als einer Setlist vorkommen, und in derselben mehr als
 einmal -- Zugaben kommen vor.
@@ -2774,14 +2793,22 @@ einmal -- Zugaben kommen vor.
 Klicken Sie auf einen Song, um ihn zu laden: jeder Eingang, den er nennt, und
 sein Tempo, alles auf einmal. Ein Klick in **SETLIST** verschiebt auch die
 Position, von der aus die Fußschalter weiterschalten; ein Klick in **SONGS**
-lädt den Song, ohne sie zu verschieben.
+lädt den Song, ohne sie zu verschieben. Während ein Song von außerhalb der
+Setlist spielt, ist der Song, zu dem **Nächster Song** führt, mit **NÄCHSTER**
+markiert. Auch wenn Sie den gespielten Song aus der Setlist nehmen, bleibt Ihr
+Platz erhalten: **Nächster Song** macht dort weiter, wo er stand.
+
+Ein Klick auf den Song, der mit laufendem Backing-Track bereits spielt, bewirkt
+nichts, damit ein versehentlicher Klick ihn nicht von vorn beginnt: Drücken Sie
+zuerst **Stopp**. **Voriger Song** und **Nächster Song** über der Setlist
+schalten durch sie.
 
 Einen Song zu laden ist ein Programmwechsel auf jedem Eingang, den er nennt;
 **Ausklang** und gehaltene Noten verhalten sich also so, wie wenn Sie einen
 Sound von Hand wechseln: Nichts wird mitten im Ton abgeschnitten. Den Sound auf
 einem Keyboard zu wechseln ändert den Song nicht.
 
-Zwei Fußschalter schalten durch die Setlist. **Pedale...** lernt sie an: Drücken
+Zwei Fußschalter tun dasselbe. **Pedale...** lernt sie an: Drücken
 Sie in den Zeilen **Nächster Song** und **Voriger Song** auf **Lernen...**, dann
 auf das Pedal, statt nachzuschlagen, was es sendet, und auf **OK**
 (**Vergessen** löscht eine Zuordnung). Sie funktionieren unabhängig
@@ -2869,9 +2896,10 @@ in vielen Songs benutzen: ein B3-Sound mit einem Amp-Simulator darauf, der Amp
 umgangen in den Songs, die ihn clean wollen, an in denen, die ihn verzerrt
 wollen, und der Teil entscheidet. Im Fenster hat jeder Teil **Los** (jetzt
 dorthin gehen), **Erfassen** (ihn zu dem machen, was gerade spielt, seine
-übrigen Aktionen behalten), **Aktionen...** (eine Stimme des Backing-Tracks
+übrigen Aktionen behalten; danach heißt die Schaltfläche **Rückgängig** und
+stellt wieder her, was der Teil enthielt), **Aktionen...** (eine Stimme des Backing-Tracks
 stumm, ein Cue an ein Lichtpult oder einen Hardware-Synth, oder jedes Instrument
-und jeder Effekt von Hand) und **^**, um ihn nach oben zu schieben (ein Teil
+und jeder Effekt von Hand) und **▲**, um ihn nach oben zu schieben (ein Teil
 eines Backing-Tracks hat dort stattdessen seine Zeit und ein Häkchen **Vamp**);
 klicken Sie auf einen Namen, um ihn zu ändern. Wer den Song betritt, betritt
 seinen ersten Teil, und der laufende Teil leuchtet.
@@ -3309,7 +3337,8 @@ einem Teil in der Mitte aus starten, steht der General-MIDI-Player auf dem, was
 die Datei bis dahin gewählt hatte. Ihre eigenen Instrumente behalten ihre
 Patches, was immer die Datei sagt.
 
-Auf dem Tablet erscheinen dieselben Stimmen unter **Teile** in der Play-Leiste,
+Auf dem Tablet erscheinen dieselben Stimmen unter **Track-Instrumente** in der
+Play-Leiste,
 um vom Notenständer aus eine stummzuschalten oder ihr Plugin zu öffnen (siehe
 *Das Tablet*).
 
@@ -3673,7 +3702,8 @@ Das Tablet öffnet sich mit der Setlist: der aktuelle Song groß, mit dem, was
 jedes Keyboard spielt, und Ihren Bühnennotizen, der Rest des Ablaufs kompakt.
 Tippen Sie einen beliebigen Song an, um zu ihm zu springen, oder nehmen Sie
 **← VORIGER SONG** und **NÄCHSTER SONG →**. Gibt es mehr als eine Setlist,
-wählen Sie die aktive mit einer Reihe von Schaltflächen ganz oben.
+wählen Sie die aktive mit einer Reihe von Schaltflächen ganz oben. Solange es
+keine Setlist gibt, stehen dort alle Ihre Songs.
 
 Songs, die nicht in der aktuellen Setlist sind, stehen darunter, unter
 **SONGS, DIE NICHT IN DIESER SETLIST SIND**, von A bis Z. Tippen Sie einen an,
@@ -3739,7 +3769,7 @@ Tipp gerade bewirkt:
   unter Ihrem Finger verschiebt.
 
 **Klick: an** / **Klick: aus** schaltet das Metronom des Songs ein oder aus
-(siehe *Backing-Tracks*). **Teile** listet die Stimmen der MIDI-Dateien auf
+(siehe *Backing-Tracks*). **Track-Instrumente** listet die Stimmen der MIDI-Dateien auf
 -- *Piano: Acoustic Grand Piano · General MIDI*, *Strings: Upper: Big Strings*
 --, jede mit **Mute** (für die Stimme, die Sie heute Abend selbst spielen) und,
 wenn ein Plugin im eigenen Sound des Songs sie spielt, mit **GUI**, um das

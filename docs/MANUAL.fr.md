@@ -186,6 +186,11 @@ droit pour **Copier**, **Copier toute cette section** et **Tout sélectionner**
 des changements non enregistrés. **Ouvrir...** ouvre un fichier de
 configuration.
 
+Une configuration vide montre **Trois étapes jusqu'à votre premier son** à la
+place des instruments : choisir par où sort le son, dire quel clavier vous jouez
+(ou jouer les touches à l'écran), et choisir un son. Chaque étape est cochée une
+fois faite, et les étapes disparaissent avec le premier son.
+
 **Options** ouvre une fenêtre avec les choses qu'on règle une fois pour toutes,
 en cinq onglets. Chaque ligne est un bouton ou une case à cocher, avec à côté
 une phrase qui dit ce qu'elle fait : il n'y a donc rien à aller chercher ;
@@ -1547,7 +1552,7 @@ au-dessus de ses effets avec un trait de couleur. Ajoutez-les avec le
   plugin et le doubler sur un synthé matériel ; avec l'envoi placé après un
   arpégiateur, le synthé reçoit l'arpège.
 
-Les blocs se suivent de haut en bas ; **^** et **v** les réordonnent, la case à
+Les blocs se suivent de haut en bas ; **▲** et **▼** les réordonnent, la case à
 cocher en contourne un (les notes passent à côté), **X** le retire. Un effet MIDI
 qui se charge encore, ou qui a planté, est contourné de la même façon.
 **PANIQUE** atteint tout ce qui suit un effet MIDI, même si l'effet ne la transmet
@@ -1626,7 +1631,7 @@ Il y a quatre endroits pour les effets :
   chargé une seule fois, où chaque son envoie à son propre niveau. Voir
   [Effets de départ](#effets-de-départ--une-réverb-pour-tous-les-sons).
 
-Chaque effet a une case à cocher pour le contourner, **^** et **v** pour le
+Chaque effet a une case à cocher pour le contourner, **▲** et **▼** pour le
 déplacer, **Fenêtre** et **X**. Les effets reçoivent le même MIDI que leur
 instrument : les effets calés sur le tempo et ceux pilotés en MIDI fonctionnent
 donc.
@@ -2604,7 +2609,7 @@ morceau est lue en mémoire, la ligne à côté de **Lecture** indique
 ### Créer un morceau
 
 Commencez par tout mettre en place : choisissez le son de chaque clavier, réglez
-le tempo. Puis appuyez sur **+**. La fenêtre montre exactement ce qui va être
+le tempo. Puis appuyez sur **+ Nouveau morceau**. La fenêtre montre exactement ce qui va être
 gardé et demande un nom.
 
 Toute l'idée est là : un morceau se souvient de ce qui était chargé quand vous
@@ -2612,7 +2617,11 @@ l'avez capturé, au lieu d'être rempli à la main. Pour changer les sons qu'un
 morceau utilise : sélectionnez le morceau, mettez chaque clavier sur le son
 voulu, appuyez sur **Capturer**. Il garde ce que chaque clavier joue en ce
 moment, plus le tempo et la transposition (un morceau dont la transposition
-déplace la partition garde la sienne).
+déplace la partition garde la sienne), et la ligne d'état dit ce qui a été
+gardé. Quand le morceau en cours a des parties, le bouton indique **Capturer la
+partie** et enregistre dans la partie en cours, puisque ce sont les parties que
+le morceau joue. Quand le morceau sélectionné n'est pas celui qui joue, il
+demande d'abord.
 
 Un morceau contient un **numéro de programme par entrée**, pas une copie des
 plugins. Modifier le son 002 change donc tous les morceaux qui l'utilisent : un
@@ -2675,9 +2684,13 @@ le respecte.
   tapez -- par nom, par notes de scène, ou par ce qu'il charge (« kontakt »,
   « 002 ») -- pour une liste devenue trop longue à faire défiler. Échap l'efface ;
   la sélection suit le morceau.
-- **-** supprime le morceau sélectionné, et le retire de toutes les set lists
-  qui l'utilisaient.
-- **^ v**, à côté de la liste des morceaux, la réordonnent. Les set lists
+- **Supprimer...** supprime le morceau sélectionné, après avoir dit de combien de
+  set lists il sera retiré. C'est irréversible.
+- **Clic droit sur un morceau**, dans l'une ou l'autre liste, pour un menu qui ne
+  le joue pas : **Modifier...**, **Dupliquer le morceau**, le mettre au début ou à
+  la fin de la set list, l'en retirer, et **Supprimer le morceau...**. Les flèches
+  du clavier choisissent aussi un morceau sans le jouer ; **Entrée** le joue.
+- **▲ ▼**, à côté de la liste des morceaux, la réordonnent. Les set lists
   continuent de jouer dans leur propre ordre : elles suivent le morceau, pas sa
   position.
 - **Partition...** est la partition du morceau : en ouvrir une, **Nouvelle grille d'accords...**,
@@ -2693,14 +2706,19 @@ le respecte.
 **Set list...** est le menu des set lists : celles que vous avez sont listées
 sous **Set lists** -- cliquez sur l'une d'elles pour en faire la set list
 active --, puis **Nouvelle set list...**, **Renommer cette set list...**,
-**Monter**, **Descendre** et **Supprimer cette set list** (qui demande d'abord ;
-les morceaux eux-mêmes sont gardés). Quand un morceau est sélectionné,
-**Ajouter à la set list >** le met à la fin ; **^ v**, à côté de la set list,
-la mettent dans l'ordre, et **< Retirer** l'enlève de la set list sans supprimer
-le morceau.
+**Dupliquer cette set list**, **Monter cette set list**, **Descendre cette set
+list** et **Supprimer cette set list...** (qui demande d'abord ; les morceaux
+eux-mêmes sont gardés).
 
-Tout cela peut aussi se faire depuis la tablette : **Modifier**, à côté de son
-champ de recherche (voir *Set list* dans *La tablette*).
+**Faites glisser un morceau** de **MORCEAUX** à sa place dans la set list, ou une
+ligne de la set list à une autre place : un trait montre où elle arrivera. Ou
+bien, un morceau étant sélectionné, **Ajouter à la set list** le met à la fin,
+**▲ ▼**, à côté de la set list, la mettent dans l'ordre, et **Retirer** l'enlève
+de la set list sans supprimer le morceau.
+
+Les set lists peuvent aussi être créées, ordonnées, copiées et supprimées depuis
+la tablette : **Modifier**, à côté de son champ de recherche (voir *Set list*
+dans *La tablette*).
 
 Un morceau peut figurer dans plusieurs set lists, et plusieurs fois dans la même
 -- les rappels, ça arrive.
@@ -2710,14 +2728,22 @@ Un morceau peut figurer dans plusieurs set lists, et plusieurs fois dans la mêm
 Cliquez sur un morceau pour le charger : toutes les entrées qu'il nomme, et son
 tempo, d'un seul coup. Un clic dans **SET LIST** déplace aussi la position à
 partir de laquelle avancent les pédales ; un clic dans **MORCEAUX** charge le
-morceau sans la déplacer.
+morceau sans la déplacer. Pendant qu'un morceau hors de la set list joue, celui
+où mène **Morceau suivant** est marqué **SUIVANT**. Retirer de la set list le
+morceau que vous jouez ne vous fait pas perdre votre place non plus : **Morceau
+suivant** continue de là où il était.
+
+Un clic sur le morceau qui joue déjà, sa piste d'accompagnement en marche, ne
+fait rien, pour qu'un clic malheureux ne le reprenne pas au début : appuyez
+d'abord sur **Arrêter**. **Morceau précédent** et **Morceau suivant**, au-dessus
+de la set list, la parcourent.
 
 Charger un morceau, c'est envoyer un changement de programme à toutes les
 entrées qu'il nomme : **Traîne** et les notes tenues s'appliquent donc comme
 quand vous changez de son à la main, et rien n'est coupé au milieu d'une note.
 Changer le son d'un clavier ne change pas le morceau.
 
-Deux pédales permettent d'avancer dans la set list. **Pédales...** les apprend :
+Deux pédales font la même chose. **Pédales...** les apprend :
 sur les lignes **Morceau suivant** et **Morceau précédent**, appuyez sur
 **Apprendre...**, puis sur la pédale, plutôt que de chercher ce qu'elle envoie,
 et sur **OK** (**Oublier** en désapprend une). Elles
@@ -2808,9 +2834,10 @@ morceaux : un seul son de B3 avec un simulateur d'ampli dessus, l'ampli contourn
 dans les morceaux qui le veulent propre, actif dans ceux qui le veulent saturé,
 et c'est la partie qui décide. Dans la fenêtre, chaque partie a **Aller** (y
 aller maintenant), **Capturer** (en faire ce qui joue en ce moment, en gardant ses
-autres actions), **Actions...** (une partie de la piste d'accompagnement coupée,
+autres actions ; le bouton indique ensuite **Annuler**, qui remet ce que la
+partie contenait), **Actions...** (une partie de la piste d'accompagnement coupée,
 un ordre envoyé à une console lumière ou à un synthé matériel, ou n'importe quel
-instrument ou effet à la main) et **^** pour la monter (une partie d'une piste
+instrument ou effet à la main) et **▲** pour la monter (une partie d'une piste
 d'accompagnement a son temps et une case **Vamp** à la place) ; cliquez sur un
 nom pour la renommer. Entrer dans le morceau, c'est entrer dans sa première
 partie, et la partie en cours est allumée.
@@ -3245,7 +3272,7 @@ partir d'une partie au milieu met le lecteur General MIDI dans l'état que le
 fichier avait choisi à ce moment-là. Vos propres instruments gardent leurs patches,
 quoi que dise le fichier.
 
-Sur la tablette, les mêmes parties apparaissent sous **Parties** dans la barre de
+Sur la tablette, les mêmes parties apparaissent sous **Instruments de la piste** dans la barre de
 lecture, pour en couper une ou ouvrir son plugin depuis le pupitre (voir *La
 tablette*).
 
@@ -3589,7 +3616,7 @@ La tablette s'ouvre sur la set list : le morceau en cours en grand, avec ce que 
 chaque clavier et vos notes de scène, et le reste de l'ordre de passage
 en compact. Touchez n'importe quel morceau pour y passer, ou utilisez **← MORCEAU PRÉC.** et **MORCEAU SUIVANT
 →**. Quand il y a plus d'une set list, une rangée de boutons en haut choisit
-celle qui est active.
+celle qui est active. Tant qu'il n'y a pas de set list, tous vos morceaux sont listés.
 
 Les morceaux qui ne sont pas dans la set list en cours sont listés dessous, sous
 **MORCEAUX HORS DE CETTE SET LIST**, de A à Z. Touchez-en un et il joue -- il s'allume
@@ -3643,7 +3670,7 @@ ligne en dessous dit ce que fait un toucher à cet instant :
   vamp : rien ne bouge sous votre doigt en plein morceau.
 
 **Clic : oui** / **Clic : non** active ou coupe le métronome du morceau (voir
-*Pistes d'accompagnement*). **Parties** liste les parties des fichiers MIDI --
+*Pistes d'accompagnement*). **Instruments de la piste** liste les parties des fichiers MIDI --
 *Piano: Acoustic Grand Piano · General MIDI*, *Strings: Upper: Big Strings*
 -- chacune avec **Muet** (pour la partie que vous jouerez vous-même ce soir) et, quand c'est un
 plugin du son propre au morceau qui la joue, **GUI** pour ouvrir la fenêtre de ce plugin
