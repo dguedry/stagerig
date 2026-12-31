@@ -414,7 +414,7 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
   /* The mixer: a desk. Strips side by side, each upright as on a console, the
      page moved sideways by everything but the faders and knobs themselves. */
   #mixer { padding:8px 12px 10px; }
-  #desk { display:flex; gap:12px; overflow-x:auto; padding-bottom:6px; box-sizing:border-box; -webkit-overflow-scrolling:touch; }
+  #desk { display:flex; gap:12px; overflow-x:auto; scrollbar-width:thin; scrollbar-color:var(--border) transparent; padding-bottom:6px; box-sizing:border-box; -webkit-overflow-scrolling:touch; }
   #desk .grp { flex:none; display:flex; flex-direction:column; min-height:0; }
   #desk h3 { margin:0 0 5px; padding:6px 9px; border-radius:8px; background:var(--panel); font-size:13px; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:0; min-width:100%; box-sizing:border-box; flex:none; }
   #desk .row { display:flex; gap:5px; flex:1; min-height:0; }
@@ -1264,7 +1264,10 @@ function buildMixer(d) {
       if (st.k === "i") el.on = flip(T("On"), "lit", st.on, "on");
       if (st.k === "c" || st.k === "g") el.mute = flip(T("Mute"), "muted", st.mute, "mute");
       if (st.k === "c") el.solo = flip(T("Solo"), "solo", st.solo, "solo");
-      if (st.k === "x") el.pre = flip(T("Fixed"), "lit", st.pre, "pre");
+      if (st.k === "x") {
+        el.pre = flip(st.pre ? T("Fixed") : T("Follows"), "lit", st.pre, "pre");
+        el.pre.addEventListener("click", () => { el.pre.textContent = el.pre.classList.contains("lit") ? T("Fixed") : T("Follows"); });
+      }
       if (st.k === "o" && d.myMix === st.a && d.viewMix < 0) {
         // This tablet's ears on the house, to check it from the stage
         const b = make("button", "on" + (d.hearsHouse ? " solo" : ""), T("Hear the main mix")); b.id = "hearHouse"; b.style.whiteSpace = "normal";
@@ -1319,7 +1322,7 @@ async function pollMixer() {
       el.soundFx.forEach((b, i) => { const f = (s.soundFx || [])[i]; if (f) b.classList.toggle("lit", !!f.on); });
       if (el.mute) el.mute.classList.toggle("muted", !!s.mute);
       if (el.solo) el.solo.classList.toggle("solo", !!s.solo);
-      if (el.pre) el.pre.classList.toggle("lit", !!s.pre);
+      if (el.pre) { el.pre.classList.toggle("lit", !!s.pre); el.pre.textContent = s.pre ? T("Fixed") : T("Follows"); }
       const pct = meterPct(s.peak);
       el.shown = Math.max(pct, el.shown - 4);                    // falls back gently, like the computer's
       el.bar.style.height = el.shown + "%";

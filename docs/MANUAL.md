@@ -2315,8 +2315,9 @@ the inputs' own sound is left.
 
 To set one effect for the whole band, press **Each input...** on its strip. The
 first fader is how loud the effect is, and the others are how much of it each
-input gets, with **Fixed** under each. **Back to Main** returns to the mix. The
-amounts are the same in every song.
+input gets. The button under each says **Follows** while the effect goes down
+with that input's fader; click it for **Fixed**. **Back to Main** returns to the
+mix. The amounts are the same in every song.
 
 **The monitor mixes on the faders.** Every output that is a monitor mix (see
 [Monitor mixes](#monitor-mixes-each-players-own-mix-for-in-ears)) has a tab.

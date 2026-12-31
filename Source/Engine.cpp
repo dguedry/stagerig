@@ -11621,10 +11621,14 @@ void Engine::restoreLivePosition (const LivePosition& p)
         selectSong (p.song, jmax (0, p.scene));
     if (p.scene >= 0 && p.scene != currentScene && p.scene < getSceneCount())
         selectScene (p.scene);
-    for (int i = 0; i < (int) p.programs.size() && i < (int) setup.inputs.size(); ++i)
+    /* Only if it was kept with these inputs: a file replaced by another of the
+       same name (an older copy, say) would have its first input put on the
+       other one's sound, and its song at the other one's tempo. */
+    const bool sameInputs = p.programs.size() == setup.inputs.size();
+    for (int i = 0; sameInputs && i < (int) setup.inputs.size(); ++i)
         if (validProgram (p.programs[(size_t) i]) && setup.inputs[(size_t) i].currentProgram != p.programs[(size_t) i])
             selectProgram (i, p.programs[(size_t) i]);
-    if (p.tempoBpm > 0.0 && std::abs (p.tempoBpm - setup.tempoBpm) > 0.001)
+    if (sameInputs && p.tempoBpm > 0.0 && std::abs (p.tempoBpm - setup.tempoBpm) > 0.001)
         setTempoBpm (p.tempoBpm);
     listeners.call ([] (Listener& l) { l.setupChanged(); });
 }

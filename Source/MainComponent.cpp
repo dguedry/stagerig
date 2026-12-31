@@ -8283,7 +8283,7 @@ public:
             case Row::effect:  break;
         }
         const auto& it = items[(size_t) i];
-        if (at.x < lightWidth) return it.on ? tr ("On. Click to bypass {name}.", { { "name", it.name } }) : tr ("Bypassed. Click to switch {name} on.", { { "name", it.name } });
+        if (at.x < lightWidth) return it.on ? tr ("Click the dot to switch {name} off.", { { "name", it.name } }) : tr ("Click the dot to switch {name} on.", { { "name", it.name } });
         if (it.loading) return tr ("{name} is loading...", { { "name", it.name } });
         if (! it.alive) return tr ("{name} did not load. Click to try again.", { { "name", it.name } });
         const auto open = tr ("Open {name}. Right-click: order, bypass, remove.", { { "name", it.name } });
@@ -8992,7 +8992,7 @@ private:
         else plan.head = 22 + 22 + 20 + groupsRow;       // low: buttons, and the pan as a bar
     }
 
-    struct Strip : public Component
+    struct Strip : public Component, public TooltipClient
     {
         Strip (MixerComponent& m, What w, int a_, int b_, int c_, const String& title) : mixer (m), what (w), a (a_), b (b_), c (c_), empty (w == What::send && sendIsEmpty (m.engine.getSetup(), a_))
         {
@@ -9101,7 +9101,7 @@ private:
                     else CallOutBox::launchAsynchronously (std::make_unique<ChannelSendsBox> (mixer.engine, mixer.owner, a), sendsBtn.getScreenBounds(), nullptr);
                 };
                 addAndMakeVisible (groupsBtn);
-                groupsBtn.setTooltip (tr ("The groups this input is in"));
+                groupsBtn.setTooltip (tr ("The groups this input is in. A group is one fader over several inputs."));
                 groupsBtn.onClick = [this] { mixer.pickGroups (*this); };
             }
             if (what == What::output || (what == What::send && ! empty))
@@ -9150,11 +9150,10 @@ private:
             if (what == What::toSend)
             {
                 addAndMakeVisible (more);
-                more.setButtonText (tr ("Fixed"));
                 more.setClickingTogglesState (true);
                 more.setColour (TextButton::buttonOnColourId, accentDim);
-                more.setTooltip (tr ("Fixed: the effect stays as it is when the input's fader moves. Off, it goes down with the input."));
-                more.onClick = [this] { mixer.engine.setInputSendPre (b, a, more.getToggleState()); mixer.owner.markDirty(); };
+                sayFixed (false);
+                more.onClick = [this] { sayFixed (more.getToggleState()); mixer.engine.setInputSendPre (b, a, more.getToggleState()); mixer.owner.markDirty(); };
             }
             if (what == What::output)
             {
@@ -9197,6 +9196,27 @@ private:
                               : what == What::monitor    ? tr ("How loud this is in this monitor mix. The main mix does not change.")
                               : what == What::toSend     ? tr ("How much of the shared effect goes on this input, whatever sound it is on")
                                                          : tr ("This output's volume. Right-click: Learn a knob or pedal for it."));
+        }
+        /** An amount's button says how it is, not what it could be: "Fixed" on one that follows its fader read as if it were. */
+        void sayFixed (bool fixed)
+        {
+            const auto words = fixed ? tr ("Fixed") : tr ("Follows");
+            if (words == more.getButtonText()) return;
+            more.setButtonText (words);
+            more.setTooltip (fixed ? tr ("This effect stays as it is when the input's fader moves. Click for Follows: it then goes down with the input.")
+                                   : tr ("This effect goes down with the input's fader. Click for Fixed: it then stays as it is when the fader moves."));
+        }
+        /** What is drawn rather than a control, a caption, the meter, the words beside a knob, says what it is too. */
+        String getTooltip() override
+        {
+            const auto at = getMouseXYRelative();
+            if (panWords.contains (at)) return pan.getTooltip();
+            if (meterArea.contains (at)) return tr ("How loud this is right now. Amber is loud, and red is too loud.");
+            if (what != What::channel) return {};
+            if (fxCaption.contains (at)) return tr ("These effects stay on the input, whatever sound it is playing.");
+            if (soundCaption.contains (at)) return tr ("These effects belong to the sound this input is playing now. Another sound has its own.");
+            if (sendCaption.contains (at)) return tr ("How much of each shared effect this input gets. There is one of each, for the whole band.");
+            return {};
         }
         /** A send effect's: the channels it hears now. */
         void sayFrom()
@@ -9479,7 +9499,7 @@ private:
         StringArray members;
         bool only = false;      // an instrument's: the sound has no other
         ToggleButton on { tr ("On") };
-        TextButton mute { tr ("Mute") }, solo { tr ("Solo") }, groupsBtn { tr ("Groups") }, fxBtn { tr ("Effects...") }, sendsBtn { tr ("Shared...") }, more,
+        TextButton mute { tr ("Mute") }, solo { tr ("Solo") }, groupsBtn { tr ("No group") }, fxBtn { tr ("Effects...") }, sendsBtn { tr ("Shared...") }, more,
                    to,          // a send effect's: the output it comes back on
                    drop { tr ("Remove...") };
         Label from;             // ...and the channels that feed it
@@ -9649,7 +9669,9 @@ private:
         {
             // Wide enough for the group's name: a lone strip under a long name is a wider strip.
             const bool withSends = g.count > 0 && strips_[(size_t) g.first]->what == What::channel && ! strips_[(size_t) g.first]->sendKnobs.empty();
-            const int w = jmax (withSends || plan.slotRows > 0 ? 110 : 88, (g.title.length() * 8 + 16 + g.count - 1) / jmax (1, g.count));
+            int w = jmax (withSends || plan.slotRows > 0 ? 110 : 88, (g.title.length() * 8 + 16 + g.count - 1) / jmax (1, g.count));
+            // One mix, or one shared effect, is on its own here: its strips take the room there is, and their names are read in full
+            if (groups.size() == 1) w = jmax (w, jmin (138, viewport.getMaximumVisibleWidth() / jmax (1, g.count)));
             for (int k = 0; k < g.count; ++k)
             {
                 auto& s = *strips_[(size_t) (g.first + k)];
@@ -9716,11 +9738,11 @@ private:
                         if (s->mute.getToggleState() != in.muted) { s->mute.setToggleState (in.muted, dontSendNotification); s->repaint(); }
                         s->solo.setToggleState (engine.isInputSolo (s->a), dontSendNotification);
                         if (! s->pan.isMouseButtonDown (true) && ! approximatelyEqual ((float) s->pan.getValue(), in.pan)) { s->pan.setValue (in.pan, dontSendNotification); s->repaint(); }
-                        // Which groups it is in, by their first letters: "Groups" while in none
+                        // Which groups it is in, by name
                         String names;
                         for (int k = 0; k < (int) setup.mixGroups.size(); ++k)
                             if ((in.groups >> k) & 1) names << (names.isEmpty() ? "" : ", ") << setup.mixGroups[(size_t) k].name;
-                        s->groupsBtn.setButtonText (names.isEmpty() ? tr ("Groups") : names);
+                        s->groupsBtn.setButtonText (names.isEmpty() ? tr ("No group") : names);
                         if (s->groupsBtn.isVisible() != ! setup.mixGroups.empty()) { s->groupsBtn.setVisible (! setup.mixGroups.empty()); s->resized(); }
                         showCount (s->fxBtn, s->slots->count() + s->soundSlots->count());
                         nameSound (*s);
@@ -9770,7 +9792,7 @@ private:
                     {
                         const auto cs = setup.inputs[(size_t) s->b].channelSend (s->a);
                         dB = cs.db;
-                        s->more.setToggleState (cs.pre, dontSendNotification);
+                        s->more.setToggleState (cs.pre, dontSendNotification); s->sayFixed (cs.pre);
                     }
                     break;
                 case What::output:

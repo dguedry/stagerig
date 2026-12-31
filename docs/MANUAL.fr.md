@@ -2523,8 +2523,9 @@ il ne reste que le son propre des entrées.
 
 Pour régler un effet pour tout le groupe, appuyez sur **Par entrée...** sur sa
 tranche. Le premier fader est le niveau de l'effet, les autres sont ce que chaque
-entrée en reçoit, avec **Fixe** sous chacun. **Retour à Main** ramène au mix. Les
-quantités sont les mêmes dans tous les morceaux.
+entrée en reçoit. Le bouton sous chacun indique **Suit** tant que l'effet baisse
+avec le fader de cette entrée ; cliquez dessus pour **Fixe**. **Retour à Main**
+ramène au mix. Les quantités sont les mêmes dans tous les morceaux.
 
 **Les mix de retour sur les faders.** Chaque sortie qui est un mix de retour (voir
 [Mix de retour](#mix-de-retour--à-chacun-son-propre-mix-dans-les-in-ears)) a son

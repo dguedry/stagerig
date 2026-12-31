@@ -12622,6 +12622,10 @@ int main()
                     CHECK (engine.currentSongIndex() == before.song);
                     engine.restoreLivePosition (before); settle();
                     CHECK (engine.getLivePosition() == before);
+                    // Kept with another set of inputs (the file has been replaced by one of the same name): their sounds and tempo stay as they are.
+                    auto others = moved; others.programs.push_back (0);
+                    engine.restoreLivePosition (others); settle();
+                    CHECK (engine.getLivePosition() == before);
 
                     /* The pre-show check. Headless, so no audio interface: that
                        is the first thing it says. A song in the set whose

@@ -2595,8 +2595,10 @@ verstummt er, und nur der eigene Klang der Eingänge bleibt.
 
 Um einen Effekt für die ganze Band einzustellen, drücken Sie **Je Eingang...** auf
 seinem Kanalzug. Der erste Fader ist, wie laut der Effekt ist, die anderen sind,
-wie viel jeder Eingang davon bekommt, mit **Fest** unter jedem. **Zurück zu Main**
-führt wieder zum Mix. Die Mengen sind in jedem Song dieselben.
+wie viel jeder Eingang davon bekommt. Der Knopf unter jedem zeigt **Folgt**,
+solange der Effekt mit dem Fader dieses Eingangs leiser wird; ein Klick macht
+daraus **Fest**. **Zurück zu Main** führt wieder zum Mix. Die Mengen sind in jedem
+Song dieselben.
 
 **Die Monitormixe auf den Fadern.** Jeder Ausgang, der ein Monitormix ist (siehe
 [Monitormixe](#monitormixe-für-jeden-der-eigene-mix-auf-den-in-ears)), hat einen
