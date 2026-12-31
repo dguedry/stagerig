@@ -479,7 +479,6 @@ private:
                    newer one sent it a size it answered again -- the window changed
                    size forever and could not be moved or closed (#14). */
                 if (sp == nullptr || inst->requestedEditorSize.load() != asked) return;
-                if (sp->getWidth() == (int) width && sp->getHeight() == (int) height) return;
                 applyRequestedEditorSize (sp.getComponent(), (int) width, (int) height);
             });
         }
@@ -1226,7 +1225,8 @@ void ClapInstance::setStateInformation (const void* data, int size)
 
     CLAP hands us a native X11 window id to parent into, which is exactly what
     JUCE's XEmbedComponent exists for. */
-class ClapEditor final : public AudioProcessorEditor
+class ClapEditor final : public AudioProcessorEditor,
+                         private ComponentPeer::ScaleFactorListener
 {
 public:
     ClapEditor (ClapInstance& o) : AudioProcessorEditor (o), owner (o)
@@ -1277,6 +1277,7 @@ public:
 
     ~ClapEditor() override
     {
+        followScaleOf (nullptr);
         if (embed != nullptr) embed->removeClient();
         if (created && owner.gui != nullptr && owner.gui->destroy != nullptr)
             owner.gui->destroy (owner.getPlugin());
@@ -1284,7 +1285,7 @@ public:
 
     /* The host window exists once we are in a window, not in the constructor,
        so the plugin cannot be parented any earlier than this. */
-    void parentHierarchyChanged() override  { attachIfPossible(); refreshEmbedMapping(); }
+    void parentHierarchyChanged() override  { if (attached) followScaleOf (getPeer()); attachIfPossible(); refreshEmbedMapping(); }
     void visibilityChanged() override       { attachIfPossible(); refreshEmbedMapping(); }
 
     void resized() override
@@ -1299,9 +1300,9 @@ public:
            go round. */
         const auto asked = owner.requestedEditorSize.load();
         const bool itsOwn = applyingPluginSize
-                         || (asked != 0 && (int) (asked >> 32) == getWidth() && (int) (asked & 0xffffffffu) == getHeight());
+                         || (asked != 0 && toOurs ((uint32_t) (asked >> 32)) == getWidth() && toOurs ((uint32_t) (asked & 0xffffffffu)) == getHeight());
         if (attached && ! itsOwn)
-            sendSizeToPlugin ((uint32_t) jmax (1, getWidth()), (uint32_t) jmax (1, getHeight()));
+            sendSizeToPlugin (toPlugins (getWidth()), toPlugins (getHeight()));
     }
 
     void paint (Graphics& g) override
@@ -1314,15 +1315,50 @@ public:
     }
 
     /* The size the plugin asked for (request_resize): it has it already, so
-       it is not sent back to it, whatever the window does meanwhile. */
+       it is not sent back to it, whatever the window does meanwhile. In the
+       screen's pixels, as every size a CLAP gives or takes on X11. */
     void applyPluginSize (int w, int h)
     {
         const ScopedValueSetter<bool> applying (applyingPluginSize, true);
-        setSize (jmax (1, w), jmax (1, h));
+        setSize (toOurs ((uint32_t) jmax (1, w)), toOurs ((uint32_t) jmax (1, h)));
     }
 
 private:
     bool applyingPluginSize = false;
+    ComponentPeer* scalePeer = nullptr;
+
+    /* A CLAP's sizes are the screen's pixels; a component's are what they are
+       before the desktop's scale. Taken for one another, a window at 200% was
+       twice as big as the plugin in it, the rest of it black (#23). */
+    double scaleNow() const
+    {
+        auto* peer = getPeer();
+        const auto scale = peer != nullptr ? peer->getPlatformScaleFactor() : 1.0;
+        return scale > 0.0 ? scale : 1.0;
+    }
+    int toOurs (uint32_t pixels) const      { return jmax (1, roundToInt ((double) pixels / scaleNow())); }
+    uint32_t toPlugins (int size) const     { return (uint32_t) jmax (1, roundToInt ((double) size * scaleNow())); }
+
+    void followScaleOf (ComponentPeer* peer)
+    {
+        if (peer == scalePeer) return;
+        if (scalePeer != nullptr && ComponentPeer::isValidPeer (scalePeer)) scalePeer->removeScaleFactorListener (this);
+        scalePeer = peer;
+        if (scalePeer != nullptr) scalePeer->addScaleFactorListener (this);
+    }
+
+    /* The desktop's scale was changed, or the window went to a screen with another. */
+    void nativeScaleFactorChanged (double) override
+    {
+        MessageManager::callAsync ([sp = Component::SafePointer<ClapEditor> (this)]
+        {
+            if (sp == nullptr || ! sp->attached) return;
+            auto* gui = sp->owner.gui;
+            auto* plugin = sp->owner.getPlugin();
+            if (gui->set_scale != nullptr) gui->set_scale (plugin, sp->scaleNow());
+            sp->fitToPlugin();
+        });
+    }
 
     /* set_size must only ever be given a size adjust_size has approved -- a
        plugin may reject anything else, and Surge XT does, by refusing the size
@@ -1386,15 +1422,16 @@ private:
 
         /* The order clap/ext/gui.h sets out: scale, then size, then parent,
            then show. Size after parenting leaves plugins drawing wrongly. */
+        uint32_t unscaledW = 0, unscaledH = 0;
+        if (gui->get_size != nullptr) gui->get_size (plugin, &unscaledW, &unscaledH);
         if (gui->set_scale != nullptr)
-            if (const auto scale = getPeer()->getPlatformScaleFactor(); scale > 0.0)
-                gui->set_scale (plugin, scale);
+            gui->set_scale (plugin, scaleNow());
 
         uint32_t w = 0, h = 0;
         if (gui->get_size == nullptr || ! gui->get_size (plugin, &w, &h) || w == 0 || h == 0)
         {
-            w = (uint32_t) jmax (1, getWidth());
-            h = (uint32_t) jmax (1, getHeight());
+            w = toPlugins (getWidth());
+            h = toPlugins (getHeight());
         }
         if (gui->can_resize != nullptr && gui->can_resize (plugin))
         {
@@ -1408,12 +1445,25 @@ private:
         if (! gui->set_parent (plugin, &win)) return;
 
         attached = true;
+        followScaleOf (getPeer());
         if (gui->show != nullptr) gui->show (plugin);
 
-        if ((int) w != getWidth() || (int) h != getHeight())
-            setSize ((int) jmax (1u, w), (int) jmax (1u, h));
+        /* Some take the scale and stay as small as they were, but fill a window
+           that is bigger (Dragonfly, the Zam plugins): theirs stays scaled up,
+           unless the plugin turns out not to have followed it. */
+        if (scaleNow() > 1.0 && w == unscaledW && h == unscaledH)
+            Timer::callAfterDelay (300, [sp = Component::SafePointer<ClapEditor> (this)] { if (sp != nullptr) sp->fitToPlugin(); });
+        else
+            applyPluginSize ((int) w, (int) h);
 
         embed->updateEmbeddedBounds();
+    }
+
+    void fitToPlugin()
+    {
+        uint32_t w = 0, h = 0;
+        if (attached && owner.gui->get_size != nullptr && owner.gui->get_size (owner.getPlugin(), &w, &h) && w > 0 && h > 0)
+            applyPluginSize ((int) w, (int) h);
     }
 
     ClapInstance& owner;
