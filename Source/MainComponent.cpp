@@ -8387,10 +8387,10 @@ private:
 
 /** A channel's two kinds of effects in the order the sound goes through them:
     the input's own, which stay whatever it plays, and those of the sound that
-    is playing. A microphone's own come first, a keyboard's last. */
+    is playing. Always in that order, as StageRig has them everywhere: the input,
+    then its sound. */
 static EffectSlots::Chain soundChain (int input, int program) { return { input, program, -1, true }; }
 static EffectSlots::Chain inputChain (int input)              { return { Engine::inputRackAddress (input), 0, -1, false }; }
-static bool inputEffectsFirst (const Setup& setup, int input) { return input < (int) setup.inputs.size() && setup.inputs[(size_t) input].isAudio(); }
 
 /** Both of them, whole, in a callout: for a mixer too low to have them on the
     strip, and behind the last slot when there are more than fit. */
@@ -8399,8 +8399,7 @@ class ChannelEffectsBox : public Component, private Timer
 public:
     ChannelEffectsBox (Engine& e, MainComponent& o, int input, int program)
         : inputs (e, o, inputChain (input), [&o, input] { o.showInputEffects (input); }),
-          sound (e, o, soundChain (input, program), [&o, input, program] { o.showSoundEffects (input, program, -1); }),
-          inputFirst (inputEffectsFirst (e.getSetup(), input))
+          sound (e, o, soundChain (input, program), [&o, input, program] { o.showSoundEffects (input, program, -1); })
     {
         addAndMakeVisible (inputs);
         addAndMakeVisible (sound);
@@ -8410,7 +8409,7 @@ public:
     void resized() override
     {
         auto r = getLocalBounds().reduced (8, 6);
-        for (auto* s : { inputFirst ? &inputs : &sound, inputFirst ? &sound : &inputs })
+        for (auto* s : { &inputs, &sound })
         {
             r.removeFromTop (caption);
             s->setBounds (r.removeFromTop ((s->count() + 1) * EffectSlots::slotHeight));
@@ -8435,7 +8434,6 @@ private:
         if (inputs.count() != before || sound.count() != was) { fit(); resized(); repaint(); }
     }
     EffectSlots inputs, sound;
-    bool inputFirst;
 };
 
 /** A channel's sends in a callout, for a mixer too low to have them on the strip. */
@@ -9241,10 +9239,8 @@ private:
                             caption = top.removeFromTop (captionHeight);
                             list.setBounds (top.removeFromTop (rows * EffectSlots::slotHeight));
                         };
-                        const bool first = inputEffectsFirst (mixer.engine.getSetup(), a);
-                        if (first) place (*slots, fxCaption, plan.inputRows);
+                        place (*slots, fxCaption, plan.inputRows);
                         place (*soundSlots, soundCaption, plan.soundRows);
-                        if (! first) place (*slots, fxCaption, plan.inputRows);
                     }
                     else
                     {

@@ -2472,11 +2472,11 @@ son la traverse :
   côté du canal, chacun avec un fader, un interrupteur **Marche** et **Ouvrir**
   (et, pour une entrée audio, son **Niveau d'entrée**). Appuyez encore pour les
   ranger. Eux changent avec le son ;
-- **EFFETS D'ENTRÉE** et **EFFETS DU SON**, dans l'ordre où le son les traverse.
+- **EFFETS D'ENTRÉE** et **EFFETS DU SON**.
   Ceux de l'entrée restent quel que soit son son ; ceux du son appartiennent au
-  son joué en ce moment et changent avec lui. Un clavier traverse d'abord les
+  son joué en ce moment et changent avec lui. (Un clavier traverse d'abord les
   effets de son son, puis les siens ; un micro ou une guitare, d'abord les
-  siens. Quand les instruments du son sont affichés, l'instrument unique
+  siens.) Quand les instruments du son sont affichés, l'instrument unique
   d'un son a la même liste ; s'il y en a plusieurs, chacun montre ce qui est
   **SUR LUI SEUL**, qui est aussi en haut de ceux du son. Cliquez sur un nom
   pour ouvrir l'effet, et sur son voyant pour le contourner. **+ Effet** ajoute

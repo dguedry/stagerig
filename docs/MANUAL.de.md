@@ -2544,11 +2544,10 @@ der Klang hindurchgeht:
   Sounds stehen neben dem Kanal, jedes mit einem Fader, einem Schalter **An**
   und **Öffnen** (und bei einem Audioeingang sein **Eingangspegel**). Noch
   einmal drücken räumt sie weg. Sie wechseln mit dem Sound;
-- **EINGANGSEFFEKTE** und **SOUND-EFFEKTE**, in der Reihenfolge, in der der Klang
-  hindurchgeht. Die des Eingangs bleiben auf jedem Sound; die des Sounds gehören
-  zu dem, der gerade spielt, und wechseln mit ihm. Ein Keyboard geht zuerst
+- **EINGANGSEFFEKTE** und **SOUND-EFFEKTE**. Die des Eingangs bleiben auf jedem Sound; die des Sounds gehören
+  zu dem, der gerade spielt, und wechseln mit ihm. (Ein Keyboard geht zuerst
   durch die Effekte seines Sounds und zuletzt durch seine eigenen, ein Mikrofon
-  oder eine Gitarre zuerst durch die eigenen. Werden die Instrumente des Sounds gezeigt, hat das einzige
+  oder eine Gitarre zuerst durch die eigenen.) Werden die Instrumente des Sounds gezeigt, hat das einzige
   Instrument eines Sounds dieselbe Liste; bei mehreren zeigt jedes, was **NUR
   AUF DIESEM** ist, und das steht auch oben bei denen des Sounds. Ein Klick auf
   den Namen öffnet den Effekt, ein Klick auf sein Licht umgeht ihn.

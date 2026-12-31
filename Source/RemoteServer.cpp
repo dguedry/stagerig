@@ -1223,9 +1223,8 @@ function buildMixer(d) {
         });
       };
       const own = () => effects(st.fx, st.k === "c" ? T("INPUT EFFECTS") : T("EFFECTS"), el.fx, (f, k) => [st, k]);
-      if (st.inputFirst) own();
+      own();
       effects(st.soundFx, st.k === "c" || st.only ? T("SOUND EFFECTS") : T("ONLY ON THIS ONE"), el.soundFx, f => [{ k: "e", a: st.a, b: f.p, c: f.s }, f.n]);
-      if (!st.inputFirst) own();
       if ((st.sends || []).length) {
         if (st.sends.some((sd, k) => !(d.busEmpty || [])[k])) tops.appendChild(make("div", "cap", T("SEND TO")));
         st.sends.forEach((sd, k) => {
@@ -4397,10 +4396,9 @@ String RemoteServer::mixerJson (int myMix)
             o->setProperty ("mute", in.muted);
             o->setProperty ("solo", engine.isInputSolo (i));
             o->setProperty ("pan", in.pan);
-            // Its two kinds in the order the sound goes through them: a microphone's own come first, a keyboard's last
+            // Its two kinds, shown the input's first
             o->setProperty ("fx", effectsOf (Engine::inputRackAddress (i)));
             o->setProperty ("soundFx", soundEffects (i, p, 0, (int) prog.slots.size()));
-            o->setProperty ("inputFirst", in.isAudio());
             Array<var> sends;
             for (int k = 0; k < (int) setup.sends.size(); ++k)
             {
