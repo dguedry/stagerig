@@ -2220,12 +2220,13 @@ and the line beside the tabs says which, and whether it is for every sound and
 song:
 
 - **House** is what the audience hears. It is where the mixer opens;
-- after it, a tab for each in-ear mix, by its name: the faders become what that
+- after it, a tab for each monitor mix, by its name: the faders become what that
   player hears;
 - under **Sends to:**, a tab for each send effect: the faders become how much
   of every channel goes there;
-- **+** adds to the desk: an in-ear mix for a player, on two free outputs of the
-  interface; an effect the channels share, ready to use; or a group.
+- **+ Add** puts something new on the desk: a **channel** (a keyboard, a
+  microphone or an instrument), a **group**, a **send effect**, for which you
+  choose the plugin, or a **monitor mix** on two free outputs of the interface.
 
 In a narrow window the tabs are one button with a menu.
 
@@ -2238,9 +2239,14 @@ In a narrow window the tabs are one button with a menu.
 - **Send effects**, the returns: how loud each one comes back, with the reverb or
   the delay itself in its slots. Each has a colour, the same on its tab and on
   every knob that feeds it, and pointing at a knob lights up its strip;
-- **Outputs**, each output's volume, with its master effects in its slots. The
-  button under it is **Its mix...** on an in-ear output, which goes to that
-  mix's tab, or **Set up...** for the output's channels and volume pedal.
+- **Outputs**, each output's volume, with its master effects in its slots. Under
+  its name is what it is for and the interface's channels it plays on:
+  **House**, the first one, is what the audience hears; a **Monitor mix** hears
+  every input at levels of its own; an **Extra output** plays only what is sent
+  to it. In amber, another output plays on the same channels and the two are
+  heard together. The button at the bottom is **Its mix...** on a monitor mix,
+  which goes to its tab, or **Set up...** for the output's channels, its volume
+  pedal, and making it a monitor mix.
 
 **A channel**, from the top down:
 
@@ -2248,9 +2254,13 @@ In a narrow window the tabs are one button with a menu.
   channel, each with a fader, an **On** switch and **Open** (and, for an audio
   input, its **Input level**). Press it again to put them away. These change
   with the sound;
-- **EFFECTS**, the input's own effects, whatever sound it is on, in the order
-  the sound goes through them. Click a name to open the effect, and its light
-  to bypass it. **+ Effect** adds one: the usual ones, an EQ, a compressor, a
+- **INPUT EFFECTS** and **SOUND EFFECTS**, in the order the sound goes through
+  them. The input's stay whatever sound it is on; the sound's belong to the
+  sound that is playing and change with it. A keyboard goes through its sound's
+  effects first and its own last; a microphone or a guitar through its own
+  first. An effect on one instrument alone is at the top of the sound's, and in
+  that instrument's own **EFFECTS** when the sound's instruments are shown.
+  Click a name to open the effect, and its light to bypass it. **+ Effect** adds one: the usual ones, an EQ, a compressor, a
   gate, are at the top of its menu. Right-click for the order, removing it, and
   all of them in one window, where a pedal can be taught to switch one;
 - **SENDS**, a knob for each send effect (see below);
@@ -2258,10 +2268,10 @@ In a narrow window the tabs are one button with a menu.
 - **Pan**, where it sits from left to right. Double-click for the centre;
 - **the fader**, how loud the input is in the house. What it sends to the send
   effects follows it, so pulling a singer down pulls their reverb down too. The
-  in-ear mixes do not follow it: turning the guitar down out front leaves it
+  monitor mixes do not follow it: turning the guitar down out front leaves it
   where the drummer had it;
 - **Mute**, the house's too: it silences the input out front and in what it
-  sends to the send effects. The in-ear mixes keep it, so a singer muted
+  sends to the send effects. The monitor mixes keep it, so a singer muted
   between songs still hears themselves;
 - **Solo** (see below).
 
@@ -2290,7 +2300,7 @@ To set one effect for the whole band, press its tab under **Sends to:**. The
 first fader is what comes back, and the others are how much of each channel
 goes there, with **Pre** under each. The sends are the same in every song.
 
-**The in-ear mixes on the faders.** Every output that is an in-ear mix (see
+**The monitor mixes on the faders.** Every output that is a monitor mix (see
 [Monitor mixes](#monitor-mixes-each-players-own-mix-for-in-ears)) has a tab.
 Press the drummer's and the console becomes the drummer's ears: the mix's own
 level first, then a fader for every input, the backing track, the send effects
@@ -2300,31 +2310,31 @@ it, as loud as they want it. (The output a song already sends its click to goes
 on getting it at the **Click** fader's level.) Each fader is the input's level
 in those ears against how it sounds after its own effects and ahead of its
 house fader: 0 dB is as it arrives. The meter beside it shows what reaches the
-mix. An in-ear mix is the same in every song.
+mix. A monitor mix is the same in every song.
 
 **Hear the house**, under the mix's own level, puts those ears on the house:
 while it is on they play exactly what leaves the first output, master effects
 and all, at their own volume, and not their mix. It is for checking the house
 sound from the stage, it is never saved, and switching it off brings the mix
-back. A tablet with its own in-ear mix has the same switch at the top of
+back. A tablet with its own monitor mix has the same switch at the top of
 **My mix**.
 
 **Solo.** **Solo** on a channel lets you hear it alone, and several can be
 soloed at once. Where you hear it is **Solo to:** at the bottom. Left at
 *the house*, soloing is in place: every other channel goes quiet in the
 house for as long as the solo is on, which is for a soundcheck and not for
-a show. (The backing track and the in-ear mixes carry on.) Pointed at an
+a show. (The backing track and the monitor mixes carry on.) Pointed at an
 output instead -- one you have made for your headphones -- that output plays
 the soloed channels by themselves, as they sound ahead of their faders, and
 the house hears no change at all; with nothing soloed it goes back to what
 it normally plays. **Clear solos** appears while anything is soloed. Solos
 are never saved, so a setup cannot open with half the band silent.
 
-**Groups.** **+**, beside the tabs, then **A group** makes one fader and one **Mute** over several
-channels: the vocals, the drums, everyone but the singer for the talk
-between songs. Double-click its name to call it something, then use
-**Groups** on each channel to put the channel in it. A channel can be in
-several. A group's fader comes on top of the channels' own, and its mute
+**Groups.** **+ Add**, beside the tabs, then **Group** makes one fader and one
+**Mute** over several channels: the vocals, the drums, everyone but the singer
+for the talk between songs. It asks at once for a name and which channels are
+in it. Its strip lists them, and **Channels...** there changes them; so does
+**Groups** on each channel. A channel can be in several. A group's fader comes on top of the channels' own, and its mute
 silences all of them at once, in the house. Right-click a group's name to remove it. There
 is room for eight.
 
@@ -2335,7 +2345,7 @@ beside the tabs, and set the channels and groups for it. The line there then
 says that the faders are for that song only. From then on the desk goes
 there each time that song is chosen, and returns to the show's mix at the next
 song without one. What you move while the song is up is kept for that song
-alone; untick it and the song plays on the show's mix again. Pans, the in-ear
+alone; untick it and the song plays on the show's mix again. Pans, the monitor
 mixes and the click's level stay as they are for every song. A song shared as
 a file leaves its mix behind, since it names this setup's inputs.
 
@@ -2344,7 +2354,7 @@ for a ring: one steady, narrow tone standing clear of everything around it,
 which is what feedback is as it starts. When it hears one, a red button says
 where -- *Vocals rings at 2.51 kHz: cut it* -- and pressing it puts a narrow
 12 dB cut at that frequency on that input, ahead of its effects, so the
-house and every in-ear mix are rid of it. If it still rings there, pressing
+house and every monitor mix are rid of it. If it still rings there, pressing
 again makes the same cut 6 dB deeper. To ring out a room before the show,
 switch it on and bring the microphones up slowly, cutting each ring as it is
 named. **cuts...** lists the cuts made, each to take out again; an input
@@ -3251,7 +3261,7 @@ done at the laptop) and **Mixer** (every level, with meters, and the tuner).
 
 *On video:* [StageRig on a Tablet](https://youtu.be/C7c99W8Hcuc) connects a tablet, picks songs,
 parts and sounds, moves the laptop's knobs from the tablet, uses the mixer, and adds a bookmark
-for the in-ear mixer.
+for the monitor mixer.
 
 The header's title is the setup's name. Tap it to **Save** the setup,
 **Save as...** under a new name, or **open another** of the setups saved in
@@ -3426,7 +3436,7 @@ The **Mixer** tab is the laptop's [mixer](#the-mixer) on the stand: the same
 desk, with its strips side by side. Drag it sideways to see the rest of it. A
 **channel** for each input has, from the top, the sound it is playing (tap it
 for that sound's instruments beside the channel, and an audio input's **Input
-level**), its **EFFECTS**, each to tap on and off, its **SENDS**, its **Pan**,
+level**), its **INPUT EFFECTS** and **SOUND EFFECTS**, each to tap on and off, its **SENDS**, its **Pan**,
 the fader, and **Mute** and **Solo**. After the channels come the **Groups**,
 the **Click**, the **Send effects** in the colours of the knobs that feed
 them, and the **Outputs**. Effects are added and opened, and groups made, at
@@ -3442,9 +3452,9 @@ beside a fader turns amber near the top and red when it is about to clip. These
 are the same levels as on the laptop, so a move here is saved with the setup,
 and an instrument's is for the part when a song with parts is up.
 
-A tablet that has not been given an in-ear mix of its own -- the engineer's --
+A tablet that has not been given a monitor mix of its own -- the engineer's --
 has a row of buttons over the desk that say whose mix the faders are:
-**House**, one for each in-ear mix and one for each send effect. Tap a player's
+**House**, one for each monitor mix and one for each send effect. Tap a player's
 and the faders are that player's ears, to set for them; tap **Sends to Reverb**
 and they are how much of each channel goes there; tap **House** to come back.
 The line under them says what you are changing. With a song up, **Give (the
@@ -3461,7 +3471,7 @@ whole band's. With none ticked, the tablet shows every input. The choice is
 kept on the tablet, so each player's can differ.
 
 **My mix.** When the setup has a [monitor mix](#monitor-mixes-each-players-own-mix-for-in-ears),
-the same place offers **Your in-ear mix**. Pick yours and the Mixer tab opens
+the same place offers **Your monitor mix**. Pick yours and the Mixer tab opens
 with **My mix**: **My level**, then a fader for every input as you hear it,
 your own inputs first, then the **Backing track** and the **Send effects**.
 Nothing here changes what the house hears. The level bar along the top then
@@ -3536,7 +3546,7 @@ mouse, so expect to tap precisely and to miss sometimes.
 
 A bookmark is a web page a tablet opens with one tap, without leaving StageRig.
 The usual one is the mixer: on a digital mixer you control from a browser,
-each player can turn up their own in-ear mix mid-song and be back on their
+each player can turn up their own monitor mix mid-song and be back on their
 chart a moment later.
 
 Each bookmark is a button beside the setup's name, at the top of the tablet's

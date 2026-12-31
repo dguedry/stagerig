@@ -1397,7 +1397,7 @@ var Setup::toVar() const
     auto* o = new DynamicObject();
     o->setProperty ("format", "stagerig-setup");
     o->setProperty ("version", neededFormatVersion());     // a setup that uses nothing newer still opens in an older StageRig without a warning
-    o->setProperty ("clickApart", true);        // the in-ear mixes' click levels are all the click they hear (see fromVar)
+    o->setProperty ("clickApart", true);        // the monitor mixes' click levels are all the click they hear (see fromVar)
     o->setProperty ("unloadAfterChange", ! preloadAllPrograms);
     o->setProperty ("preloadAllPrograms", preloadAllPrograms);     // for StageRig 0.1.106 and older
     o->setProperty ("releaseTailSeconds", releaseTailSeconds);
@@ -1512,6 +1512,17 @@ var Setup::toVar() const
     return var (o);
 }
 
+std::vector<int> Setup::outputsSharing (int output) const
+{
+    std::vector<int> same;
+    if (output < 0 || output >= (int) outputs.size()) return same;
+    const auto& mine = outputs[(size_t) output];
+    const auto plays = [] (const OutputDef& o, int channel) { return channel >= 0 && (o.left == channel || o.right == channel); };
+    for (int k = 0; k < (int) outputs.size(); ++k)
+        if (k != output && (plays (outputs[(size_t) k], mine.left) || plays (outputs[(size_t) k], mine.right))) same.push_back (k);
+    return same;
+}
+
 Setup Setup::fromVar (const var& v)
 {
     Setup s;
@@ -1606,7 +1617,7 @@ Setup Setup::fromVar (const var& v)
         if (auto* arr = o->getProperty ("sets").getArray())
             for (auto& sv : *arr) s.sets.push_back (SetDef::fromVar (sv));
     }
-    /* Before "clickApart", a click on one of the house's outputs reached every in-ear mix with the
+    /* Before "clickApart", a click on one of the house's outputs reached every monitor mix with the
        backing track, whatever its own Click said. What a player heard then is what it is set to now. */
     if (! prop<bool> (v, "clickApart", false))
     {

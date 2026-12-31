@@ -365,6 +365,16 @@ int main()
             const auto back = Setup::fromVar (withSends.toVar());
             CHECK (back.sends.size() == 2 && back.sends[1].name == "Delay" && back.sends[1].output == 1
                    && back.sends[1].returnDb == -3.0f && back.sends[1].chain.effects.size() == 1);
+            // Two outputs on the same interface channels are told of; ones apart are not
+            {
+                Setup outs;
+                outs.outputs.resize (4);
+                outs.outputs[1].left = 2; outs.outputs[1].right = 3;
+                outs.outputs[2].left = 1; outs.outputs[2].right = -1;       // one channel, inside the first's pair
+                outs.outputs[3].left = 4; outs.outputs[3].right = -1;
+                CHECK (outs.outputsSharing (0) == std::vector<int> { 2 } && outs.outputsSharing (2) == std::vector<int> { 0 });
+                CHECK (outs.outputsSharing (1).empty() && outs.outputsSharing (3).empty() && outs.outputsSharing (9).empty() && outs.outputsSharing (-1).empty());
+            }
             // The first has no effect, so it is not called a reverb; a name the player chose stays.
             CHECK (back.sends[0].name == "Send 1");
             {

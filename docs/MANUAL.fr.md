@@ -2425,13 +2425,14 @@ un mix à la fois, et la ligne à côté des onglets indique lequel, et s'il vau
 pour tous les sons et morceaux :
 
 - **Salle**, c'est ce que le public entend. La table s'ouvre dessus ;
-- ensuite, un onglet pour chaque mix in-ears, à son nom : les faders deviennent
+- ensuite, un onglet pour chaque mix de retour, à son nom : les faders deviennent
   ce que cette personne entend ;
 - sous **Départs vers :**, un onglet pour chaque effet de départ : les faders
   deviennent ce que chaque canal y envoie ;
-- **+** ajoute à la console : un mix in-ears pour quelqu'un du groupe, sur deux
-  sorties libres de l'interface ; un effet que les canaux partagent, prêt à
-  l'emploi ; ou un groupe.
+- **+ Ajouter** met quelque chose de nouveau sur la console : un **canal** (un
+  clavier, un micro ou un instrument), un **groupe**, un **effet de départ**,
+  dont vous choisissez le plugin, ou un **mix de retour** sur deux sorties
+  libres de l'interface.
 
 Dans une fenêtre étroite, les onglets deviennent un seul bouton avec un menu.
 
@@ -2447,9 +2448,14 @@ son la traverse :
   la même sur son onglet et sur chaque bouton qui l'alimente, et pointer un
   bouton allume sa tranche ;
 - **Sorties**, le volume de chaque sortie, avec ses effets master dans ses
-  emplacements. Le bouton en dessous est **Son mix...** sur une sortie in-ears,
-  qui mène à l'onglet de ce mix, ou **Régler...** pour les canaux et la pédale
-  de volume de la sortie.
+  emplacements. Sous son nom se trouvent son rôle et les canaux de l'interface
+  sur lesquels elle joue : **Salle**, la première, est ce que le public entend ;
+  un **Mix de retour** entend toutes les entrées à ses propres niveaux ; une
+  **Sortie en plus** ne joue que ce qu'on lui envoie. En ambre, une autre sortie
+  joue sur les mêmes canaux et on entend les deux ensemble. Le bouton du bas est
+  **Son mix...** sur un mix de retour, qui mène à son onglet, ou **Régler...**
+  pour les canaux de la sortie, sa pédale de volume, et pour en faire un mix de
+  retour.
 
 **Un canal**, de haut en bas :
 
@@ -2457,8 +2463,13 @@ son la traverse :
   côté du canal, chacun avec un fader, un interrupteur **Marche** et **Ouvrir**
   (et, pour une entrée audio, son **Niveau d'entrée**). Appuyez encore pour les
   ranger. Eux changent avec le son ;
-- **EFFETS**, les effets propres à l'entrée, quel que soit son son, dans l'ordre
-  où le son les traverse. Cliquez sur un nom pour ouvrir l'effet, et sur son
+- **EFFETS D'ENTRÉE** et **EFFETS DU SON**, dans l'ordre où le son les traverse.
+  Ceux de l'entrée restent quel que soit son son ; ceux du son appartiennent au
+  son joué en ce moment et changent avec lui. Un clavier traverse d'abord les
+  effets de son son, puis les siens ; un micro ou une guitare, d'abord les
+  siens. Un effet sur un seul instrument est en haut de ceux du son, et dans les
+  **EFFETS** de cet instrument quand les instruments du son sont affichés.
+  Cliquez sur un nom pour ouvrir l'effet, et sur son
   voyant pour le contourner. **+ Effet** en ajoute un : les plus courants, un
   EQ, un compresseur, un gate, sont en haut de son menu. Un clic droit donne
   l'ordre, la suppression, et tous les effets dans une seule fenêtre, où une
@@ -2468,10 +2479,10 @@ son la traverse :
 - **Pan**, sa place de gauche à droite. Double-cliquez pour le centre ;
 - **le fader**, le niveau de l'entrée dans la salle. Ce qu'elle envoie aux
   effets de départ le suit : si vous baissez une voix, sa réverbération baisse
-  aussi. Les mix in-ears ne le suivent pas : baisser la guitare en façade la
+  aussi. Les mix de retour ne le suivent pas : baisser la guitare en façade la
   laisse là où la batterie l'avait mise dans ses oreilles ;
 - **Muet**, pour la salle aussi : il coupe l'entrée en façade et dans ce qu'elle
-  envoie aux effets de départ. Les mix in-ears la gardent : une voix coupée
+  envoie aux effets de départ. Les mix de retour la gardent : une voix coupée
   entre les morceaux s'entend donc toujours elle-même ;
 - **Solo** (voir plus bas).
 
@@ -2503,7 +2514,7 @@ vers :**. Le premier fader est ce qui revient, les autres sont ce que chaque
 canal y envoie, avec **Pré** sous chacun. Les départs sont les mêmes dans tous
 les morceaux.
 
-**Les mix in-ears sur les faders.** Chaque sortie qui est un mix in-ears (voir
+**Les mix de retour sur les faders.** Chaque sortie qui est un mix de retour (voir
 [Mix de retour](#mix-de-retour--à-chacun-son-propre-mix-dans-les-in-ears)) a son
 onglet. Appuyez sur celui de la batterie et la console devient les oreilles de
 la batterie : d'abord le niveau du mix lui-même, puis un fader pour chaque
@@ -2514,14 +2525,14 @@ fort que cette personne le veut. (La sortie à laquelle un morceau envoie déjà
 son clic continue de le recevoir au niveau du fader **Clic**.) Chaque fader est
 le niveau de l'entrée dans ces oreilles par rapport à ce qu'elle donne après ses
 propres effets et avant son fader de salle : 0 dB, c'est comme elle arrive. Le
-vumètre à côté montre ce qui parvient au mix. Un mix in-ears est le même dans
+vumètre à côté montre ce qui parvient au mix. Un mix de retour est le même dans
 tous les morceaux.
 
 **Entendre la salle**, sous le niveau du mix, met ces oreilles sur la salle :
 tant que c'est actif, elles jouent exactement ce qui sort de la première sortie,
 effets master compris, à leur propre volume, et non leur mix. Cela sert à
 vérifier le son de la salle depuis la scène ; ce n'est jamais enregistré, et
-l'éteindre ramène le mix. Une tablette qui a son propre mix in-ears a le même
+l'éteindre ramène le mix. Une tablette qui a son propre mix de retour a le même
 interrupteur en haut de **Mon mix**.
 
 **Solo.** **Solo** sur un canal vous permet de l'entendre seul, et plusieurs
@@ -2529,7 +2540,7 @@ canaux peuvent être en solo à la fois. L'endroit où vous l'entendez se choisi
 dans **Solo vers :**, en bas. Laissé sur *la salle*, le solo se fait sur place :
 tous les autres canaux se taisent dans la salle aussi longtemps que le solo est
 actif ; c'est fait pour une balance, pas pour un concert. (La piste
-d'accompagnement et les mix in-ears continuent.) Dirigé plutôt vers une sortie
+d'accompagnement et les mix de retour continuent.) Dirigé plutôt vers une sortie
 -- que vous avez créée pour votre casque --, le solo fait jouer à cette sortie
 les canaux en solo seuls, tels qu'ils sonnent avant leurs faders, et la salle
 n'entend aucun changement ; quand rien n'est en solo, elle revient à ce qu'elle
@@ -2537,10 +2548,11 @@ joue d'habitude. **Annuler les solos** apparaît tant que quelque chose est en
 solo. Les solos ne sont jamais enregistrés : une configuration ne peut donc pas
 s'ouvrir avec la moitié du groupe muette.
 
-**Groupes.** **+**, à côté des onglets, puis **Un groupe** crée un fader et un **Muet** pour plusieurs
-canaux : les voix, la batterie, tout le monde sauf le chant pendant qu'on parle
-entre les morceaux. Double-cliquez sur son nom pour lui en donner un, puis
-servez-vous de **Groupes** sur chaque canal pour l'y mettre. Un canal peut être
+**Groupes.** **+ Ajouter**, à côté des onglets, puis **Groupe** crée un fader et
+un **Muet** pour plusieurs canaux : les voix, la batterie, tout le monde sauf le
+chant pendant qu'on parle entre les morceaux. Il demande aussitôt un nom et les
+canaux qui en font partie. Sa tranche en donne la liste, et **Canaux...** y
+permet d'en changer ; **Groupes** sur chaque canal aussi. Un canal peut être
 dans plusieurs groupes. Le fader d'un groupe s'ajoute à ceux des canaux, et son
 muet les coupe tous à la fois, dans la salle. Faites un clic droit sur le nom
 d'un groupe pour le supprimer. Il y a de la place pour huit.
@@ -2554,7 +2566,7 @@ alors que les faders ne valent que pour ce morceau. Dès lors, la console s'y
 place chaque fois que ce morceau est choisi, et revient au mix du concert au
 prochain morceau qui n'en a pas. Ce que vous bougez pendant que le morceau est
 en place est gardé pour ce morceau seul ; décochez la case, et le morceau joue
-de nouveau sur le mix du concert. Les panoramiques, les mix in-ears et le niveau
+de nouveau sur le mix du concert. Les panoramiques, les mix de retour et le niveau
 du clic restent les mêmes pour tous les morceaux. Un morceau partagé comme
 fichier laisse son mix derrière lui, puisque ce mix désigne les entrées de cette
 configuration.
@@ -2564,7 +2576,7 @@ audio à la recherche d'un sifflement : une note fixe et étroite qui se détach
 nettement de tout ce qui l'entoure, ce qu'est un larsen quand il démarre. Quand
 il en entend un, un bouton rouge dit où -- *Vocals siffle à 2.51 kHz : couper*
 -- et si vous appuyez dessus, il place une coupure étroite de 12 dB à cette
-fréquence sur cette entrée, avant ses effets : la salle et tous les mix in-ears
+fréquence sur cette entrée, avant ses effets : la salle et tous les mix de retour
 en sont donc débarrassés. Si ça siffle encore au même endroit, un nouvel appui
 creuse la même coupure de 6 dB de plus. Pour chasser les larsens d'une salle
 avant le concert, activez-le et montez les micros lentement, en coupant chaque
@@ -3747,7 +3759,7 @@ l'ordinateur sur le pupitre : la même console, avec ses tranches côte à côte
 Faites-la glisser de côté pour voir le reste. Le **canal** de chaque entrée a,
 de haut en bas, le son qu'il joue (touchez-le pour avoir les instruments de ce
 son à côté du canal, et le **Niveau d'entrée** d'une entrée audio), ses
-**EFFETS**, à activer et couper d'un toucher, ses **DÉPARTS**, son **Pan**, le
+**EFFETS D'ENTRÉE** et ses **EFFETS DU SON**, à activer et couper d'un toucher, ses **DÉPARTS**, son **Pan**, le
 fader, puis **Muet** et **Solo**. Après les canaux viennent les **Groupes**, le
 **Clic**, les **Effets de départ** aux couleurs des boutons qui les alimentent,
 et les **Sorties**. On ajoute et on ouvre les effets, et on crée les groupes, à
@@ -3765,9 +3777,9 @@ rouge quand il va saturer. Ce sont les mêmes niveaux qu'à l'ordinateur : un
 mouvement ici est enregistré avec la configuration, et celui d'un instrument
 vaut pour la partie quand un morceau avec des parties est en place.
 
-Une tablette à laquelle on n'a pas donné de mix in-ears à elle -- celle de la
+Une tablette à laquelle on n'a pas donné de mix de retour à elle -- celle de la
 personne au son -- a au-dessus de la console une rangée de boutons qui disent de
-quel mix il s'agit : **Salle**, un pour chaque mix in-ears et un pour chaque
+quel mix il s'agit : **Salle**, un pour chaque mix de retour et un pour chaque
 effet de départ. Touchez celui de quelqu'un et les faders sont ses oreilles, à
 régler pour cette personne ; touchez **Départs vers Reverb** et ils sont ce que
 chaque canal y envoie ; touchez **Salle** pour revenir. La ligne en dessous dit
@@ -3786,7 +3798,7 @@ et le mixage laisse de côté les effets de départ et les sorties, qui sont
 gardé sur la tablette : chaque tablette peut donc avoir le sien.
 
 **Mon mix.** Quand la configuration a un [mix de retour](#mix-de-retour--à-chacun-son-propre-mix-dans-les-in-ears),
-le même endroit propose **Votre mix in-ear**. Choisissez le vôtre et l'onglet Mixage s'ouvre
+le même endroit propose **Votre mix de retour**. Choisissez le vôtre et l'onglet Mixage s'ouvre
 sur **Mon mix** : **Mon niveau**, puis un curseur pour chaque entrée telle que vous l'entendez,
 vos propres entrées d'abord, puis la **Piste d'accompagnement** et les **Effets de départ**.
 Rien ici ne change ce qu'entend la salle. La barre de niveau en haut
@@ -3861,7 +3873,7 @@ souris, attendez-vous donc à devoir toucher avec précision et à manquer parfo
 
 Un signet est une page web qu'une tablette ouvre d'un toucher, sans quitter StageRig.
 Le plus courant est la table de mixage : avec une table numérique que l'on commande depuis un navigateur,
-chaque membre du groupe peut monter son propre mix in-ear en plein morceau et retrouver sa
+chaque membre du groupe peut monter son propre mix de retour en plein morceau et retrouver sa
 partition l'instant d'après.
 
 Chaque signet est un bouton à côté du nom de la configuration, en haut de la page de la tablette

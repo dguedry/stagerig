@@ -397,6 +397,33 @@ int main()
                 for (const char* wrong : { "k=c&a=99&fx=0&on=0", "k=o&a=0&fx=9&on=0", "k=i&a=0&fx=0&on=0", "k=c&a=99&pan=1" }) ask ("/api/mixset?" + String (wrong) + "&t=LAYERS");
                 MessageManager::getInstance()->runDispatchLoopUntil (100);
                 check (engine.getSetup().inputs[0].pan == 0.0f, "an effect or a channel that is not there is let be");
+                // The sound's effects beside the input's own, an instrument's own first; each switched where it is
+                {
+                    String error;
+                    const int p = engine.getSetup().inputs[0].currentProgram, slots = (int) engine.getSetup().inputs[0].programs[(size_t) p].slots.size();
+                    const auto vocoder = perf::BuiltInEffectsFormat::describe ("stagerig:vocoder");
+                    check (engine.addEffect (0, p, -1, vocoder, error), "an effect on the whole sound");
+                    if (slots > 0) check (engine.addEffect (0, p, 0, vocoder, error), "...and one on its first instrument");
+                    const auto list = channel()["soundFx"];
+                    check (list.size() == (slots > 0 ? 2 : 1) && (int) list[list.size() - 1]["s"] == -1 && (slots == 0 || (int) list[0]["s"] == 0), "the sound's effects are on the channel, in the order it goes through them");
+                    check (channel()["fx"].size() == 0, "...apart from the input's own");
+                    ask ("/api/mixset?k=e&a=0&b=" + String (p) + "&c=-1&fx=0&on=0&t=LAYERS");
+                    for (const char* wrong : { "k=e&a=99&b=0&c=-1&fx=0&on=0", "k=e&a=0&b=0&c=99&fx=0&on=0", "k=e&a=0&b=9999&c=-1&fx=0&on=0", "k=e&a=0&b=0&c=-1&fx=50&on=0" }) ask ("/api/mixset?" + String (wrong) + "&t=LAYERS");
+                    MessageManager::getInstance()->runDispatchLoopUntil (100);
+                    const auto off = channel()["soundFx"];
+                    check (! (bool) off[off.size() - 1]["on"] && (slots == 0 || (bool) off[0]["on"]), "one bypassed from the stand, and only that one");
+                    engine.removeEffect (0, p, -1, 0);
+                    if (slots > 0) engine.removeEffect (0, p, 0, 0);
+                }
+                // What each output is for, and two on the same channels
+                {
+                    const int extra = engine.addOutput ("Joel", 0, 1);
+                    const auto all = JSON::parse (ask ("/api/mixer?t=LAYERS"))["groups"];
+                    const auto outs = all[all.size() - 1]["strips"];
+                    check (outs[0]["kind"].toString() == "House, 1+2" && outs[extra]["kind"].toString() == "Extra output, 1+2", "an output says what it is for and its channels");
+                    check (outs[0]["shares"].toString().contains ("Joel") && outs[extra].hasProperty ("shares"), "...and when another plays on them too");
+                    engine.removeOutput (extra);
+                }
                 engine.removeSend (fx);
                 check (engine.getSetup().inputs[0].sendsArePlain(), "the send goes, and the channels forget it");
             }

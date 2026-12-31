@@ -465,7 +465,7 @@ void SongPlayer::setStemMix (int stemIndex, int output, float gainDb)
 float SongPlayer::clickSample (int64 inBeat, bool accent) const
 {
     /* A short sine blip on every beat, higher on the first of the bar: the
-       sound of a drummer's sticks, enough to count by on an in-ear mix. */
+       sound of a drummer's sticks, enough to count by on a monitor mix. */
     const int64 clickLen = (int64) (0.03 * sampleRate);
     if (inBeat < 0 || inBeat >= clickLen) return 0.0f;
     const double freq = accent ? 1600.0 : 1000.0;
@@ -566,7 +566,7 @@ SongPlayer::Happened SongPlayer::render (float* (*outputs)[2], int numOutputs, M
         if (click != nullptr) addCountInClicks (click, nullptr, now);
         else if (clickOut >= 0 && clickOut < numOutputs)
             addCountInClicks (outputs[clickOut][0], outputs[clickOut][1], now);
-        for (int m = 0; click == nullptr && m < numOutputs && m < maxClickOutputs; ++m)      // and in each in-ear mix that asks for it
+        for (int m = 0; click == nullptr && m < numOutputs && m < maxClickOutputs; ++m)      // and in each monitor mix that asks for it
             if (const float g = clickTo[m].load (std::memory_order_relaxed); g > 0.0f && m != clickOut)
                 addCountInClicks (outputs[m][0], outputs[m][1], now, g);
         countInDone += now;
@@ -705,7 +705,7 @@ SongPlayer::Happened SongPlayer::render (float* (*outputs)[2], int numOutputs, M
         else if (o >= 0 && o < numOutputs)
             for (int r = 0; r < numRuns; ++r)
                 addClickRun (outputs[o][0], outputs[o][1], runs[r].at, runs[r].from, runs[r].count);
-        for (int m = 0; click == nullptr && m < numOutputs && m < maxClickOutputs; ++m)      // and in each in-ear mix that asks for it
+        for (int m = 0; click == nullptr && m < numOutputs && m < maxClickOutputs; ++m)      // and in each monitor mix that asks for it
             if (const float g = clickTo[m].load (std::memory_order_relaxed); g > 0.0f && m != o)
                 for (int r = 0; r < numRuns; ++r)
                     addClickRun (outputs[m][0], outputs[m][1], runs[r].at, runs[r].from, runs[r].count, g);

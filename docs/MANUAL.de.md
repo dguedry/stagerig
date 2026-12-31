@@ -2496,13 +2496,14 @@ Mix, und die Zeile neben den Reitern sagt, welcher, und ob er für jeden Sound
 und Song gilt:
 
 - **Saal** ist, was das Publikum hört. Damit öffnet sich der Mixer;
-- danach ein Reiter für jeden In-Ear-Mix, mit seinem Namen: Die Fader werden zu
+- danach ein Reiter für jeden Monitormix, mit seinem Namen: Die Fader werden zu
   dem, was diese Person hört;
 - unter **Sends an:** ein Reiter für jeden Send-Effekt: Die Fader werden dazu,
   wie viel von jedem Kanal dorthin geht;
-- **+** fügt dem Pult etwas hinzu: einen In-Ear-Mix für jemanden aus der Band,
-  auf zwei freien Ausgängen des Interfaces; einen Effekt, den sich die Kanäle
-  teilen, fertig zum Benutzen; oder eine Gruppe.
+- **+ Hinzufügen** bringt etwas Neues aufs Pult: einen **Kanal** (ein Keyboard,
+  ein Mikrofon oder ein Instrument), eine **Gruppe**, einen **Send-Effekt**, für
+  den Sie das Plugin wählen, oder einen **Monitormix** auf zwei freien
+  Ausgängen des Interfaces.
 
 In einem schmalen Fenster sind die Reiter eine Schaltfläche mit einem Menü.
 
@@ -2519,9 +2520,14 @@ der Klang hindurchgeht:
   Reiter und an jedem Regler, der ihn speist, und wer auf einen Regler zeigt,
   sieht dessen Kanalzug aufleuchten;
 - **Ausgänge**, die Lautstärke jedes Ausgangs, mit seinen Master-Effekten in
-  seinen Plätzen. Die Schaltfläche darunter ist **Sein Mix...** bei einem
-  In-Ear-Ausgang, die zum Reiter dieses Mixes führt, oder **Einrichten...** für
-  die Kanäle und das Lautstärkepedal des Ausgangs.
+  seinen Plätzen. Unter seinem Namen steht, wofür er da ist und auf welchen
+  Kanälen des Interfaces er spielt: **Saal**, der erste, ist, was das Publikum
+  hört; ein **Monitormix** hört jeden Eingang mit eigenen Pegeln; ein
+  **Zusatzausgang** spielt nur, was an ihn geschickt wird. In Bernstein: Ein
+  anderer Ausgang spielt auf denselben Kanälen, und man hört beide zusammen. Die
+  Schaltfläche ganz unten ist **Sein Mix...** bei einem Monitormix, die zu
+  seinem Reiter führt, oder **Einrichten...** für die Kanäle des Ausgangs, sein
+  Lautstärkepedal, und um ihn zu einem Monitormix zu machen.
 
 **Ein Kanal**, von oben nach unten:
 
@@ -2529,8 +2535,14 @@ der Klang hindurchgeht:
   Sounds stehen neben dem Kanal, jedes mit einem Fader, einem Schalter **An**
   und **Öffnen** (und bei einem Audioeingang sein **Eingangspegel**). Noch
   einmal drücken räumt sie weg. Sie wechseln mit dem Sound;
-- **EFFEKTE**, die eigenen Effekte des Eingangs, auf jedem Sound, in der
-  Reihenfolge, in der der Klang hindurchgeht. Ein Klick auf den Namen öffnet den
+- **EINGANGSEFFEKTE** und **SOUND-EFFEKTE**, in der Reihenfolge, in der der Klang
+  hindurchgeht. Die des Eingangs bleiben auf jedem Sound; die des Sounds gehören
+  zu dem, der gerade spielt, und wechseln mit ihm. Ein Keyboard geht zuerst
+  durch die Effekte seines Sounds und zuletzt durch seine eigenen, ein Mikrofon
+  oder eine Gitarre zuerst durch die eigenen. Ein Effekt auf nur einem
+  Instrument steht oben bei denen des Sounds und in den eigenen **EFFEKTEN**
+  dieses Instruments, wenn die Instrumente des Sounds gezeigt werden. Ein Klick
+  auf den Namen öffnet den
   Effekt, ein Klick auf sein Licht umgeht ihn. **+ Effekt** fügt einen hinzu:
   Die üblichen, ein EQ, ein Kompressor, ein Gate, stehen oben im Menü. Ein
   Rechtsklick hat die Reihenfolge, das Entfernen und alle Effekte in einem
@@ -2540,10 +2552,10 @@ der Klang hindurchgeht:
 - **Pan**, sein Platz von links nach rechts. Doppelklick für die Mitte;
 - **der Fader**, wie laut der Eingang im Saal ist. Was er an die Send-Effekte
   schickt, folgt ihm: Wer eine Gesangsstimme herunterzieht, zieht also auch
-  ihren Hall herunter. Die In-Ear-Mixe folgen ihm nicht: Die Gitarre im Saal
+  ihren Hall herunter. Die Monitormixe folgen ihm nicht: Die Gitarre im Saal
   leiser zu machen, lässt sie am Schlagzeug, wo sie war;
 - **Mute**, ebenfalls für den Saal: Es schaltet den Eingang im Saal stumm und in
-  dem, was er an die Send-Effekte schickt. Die In-Ear-Mixe behalten ihn; wer
+  dem, was er an die Send-Effekte schickt. Die Monitormixe behalten ihn; wer
   singt und zwischen den Songs stummgeschaltet ist, hört sich also weiterhin;
 - **Solo** (siehe unten).
 
@@ -2576,7 +2588,7 @@ Um einen Effekt für die ganze Band einzustellen, drücken Sie seinen Reiter unt
 viel von jedem Kanal dorthin geht, mit **Pre** unter jedem. Die Sends sind in
 jedem Song dieselben.
 
-**Die In-Ear-Mixe auf den Fadern.** Jeder Ausgang, der ein In-Ear-Mix ist (siehe
+**Die Monitormixe auf den Fadern.** Jeder Ausgang, der ein Monitormix ist (siehe
 [Monitormixe](#monitormixe-für-jeden-der-eigene-mix-auf-den-in-ears)), hat einen
 Reiter. Drücken Sie den fürs Schlagzeug, und das Pult wird zu den Ohren am
 Schlagzeug: zuerst der eigene Pegel des Mixes, dann ein Fader für jeden Eingang,
@@ -2587,21 +2599,21 @@ wollen, so laut, wie sie ihn wollen. (Der Ausgang, an den ein Song seinen Klick
 schon schickt, bekommt ihn weiterhin mit dem Pegel des Faders **Klick**.) Jeder
 Fader ist der Pegel des Eingangs auf diesen Ohren, gemessen daran, wie er nach
 seinen eigenen Effekten und vor seinem Saal-Fader klingt: 0 dB heißt, so wie er
-ankommt. Die Anzeige daneben zeigt, was den Mix erreicht. Ein In-Ear-Mix ist in
+ankommt. Die Anzeige daneben zeigt, was den Mix erreicht. Ein Monitormix ist in
 jedem Song derselbe.
 
 **Den Saal hören**, unter dem eigenen Pegel des Mixes, legt diese Ohren auf den
 Saal: Solange es an ist, spielen sie genau das, was den ersten Ausgang verlässt,
 samt Master-Effekten, in ihrer eigenen Lautstärke, und nicht ihren Mix. Damit
 prüfen Sie den Saalklang von der Bühne aus; es wird nie gespeichert, und
-Ausschalten bringt den Mix zurück. Ein Tablet mit eigenem In-Ear-Mix hat
+Ausschalten bringt den Mix zurück. Ein Tablet mit eigenem Monitormix hat
 denselben Schalter oben in **Mein Mix**.
 
 **Solo.** Mit **Solo** an einem Kanal hören Sie ihn allein, und mehrere können
 gleichzeitig auf Solo stehen. Wo Sie ihn hören, bestimmt **Solo auf:** ganz
 unten. Bleibt es auf *Saal*, wirkt das Solo an Ort und Stelle: Jeder andere
 Kanal verstummt im Saal, solange das Solo an ist; das ist etwas für den
-Soundcheck und nicht für einen Auftritt. (Der Backing-Track und die In-Ear-Mixe
+Soundcheck und nicht für einen Auftritt. (Der Backing-Track und die Monitormixe
 laufen weiter.) Zeigt es stattdessen auf einen Ausgang -- einen, den Sie für
 Ihren Kopfhörer angelegt haben --, spielt dieser Ausgang die Solo-Kanäle für
 sich, so wie sie vor ihren Fadern klingen, und der Saal hört überhaupt keine
@@ -2609,10 +2621,11 @@ sich, so wie sie vor ihren Fadern klingen, und der Saal hört überhaupt keine
 **Solos aufheben** erscheint, solange etwas auf Solo steht. Solos werden nie
 gespeichert, ein Setup kann sich also nicht mit einer halb stummen Band öffnen.
 
-**Gruppen.** **+** neben den Reitern, dann **Eine Gruppe** legt einen Fader und ein **Mute** über
+**Gruppen.** **+ Hinzufügen** neben den Reitern, dann **Gruppe** legt einen Fader und ein **Mute** über
 mehrere Kanäle: die Stimmen, das Schlagzeug, alle außer dem Gesang für die
-Ansagen zwischen den Songs. Doppelklicken Sie auf den Namen, um ihn zu ändern,
-und nehmen Sie dann mit **Gruppen** an jedem Kanal den Kanal in die Gruppe auf.
+Ansagen zwischen den Songs. Sie fragt gleich nach einem Namen und
+welche Kanäle dazugehören. Ihr Kanalzug listet sie auf, und **Kanäle...** dort
+ändert sie; ebenso **Gruppen** an jedem Kanal.
 Ein Kanal kann in mehreren sein. Der Fader einer Gruppe kommt zu den eigenen der
 Kanäle hinzu, und ihr Mute schaltet sie alle auf einmal stumm, im Saal.
 Rechtsklick auf den Namen einer Gruppe entfernt sie. Es ist Platz für acht.
@@ -2626,7 +2639,7 @@ für diesen Song gelten. Von da an fährt das Pult jedes Mal dorthin, wenn diese
 Song gewählt wird, und kehrt beim nächsten Song ohne eigenen Mix zum Mix des
 Auftritts zurück. Was Sie bewegen, während der Song aktiv ist, wird nur für
 diesen Song behalten; nehmen Sie das Häkchen weg, und der Song spielt wieder auf
-dem Mix des Auftritts. Panorama, In-Ear-Mixe und der Pegel des Klicks bleiben
+dem Mix des Auftritts. Panorama, Monitormixe und der Pegel des Klicks bleiben
 für jeden Song, wie sie sind. Ein als Datei geteilter Song lässt seinen Mix
 zurück, weil der die Eingänge dieses Setups benennt.
 
@@ -2635,7 +2648,7 @@ auf ein Pfeifen ab: einen gleichmäßigen, schmalen Ton, der sich klar von allem
 ringsum abhebt -- denn so klingt eine Rückkopplung, wenn sie beginnt. Hört es
 eine, sagt eine rote Schaltfläche, wo -- *Vocals pfeift bei 2.51 kHz: absenken* --,
 und ein Druck darauf setzt an diesem Eingang eine schmale Absenkung von 12 dB
-auf diese Frequenz, vor seinen Effekten, sodass der Saal und jeder In-Ear-Mix
+auf diese Frequenz, vor seinen Effekten, sodass der Saal und jeder Monitormix
 davon befreit sind. Pfeift es dort immer noch, macht ein weiterer Druck dieselbe
 Absenkung 6 dB tiefer. Um einen Raum vor dem Auftritt einzupfeifen, schalten Sie
 es ein, ziehen Sie die Mikrofone langsam hoch und senken Sie jedes Pfeifen ab,
@@ -3654,7 +3667,7 @@ Laptop) und **Mixer** (jeder Pegel, mit Anzeigen, und das Stimmgerät).
 
 *Im Video:* [StageRig auf einem Tablet](https://youtu.be/C7c99W8Hcuc) verbindet ein Tablet, wählt
 Songs, Teile und Sounds, bewegt vom Tablet aus die Regler am Laptop, benutzt den Mixer und legt
-ein Lesezeichen für den In-Ear-Mixer an.
+ein Lesezeichen für den Monitormixer an.
 
 Der Titel in der Kopfzeile ist der Name des Setups. Tippen Sie darauf: Mit
 **Speichern** sichern Sie das Setup, mit **Speichern unter...** unter einem
@@ -3859,7 +3872,7 @@ Der Tab **Mixer** ist der [Mixer](#der-mixer) des Laptops auf dem Notenständer:
 dasselbe Pult, mit seinen Kanalzügen nebeneinander. Ziehen Sie es seitwärts, um
 den Rest zu sehen. Der **Kanal** jedes Eingangs hat von oben den Sound, den er
 spielt (antippen, und die Instrumente dieses Sounds stehen neben dem Kanal, bei
-einem Audioeingang auch sein **Eingangspegel**), seine **EFFEKTE**, jeder mit
+einem Audioeingang auch sein **Eingangspegel**), seine **EINGANGSEFFEKTE** und **SOUND-EFFEKTE**, jeder mit
 einem Tipp an und aus, seine **SENDS**, sein **Pan**, den Fader sowie **Mute**
 und **Solo**. Nach den Kanälen kommen die **Gruppen**, der **Klick**, die
 **Send-Effekte** in den Farben der Regler, die sie speisen, und die
@@ -3877,9 +3890,9 @@ kurz bevor es übersteuert. Es sind dieselben Pegel wie am Laptop: Eine Bewegung
 hier wird mit dem Setup gespeichert, und die eines Instruments gilt für den
 Teil, wenn ein Song mit Teilen läuft.
 
-Ein Tablet ohne eigenen In-Ear-Mix -- das am Mischpult -- hat über dem Pult eine
+Ein Tablet ohne eigenen Monitormix -- das am Mischpult -- hat über dem Pult eine
 Reihe von Schaltflächen, die sagen, wessen Mix die Fader sind: **Saal**, eine
-für jeden In-Ear-Mix und eine für jeden Send-Effekt. Tippen Sie auf die von
+für jeden Monitormix und eine für jeden Send-Effekt. Tippen Sie auf die von
 jemandem aus der Band, und die Fader sind diese Ohren, zum Einstellen; tippen
 Sie auf **Sends an Reverb**, und sie sind, wie viel von jedem Kanal dorthin
 geht; tippen Sie auf **Saal**, um zurückzukommen. Die Zeile darunter sagt, was
@@ -3898,7 +3911,7 @@ Eingänge. Die Wahl bleibt auf dem Tablet gespeichert, sodass sie bei jedem
 anders sein kann.
 
 **Mein Mix.** Wenn das Setup einen [Monitormix](#monitormixe-für-jeden-der-eigene-mix-auf-den-in-ears) hat,
-bietet dieselbe Stelle **Ihr In-Ear-Mix** an. Wählen Sie Ihren, und der Tab Mixer
+bietet dieselbe Stelle **Ihr Monitormix** an. Wählen Sie Ihren, und der Tab Mixer
 öffnet sich mit **Mein Mix**: **Mein Pegel**, dann ein Schieber für jeden
 Eingang, wie Sie ihn hören, Ihre eigenen Eingänge zuerst, dann der
 **Backing-Track** und die **Send-Effekte**. Nichts hier ändert, was der Saal
@@ -3983,7 +3996,7 @@ und manchmal daneben zu treffen.
 Ein Lesezeichen ist eine Webseite, die ein Tablet mit einem Tipp öffnet, ohne
 StageRig zu verlassen. Meistens ist es der Mixer: Bei einem digitalen Mischpult,
 das Sie über den Browser bedienen, können alle mitten im Song ihren eigenen
-In-Ear-Mix lauter stellen und sind einen Moment später wieder bei ihrem
+Monitormix lauter stellen und sind einen Moment später wieder bei ihrem
 Notenblatt.
 
 Jedes Lesezeichen ist eine Schaltfläche neben dem Namen des Setups, oben auf der

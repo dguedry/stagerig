@@ -979,6 +979,8 @@ struct Setup
     /** The send effects (SendDef), at most maxSends. */
     static constexpr int maxSends = 8;
     std::vector<SendDef> sends;
+    /** The other outputs that play on any of this one's interface channels: they are heard together there. */
+    std::vector<int> outputsSharing (int output) const;
     /** The mixing desk's groups: several inputs under one fader and one mute
         (the vocals, the drums, everything but the vocals). An input may be in
         several (InputDef::groups); a group whose fader is never moved is a
@@ -1086,7 +1088,7 @@ struct Setup
     bool clockInStartStop = false;
 
     /** Web pages a tablet opens with one tap, over StageRig, with one tap back:
-        the mixer's page where each player sets their own in-ear mix, mid-song.
+        the mixer's page where each player sets their own monitor mix, mid-song.
         With the setup, so every tablet the band uses has them. `ownTab`: opened
         in a tab of its own, for a page that will not be shown inside another. */
     struct Bookmark { juce::String name, url; bool ownTab = false; };

@@ -2683,7 +2683,7 @@ void Engine::removeOutput (int output)
                 if (rt != nullptr && sIdx < (int) rt->slots.size()) rt->slots[(size_t) sIdx]->output.store (o);
             }
         }
-        // The in-ear mixes after it move down with their own levels, in this same moment: no player hears a neighbour's.
+        // The monitor mixes after it move down with their own levels, in this same moment: no player hears a neighbour's.
         setup.outputs.erase (setup.outputs.begin() + output);
         syncMonitorMix();
     }
@@ -2796,9 +2796,9 @@ void Engine::syncDesk()
                 mute = mute || setup.mixGroups[(size_t) k].muted;
             }
         auto& rt = *runtimes[(size_t) i];
-        if (soloInPlace && ! rt.solo.load()) g = 0.0f;      // soloed in place: the others go quiet in the house (the in-ear mixes keep them)
+        if (soloInPlace && ! rt.solo.load()) g = 0.0f;      // soloed in place: the others go quiet in the house (the monitor mixes keep them)
         rt.chanGain.store (mute ? 0.0f : g);
-        rt.chanPre.store (1.0f);          // a mute is the house's: the in-ear mixes keep the input, as their sends on a desk do
+        rt.chanPre.store (1.0f);          // a mute is the house's: the monitor mixes keep the input, as their sends on a desk do
         rt.chanPan.store (d.pan);
         rt.chanGate.store (mute || (soloInPlace && ! rt.solo.load()) ? 0.0f : 1.0f);
         for (int k = 0; k < Setup::maxSends; ++k)
@@ -2813,7 +2813,7 @@ void Engine::syncDesk()
     if (player != nullptr)
     {
         player->clickGain.store (clickGainNow.load());
-        // The click in each in-ear mix, at that mix's own level
+        // The click in each monitor mix, at that mix's own level
         for (int o = 0; o < SongPlayer::maxClickOutputs; ++o)
         {
             const bool mix = o > 0 && o < (int) setup.outputs.size() && setup.outputs[(size_t) o].monitor;
@@ -10001,7 +10001,7 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
                 if (! o->monitor.load (std::memory_order_relaxed))
                     toMonitors (o->mix, -1, [] (OutputRuntime& mon, int) { return mon.trackStep; });
         /* The click last, so it is in no mix but those that asked: the output the song
-           sends it to, and each in-ear mix at its own Click level. */
+           sends it to, and each monitor mix at its own Click level. */
         const bool clickSounding = clickHeard;
         clickHeard = clickApart && clickMix.getMagnitude (0, n) > 0.0f;
         if (clickApart)
@@ -10230,7 +10230,7 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
                 view.applyGainRamp (0, n, 1.0f - f.from, 1.0f - f.to);
                 if (what != nullptr) for (int c = 0; c < 2; ++c) view.addFromWithRamp (c, 0, what->getReadPointer (c), n, f.from, f.to);
             };
-            // An in-ear mix listening to the house: what the first output just sent, in place of its own mix
+            // A monitor mix listening to the house: what the first output just sent, in place of its own mix
             instead (o->houseGlide, outIndex > 0 && o->hearsHouse.load (std::memory_order_relaxed) && o->monitor.load (std::memory_order_relaxed) && houseMix.getNumSamples() >= n, &houseMix);
             // The listening output, while anything is soloed: those channels and nothing else, the house included
             instead (o->soloGlide, soloListen && outIndex == soloTo, soloListen ? &soloMix : nullptr);

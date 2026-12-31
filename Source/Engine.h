@@ -355,13 +355,13 @@ public:
     enum MonitorSource { monitorTrack = -1, monitorEffects = -2, monitorClick = -3 };
     /** A source's level in a monitor mix, -60 (off) to +12 dB: an input's number, or a MonitorSource. */
     void setMonitorLevel (int output, int source, float dB);
-    /** An in-ear mix listening to the house instead: while on, the output plays what
+    /** A monitor mix listening to the house instead: while on, the output plays what
         leaves the first output (after its master effects and volume), at its own
         volume, and not its mix -- to check the house sound from the stage. For now,
         never saved. */
     void setOutputHearsHouse (int output, bool on);
     bool outputHearsHouse (int output) const;
-    /** The loudest the input has been since last asked, ahead of its fader: what the in-ear mixes are given. */
+    /** The loudest the input has been since last asked, ahead of its fader: what the monitor mixes are given. */
     float takeInputPrePeak (int inputIndex);
     float getMonitorLevel (int output, int source) const;
     /** The mixing desk. An input is a channel: its level in the house whatever
@@ -1227,7 +1227,7 @@ private:
     float chanSendFrom[Setup::maxSends] = {}, chanSendTo[Setup::maxSends] = {};
     std::atomic<float> clickGainNow { 1.0f };
     std::atomic<int> soloCount { 0 }, soloOut { -1 };        // how many channels are soloed, and the output they are listened to on (-1: in place)
-    juce::AudioBuffer<float> houseMix;                       // audio thread: the first output as it left this block, for an in-ear mix listening to it
+    juce::AudioBuffer<float> houseMix;                       // audio thread: the first output as it left this block, for a monitor mix listening to it
     juce::AudioBuffer<float> soloMix;                        // audio thread: the soloed channels this block, for that output
     std::atomic<bool> findFeedback { false };
     Ringing heardRinging, ringCandidate;                     // message thread: what is shown, and what is being made sure of

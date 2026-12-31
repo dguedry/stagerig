@@ -209,7 +209,7 @@ private:
     std::atomic<bool> clickOn { false };
 public:
     std::atomic<float> clickGain { 1.0f };      // the click's and the count-in's level (the mixing desk's)
-    /* The click in the in-ear mixes: besides the output the song sends it to, each
+    /* The click in the monitor mixes: besides the output the song sends it to, each
        output hears it at this much (0: not at all), by output number. */
     static constexpr int maxClickOutputs = 16;
     std::atomic<float> clickTo[maxClickOutputs] = {};

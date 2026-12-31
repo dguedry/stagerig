@@ -80,6 +80,8 @@ public:
     void openPluginEditor (int inputIndex, int program, int slot, int effect = -1);
     /** An input's own effects, and the pedals and knobs that work them. */
     void showInputEffects (int input);
+    /** The effects of one of an input's sounds, or of one instrument in it (`slot`; -1: on the whole sound). */
+    void showSoundEffects (int input, int program, int slot);
     /** An output's master effects alone, from its strip on the mixer. */
     void showOutputEffects (int output);
     void showSendEffects (int send);
@@ -92,7 +94,9 @@ public:
     int putOnSend (int into, const juce::String& wasNamed, const juce::PluginDescription&);
     int putOnSend (int into, const juce::String& wasNamed, const juce::String& title, const std::function<bool (int address)>& add);
     void showMixer();
-    void showOutputs();
+    void showOutputs (int select = 0);
+    /** A new input, as the + under the inputs list makes: a keyboard's, or an audio one. */
+    void addInput (bool audio);
     void showMidiMonitor();
     /** The tuner, listening to an audio input. */
     void showTuner (int input);
