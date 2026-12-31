@@ -2305,6 +2305,8 @@ in the centre; the knob then says *(pre)*. **Mute** silences both kinds. With
 no send effect made yet, **+ Send** asks which effect you want, makes the first
 one and sends this channel to it. A send with no effect on it has no knob here
 and makes no sound; its strip under **Send effects** is where to give it one.
+Switching a send's effect off with its light silences the send, and only the
+channels' own sound is left.
 
 To set one effect for the whole band, press its tab under **Sends to:**. The
 first fader is what comes back, and the others are how much of each channel

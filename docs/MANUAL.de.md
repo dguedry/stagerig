@@ -2591,7 +2591,9 @@ bewegt, in der Mitte, und der Regler zeigt *(pre)*. **Mute** schaltet beide
 stumm. Gibt es noch keinen Send-Effekt, fragt **+ Send**, welchen Effekt Sie
 wollen, legt den ersten an und sendet diesen Kanal dorthin. Ein Send ohne
 Effekt hat hier keinen Regler und ist nicht zu hören; auf seinem Kanalzug unter
-**Send-Effekte** geben Sie ihm einen.
+**Send-Effekte** geben Sie ihm einen. Schalten Sie den Effekt eines Sends mit
+seinem Lämpchen aus, verstummt der Send, und nur der eigene Klang der Kanäle
+bleibt.
 
 Um einen Effekt für die ganze Band einzustellen, drücken Sie seinen Reiter unter
 **Sends an:**. Der erste Fader ist das, was zurückkommt, die anderen sind, wie

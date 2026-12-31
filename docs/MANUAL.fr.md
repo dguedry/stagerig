@@ -2518,7 +2518,8 @@ alors tel quel quand le fader bouge, au centre, et le bouton indique *(pré)*.
 **Muet** coupe les deux. Tant qu'aucun effet de départ n'existe, **+ Départ**
 demande quel effet vous voulez, crée le premier et y envoie ce canal. Un départ
 sans effet n'a pas de bouton ici et ne s'entend pas ; c'est sur sa tranche, sous
-**Effets de départ**, qu'on lui en donne un.
+**Effets de départ**, qu'on lui en donne un. Éteindre l'effet d'un départ avec son
+voyant coupe le départ, et il ne reste que le son propre des canaux.
 
 Pour régler un effet pour tout le groupe, appuyez sur son onglet sous **Départs
 vers :**. Le premier fader est ce qui revient, les autres sont ce que chaque

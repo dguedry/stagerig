@@ -9219,7 +9219,7 @@ int main()
                 const auto back = levels (8);
                 CHECK (std::abs (back[2] - back[0] * 0.5f) < back[0] * 0.1f);  // as it was: the house full, the mix at -6 dB
                 CHECK (Setup::fromVar (engine.getSetup().toVar()).neededFormatVersion() < 8);
-                /* The channel's own sends. A send effect that is bypassed gives back what it is
+                /* The channel's own sends. The Harmony with no key held gives back what it is
                    sent, so at 0 dB the house is twice as loud. After the fader the send goes down
                    with it; ahead of it, it stays; muted, neither sends; the pan reaches the one after. */
                 {
@@ -9233,14 +9233,27 @@ int main()
                     engine.setInputSendDb (0, fx, 0.0f);
                     CHECK (engine.getSetup().feeding (fx) == StringArray { engine.getSetup().inputs[0].name });
                     CHECK (std::abs (house()[0] - dry) < dry * 0.06f);                      // no effect on it: nothing comes back
-                    // One that is bypassed hands on what it is given, which is what the levels here are read from
+                    // The levels here are read from what the Harmony hands on of the voice itself
                     auto passing = [&engine, &err] (int k)
                     {
-                        CHECK (engine.addEffect (Engine::sendAddress (k), 0, -1, BuiltInEffectsFormat::describe ("stagerig:vocoder"), err));
-                        engine.setEffectBypassed (Engine::sendAddress (k), 0, -1, 0, true);
+                        CHECK (engine.addEffect (Engine::sendAddress (k), 0, -1, BuiltInEffectsFormat::describe ("stagerig:harmony"), err));
+                        pump (30);
+                        for (int w = 0; w < 200 && ! engine.isPluginAlive (Engine::sendAddress (k), 0, -1, 0); ++w) pump (20);
+                        CHECK (engine.isPluginAlive (Engine::sendAddress (k), 0, -1, 0));
                     };
                     passing (fx);
                     const auto post0 = house();
+                    // Switched off, it is silent: in the house and in the monitor mix, and not the sound again. On, it is back.
+                    engine.setMonitorLevel (mon, Engine::monitorSend (fx), 0.0f);
+                    const auto lit = house();
+                    engine.setEffectBypassed (Engine::sendAddress (fx), 0, -1, 0, true);
+                    const auto unlit = house();
+                    engine.setEffectBypassed (Engine::sendAddress (fx), 0, -1, 0, false);
+                    const auto again = house();
+                    engine.setMonitorLevel (mon, Engine::monitorSend (fx), -60.0f);
+                    std::printf ("     a send effect on, off, on: house %.3f %.3f %.3f, monitor mix %.3f %.3f %.3f\n", lit[0], unlit[0], again[0], lit[2], unlit[2], again[2]);
+                    CHECK (std::abs (unlit[0] - dry) < dry * 0.06f && std::abs (unlit[2] - back[2]) < back[2] * 0.1f);
+                    CHECK (std::abs (again[0] - lit[0]) < dry * 0.12f && lit[0] > dry * 1.7f && lit[2] > back[2] * 2.0f);
                     engine.setInputLevelDb (0, -6.0f);
                     const auto post6 = house();
                     engine.setInputSendPre (0, fx, true);

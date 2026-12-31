@@ -595,7 +595,7 @@ struct Engine::SendRuntime
     std::atomic<float> gain { 1.0f };            // the return level
     std::atomic<float> peak { 0.0f };            // for the mixer's meter
     std::atomic<int> output { 0 };
-    Glide gainGlide;
+    Glide gainGlide, onGlide;
     AudioBuffer<float> mix;
 };
 
@@ -10241,17 +10241,23 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
         {
             auto& sd = sends[k];
             if (outputs.empty()) break;
-            if (sd->chain.effects.empty()) continue;        // no effect on it: nothing comes back, not the sound again as it went in
+            /* No effect on it that is running -- none at all, switched off, or not loaded -- and nothing comes
+               back: what a send is given is the sound itself again, which would only make it louder. */
+            const auto& own = sd->chain.effects;
+            const bool sounds = std::any_of (own.begin(), own.end(), [] (const auto& fx) { return fx->alive() && ! fx->bypassed.load (std::memory_order_relaxed); });
+            const auto on = sd->onGlide.to (sounds ? 1.0f : 0.0f);      // back on, it comes up over a block
+            if (! sounds) continue;
             AudioBuffer<float> view (sd->mix.getArrayOfWritePointers(), 2, n);
             runChain (sd->chain.effects, noMidi, view, n);
             int o = sd->output.load (std::memory_order_relaxed);
             if (o < 0 || o >= (int) outputs.size()) o = 0;
-            const auto g = sd->gainGlide.to (sd->gain.load (std::memory_order_relaxed));
+            auto g = sd->gainGlide.to (sd->gain.load (std::memory_order_relaxed));
+            g.from *= on.from; g.to *= on.to;
             notePeak (sd->peak, view.getMagnitude (0, n) * jmax (g.from, g.to));
             outputs[(size_t) o]->mix.addFromWithRamp (0, 0, view.getReadPointer (0), n, g.from, g.to);
             outputs[(size_t) o]->mix.addFromWithRamp (1, 0, view.getReadPointer (1), n, g.from, g.to);
             // The monitor mixes ahead of the return's fader, each at its own level: moving it in the house moves nobody's ears
-            if (monitors) toMonitors (view, o, [k] (OutputRuntime& mon, int) { return mon.monSendGlide[k].to (mon.monSend[k].load (std::memory_order_relaxed)); });
+            if (monitors) toMonitors (view, o, [k] (OutputRuntime& mon, int) { return mon.monSendGlide[k].to (mon.monSend[k].load (std::memory_order_relaxed)); }, on.from, on.to);
         }
         for (auto& o : outputs)
         {
