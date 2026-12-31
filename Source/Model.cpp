@@ -1543,6 +1543,25 @@ float Setup::monitorSendDb (int output, int send) const
     return sd.output == output || send >= (int) levels.size() ? sd.returnDb : levels[(size_t) send];
 }
 
+StringArray Setup::feeding (int send) const
+{
+    StringArray names;
+    auto sends = [send] (const ProgramDef& p) { const auto s = p.sendLevel (send); return s.isUsed() && s.on; };
+    for (const auto& in : inputs)
+    {
+        bool there = in.channelSend (send).isUsed();
+        if (! there && in.currentProgram >= 0 && in.currentProgram < (int) in.programs.size())
+        {
+            const auto& now = in.programs[(size_t) in.currentProgram];
+            there = sends (now);
+            for (const auto& sl : now.slots)            // a shared instrument it plays sends for itself
+                there = there || (sl.isShared() && sl.enabled && sl.sharedIndex >= 0 && sl.sharedIndex < (int) shared.size() && sends (shared[(size_t) sl.sharedIndex]));
+        }
+        if (there) names.add (in.name);
+    }
+    return names;
+}
+
 std::vector<int> Setup::outputsSharing (int output) const
 {
     std::vector<int> same;

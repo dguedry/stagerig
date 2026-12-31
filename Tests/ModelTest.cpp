@@ -392,6 +392,30 @@ int main()
                 kept.sends[0].output = 2;
                 CHECK (kept.monitorSendDb (2, 0) == -20.0f);
             }
+            // Who feeds a send effect: a channel's own send, its sound's while that is on, or a shared instrument it plays
+            {
+                Setup fed;
+                fed.sends.resize (2);
+                fed.inputs.resize (3);
+                fed.inputs[0].name = "Upper"; fed.inputs[1].name = "Voice"; fed.inputs[2].name = "Lower";
+                CHECK (fed.feeding (0).isEmpty() && fed.feeding (7).isEmpty() && fed.feeding (-1).isEmpty());
+                fed.inputs[1].channelSends.resize (1);
+                fed.inputs[1].channelSends[0].db = -10.0f;
+                auto& now = fed.inputs[0].programs[(size_t) fed.inputs[0].currentProgram];
+                now.sends.resize (1);
+                now.sends[0].gainDb = -12.0f;
+                CHECK (fed.feeding (0) == (juce::StringArray { "Upper", "Voice" }) && fed.feeding (1).isEmpty());
+                now.sends[0].on = false;
+                CHECK (fed.feeding (0) == juce::StringArray { "Voice" });
+                fed.shared.resize (1);
+                fed.shared[0].sends.resize (2);
+                fed.shared[0].sends[1].gainDb = -6.0f;
+                auto& low = fed.inputs[2].programs[(size_t) fed.inputs[2].currentProgram];
+                low.slots.resize (1);
+                low.slots[0].kind = SlotDef::Kind::shared;
+                low.slots[0].sharedIndex = 0;
+                CHECK (fed.feeding (1) == juce::StringArray { "Lower" });
+            }
             // Two outputs on the same interface channels are told of; ones apart are not
             {
                 Setup outs;

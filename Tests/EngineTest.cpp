@@ -9219,7 +9219,7 @@ int main()
                 const auto back = levels (8);
                 CHECK (std::abs (back[2] - back[0] * 0.5f) < back[0] * 0.1f);  // as it was: the house full, the mix at -6 dB
                 CHECK (Setup::fromVar (engine.getSetup().toVar()).neededFormatVersion() < 8);
-                /* The channel's own sends. A send effect with nothing in it gives back what it is
+                /* The channel's own sends. A send effect that is bypassed gives back what it is
                    sent, so at 0 dB the house is twice as loud. After the fader the send goes down
                    with it; ahead of it, it stays; muted, neither sends; the pan reaches the one after. */
                 {
@@ -9229,7 +9229,17 @@ int main()
                     engine.setMonitorLevel (mon, Engine::monitorSend (fx), -60.0f);
                     auto house = [&] { levels (2); return levels (8); };
                     CHECK (std::abs (house()[0] - dry) < dry * 0.06f);                      // off until it is turned up
+                    CHECK (engine.getSetup().feeding (fx).isEmpty());
                     engine.setInputSendDb (0, fx, 0.0f);
+                    CHECK (engine.getSetup().feeding (fx) == StringArray { engine.getSetup().inputs[0].name });
+                    CHECK (std::abs (house()[0] - dry) < dry * 0.06f);                      // no effect on it: nothing comes back
+                    // One that is bypassed hands on what it is given, which is what the levels here are read from
+                    auto passing = [&engine, &err] (int k)
+                    {
+                        CHECK (engine.addEffect (Engine::sendAddress (k), 0, -1, BuiltInEffectsFormat::describe ("stagerig:vocoder"), err));
+                        engine.setEffectBypassed (Engine::sendAddress (k), 0, -1, 0, true);
+                    };
+                    passing (fx);
                     const auto post0 = house();
                     engine.setInputLevelDb (0, -6.0f);
                     const auto post6 = house();
@@ -9288,6 +9298,7 @@ int main()
                     engine.setInputPan (0, 0.0f);
                     // One removed ahead of it: its level goes with it to its new number
                     const int second = engine.addSend ("Echo");
+                    passing (second);
                     engine.setInputSendDb (0, second, -6.0f);
                     CHECK (engine.getMonitorLevel (mon, Engine::monitorSend (second)) == 0.0f);
                     engine.setMonitorLevel (mon, Engine::monitorSend (second), 6.0f);

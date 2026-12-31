@@ -2865,6 +2865,21 @@ static bool sendIsEmpty (const Setup& setup, int send)
     return send >= 0 && send < (int) setup.sends.size() && setup.sends[(size_t) send].chain.effects.empty();
 }
 
+/** The sends with an effect on them: the ones a channel or a sound can feed. An empty one is only on the mixer's own strip. */
+static std::vector<int> sendsWithEffect (const Setup& setup)
+{
+    std::vector<int> all;
+    for (int k = 0; k < (int) setup.sends.size(); ++k) if (! sendIsEmpty (setup, k)) all.push_back (k);
+    return all;
+}
+
+/** An empty send to put the next effect on, or -1: make one. */
+static int firstEmptySend (const Setup& setup)
+{
+    for (int k = 0; k < (int) setup.sends.size(); ++k) if (sendIsEmpty (setup, k)) return k;
+    return -1;
+}
+
 /** What a send effect needs to be heard, done as an effect goes onto it.
     The plugin is set all wet: left as it loads, it passes the sound on as
     well, and the send only made the sound louder. And when it is the
@@ -3891,7 +3906,7 @@ public:
             header.setFont (FontOptions (13.0f, Font::bold));
             header.setColour (Label::textColourId, perf::theme::heading);
             addAndMakeVisible (setupBtn);
-            setupBtn.onClick = [this] { if (panel.engine.getSetup().sends.empty()) choose (setupBtn, -1); else panel.owner.showSends (-1); };
+            setupBtn.onClick = [this] { if (const auto& now = panel.engine.getSetup(); sendsWithEffect (now).empty()) choose (setupBtn, firstEmptySend (now)); else panel.owner.showSends (-1); };
         }
 
         /** The effect first, then a send for it (or this empty one filled), with this sound going there. */
@@ -3912,10 +3927,11 @@ public:
             input = in; program = prog;
             lines.clear();
             const auto& all = panel.engine.getSetup().sends;
-            setupBtn.setButtonText (all.empty() ? tr ("+ Add a send effect...") : tr ("Send effects..."));
-            setupBtn.setTooltip (all.empty() ? tr ("A reverb or a delay the whole setup shares: each sound sends to it at its own level, and changing sounds loads nothing")
+            const auto there = sendsWithEffect (panel.engine.getSetup());
+            setupBtn.setButtonText (there.empty() ? tr ("+ Add a send effect...") : tr ("Send effects..."));
+            setupBtn.setTooltip (there.empty() ? tr ("A reverb or a delay the whole setup shares: each sound sends to it at its own level, and changing sounds loads nothing")
                                              : tr ("The send effects themselves: their plugins, names, outputs and return levels"));
-            for (int k = 0; k < (int) all.size(); ++k)
+            for (int k : there)
             {
                 auto line = std::make_unique<Line>();
                 /* A sound that has never sent here is shown as a box to tick, with the
@@ -3924,14 +3940,6 @@ public:
                 line->name.setText (all[(size_t) k].name, dontSendNotification);
                 line->name.setFont (FontOptions (13.0f));
                 addAndMakeVisible (line->name);
-                if (all[(size_t) k].chain.effects.empty())
-                {
-                    // Nothing on it yet: no level that would do nothing, but the way to give it an effect
-                    addAndMakeVisible (line->fill);
-                    line->fill.onClick = [this, k, l = line.get()] { choose (l->fill, k); };
-                    lines.push_back (std::move (line));
-                    continue;
-                }
                 auto sl = def.sendLevel (k);
                 const bool never = ! sl.isUsed();
                 if (never) { sl.gainDb = SendLevel::startDb; sl.on = false; }
@@ -3986,11 +3994,10 @@ public:
                 l->on.setBounds (row.removeFromLeft (24));
                 l->name.setBounds (row.removeFromLeft (140));
                 l->level.setBounds (row.removeFromLeft (jmin (300, row.getWidth())));
-                l->fill.setBounds (l->level.getBounds());
             }
         }
 
-        struct Line { ToggleButton on; Label name; Slider level; TextButton fill { tr ("Empty: choose an effect") }; };
+        struct Line { ToggleButton on; Label name; Slider level; };
         int input = -1, program = -1;
         SlotsPanel& panel;
         Label header { {}, tr ("SENDS  (to the effects every sound shares)") };
@@ -8110,14 +8117,6 @@ public:
     {
         const auto& setup = engine.getSetup();
         if (input >= (int) setup.inputs.size() || send >= (int) setup.sends.size()) return;
-        if (const bool none = sendIsEmpty (setup, send); none != empty)
-        {
-            // Nothing on it yet: words to press, not a knob that does nothing
-            empty = none;
-            knob.setVisible (! empty);
-            setMouseCursor (empty ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
-            repaint();
-        }
         const auto s = setup.inputs[(size_t) input].channelSend (send);
         const auto& called = setup.sends[(size_t) send].name;
         if (! knob.isMouseButtonDown() && ! approximatelyEqual ((float) knob.getValue(), s.db)) { knob.setValue (s.db, dontSendNotification); repaint(); }
@@ -8130,21 +8129,6 @@ public:
     void resized() override { knob.setBounds (getLocalBounds().removeFromLeft (height).reduced (1)); }
     void paint (Graphics& g) override
     {
-        if (empty)
-        {
-            auto all = getLocalBounds().reduced (2, 1);
-            const bool over = isMouseOver (true);
-            g.setColour (over ? accent : perf::theme::border);
-            g.drawRoundedRectangle (all.toFloat().reduced (0.5f), 4.0f, 1.0f);
-            all.reduce (3, 1);
-            g.setColour (textDim);
-            g.setFont (FontOptions (12.0f));
-            g.drawFittedText (name, all.removeFromTop (all.getHeight() / 2), Justification::centred, 1, 0.7f);
-            g.setColour (over ? text : textDim);
-            g.setFont (FontOptions (11.0f));
-            g.drawFittedText (tr ("Empty: choose an effect"), all, Justification::centred, 1, 0.7f);
-            return;
-        }
         auto r = getLocalBounds().withTrimmedLeft (height + 2);
         const bool off = knob.getValue() <= -59.95;
         g.setColour (off ? textDim : text);
@@ -8154,11 +8138,7 @@ public:
         g.setFont (FontOptions (11.0f));
         g.drawFittedText ((off ? String (tr ("Off")) : tr ("{v} dB", { { "v", String (knob.getValue(), 1) } })) + (pre ? " " + String (tr ("(pre)")) : String()), r, Justification::topLeft, 1, 0.7f);
     }
-    void mouseDown (const MouseEvent& e) override { if (e.mods.isPopupMenu() && e.eventComponent == this && ! empty) showMenu(); }
-    void mouseUp (const MouseEvent& e) override
-    {
-        if (empty && e.eventComponent == this && ! e.mods.isPopupMenu() && getLocalBounds().contains (e.getPosition())) chooseFor (engine, owner, input, *this, send);
-    }
+    void mouseDown (const MouseEvent& e) override { if (e.mods.isPopupMenu() && e.eventComponent == this) showMenu(); }
     /** The effect first, then a send for it (or this empty one filled), with this channel going there. */
     static void chooseFor (Engine& e, MainComponent& o, int channel, Component& under, int send)
     {
@@ -8170,8 +8150,8 @@ public:
     }
     /** The send effect it feeds, while the mouse is on it; -1 as it leaves. */
     std::function<void (int)> onPointed;
-    void mouseEnter (const MouseEvent&) override { if (empty) repaint(); if (onPointed) onPointed (send); }
-    void mouseExit (const MouseEvent&) override  { if (empty) repaint(); if (onPointed && ! isMouseOver (true)) onPointed (-1); }
+    void mouseEnter (const MouseEvent&) override { if (onPointed) onPointed (send); }
+    void mouseExit (const MouseEvent&) override  { if (onPointed && ! isMouseOver (true)) onPointed (-1); }
 
 private:
     struct Knob : public DeskKnob
@@ -8198,7 +8178,7 @@ private:
     Engine& engine;
     MainComponent& owner;
     int input, send;
-    bool pre = false, empty = false;
+    bool pre = false;
     String name;
     Knob knob;
 };
@@ -8464,13 +8444,25 @@ class ChannelSendsBox : public Component, private Timer
 public:
     ChannelSendsBox (Engine& e, MainComponent& o, int input)
     {
-        for (int k = 0; k < (int) e.getSetup().sends.size(); ++k)
+        for (int k : sendsWithEffect (e.getSetup()))
             addAndMakeVisible (bars.emplace_back (std::make_unique<ChannelSendKnob> (e, o, input, k)).get());
-        setSize (200, 12 + (ChannelSendKnob::height + 4) * (int) bars.size());
+        setSize (200, 12 + captionHigh + (ChannelSendKnob::height + 4) * (int) bars.size());
         startTimerHz (5);
     }
-    void resized() override { auto r = getLocalBounds().reduced (6); for (auto& b : bars) b->setBounds (r.removeFromTop (ChannelSendKnob::height + 4).reduced (0, 2)); }
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (6);
+        r.removeFromTop (captionHigh);
+        for (auto& b : bars) b->setBounds (r.removeFromTop (ChannelSendKnob::height + 4).reduced (0, 2));
+    }
+    void paint (Graphics& g) override
+    {
+        g.setColour (textDim);
+        g.setFont (FontOptions (10.0f, Font::bold));
+        g.drawFittedText (tr ("SEND TO"), getLocalBounds().reduced (8, 6).withHeight (captionHigh), Justification::centredLeft, 1, 0.7f);
+    }
 private:
+    static constexpr int captionHigh = 14;
     void timerCallback() override { for (auto& b : bars) b->sync(); }
     std::vector<std::unique_ptr<ChannelSendKnob>> bars;
 };
@@ -8859,8 +8851,23 @@ private:
             const auto still = [self, send, was] { const auto& s = self->engine.getSetup().sends; return send < (int) s.size() && s[(size_t) send].name == was; };
             if (! still()) return;
             if (r == 1) { self->owner.showSends (send); return; }
-            confirm (tr ("Remove send effect"), tr ("Remove \"{name}\"?\n\nEvery sound forgets how much it sent there. There is no undo.", { { "name", was } }), tr ("Remove"),
-                     [self, send, still] { if (self != nullptr && still()) { self->engine.removeSend (send); self->owner.markDirty(); } });
+            self->askRemoveSend (send);
+        });
+    }
+
+    void askRemoveSend (int send)
+    {
+        const auto& setup = engine.getSetup();
+        if (send >= (int) setup.sends.size()) return;
+        const String was = setup.sends[(size_t) send].name;
+        confirm (tr ("Remove send effect"), tr ("Remove \"{name}\"?\n\nEvery sound forgets how much it sent there. There is no undo.", { { "name", was } }), tr ("Remove"),
+                 [self = SafePointer<MixerComponent> (this), send, was]
+        {
+            if (self == nullptr) return;
+            const auto& s = self->engine.getSetup().sends;
+            if (send >= (int) s.size() || s[(size_t) send].name != was) return;
+            self->engine.removeSend (send);
+            self->owner.markDirty();
         });
     }
 
@@ -8938,7 +8945,7 @@ private:
         plan = {};
         if (shownMix > 0 || shownSend >= 0) return;
         const auto& setup = engine.getSetup();
-        const int sends = (int) setup.sends.size();
+        const int sends = (int) sendsWithEffect (setup).size();
         const int groupsRow = setup.mixGroups.empty() ? 0 : 22;
         // What is left over a fader that can still be set with care
         const int room = stripHeight - 8 - 26 - 24 - 140 - 22 - groupsRow - panHigh;
@@ -8974,7 +8981,7 @@ private:
 
     struct Strip : public Component
     {
-        Strip (MixerComponent& m, What w, int a_, int b_, int c_, const String& title) : mixer (m), what (w), a (a_), b (b_), c (c_)
+        Strip (MixerComponent& m, What w, int a_, int b_, int c_, const String& title) : mixer (m), what (w), a (a_), b (b_), c (c_), empty (w == What::send && sendIsEmpty (m.engine.getSetup(), a_))
         {
             addAndMakeVisible (name);
             name.setText (title, dontSendNotification);
@@ -9067,7 +9074,7 @@ private:
                 addAndMakeVisible (soundBtn);
                 soundBtn.setTooltip (tr ("Shows or puts away the instruments of the sound this input is playing, each with a fader. They change with the sound; the channel does not."));
                 soundBtn.onClick = [this] { mixer.openSound (a, mixer.openSounds.count (a) == 0); };
-                for (int k = 0; k < (int) mixer.engine.getSetup().sends.size(); ++k)
+                for (int k : sendsWithEffect (mixer.engine.getSetup()))
                 {
                     addAndMakeVisible (sendKnobs.emplace_back (std::make_unique<ChannelSendKnob> (mixer.engine, mixer.owner, a, k)).get());
                     sendKnobs.back()->onPointed = [this] (int send) { mixer.pointAt (send); };
@@ -9077,22 +9084,42 @@ private:
                                                        : tr ("How much of this channel goes to each send effect, whatever sound it is on"));
                 sendsBtn.onClick = [this]
                 {
-                    if (sendKnobs.empty()) ChannelSendKnob::chooseFor (mixer.engine, mixer.owner, a, sendsBtn, -1);
+                    if (sendKnobs.empty()) ChannelSendKnob::chooseFor (mixer.engine, mixer.owner, a, sendsBtn, firstEmptySend (mixer.engine.getSetup()));
                     else CallOutBox::launchAsynchronously (std::make_unique<ChannelSendsBox> (mixer.engine, mixer.owner, a), sendsBtn.getScreenBounds(), nullptr);
                 };
                 addAndMakeVisible (groupsBtn);
                 groupsBtn.setTooltip (tr ("The groups this channel is in"));
                 groupsBtn.onClick = [this] { mixer.pickGroups (*this); };
             }
-            if (what == What::output || what == What::send)
+            if (what == What::output || (what == What::send && ! empty))
             {
                 if (what == What::output) makeSlots ({ Engine::outputAddress (a) }, [this] { mixer.owner.showOutputEffects (a); });
                 else                      makeSlots ({ Engine::sendAddress (a) }, [this] { mixer.owner.showSendEffects (a); });
                 fxBtn.setTooltip (what == What::output ? tr ("This output's master effects: an EQ for the room, a compressor, a limiter")
                                                        : tr ("The effects on this send: the reverb or the delay itself"));
             }
-            if (what == What::send)
+            if (empty)
             {
+                // No effect on it: that is all there is to say, and the two things to do about it
+                fader.setVisible (false);
+                addAndMakeVisible (more);
+                more.setButtonText (tr ("Choose an effect"));
+                more.setTooltip (tr ("There is no effect on this send, so no channel is offered it and nothing comes back"));
+                more.onClick = [this] { mixer.owner.pickSendEffect (more, a, {}); };
+                addAndMakeVisible (drop);
+                drop.setTooltip (tr ("Remove this send effect..."));
+                drop.onClick = [this] { mixer.askRemoveSend (a); };
+            }
+            else if (what == What::send)
+            {
+                addAndMakeVisible (from);
+                from.setFont (FontOptions (10.0f));
+                from.setBorderSize (BorderSize<int> (0));
+                from.setMinimumHorizontalScale (0.95f);        // a second line before narrow letters
+                from.setJustificationType (Justification::centred);
+                from.setColour (Label::textColourId, textDim);
+                from.setInterceptsMouseClicks (true, false);
+                sayFrom();
                 addAndMakeVisible (to);
                 const auto& setup = mixer.engine.getSetup();
                 const int out = a < (int) setup.sends.size() ? setup.sends[(size_t) a].output : 0;
@@ -9151,6 +9178,16 @@ private:
                               : what == What::toSend     ? tr ("How much of this channel goes to the send effect, whatever sound it is on")
                                                          : tr ("This output's volume. Right-click: Learn a knob or pedal for it."));
         }
+        /** A send effect's: the channels it hears now. */
+        void sayFrom()
+        {
+            if (what != What::send || empty) return;
+            const auto names = mixer.engine.getSetup().feeding (a).joinIntoString (", ");
+            const auto words = names.isEmpty() ? String (tr ("From: no channel yet")) : tr ("From: {names}", { { "names", names } });
+            if (words == from.getText()) return;
+            from.setText (words, dontSendNotification);
+            from.setTooltip (names.isEmpty() ? String (tr ("No channel sends to it. Turn up its knob under SEND TO on a channel.")) : words);
+        }
         void showBoth (Component& under)
         {
             CallOutBox::launchAsynchronously (std::make_unique<ChannelEffectsBox> (mixer.engine, mixer.owner, a, b), under.getScreenBounds(), nullptr);
@@ -9196,7 +9233,7 @@ private:
                     if (what == What::channel)         soundBtn.setBounds (line);
                     else if (what == What::instrument) openBtn.setBounds (line);
                     else if (what == What::output)     kindWords = line;
-                    else if (what == What::send)       to.setBounds (line);
+                    else if (what == What::send)       from.setBounds (line);
                     if (what == What::channel)
                     {
                         const auto place = [&] (EffectSlots& list, Rectangle<int>& caption, int rows)
@@ -9217,13 +9254,13 @@ private:
                 }
                 else
                 {
+                    if (what == What::send) { from.setBounds (top.removeFromTop (20)); top.removeFromTop (2); }
                     auto line = top.removeFromTop (20);
                     if (what == What::channel) { soundBtn.setBounds (line.removeFromRight (22)); line.removeFromRight (2); }
                     if (what == What::instrument) { openBtn.setBounds (line); top.removeFromTop (2); line = top.removeFromTop (20); }
                     fxBtn.setBounds (line);
                     top.removeFromTop (2);
                     if (what == What::output) kindWords = top.removeFromTop (20);
-                    if (what == What::send)   to.setBounds (top.removeFromTop (20));
                 }
                 if (what == What::channel)
                 {
@@ -9252,7 +9289,16 @@ private:
                 top.removeFromTop (4);
                 membersArea = top;
             }
-            if (what == What::instrument) on.setBounds (r.removeFromBottom (24).withSizeKeepingCentre (i18n::current() == "en" ? 56 : jmin (84, r.getWidth()), 22));
+            if (empty)
+            {
+                auto top = head.withHeight (64);
+                more.setBounds (top.removeFromTop (36));        // two lines, in a narrow strip
+                top.removeFromTop (4);
+                drop.setBounds (top.removeFromTop (22));
+                return;
+            }
+            if (what == What::send) to.setBounds (r.removeFromBottom (24).reduced (2, 1));       // under the fader: where it goes from there
+            else if (what == What::instrument) on.setBounds (r.removeFromBottom (24).withSizeKeepingCentre (i18n::current() == "en" ? 56 : jmin (84, r.getWidth()), 22));
             else if (what == What::channel)
             {
                 auto row = r.removeFromBottom (24).withSizeKeepingCentre (jmin (80, r.getWidth()), 22);
@@ -9312,14 +9358,14 @@ private:
                 g.drawFittedText (outputKind (setup, a) + ", " + outputChannels (setup, a), kindWords, Justification::centred, 2, 0.75f);
                 g.setColour (textDim);
             }
-            g.drawFittedText (tr ("SENDS"), sendCaption, Justification::centredLeft, 1, 0.7f);
+            g.drawFittedText (tr ("SEND TO"), sendCaption, Justification::centredLeft, 1, 0.7f);
             if (! panWords.isEmpty())
             {
                 g.setFont (FontOptions (11.0f));
                 g.drawFittedText (tr ("Pan"), panWords.withTrimmedBottom (panWords.getHeight() / 2), Justification::bottomLeft, 1, 0.7f);
                 g.drawFittedText (panText (pan.getValue()), panWords.withTrimmedTop (panWords.getHeight() / 2), Justification::topLeft, 1, 0.7f);
             }
-            if (what == What::click || (what == What::monitor && b < 0)) return;
+            if (empty || what == What::click || (what == What::monitor && b < 0)) return;
             g.setColour (bgDark);
             g.fillRect (meterArea);
             auto yOf = [this] (float db) { return meterArea.getBottom() - roundToInt (jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f) * (float) meterArea.getHeight()); };
@@ -9365,6 +9411,7 @@ private:
         MixerComponent& mixer;
         What what;
         int a, b, c;
+        bool empty;             // a send with no effect on it
         Label name;
         LearnSlider fader;
         static String panText (double v)
@@ -9399,7 +9446,9 @@ private:
         bool only = false;      // an instrument's: the sound has no other
         ToggleButton on { tr ("On") };
         TextButton mute { tr ("Mute") }, solo { tr ("Solo") }, groupsBtn { tr ("Groups") }, fxBtn { tr ("Effects...") }, sendsBtn { tr ("Sends...") }, more,
-                   to;          // a send effect's: the output it comes back on
+                   to,          // a send effect's: the output it comes back on
+                   drop { tr ("Remove...") };
+        Label from;             // ...and the channels that feed it
         std::vector<std::unique_ptr<ChannelSendKnob>> sendKnobs;
         Rectangle<int> meterArea, clipArea;
         float shownDb = -60.0f, heldDb = -60.0f;
@@ -9642,7 +9691,7 @@ private:
                         {
                             for (auto& bar : s->sendKnobs) bar->sync();
                             int used = 0;
-                            for (int k = 0; k < (int) setup.sends.size(); ++k) used += in.channelSend (k).isUsed() ? 1 : 0;
+                            for (int k : sendsWithEffect (setup)) used += in.channelSend (k).isUsed() ? 1 : 0;
                             s->sendsBtn.setButtonText (used > 0 ? tr ("Sends ({n})...", { { "n", String (used) } }) : s->sendKnobs.empty() ? tr ("+ Send") : tr ("Sends..."));
                         }
                     }
@@ -9677,7 +9726,7 @@ private:
                     {
                         dB = setup.sends[(size_t) s->a].returnDb;
                         showCount (s->fxBtn, (int) setup.sends[(size_t) s->a].chain.effects.size());
-                        if (sendIsEmpty (setup, s->a)) s->fxBtn.setButtonText (tr ("Choose an effect"));
+                        s->sayFrom();
                     }
                     break;
                 case What::toSend:
@@ -9800,6 +9849,7 @@ private:
         if (++ticks % 4 == 0)
         {
             bool more = false;
+            for (auto& s : strips_) s->sayFrom();       // a sound's own send, which a pedal may switch
             for (auto& s : strips_)
                 for (auto* list : { s->slots.get(), s->soundSlots.get() })
                     if (list != nullptr) { const int before = list->count(); list->sync(); more = more || list->count() != before; }

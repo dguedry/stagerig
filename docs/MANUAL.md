@@ -1810,8 +1810,8 @@ whole setup: each sound says how much of itself goes there.
    switches the send off again and keeps the level.
 
 No reverb on a sound? Look at its **SENDS** row first: an empty box means this
-sound sends nothing there. Tick it. **Empty: choose an effect** in place of the
-slider means there is no effect on that send yet; press it to choose one.
+sound sends nothing there. Tick it. A send with no effect on it is not in the
+row: it is on [the mixer](#the-mixer), with **Choose an effect** and **Remove...**.
 
 Changing sounds loads nothing, and the reverb's tail rings on under the next
 sound. Up to eight send effects -- a hall, a plate, a tempo delay.
@@ -2237,11 +2237,15 @@ In a narrow window the tabs are one button with a menu.
   the sound, so it stays where you put it as sounds and songs change;
 - **Groups**, the groups you have made (see below);
 - **Click**, the level of the click and the count-in;
-- **Send effects**, the returns: how loud each one comes back, with the reverb or
-  the delay itself in its slots. The button under its name, **To Main**, is the
-  output it comes back on; press it to choose another. Its fader is its level
-  there and nowhere else: every monitor mix hears the effect too, at a level of
-  its own. Each has a colour, the same on its tab and on
+- **Send effects**, the returns. This is where a reverb or a delay is worked out,
+  once for everyone, and its strip reads down the way the sound goes: **From:**
+  names the channels that send to it now, by their own knob or by the sound they
+  are on; under it is the effect itself, in its slots; then the fader, how loud
+  it comes back; and at the bottom **To Main**, the output it comes back on,
+  which you press to choose another. The fader is its level there and nowhere
+  else: every monitor mix hears the effect too, at a level of its own. One with
+  no effect on it has only **Choose an effect** and **Remove...**, and no channel
+  is offered it. Each has a colour, the same on its tab and on
   every knob that feeds it, and pointing at a knob lights up its strip;
 - **Outputs**, each output's volume, with its master effects in its slots. Under
   its name is what it is for and the interface's channels it plays on:
@@ -2268,7 +2272,8 @@ In a narrow window the tabs are one button with a menu.
   effect, and its light to bypass it. **+ Effect** adds one of your plugins.
   Right-click for the order, removing it, and
   all of them in one window, where a pedal can be taught to switch one;
-- **SENDS**, a knob for each send effect (see below);
+- **SEND TO**, a knob for each send effect: how much of this channel is copied
+  to it. The effect itself is on its own strip (see below);
 - **Groups**, the groups it is in, once there are any;
 - **Pan**, where it sits from left to right. Double-click for the centre;
 - **the fader**, how loud the input is in the house. What it sends to the send
@@ -2298,8 +2303,8 @@ reverb goes down with the singer, and it follows the pan. Right-click it for
 **Ahead of the fader**, and the effect stays as it is when the fader moves,
 in the centre; the knob then says *(pre)*. **Mute** silences both kinds. With
 no send effect made yet, **+ Send** asks which effect you want, makes the first
-one and sends this channel to it. A send whose effects have all been removed
-reads **Empty: choose an effect** in place of its knob: press it to give it one.
+one and sends this channel to it. A send with no effect on it has no knob here
+and makes no sound; its strip under **Send effects** is where to give it one.
 
 To set one effect for the whole band, press its tab under **Sends to:**. The
 first fader is what comes back, and the others are how much of each channel
@@ -3441,10 +3446,10 @@ The **Mixer** tab is the laptop's [mixer](#the-mixer) on the stand: the same
 desk, with its strips side by side. Drag it sideways to see the rest of it. A
 **channel** for each input has, from the top, the sound it is playing (tap it
 for that sound's instruments beside the channel, and an audio input's **Input
-level**), its **INPUT EFFECTS** and **SOUND EFFECTS**, each to tap on and off, its **SENDS**, its **Pan**,
+level**), its **INPUT EFFECTS** and **SOUND EFFECTS**, each to tap on and off, its **SEND TO** knobs, its **Pan**,
 the fader, and **Mute** and **Solo**. After the channels come the **Groups**,
 the **Click**, the **Send effects** in the colours of the knobs that feed
-them, and the **Outputs**. Effects are added and opened, and groups made, at
+them (each says which channels it hears and where it goes), and the **Outputs**. Effects are added and opened, and groups made, at
 the laptop.
 
 The faders are always on the screen. On a tall tablet the effects and sends

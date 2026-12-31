@@ -10241,6 +10241,7 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
         {
             auto& sd = sends[k];
             if (outputs.empty()) break;
+            if (sd->chain.effects.empty()) continue;        // no effect on it: nothing comes back, not the sound again as it went in
             AudioBuffer<float> view (sd->mix.getArrayOfWritePointers(), 2, n);
             runChain (sd->chain.effects, noMidi, view, n);
             int o = sd->output.load (std::memory_order_relaxed);

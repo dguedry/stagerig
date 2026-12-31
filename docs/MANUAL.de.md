@@ -2037,8 +2037,8 @@ das ganze Setup einmal geladen: Jeder Sound sagt, wie viel von ihm dorthin geht.
 
 Kein Hall auf einem Sound? Sehen Sie zuerst in seine Zeile **SENDS**: Ein leeres
 Kästchen heißt, dass dieser Sound nichts dorthin sendet. Haken Sie es an.
-**Leer: Effekt wählen** anstelle des Schiebers heißt, dass auf diesem Send noch
-kein Effekt liegt; drücken Sie darauf, um einen zu wählen.
+Ein Send ohne Effekt steht nicht in der Zeile: Er ist im [Mixer](#der-mixer), mit
+**Effekt wählen** und **Entfernen...**.
 
 Beim Soundwechsel wird nichts geladen, und die Hallfahne klingt unter dem
 nächsten Sound weiter. Bis zu acht Send-Effekte -- ein Hall, eine Plate, ein
@@ -2516,11 +2516,16 @@ der Klang hindurchgeht:
   wechseln;
 - **Gruppen**, die Gruppen, die Sie angelegt haben (siehe unten);
 - **Klick**, der Pegel des Klicks und des Einzählers;
-- **Send-Effekte**, die Returns: wie laut jeder zurückkommt, mit dem Hall oder
-  dem Delay selbst in seinen Plätzen. Der Knopf unter seinem Namen, **Auf Main**,
-  ist der Ausgang, auf dem er zurückkommt; drücken Sie ihn, um einen anderen zu
-  wählen. Sein Fader ist sein Pegel dort und sonst nirgends: Jeder Monitormix hört
-  den Effekt auch, mit einem eigenen Pegel. Jeder hat eine Farbe, dieselbe an seinem
+- **Send-Effekte**, die Returns. Hier wird der Hall oder das Delay berechnet,
+  einmal für alle, und der Kanalzug liest sich von oben nach unten so, wie der
+  Klang läuft: **Von:** nennt die Kanäle, die gerade dorthin senden, über ihren
+  eigenen Regler oder über den Sound, den sie spielen; darunter der Effekt selbst
+  in seinen Plätzen; dann der Fader, wie laut er zurückkommt; und ganz unten
+  **Auf Main**, der Ausgang, auf dem er zurückkommt: Drücken Sie ihn, um einen
+  anderen zu wählen. Der Fader ist sein Pegel dort und sonst nirgends: Jeder
+  Monitormix hört den Effekt auch, mit einem eigenen Pegel. Ein Send ohne Effekt
+  hat nur **Effekt wählen** und **Entfernen...**, und kein Kanal bietet ihn an.
+  Jeder hat eine Farbe, dieselbe an seinem
   Reiter und an jedem Regler, der ihn speist, und wer auf einen Regler zeigt,
   sieht dessen Kanalzug aufleuchten;
 - **Ausgänge**, die Lautstärke jedes Ausgangs, mit seinen Master-Effekten in
@@ -2550,7 +2555,9 @@ der Klang hindurchgeht:
   **+ Effekt** fügt eines Ihrer Plugins hinzu. Ein
   Rechtsklick hat die Reihenfolge, das Entfernen und alle Effekte in einem
   Fenster, wo ein Pedal lernen kann, einen zu schalten;
-- **SENDS**, ein Regler für jeden Send-Effekt (siehe unten);
+- **SENDEN AN**, ein Regler für jeden Send-Effekt: wie viel von diesem Kanal
+  dorthin kopiert wird. Der Effekt selbst sitzt auf seinem eigenen Kanalzug (siehe
+  unten);
 - **Gruppen**, in denen er ist, sobald es welche gibt;
 - **Pan**, sein Platz von links nach rechts. Doppelklick für die Mitte;
 - **der Fader**, wie laut der Eingang im Saal ist. Was er an die Send-Effekte
@@ -2582,9 +2589,9 @@ der Stimme herunter, und er folgt dem Panorama. Mit einem Rechtsklick wählen Si
 **Vor dem Fader**: Dann bleibt der Effekt, wie er ist, wenn sich der Fader
 bewegt, in der Mitte, und der Regler zeigt *(pre)*. **Mute** schaltet beide
 stumm. Gibt es noch keinen Send-Effekt, fragt **+ Send**, welchen Effekt Sie
-wollen, legt den ersten an und sendet diesen Kanal dorthin. Ein Send, dessen
-Effekte alle entfernt wurden, zeigt **Leer: Effekt wählen** anstelle seines
-Reglers: Drücken Sie darauf, um ihm einen zu geben.
+wollen, legt den ersten an und sendet diesen Kanal dorthin. Ein Send ohne
+Effekt hat hier keinen Regler und ist nicht zu hören; auf seinem Kanalzug unter
+**Send-Effekte** geben Sie ihm einen.
 
 Um einen Effekt für die ganze Band einzustellen, drücken Sie seinen Reiter unter
 **Sends an:**. Der erste Fader ist das, was zurückkommt, die anderen sind, wie
@@ -3876,9 +3883,10 @@ dasselbe Pult, mit seinen Kanalzügen nebeneinander. Ziehen Sie es seitwärts, u
 den Rest zu sehen. Der **Kanal** jedes Eingangs hat von oben den Sound, den er
 spielt (antippen, und die Instrumente dieses Sounds stehen neben dem Kanal, bei
 einem Audioeingang auch sein **Eingangspegel**), seine **EINGANGSEFFEKTE** und **SOUND-EFFEKTE**, jeder mit
-einem Tipp an und aus, seine **SENDS**, sein **Pan**, den Fader sowie **Mute**
+einem Tipp an und aus, seine Regler **SENDEN AN**, sein **Pan**, den Fader sowie **Mute**
 und **Solo**. Nach den Kanälen kommen die **Gruppen**, der **Klick**, die
-**Send-Effekte** in den Farben der Regler, die sie speisen, und die
+**Send-Effekte** in den Farben der Regler, die sie speisen (jeder sagt, welche
+Kanäle er hört und wohin er geht), und die
 **Ausgänge**. Effekte hinzufügen und öffnen und Gruppen anlegen geht am Laptop.
 
 Die Fader sind immer auf dem Bildschirm. Auf einem hochkant stehenden Tablet

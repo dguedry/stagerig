@@ -457,6 +457,7 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
   #desk .db { font-size:13px; text-align:center; font-variant-numeric:tabular-nums; }
   #desk .pair { display:grid; grid-template-columns:1fr 1fr; gap:4px; min-height:36px; }
   #desk .pair button { padding:10px 0; }
+  #desk .to { min-height:36px; line-height:36px; font-size:12px; text-align:center; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #desk .pair button:only-child { grid-column:1 / 3; }
   #desk .on { color:var(--dim); }
   #desk .on.lit { background:var(--accent); color:var(--on-accent); }
@@ -1155,10 +1156,9 @@ function deskKnob(name, colour, middle, pos, text, send, home) {
   return k;
 }
 /* A send with no effect on it yet: what to do about it, in place of a knob that would do nothing. */
-function emptySend(name) {
+function emptySend() {
   const box = document.createElement("div"); box.className = "kn none";
   const words = document.createElement("div");
-  if (name) { const nm = document.createElement("b"); nm.textContent = name; words.appendChild(nm); }
   words.appendChild(document.createTextNode(T("Empty: choose an effect at the computer"))); box.appendChild(words);
   return box;
 }
@@ -1209,6 +1209,7 @@ function buildMixer(d) {
         const was = sounds ? strip.lastChild : strip.appendChild(make("div", "slot"));       // what an output is for, where a channel has its sound
         was.textContent = st.kind; was.className = "slot kind" + (st.shares ? " shares" : "");
         if (st.shares) { was.title = st.shares; was.onclick = () => show(st.shares); }
+        else if (st.k === "s") { was.title = st.kind; was.onclick = () => show(st.kind); }       // every channel, where the strip has room for a few
       }
       slot(tuners, st.tuner !== undefined ? T("Tuner") : "", () => openTuner(st.tuner));
       const tops = make("div", "tops");
@@ -1226,15 +1227,16 @@ function buildMixer(d) {
       effects(st.soundFx, st.k === "c" || st.only ? T("SOUND EFFECTS") : T("ONLY ON THIS ONE"), el.soundFx, f => [{ k: "e", a: st.a, b: f.p, c: f.s }, f.n]);
       if (!st.inputFirst) own();
       if ((st.sends || []).length) {
-        tops.appendChild(make("div", "cap", T("SENDS")));
+        if (st.sends.some((sd, k) => !(d.busEmpty || [])[k])) tops.appendChild(make("div", "cap", T("SEND TO")));
         st.sends.forEach((sd, k) => {
-          if ((d.busEmpty || [])[k]) { el.sends.push(null); tops.appendChild(emptySend((d.buses || [])[k] || "")); return; }
+          if ((d.busEmpty || [])[k]) { el.sends.push(null); return; }
           const text = p => mixDb(posToDb(p)).replace(" dB", "") + (st.sends[k].pre ? " " + T("(pre)") : "");
           const kn = deskKnob((d.buses || [])[k] || "", sendColour(k), false, dbToPos(sd.db), text, p => mixSet({ k: "x", a: st.a, b: k, c: 0 }, "db=" + posToDb(p)), 0);
           kn.text = text; el.sends.push(kn); tops.appendChild(kn.box);
         });
       }
-      if (st.k === "s" && (d.busEmpty || [])[st.a]) tops.appendChild(emptySend(""));
+      const bare = st.k === "s" && (d.busEmpty || [])[st.a];       // no effect on it: it says so, and has no fader
+      if (bare) strip.appendChild(emptySend());
       strip.appendChild(tops);
       if (st.k === "c") {
         el.pan = deskKnob(T("Pan"), "var(--dim)", true, (st.pan + 1) / 2, p => panSay(p * 2 - 1), p => mixSet(st, "pan=" + (p * 2 - 1).toFixed(2)), 0.5);
@@ -1253,6 +1255,7 @@ function buildMixer(d) {
       dragged(tr, () => Math.max(60, tr.clientHeight - 32), () => el.at, p => move(p, false), () => move(dbToPos(0), true), () => { mixSet(st, "db=" + posToDb(el.at)); setTimeout(() => { el.held = false; }, 400); });
       el.level(st.db);
       strip.appendChild(fd); strip.appendChild(db);
+      if (bare) fd.style.visibility = db.style.visibility = "hidden";
       const pair = make("div", "pair");
       const flip = (words, lit, was, what) => { const b = make("button", "on" + (was ? " " + lit : ""), words); b.onclick = () => { const next = !b.classList.contains(lit); b.classList.toggle(lit, next); mixSet(st, what + "=" + (next ? 1 : 0)); }; pair.appendChild(b); return b; };
       if (st.k === "i") el.on = flip(T("On"), "lit", st.on, "on");
@@ -1265,6 +1268,7 @@ function buildMixer(d) {
         b.onclick = () => { const next = !b.classList.contains("solo"); b.classList.toggle("solo", next); mixSet({ k: "h", a: d.myMix, b: 0, c: 0 }, "on=" + (next ? 1 : 0)); };
         pair.appendChild(b);
       }
+      if (st.to) { pair.className = "to"; pair.textContent = st.to; }       // where it goes, under its fader
       strip.appendChild(pair); row.appendChild(strip); mixEls.push(el);
     });
     desk.appendChild(box);
@@ -1297,7 +1301,7 @@ async function pollMixer() {
   });
   if (tab === "mixer") {
     d.groups = deskGroups(d);
-    const key = JSON.stringify([d.buses, d.busEmpty, d.groups.map(g => [g.title, g.strips.map(s => [s.k, s.a, s.b, s.c, s.name, s.sound, s.tuner, s.kind, s.shares, (s.fx || []).map(f => f.name), (s.soundFx || []).map(f => [f.name, f.p, f.s, f.n])])])]);
+    const key = JSON.stringify([d.buses, d.busEmpty, d.groups.map(g => [g.title, g.strips.map(s => [s.k, s.a, s.b, s.c, s.name, s.sound, s.tuner, s.kind, s.to, s.shares, (s.fx || []).map(f => f.name), (s.soundFx || []).map(f => [f.name, f.p, f.s, f.n])])])]);
     if (key !== mixKey) { mixKey = key; buildMixer(d); }
     if (!(mine >= 0 || myInputs.length)) showFeedback(d);        // the whole band's: not on a player's own page
     { const hh = document.getElementById("hearHouse"); if (hh) hh.classList.toggle("solo", !!d.hearsHouse); }
@@ -4455,7 +4459,11 @@ String RemoteServer::mixerJson (int myMix)
             auto o = strip ("s", k, 0, 0, setup.sends[(size_t) k].name, setup.sends[(size_t) k].returnDb, engine.takeSendPeak (k));
             o->setProperty ("fx", effectsOf (Engine::sendAddress (k)));
             const int out = setup.sends[(size_t) k].output;
-            o->setProperty ("kind", tr ("To {name}", { { "name", out < (int) setup.outputs.size() ? setup.outputs[(size_t) out].name : String() } }));       // where it comes back
+            if (setup.sends[(size_t) k].chain.effects.empty()) { strips.add (var (o.get())); continue; }
+            // What feeds it, and where it comes back: above its effect and under its fader, as the sound goes
+            const auto from = setup.feeding (k).joinIntoString (", ");
+            o->setProperty ("kind", from.isEmpty() ? tr ("From: no channel yet") : tr ("From: {names}", { { "names", from } }));
+            o->setProperty ("to", tr ("To {name}", { { "name", out < (int) setup.outputs.size() ? setup.outputs[(size_t) out].name : String() } }));
             strips.add (var (o.get()));
         }
         group (tr ("Send effects  (returns)"), strips, -1, {}, true);

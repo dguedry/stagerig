@@ -429,10 +429,10 @@ int main()
                     const auto returns = [&]
                     {
                         const auto all = JSON::parse (ask ("/api/mixer?t=LAYERS"))["groups"];
-                        for (int g = 0; g < all.size(); ++g) if (all[g]["strips"][0]["k"].toString() == "s") return all[g]["strips"][0]["kind"].toString();
-                        return String();
+                        for (int g = 0; g < all.size(); ++g) if (all[g]["strips"][0]["k"].toString() == "s") return all[g]["strips"][0];
+                        return var();
                     };
-                    check (returns() == "To " + engine.getSetup().outputs[0].name, "a send effect says which output it comes back on");
+                    check (returns()["k"].toString() == "s" && ! returns().hasProperty ("to") && ! returns().hasProperty ("kind"), "a send with no effect goes nowhere and hears nobody");
                     const int ears = engine.addOutput ("Ears", 0, 1);
                     engine.setOutputMonitor (ears, true);
                     const auto inMix = [&]
@@ -444,6 +444,11 @@ int main()
                     check (inMix().isVoid(), "a send with no effect has no fader in a monitor mix");
                     String error;
                     check (engine.addEffect (perf::Engine::sendAddress (fx), 0, -1, perf::BuiltInEffectsFormat::describe ("stagerig:vocoder"), error), "an effect on the send");
+                    check (returns()["to"].toString() == "To " + engine.getSetup().outputs[0].name, "a send effect says which output it comes back on");
+                    check (returns()["kind"].toString() == "From: " + engine.getSetup().inputs[0].name, "...and which channels feed it");
+                    engine.setInputSendDb (0, fx, -60.0f);
+                    check (returns()["kind"].toString() == "From: no channel yet", "...as they come and go");
+                    engine.setInputSendDb (0, fx, -9.0f);
                     check (inMix()["name"].toString() == engine.getSetup().sends[(size_t) fx].name, "...and with one it has, by its name");
                     const float house = engine.getSetup().sends[(size_t) fx].returnDb;
                     ask ("/api/mixset?k=m&a=" + String (ears) + "&b=" + String (perf::Engine::monitorSend (fx)) + "&c=0&db=-7&t=LAYERS");

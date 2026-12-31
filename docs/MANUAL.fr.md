@@ -1998,9 +1998,9 @@ seule fois pour toute la configuration : chaque son dit quelle part de lui-même
    nouveau l'envoi et garde le niveau.
 
 Pas de réverb sur un son ? Regardez d'abord sa ligne **DÉPARTS** : une case vide veut
-dire que ce son n'y envoie rien. Cochez-la. **Vide : choisir un effet** à la place du
-curseur veut dire qu'il n'y a pas encore d'effet sur ce départ ; appuyez dessus pour en
-choisir un.
+dire que ce son n'y envoie rien. Cochez-la. Un départ sans effet n'est pas
+sur la ligne : il est sur [la table de mixage](#la-table-de-mixage), avec **Choisir un effet** et
+**Retirer...**.
 
 Changer de son ne charge rien, et la queue de la réverb continue de sonner sous le son
 suivant. Jusqu'à huit effets de départ -- un hall, une plate, un delay au tempo.
@@ -2445,11 +2445,15 @@ son la traverse :
   il reste donc où vous l'avez mis quand les sons et les morceaux changent ;
 - **Groupes**, les groupes que vous avez créés (voir plus bas) ;
 - **Clic**, le niveau du clic et du décompte ;
-- **Effets de départ**, les retours : le niveau auquel chacun revient, avec la
-  réverbération ou le delay lui-même dans ses emplacements. Le bouton sous son nom,
-  **Vers Main**, est la sortie où il revient ; appuyez dessus pour en choisir une
-  autre. Son fader est son niveau à cet endroit et nulle part ailleurs : chaque mix
-  de retour entend l'effet aussi, à un niveau propre. Chacun a sa couleur,
+- **Effets de départ**, les retours. C'est là que la réverbération ou le delay est
+  calculé, une seule fois pour tout le monde, et la tranche se lit de haut en bas
+  dans le sens du son : **De :** nomme les canaux qui y envoient en ce moment, par
+  leur propre bouton ou par le son qu'ils jouent ; dessous, l'effet lui-même, dans
+  ses emplacements ; puis le fader, le niveau auquel il revient ; et tout en bas
+  **Vers Main**, la sortie où il revient, à presser pour en choisir une autre. Le
+  fader est son niveau à cet endroit et nulle part ailleurs : chaque mix de retour
+  entend l'effet aussi, à un niveau propre. Un départ sans effet n'a que **Choisir un
+  effet** et **Retirer...**, et aucun canal ne le propose. Chacun a sa couleur,
   la même sur son onglet et sur chaque bouton qui l'alimente, et pointer un
   bouton allume sa tranche ;
 - **Sorties**, le volume de chaque sortie, avec ses effets master dans ses
@@ -2479,7 +2483,9 @@ son la traverse :
   un de vos plugins. Un clic droit donne
   l'ordre, la suppression, et tous les effets dans une seule fenêtre, où une
   pédale peut apprendre à en commuter un ;
-- **DÉPARTS**, un bouton rotatif pour chaque effet de départ (voir plus bas) ;
+- **ENVOYER VERS**, un bouton rotatif pour chaque effet de départ : la quantité de
+  ce canal qui y est copiée. L'effet lui-même est sur sa propre tranche (voir plus
+  bas) ;
 - **Groupes**, les groupes dont il fait partie, dès qu'il y en a ;
 - **Pan**, sa place de gauche à droite. Double-cliquez pour le centre ;
 - **le fader**, le niveau de l'entrée dans la salle. Ce qu'elle envoie aux
@@ -2510,9 +2516,9 @@ si bien que la réverbération baisse avec la voix, et il suit le panoramique.
 Faites un clic droit dessus et choisissez **Avant le fader** : l'effet reste
 alors tel quel quand le fader bouge, au centre, et le bouton indique *(pré)*.
 **Muet** coupe les deux. Tant qu'aucun effet de départ n'existe, **+ Départ**
-demande quel effet vous voulez, crée le premier et y envoie ce canal. Un départ dont
-tous les effets ont été retirés affiche **Vide : choisir un effet** à la place de son
-bouton : appuyez dessus pour lui en donner un.
+demande quel effet vous voulez, crée le premier et y envoie ce canal. Un départ
+sans effet n'a pas de bouton ici et ne s'entend pas ; c'est sur sa tranche, sous
+**Effets de départ**, qu'on lui en donne un.
 
 Pour régler un effet pour tout le groupe, appuyez sur son onglet sous **Départs
 vers :**. Le premier fader est ce qui revient, les autres sont ce que chaque
@@ -3764,9 +3770,10 @@ l'ordinateur sur le pupitre : la même console, avec ses tranches côte à côte
 Faites-la glisser de côté pour voir le reste. Le **canal** de chaque entrée a,
 de haut en bas, le son qu'il joue (touchez-le pour avoir les instruments de ce
 son à côté du canal, et le **Niveau d'entrée** d'une entrée audio), ses
-**EFFETS D'ENTRÉE** et ses **EFFETS DU SON**, à activer et couper d'un toucher, ses **DÉPARTS**, son **Pan**, le
+**EFFETS D'ENTRÉE** et ses **EFFETS DU SON**, à activer et couper d'un toucher, ses boutons **ENVOYER VERS**, son **Pan**, le
 fader, puis **Muet** et **Solo**. Après les canaux viennent les **Groupes**, le
-**Clic**, les **Effets de départ** aux couleurs des boutons qui les alimentent,
+**Clic**, les **Effets de départ** aux couleurs des boutons qui les alimentent
+(chacun dit quels canaux il entend et où il va),
 et les **Sorties**. On ajoute et on ouvre les effets, et on crée les groupes, à
 l'ordinateur.
 

@@ -983,6 +983,8 @@ struct Setup
     /** How loud a send effect is in a monitor mix. One that comes back on that very
         output has its return's level there; one not set yet is as loud as in the house. */
     float monitorSendDb (int output, int send) const;
+    /** The inputs a send effect hears as things are now: by the channel's own send, or by the sound it is on. */
+    juce::StringArray feeding (int send) const;
     std::vector<SendDef> sends;
     /** The other outputs that play on any of this one's interface channels: they are heard together there. */
     std::vector<int> outputsSharing (int output) const;
