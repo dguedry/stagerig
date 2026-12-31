@@ -2258,10 +2258,11 @@ In a narrow window the tabs are one button with a menu.
   them. The input's stay whatever sound it is on; the sound's belong to the
   sound that is playing and change with it. A keyboard goes through its sound's
   effects first and its own last; a microphone or a guitar through its own
-  first. An effect on one instrument alone is at the top of the sound's, and in
-  that instrument's own **EFFECTS** when the sound's instruments are shown.
-  Click a name to open the effect, and its light to bypass it. **+ Effect** adds one: the usual ones, an EQ, a compressor, a
-  gate, are at the top of its menu. Right-click for the order, removing it, and
+  first. With the sound's instruments shown, a sound's one instrument has
+  the same list; where there are several, each lists what is **ONLY ON THIS
+  ONE**, which is also at the top of the sound's. Click a name to open the
+  effect, and its light to bypass it. **+ Effect** adds one of your plugins.
+  Right-click for the order, removing it, and
   all of them in one window, where a pedal can be taught to switch one;
 - **SENDS**, a knob for each send effect (see below);
 - **Groups**, the groups it is in, once there are any;

@@ -1222,7 +1222,7 @@ function buildMixer(d) {
       };
       const own = () => effects(st.fx, st.k === "c" ? T("INPUT EFFECTS") : T("EFFECTS"), el.fx, (f, k) => [st, k]);
       if (st.inputFirst) own();
-      effects(st.soundFx, st.k === "c" ? T("SOUND EFFECTS") : T("EFFECTS"), el.soundFx, f => [{ k: "e", a: st.a, b: f.p, c: f.s }, f.n]);
+      effects(st.soundFx, st.k === "c" || st.only ? T("SOUND EFFECTS") : T("ONLY ON THIS ONE"), el.soundFx, f => [{ k: "e", a: st.a, b: f.p, c: f.s }, f.n]);
       if (!st.inputFirst) own();
       if ((st.sends || []).length) {
         tops.appendChild(make("div", "cap", T("SENDS")));
@@ -4411,12 +4411,15 @@ String RemoteServer::mixerJson (int myMix)
             const auto l = engine.getInputLevel (i);
             strips.add (var (strip ("t", i, p, 0, tr ("Input level"), prog.inputGainDb, jmax (l.left, l.right)).get()));
         }
+        const auto instruments = std::count_if (prog.slots.begin(), prog.slots.end(), [] (const SlotDef& sl) { return ! sl.isInput(); });
         for (int k = 0; k < (int) prog.slots.size(); ++k)
         {
             if (prog.slots[(size_t) k].isInput()) continue;
             auto o = strip ("i", i, p, k, prog.slots[(size_t) k].displayName(), engine.slotGainDbNow (i, p, k), engine.takeSlotPeak (i, p, k));
             o->setProperty ("on", engine.slotEnabledNow (i, p, k));
-            o->setProperty ("soundFx", soundEffects (i, p, k, k));
+            // A sound's one instrument has all the sound's; of several, each what is on it alone
+            o->setProperty ("soundFx", instruments == 1 ? soundEffects (i, p, 0, (int) prog.slots.size()) : soundEffects (i, p, k, k));
+            o->setProperty ("only", instruments == 1);
             strips.add (var (o.get()));
         }
         group (in.name + (prog.name.isNotEmpty() ? ": " + prog.name : String()), strips, in.isAudio() ? i : -1, in.name);

@@ -1048,46 +1048,6 @@ static String pluginMenuText (const PluginDescription& d)
     return t;
 }
 
-/** The effects a channel usually wants, by what they are and not by who made
-    them. Each is the first of the plugins that do the job well that is
-    installed, as its place in `types`; the ones named come with StageRig's own
-    sounds. */
-struct UsualEffect { String title; int plugin = -1; };
-static std::vector<UsualEffect> usualEffects (const Array<PluginDescription>& types)
-{
-    struct Usual { String title; StringArray files; };
-    const String calf ("http://calf.sourceforge.net/plugins/"), lsp ("http://lsp-plug.in/plugins/lv2/");
-    const Usual usual[] = { { tr ("EQ"),         { calf + "Equalizer5Band", lsp + "para_equalizer_x8_stereo" } },
-                            { tr ("Compressor"), { calf + "Compressor", lsp + "compressor_stereo" } },
-                            { tr ("Gate"),       { calf + "Gate", lsp + "gate_stereo" } },
-                            { tr ("De-esser"),   { calf + "Deesser", lsp + "deesser_stereo" } },
-                            { tr ("Limiter"),    { calf + "Limiter", lsp + "limiter_stereo" } },
-                            { tr ("Reverb"),     { calf + "Reverb", "urn:dragonfly:plate" } },
-                            { tr ("Delay"),      { calf + "VintageDelay" } },
-                            { tr ("Chorus"),     { calf + "MultiChorus" } } };
-    std::vector<UsualEffect> found;
-    for (const auto& u : usual)
-    {
-        int at = -1;
-        for (const auto& file : u.files)
-            for (int i = 0; i < types.size() && at < 0; ++i)
-                if (types[i].fileOrIdentifier == file) at = i;
-        if (at >= 0) found.push_back ({ u.title, at });
-    }
-    return found;
-}
-
-/** Them at the top of an Add menu: one press adds it. */
-static void addUsualEffects (PopupMenu& menu, const Array<PluginDescription>& types, PluginIcons& icons, int idBase)
-{
-    const auto usual = usualEffects (types);
-    if (usual.empty()) return;
-    menu.addSectionHeader (tr ("The usual ones"));
-    for (const auto& u : usual)
-        menu.addItem (idBase + u.plugin, u.title + "   (" + types[u.plugin].name + ")", true, false, icons.get (types[u.plugin], 32));
-    menu.addSeparator();
-}
-
 static void addPluginsToMenu (PopupMenu& menu, const Array<PluginDescription>& types, PluginIcons& icons, int idBase = 1, const StringArray& starred = {})
 {
     // The ones starred in Find a plugin, first: by name, with no maker's menu to open.
@@ -2305,7 +2265,6 @@ private:
         voiceMenu.addItem (vocoderId, tr ("Vocoder  ({whatItDoes})", { { "whatItDoes", BuiltInEffectsFormat::whatItDoes ("stagerig:vocoder") } }));
         if (! slotChain)
         {
-            addUsualEffects (menu, effects, engine.getPluginHost().getIcons(), 1);
             menu.addSubMenu (tr ("For a voice: Harmony, Vocoder"), voiceMenu);
             menu.addSubMenu (tr ("Ready effects"), readyMenu);
             menu.addItem (knobsId, knobsItem, anyHere);
@@ -2318,7 +2277,6 @@ private:
         {
             /* Three things, said plainly: what they do, not what they are. */
             PopupMenu fxMenu, procMenu, sendMenu;
-            addUsualEffects (fxMenu, effects, engine.getPluginHost().getIcons(), 1);
             fxMenu.addSubMenu (tr ("For a voice: Harmony, Vocoder"), voiceMenu);
             fxMenu.addItem (findId, findItem, ! effects.isEmpty());
             fxMenu.addSeparator();
@@ -2865,15 +2823,18 @@ private:
 /** The send effects: a reverb or delay the whole setup shares. Each sound
     sends to it at its own level (under its effects); the plugins load once,
     so changing sounds loads nothing and the tail rings on. */
-/** The name of a send made for this effect: what it is ("Reverb") for the
-    usual ones, else the plugin's own name; its own too where another send has
-    the plain one already. */
+/** The name of a send made for this effect: the plugin's own, so it is plain
+    what is on it; numbered where another send has that one already. */
 static String sendTitle (const PluginDescription& plugin, const Setup& setup, int except = -1)
 {
+    const auto taken = [&] (const String& title)
+    {
+        for (int k = 0; k < (int) setup.sends.size(); ++k)
+            if (k != except && setup.sends[(size_t) k].name == title) return true;
+        return false;
+    };
     String title = plugin.name;
-    for (const auto& u : usualEffects ({ plugin })) title = u.title;
-    for (int k = 0; k < (int) setup.sends.size(); ++k)
-        if (k != except && setup.sends[(size_t) k].name == title) return plugin.name;
+    for (int n = 2; taken (title); ++n) title = plugin.name + " " + String (n);
     return title;
 }
 
@@ -2882,9 +2843,8 @@ static String sendTitle (const PluginDescription& plugin, const Setup& setup, in
 static bool isUnchosenSendName (Engine& engine, const String& name)
 {
     for (const auto& d : engine.getPluginHost().getKnownPlugins().getTypes())
-        if (! d.isInstrument && d.name == name) return true;
-    if (name == tr ("Chorus")) return true;
-    if (name == "Reverb" || name == "Delay" || name == tr ("Reverb") || name == tr ("Delay")) return true;
+        if (! d.isInstrument && SendDef::isNamedAfter (name, d.name)) return true;
+    if (name == "Reverb" || name == "Delay" || name == "Chorus") return true;       // what older versions called them
     for (int n = 1; n <= Setup::maxSends; ++n)
         if (name == "Send " + String (n) || name == tr ("Send {n}", { { "n", String (n) } })) return true;
     return false;
@@ -2894,7 +2854,7 @@ static bool isUnchosenSendName (Engine& engine, const String& name)
 static void nameSendByEffect (Engine& engine, int send, const String& title)
 {
     const auto& name = engine.getSetup().sends[(size_t) send].name;
-    if (isUnchosenSendName (engine, name) && title.isNotEmpty() && ! title.containsIgnoreCase (name)) engine.setSendName (send, title);
+    if (isUnchosenSendName (engine, name) && title.isNotEmpty()) engine.setSendName (send, title);
 }
 
 static bool sendIsEmpty (const Setup& setup, int send)
@@ -8826,7 +8786,7 @@ private:
         // In the order the desk has them, each with what it is for
         m.addSubMenu (tr ("Channel:  a keyboard, a microphone, an instrument"), kinds);
         m.addItem (3, tr ("Group:  one fader and one mute for several channels..."), (int) setup.mixGroups.size() < Setup::maxMixGroups);
-        m.addItem (2, tr ("Send effect:  one reverb or delay that several channels share..."), (int) setup.sends.size() < Setup::maxSends);
+        m.addItem (2, tr ("Send effect:  one effect that several channels share..."), (int) setup.sends.size() < Setup::maxSends);
         m.addSubMenu (tr ("Monitor mix:  levels of its own, for in-ears or a wedge"), ears);
         m.addSeparator();
         m.addItem (1, tr ("All outputs..."));
@@ -8876,6 +8836,25 @@ private:
         for (auto& s : strips_) if (s->what == What::send) s->repaint();
     }
     int pointed = -1;
+
+    /** A send effect's name, right-clicked. */
+    void sendMenu (int send, Component& under)
+    {
+        const auto& setup = engine.getSetup();
+        if (send >= (int) setup.sends.size()) return;
+        PopupMenu m;
+        m.addItem (1, tr ("Rename, level and output..."));
+        m.addItem (2, tr ("Remove this send effect..."));
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (&under), [self = SafePointer<MixerComponent> (this), send, was = setup.sends[(size_t) send].name] (int r)
+        {
+            if (self == nullptr || r <= 0) return;
+            const auto still = [self, send, was] { const auto& s = self->engine.getSetup().sends; return send < (int) s.size() && s[(size_t) send].name == was; };
+            if (! still()) return;
+            if (r == 1) { self->owner.showSends (send); return; }
+            confirm (tr ("Remove send effect"), tr ("Remove \"{name}\"?\n\nEvery sound forgets how much it sent there. There is no undo.", { { "name", was } }), tr ("Remove"),
+                     [self, send, still] { if (self != nullptr && still()) { self->engine.removeSend (send); self->owner.markDirty(); } });
+        });
+    }
 
     void newGroup()
     {
@@ -8966,6 +8945,11 @@ private:
             name.setJustificationType (Justification::centred);
             name.setMinimumHorizontalScale (0.7f);
             name.setTooltip (what == What::group ? tr ("{title} (double-click to rename; right-click to remove)", { { "title", title } }) : title);
+            if (what == What::send && mixer.shownSend < 0)
+            {
+                name.setTooltip (tr ("{title} (right-click: rename, settings, remove)", { { "title", title } }));
+                name.addMouseListener (this, false);
+            }
             if (what == What::group)
             {
                 name.setEditable (false, true, false);
@@ -8993,12 +8977,20 @@ private:
                 addAndMakeVisible (openBtn);
                 openBtn.setTooltip (tr ("Open this instrument"));
                 openBtn.onClick = [this] { mixer.owner.openPluginEditor (a, b, c); };
-                if (const auto* d = mixer.engine.programAt (a, b); d == nullptr || c >= (int) d->slots.size() || ! d->slots[(size_t) c].isPlugin()) openBtn.setVisible (false);
-                else
+                const auto* d = mixer.engine.programAt (a, b);
+                const bool plugin = d != nullptr && c < (int) d->slots.size() && d->slots[(size_t) c].isPlugin();
+                openBtn.setVisible (plugin);
+                /* A sound of one instrument: its effects are the sound's, wherever they were put, and an
+                   empty list here would say there are none. With several, what is on this one alone. */
+                only = d != nullptr && std::count_if (d->slots.begin(), d->slots.end(), [] (const SlotDef& sl) { return ! sl.isInput(); }) == 1;
+                if (only)
                 {
-                    makeSlots ({ a, b, c, false }, [this] { mixer.owner.showSoundEffects (a, b, c); });
-                    fxBtn.setTooltip (tr ("This instrument's own effects, in this sound"));
+                    makeSlots (soundChain (a, b), [this] { mixer.owner.showSoundEffects (a, b, -1); });
+                    slots->onMore = [this] { showBoth (*slots); };
+                    fxBtn.onClick = [this] { showBoth (fxBtn); };
                 }
+                else if (plugin) makeSlots ({ a, b, c, false }, [this] { mixer.owner.showSoundEffects (a, b, c); });
+                fxBtn.setTooltip (only ? tr ("The effects of the sound that is playing") : tr ("The effects on this instrument alone, in this sound"));
             }
             if (what == What::channel || what == What::group)
             {
@@ -9125,6 +9117,7 @@ private:
         }
         void mouseDown (const MouseEvent& e) override
         {
+            if (what == What::send && e.mods.isPopupMenu()) { mixer.sendMenu (a, name); return; }
             if (what != What::group || ! e.mods.isPopupMenu()) return;
             PopupMenu m;
             m.addItem (1, tr ("Rename..."));
@@ -9249,7 +9242,7 @@ private:
             }
             g.setColour (textDim);
             g.setFont (FontOptions (10.0f, Font::bold));
-            g.drawFittedText (what == What::channel ? tr ("INPUT EFFECTS") : tr ("EFFECTS"), fxCaption, Justification::centredLeft, 1, 0.7f);
+            g.drawFittedText (what == What::channel ? tr ("INPUT EFFECTS") : what != What::instrument ? tr ("EFFECTS") : only ? tr ("SOUND EFFECTS") : tr ("ONLY ON THIS ONE"), fxCaption, Justification::centredLeft, 1, 0.7f);
             g.drawFittedText (tr ("SOUND EFFECTS"), soundCaption, Justification::centredLeft, 1, 0.7f);
             if (! membersArea.isEmpty())
             {
@@ -9354,6 +9347,7 @@ private:
         TextButton soundBtn, openBtn { tr ("Open") };
         Rectangle<int> fxCaption, soundCaption, sendCaption, panWords, kindWords, membersArea;
         StringArray members;
+        bool only = false;      // an instrument's: the sound has no other
         ToggleButton on { tr ("On") };
         TextButton mute { tr ("Mute") }, solo { tr ("Solo") }, groupsBtn { tr ("Groups") }, fxBtn { tr ("Effects...") }, sendsBtn { tr ("Sends...") }, more;
         std::vector<std::unique_ptr<ChannelSendKnob>> sendKnobs;
@@ -9923,10 +9917,9 @@ void MainComponent::pickSendEffect (Component& under, int into, std::function<vo
     if (effects.isEmpty()) menu.addItem (-1, tr ("No effect plugins known yet: scan under Plugins..."), false);
     else
     {
+        // The player's own plugins, and nothing put forward: which reverb it is, is theirs to say
         menu.addSectionHeader (tr ("Which effect is it for?"));
-        for (const auto& u : usualEffects (effects))
-            if (u.title == tr ("Reverb") || u.title == tr ("Delay") || u.title == tr ("Chorus"))
-                menu.addItem (1 + u.plugin, u.title + "   (" + effects[u.plugin].name + ")", true, false, icons.get (effects[u.plugin], 32));
+        menu.addItem (findId, tr ("Find an effect...  (type to search every effect plugin, and star your favorites)"));
     }
     const auto ready = EffectChains::installed (settingsFolder(), engine.getPluginHost());
     PopupMenu sets;
@@ -9940,8 +9933,6 @@ void MainComponent::pickSendEffect (Component& under, int into, std::function<vo
     if (sets.getNumItems() > 0) menu.addSubMenu (tr ("Ready effects"), sets);
     if (! effects.isEmpty())
     {
-        menu.addSeparator();
-        menu.addItem (findId, tr ("Find an effect...  (type to search every effect plugin, and star your favorites)"));
         menu.addSeparator();
         addPluginsToMenu (menu, effects, icons, 1, favoriteSounds (settings, pluginFavorites));
     }

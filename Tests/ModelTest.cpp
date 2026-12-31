@@ -385,6 +385,10 @@ int main()
                 CHECK (named.sends[0].name == "Send 1");
                 named.sends[1].dropEffectName (1);
                 CHECK (named.sends[1].name == "Delay");
+                named.sends[1].chain.effects[0].plugin.name = "Calf Vintage Delay";     // which delay it is
+                CHECK (Setup::fromVar (named.toVar()).sends[1].name == "Calf Vintage Delay");
+                CHECK (SendDef::isNamedAfter ("Calf Reverb", "Calf Reverb") && SendDef::isNamedAfter ("Calf Reverb 2", "Calf Reverb"));
+                CHECK (! SendDef::isNamedAfter ("Calf Reverb big", "Calf Reverb") && ! SendDef::isNamedAfter ("Calf Reverb ", "Calf Reverb") && ! SendDef::isNamedAfter ("Hall", ""));
             }
             const auto& bp = back.inputs[0].programs[5];
             CHECK (bp.sendLevel (1).gainDb == -12.0f && ! bp.sendLevel (1).on && ! bp.sendLevel (0).isUsed() && ! bp.sendLevel (7).isUsed());

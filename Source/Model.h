@@ -485,6 +485,8 @@ struct SendDef
         just taken off, becomes "Send 1" (by its place); the next effect names
         it again. A name the player chose stays. */
     void dropEffectName (int place, const juce::String& takenOff = {});
+    /** Whether a name is an effect's own, or that numbered ("Calf Reverb 2"). */
+    static bool isNamedAfter (const juce::String& name, const juce::String& effect);
 };
 
 //==============================================================================

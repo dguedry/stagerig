@@ -2539,12 +2539,11 @@ der Klang hindurchgeht:
   hindurchgeht. Die des Eingangs bleiben auf jedem Sound; die des Sounds gehören
   zu dem, der gerade spielt, und wechseln mit ihm. Ein Keyboard geht zuerst
   durch die Effekte seines Sounds und zuletzt durch seine eigenen, ein Mikrofon
-  oder eine Gitarre zuerst durch die eigenen. Ein Effekt auf nur einem
-  Instrument steht oben bei denen des Sounds und in den eigenen **EFFEKTEN**
-  dieses Instruments, wenn die Instrumente des Sounds gezeigt werden. Ein Klick
-  auf den Namen öffnet den
-  Effekt, ein Klick auf sein Licht umgeht ihn. **+ Effekt** fügt einen hinzu:
-  Die üblichen, ein EQ, ein Kompressor, ein Gate, stehen oben im Menü. Ein
+  oder eine Gitarre zuerst durch die eigenen. Werden die Instrumente des Sounds gezeigt, hat das einzige
+  Instrument eines Sounds dieselbe Liste; bei mehreren zeigt jedes, was **NUR
+  AUF DIESEM** ist, und das steht auch oben bei denen des Sounds. Ein Klick auf
+  den Namen öffnet den Effekt, ein Klick auf sein Licht umgeht ihn.
+  **+ Effekt** fügt eines Ihrer Plugins hinzu. Ein
   Rechtsklick hat die Reihenfolge, das Entfernen und alle Effekte in einem
   Fenster, wo ein Pedal lernen kann, einen zu schalten;
 - **SENDS**, ein Regler für jeden Send-Effekt (siehe unten);

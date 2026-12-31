@@ -743,9 +743,22 @@ SendDef SendDef::fromVar (const var& v)
 
 void SendDef::dropEffectName (int place, const String& takenOff)
 {
-    if (! chain.effects.empty()) return;
-    if (name == "Reverb" || name == "Delay" || name == "Chorus" || (takenOff.isNotEmpty() && name == takenOff))
-        name = "Send " + String (place + 1);
+    const bool plain = name == "Reverb" || name == "Delay" || name == "Chorus";     // what older versions called them
+    if (! chain.effects.empty())
+    {
+        // The effect's full name says which reverb it is
+        const auto& full = chain.effects.front().plugin.name;
+        if (plain && full.containsWholeWord (name)) name = full;
+        return;
+    }
+    if (plain || isNamedAfter (name, takenOff)) name = "Send " + String (place + 1);
+}
+
+bool SendDef::isNamedAfter (const String& name, const String& effect)
+{
+    if (effect.isEmpty() || ! name.startsWith (effect)) return false;
+    const auto rest = name.substring (effect.length());
+    return rest.isEmpty() || (rest.startsWithChar (' ') && rest.length() > 1 && rest.substring (1).containsOnly ("0123456789"));
 }
 
 //==============================================================================

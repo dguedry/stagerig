@@ -2467,11 +2467,11 @@ son la traverse :
   Ceux de l'entrée restent quel que soit son son ; ceux du son appartiennent au
   son joué en ce moment et changent avec lui. Un clavier traverse d'abord les
   effets de son son, puis les siens ; un micro ou une guitare, d'abord les
-  siens. Un effet sur un seul instrument est en haut de ceux du son, et dans les
-  **EFFETS** de cet instrument quand les instruments du son sont affichés.
-  Cliquez sur un nom pour ouvrir l'effet, et sur son
-  voyant pour le contourner. **+ Effet** en ajoute un : les plus courants, un
-  EQ, un compresseur, un gate, sont en haut de son menu. Un clic droit donne
+  siens. Quand les instruments du son sont affichés, l'instrument unique
+  d'un son a la même liste ; s'il y en a plusieurs, chacun montre ce qui est
+  **SUR LUI SEUL**, qui est aussi en haut de ceux du son. Cliquez sur un nom
+  pour ouvrir l'effet, et sur son voyant pour le contourner. **+ Effet** ajoute
+  un de vos plugins. Un clic droit donne
   l'ordre, la suppression, et tous les effets dans une seule fenêtre, où une
   pédale peut apprendre à en commuter un ;
 - **DÉPARTS**, un bouton rotatif pour chaque effet de départ (voir plus bas) ;
