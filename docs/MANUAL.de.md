@@ -2023,8 +2023,8 @@ das ganze Setup einmal geladen: Jeder Sound sagt, wie viel von ihm dorthin geht.
    vom Sound selbst, und ein Send-Effekt, der ihn durchreicht, macht den Sound
    nur lauter. Die Zeile unten im Fenster sagt es; steht dort, dass der
    Dry-Pegel des Plugins nicht zu finden war, stellen Sie ihn im **Fenster** des
-   Plugins ein. **Spielt auf** wählt den Ausgang; **Return-Pegel** ist der Pegel
-   des Effekts für alle Sounds. Die meisten Halleffekte halten ihren eigenen
+   Plugins ein. **Spielt auf** wählt den einen Ausgang, auf dem er zurückkommt;
+   **Return-Pegel** ist der Pegel des Effekts dort, für alle Sounds. Die meisten Halleffekte halten ihren eigenen
    Effektpegel niedrig, deshalb beginnt StageRig bei ausgeschaltetem Dry-Anteil
    den **Return-Pegel** bei 12 dB, um das auszugleichen; drehen Sie ihn
    herunter, wenn der Effekt überall zu viel ist.
@@ -2430,7 +2430,7 @@ Eingangs und den Send-Effekten, an die sein Sound sendet.
 ### Monitormixe: für jeden der eigene Mix auf den In-Ears
 
 Ein Ausgang kann ein **Monitormix** sein: Neben allem, was ihm geschickt wird,
-hört er jeden Eingang, den Backing-Track und die Send-Effekte, jeweils mit einem
+hört er jeden Eingang, den Backing-Track und jeden Send-Effekt, jeweils mit einem
 eigenen Pegel in diesem Mix. Der erste Ausgang bleibt der Saalmix und hört keine
 Änderung; man kann sich also auf den eigenen Ohren lauter machen, ohne dass der
 Saal es merkt.
@@ -2438,10 +2438,11 @@ Saal es merkt.
 1. Fügen Sie einen Ausgang auf den Kanälen hinzu, an denen die In-Ears (oder ein
    Bodenmonitor) hängen.
 2. Wählen Sie ihn aus und haken Sie **Ein Monitormix (In-Ears): Er hört jeden
-   Eingang** an. Er beginnt als Kopie des Saals: alles auf 0 dB.
+   Eingang** an. Er beginnt als Kopie des Saals: alles auf 0 dB, und jeder
+   Send-Effekt so laut wie sein Return.
 3. **Sein Mix...** öffnet seine Pegel: ein Balken für jeden Eingang, einer für
-   den **Backing-Track** (mit etwaigen geteilten Instrumenten) und einer für die
-   **Send-Effekte**. Ganz unten ist aus; ein Doppelklick setzt auf 0 dB. Die
+   den **Backing-Track** (mit etwaigen geteilten Instrumenten) und einer für
+   jeden Send-Effekt, mit seinem Namen. Ganz unten ist aus; ein Doppelklick setzt auf 0 dB. Die
    eigene **Master-Lautstärke** des Ausgangs bestimmt, wie laut der ganze Mix
    ist.
 
@@ -2516,7 +2517,10 @@ der Klang hindurchgeht:
 - **Gruppen**, die Gruppen, die Sie angelegt haben (siehe unten);
 - **Klick**, der Pegel des Klicks und des Einzählers;
 - **Send-Effekte**, die Returns: wie laut jeder zurückkommt, mit dem Hall oder
-  dem Delay selbst in seinen Plätzen. Jeder hat eine Farbe, dieselbe an seinem
+  dem Delay selbst in seinen Plätzen. Der Knopf unter seinem Namen, **Auf Main**,
+  ist der Ausgang, auf dem er zurückkommt; drücken Sie ihn, um einen anderen zu
+  wählen. Sein Fader ist sein Pegel dort und sonst nirgends: Jeder Monitormix hört
+  den Effekt auch, mit einem eigenen Pegel. Jeder hat eine Farbe, dieselbe an seinem
   Reiter und an jedem Regler, der ihn speist, und wer auf einen Regler zeigt,
   sieht dessen Kanalzug aufleuchten;
 - **Ausgänge**, die Lautstärke jedes Ausgangs, mit seinen Master-Effekten in
@@ -2591,7 +2595,7 @@ jedem Song dieselben.
 [Monitormixe](#monitormixe-für-jeden-der-eigene-mix-auf-den-in-ears)), hat einen
 Reiter. Drücken Sie den fürs Schlagzeug, und das Pult wird zu den Ohren am
 Schlagzeug: zuerst der eigene Pegel des Mixes, dann ein Fader für jeden Eingang,
-den Backing-Track, die Send-Effekte und den **Klick**, so wie sie dort zu hören
+den Backing-Track, jeden Send-Effekt und den **Klick**, so wie sie dort zu hören
 sind. Nichts, was Sie in dieser Ansicht bewegen, ändert den Saal. Der Klick
 steht in jedem Mix anfangs auf aus: Ziehen Sie ihn für alle hoch, die ihn
 wollen, so laut, wie sie ihn wollen. (Der Ausgang, an den ein Song seinen Klick
@@ -3913,7 +3917,7 @@ anders sein kann.
 bietet dieselbe Stelle **Ihr Monitormix** an. Wählen Sie Ihren, und der Tab Mixer
 öffnet sich mit **Mein Mix**: **Mein Pegel**, dann ein Schieber für jeden
 Eingang, wie Sie ihn hören, Ihre eigenen Eingänge zuerst, dann der
-**Backing-Track** und die **Send-Effekte**. Nichts hier ändert, was der Saal
+**Backing-Track** und jeder Send-Effekt. Nichts hier ändert, was der Saal
 hört. Die Pegelleiste ganz oben zeigt dann Ihren Mix statt des Hauptausgangs.
 
 Ein Link kann beides mitbringen, um ein Tablet in einem Rutsch einzurichten:

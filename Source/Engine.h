@@ -352,8 +352,11 @@ public:
         of its own in this mix. Never the first output. */
     void setOutputMonitor (int output, bool monitor);
     /** What a monitor mix is made of besides the inputs. */
-    enum MonitorSource { monitorTrack = -1, monitorEffects = -2, monitorClick = -3 };
-    /** A source's level in a monitor mix, -60 (off) to +12 dB: an input's number, or a MonitorSource. */
+    enum MonitorSource { monitorTrack = -1, monitorClick = -3 };
+    /** ...and each send effect: heard there ahead of its return's fader, which is the house's. */
+    static constexpr int monitorSend (int send) { return -100 - send; }
+    static constexpr int sendOfMonitor (int source) { return source <= -100 ? -100 - source : -1; }
+    /** A source's level in a monitor mix, -60 (off) to +12 dB: an input's number, a MonitorSource or monitorSend(). */
     void setMonitorLevel (int output, int source, float dB);
     /** A monitor mix listening to the house instead: while on, the output plays what
         leaves the first output (after its master effects and volume), at its own

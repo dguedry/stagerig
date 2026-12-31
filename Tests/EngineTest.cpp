@@ -9226,7 +9226,7 @@ int main()
                     const float dry = back[0];
                     const int fx = engine.addSend ("Verb");
                     CHECK (fx == 0);
-                    engine.setMonitorLevel (mon, Engine::monitorEffects, -60.0f);
+                    engine.setMonitorLevel (mon, Engine::monitorSend (fx), -60.0f);
                     auto house = [&] { levels (2); return levels (8); };
                     CHECK (std::abs (house()[0] - dry) < dry * 0.06f);                      // off until it is turned up
                     engine.setInputSendDb (0, fx, 0.0f);
@@ -9240,6 +9240,41 @@ int main()
                     CHECK (std::abs (post6[0] - dry) < dry * 0.08f);
                     CHECK (std::abs (pre6[0] - dry * 1.5f) < dry * 0.1f);
                     CHECK (std::abs (pre6[2] - back[2]) < back[2] * 0.1f);                  // the in-ear mix, its effects off, hears none of it
+                    /* In a monitor mix each send effect has a level of its own, ahead of its return:
+                       the house's fader for it moves nothing there, and one mix's no other's. */
+                    {
+                        engine.setInputLevelDb (0, 0.0f);
+                        engine.setInputSendPre (0, fx, false);
+                        engine.setMonitorLevel (mon, Engine::monitorSend (fx), 0.0f);
+                        const auto up = house();                                            // the input at half, the effect at one
+                        engine.setSendReturnDb (fx, -60.0f);
+                        const auto returnDown = house();
+                        engine.setMonitorLevel (mon, Engine::monitorSend (fx), -6.0f);
+                        const auto less = house();
+                        std::printf ("     a send in a monitor mix: %.3f there; its return off in the house %.3f, there %.3f; at -6 dB there %.3f\n", up[2], returnDown[0], returnDown[2], less[2]);
+                        CHECK (std::abs (up[2] - dry * 1.5f) < dry * 0.1f);
+                        CHECK (std::abs (returnDown[0] - dry) < dry * 0.06f);
+                        CHECK (std::abs (returnDown[2] - up[2]) < dry * 0.08f);
+                        CHECK (std::abs (less[2] - dry) < dry * 0.08f);
+                        // Its return on the monitor's own output: one level for the two, and the house without it
+                        engine.setSendReturnDb (fx, 0.0f);
+                        engine.setSendOutput (fx, mon);
+                        engine.setMonitorLevel (mon, Engine::monitorSend (fx), -20.0f);
+                        CHECK (engine.getSetup().sends[(size_t) fx].returnDb == -20.0f && engine.getMonitorLevel (mon, Engine::monitorSend (fx)) == -20.0f);
+                        engine.setSendReturnDb (fx, 0.0f);
+                        engine.setSendOutput (fx, 0);
+                        CHECK (engine.getMonitorLevel (mon, Engine::monitorSend (fx)) == -6.0f);
+                        CHECK (Setup::fromVar (engine.getSetup().toVar()).monitorSendDb (mon, fx) == -6.0f);
+                        // A mix made later starts as the house hears it
+                        engine.setSendReturnDb (fx, -9.0f);
+                        engine.setOutputMonitor (mon, false);
+                        engine.setOutputMonitor (mon, true);
+                        CHECK (engine.getMonitorLevel (mon, Engine::monitorSend (fx)) == -9.0f);
+                        engine.setSendReturnDb (fx, 0.0f);
+                        engine.setMonitorLevel (mon, Engine::monitorSend (fx), -60.0f);
+                        engine.setInputLevelDb (0, -6.0f);                                  // as it was found
+                        engine.setInputSendPre (0, fx, true);
+                    }
                     engine.setInputMuted (0, true);
                     CHECK (house()[0] < 1e-4f);
                     engine.setInputMuted (0, false);
@@ -9254,13 +9289,16 @@ int main()
                     // One removed ahead of it: its level goes with it to its new number
                     const int second = engine.addSend ("Echo");
                     engine.setInputSendDb (0, second, -6.0f);
+                    CHECK (engine.getMonitorLevel (mon, Engine::monitorSend (second)) == 0.0f);
+                    engine.setMonitorLevel (mon, Engine::monitorSend (second), 6.0f);
                     engine.removeSend (fx);
+                    CHECK (engine.getMonitorLevel (mon, Engine::monitorSend (0)) == 6.0f);       // in the monitor mix too
                     CHECK (engine.getSetup().inputs[0].channelSends.size() == 1 && engine.getSetup().inputs[0].channelSend (0).db == -6.0f);
                     const auto moved = house();
                     std::printf ("     one send removed, the other at -6 dB: %.3f\n", moved[0]);
                     CHECK (std::abs (moved[0] - dry * 1.5f) < dry * 0.1f);
+                    CHECK (std::abs (moved[2] - dry * 1.5f) < dry * 0.1f);                  // half, and half again twice as loud
                     engine.removeSend (0);
-                    engine.setMonitorLevel (mon, Engine::monitorEffects, 0.0f);
                     CHECK (std::abs (house()[0] - dry) < dry * 0.06f);
                     CHECK (Setup::fromVar (engine.getSetup().toVar()).neededFormatVersion() < 8);
                 }

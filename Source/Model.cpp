@@ -691,7 +691,12 @@ var OutputDef::toVar() const
     {
         o->setProperty ("monitor", true);
         if (monitorTrackDb != 0.0f)   o->setProperty ("monitorTrackDb", monitorTrackDb);
-        if (monitorEffectsDb != 0.0f) o->setProperty ("monitorEffectsDb", monitorEffectsDb);
+        if (! monitorSendsDb.empty())
+        {
+            Array<var> a;
+            for (float d : monitorSendsDb) a.add (d);
+            o->setProperty ("monitorSendsDb", a);
+        }
         if (monitorClickDb > -60.0f)  o->setProperty ("monitorClickDb", monitorClickDb);
     }
     o->setProperty ("effects", effectsToVar (chain.effects));
@@ -710,7 +715,12 @@ OutputDef OutputDef::fromVar (const var& v)
     d.pedalTopDb = jlimit (0.0f, 12.0f, (float) prop<double> (v, "pedalTopDb", 0.0));
     d.monitor = prop<bool> (v, "monitor", false);
     d.monitorTrackDb   = jlimit (-60.0f, 12.0f, (float) prop<double> (v, "monitorTrackDb", 0.0));
-    d.monitorEffectsDb = jlimit (-60.0f, 12.0f, (float) prop<double> (v, "monitorEffectsDb", 0.0));
+    if (auto* a = v["monitorSendsDb"].getArray())
+        for (auto& e : *a)
+        {
+            if ((int) d.monitorSendsDb.size() >= Setup::maxSends) break;
+            d.monitorSendsDb.push_back (jlimit (-60.0f, 12.0f, (float) (double) e));
+        }
     d.monitorClickDb = jlimit (-60.0f, 12.0f, (float) prop<double> (v, "monitorClickDb", -60.0));
     d.chain.effects = effectsFromVar (v);
     d.chain.panel = panelFromVar (v);
@@ -1525,6 +1535,14 @@ var Setup::toVar() const
     return var (o);
 }
 
+float Setup::monitorSendDb (int output, int send) const
+{
+    if (output < 0 || output >= (int) outputs.size() || send < 0 || send >= (int) sends.size()) return 0.0f;
+    const auto& levels = outputs[(size_t) output].monitorSendsDb;
+    const auto& sd = sends[(size_t) send];
+    return sd.output == output || send >= (int) levels.size() ? sd.returnDb : levels[(size_t) send];
+}
+
 std::vector<int> Setup::outputsSharing (int output) const
 {
     std::vector<int> same;
@@ -1594,6 +1612,17 @@ Setup Setup::fromVar (const var& v)
         if (in.output >= (int) s.outputs.size()) in.output = 0;
     for (auto& sd : s.sends)
         if (sd.output >= (int) s.outputs.size()) sd.output = 0;
+    /* A monitor mix from before each send effect had a level of its own there: it heard them all at
+       one level, after their returns. Each starts at what the player heard. */
+    if (auto* arr = v["outputs"].getArray())
+        for (int o = 0; o < (int) s.outputs.size() && o < arr->size(); ++o)
+        {
+            auto& out = s.outputs[(size_t) o];
+            if (! out.monitor || arr->getReference (o).hasProperty ("monitorSendsDb")) continue;
+            const float all = jlimit (-60.0f, 12.0f, (float) prop<double> (arr->getReference (o), "monitorEffectsDb", 0.0));
+            for (const auto& sd : s.sends)
+                out.monitorSendsDb.push_back (all <= -59.9f || sd.returnDb <= -59.9f ? -60.0f : jlimit (-60.0f, 12.0f, sd.returnDb + all));
+        }
     // An instrument on an output that is not there plays on its keyboard's.
     for (auto& in : s.inputs)
         for (auto& pd : in.programs)

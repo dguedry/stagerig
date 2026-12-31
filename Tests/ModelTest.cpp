@@ -365,6 +365,33 @@ int main()
             const auto back = Setup::fromVar (withSends.toVar());
             CHECK (back.sends.size() == 2 && back.sends[1].name == "Delay" && back.sends[1].output == 1
                    && back.sends[1].returnDb == -3.0f && back.sends[1].chain.effects.size() == 1);
+            /* A monitor mix's level for each send effect. One from before they were apart starts at what was
+               heard: the return and the mix's one level for them all, and off if either was off. */
+            {
+                Setup mix = withSends;
+                mix.outputs.resize (3);
+                mix.outputs[2].monitor = true;
+                mix.sends[0].returnDb = 12.0f;
+                auto old = mix.toVar();
+                CHECK (! old["outputs"][2].hasProperty ("monitorSendsDb"));
+                const auto plain = Setup::fromVar (old);
+                CHECK (plain.monitorSendDb (2, 0) == 12.0f && plain.monitorSendDb (2, 1) == -3.0f);
+                old["outputs"][2].getDynamicObject()->setProperty ("monitorEffectsDb", -10.0);
+                const auto lower = Setup::fromVar (old);
+                CHECK (lower.monitorSendDb (2, 0) == 2.0f && lower.monitorSendDb (2, 1) == -13.0f);
+                CHECK (lower.outputs[0].monitorSendsDb.empty() && lower.monitorSendDb (9, 0) == 0.0f && lower.monitorSendDb (2, 9) == 0.0f);
+                old["outputs"][2].getDynamicObject()->setProperty ("monitorEffectsDb", -60.0);
+                const auto off = Setup::fromVar (old);
+                CHECK (off.monitorSendDb (2, 0) == -60.0f && off.monitorSendDb (2, 1) == -60.0f);
+                // Saved again they are its own, whatever the returns do
+                auto kept = lower;
+                kept.sends[0].returnDb = -20.0f;
+                kept = Setup::fromVar (kept.toVar());
+                CHECK (kept.monitorSendDb (2, 0) == 2.0f && kept.monitorSendDb (2, 1) == -13.0f);
+                // One that comes back on the mix's own output is at its return's level there
+                kept.sends[0].output = 2;
+                CHECK (kept.monitorSendDb (2, 0) == -20.0f);
+            }
             // Two outputs on the same interface channels are told of; ones apart are not
             {
                 Setup outs;

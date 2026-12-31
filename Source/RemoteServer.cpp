@@ -1201,6 +1201,7 @@ function buildMixer(d) {
       strip.appendChild(make("div", "nm", st.name));
       if (st.k === "s") strip.style.borderTopColor = sendColour(st.a);
       if (st.k === "x") strip.style.borderTopColor = sendColour(st.b);
+      if (st.k === "m" && st.b <= -100) strip.style.borderTopColor = sendColour(-100 - st.b);       // a send effect in a monitor mix
       // A row each for the sound and the tuner on every strip, used or not: the faders stand level
       const slot = (want, words, act) => { if (!want && !words) return; const s = make(words ? "button" : "div", "slot", words || undefined); if (words) s.onclick = act; strip.appendChild(s); };
       slot(sounds, st.k === "c" ? (soundOpen(st.of) ? "\u25c2 " : "\u25b8 ") + (st.sound || T("Sound")) : "", () => flipSound(st.of));
@@ -4329,7 +4330,7 @@ String RemoteServer::mixerJson (int myMix)
     if (myMix > 0)
     {
         /* This tablet's own mix (a monitor output, for in-ears): its level, then
-           every input, the backing track and the send effects as they are heard
+           every input, the backing track and each send effect as they are heard
            there. Nothing here changes what the house hears. */
         const auto& out = setup.outputs[(size_t) myMix];
         Array<var> strips;
@@ -4346,8 +4347,9 @@ String RemoteServer::mixerJson (int myMix)
         }
         if (anyTrack || ! setup.shared.empty() || engine.hasTrack())
             strips.add (var (strip ("m", myMix, Engine::monitorTrack, 0, tr ("Backing track"), out.monitorTrackDb, 0.0f).get()));
-        if (! setup.sends.empty())
-            strips.add (var (strip ("m", myMix, Engine::monitorEffects, 0, tr ("Send effects"), out.monitorEffectsDb, 0.0f).get()));
+        for (int k = 0; k < (int) setup.sends.size(); ++k)
+            if (! setup.sends[(size_t) k].chain.effects.empty())
+                strips.add (var (strip ("m", myMix, Engine::monitorSend (k), 0, setup.sends[(size_t) k].name, setup.monitorSendDb (myMix, k), 0.0f).get()));
         strips.add (var (strip ("m", myMix, Engine::monitorClick, 0, tr ("Click"), out.monitorClickDb, 0.0f).get()));
         group (tr ("My mix: {name}", { { "name", out.name } }), strips, -1);
         root->setProperty ("hearsHouse", engine.outputHearsHouse (myMix));
@@ -4452,6 +4454,8 @@ String RemoteServer::mixerJson (int myMix)
         {
             auto o = strip ("s", k, 0, 0, setup.sends[(size_t) k].name, setup.sends[(size_t) k].returnDb, engine.takeSendPeak (k));
             o->setProperty ("fx", effectsOf (Engine::sendAddress (k)));
+            const int out = setup.sends[(size_t) k].output;
+            o->setProperty ("kind", tr ("To {name}", { { "name", out < (int) setup.outputs.size() ? setup.outputs[(size_t) out].name : String() } }));       // where it comes back
             strips.add (var (o.get()));
         }
         group (tr ("Send effects  (returns)"), strips, -1, {}, true);

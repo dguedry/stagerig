@@ -1985,8 +1985,9 @@ seule fois pour toute la configuration : chaque son dit quelle part de lui-même
    100 %) : le son direct vient toujours du son lui-même, et un effet de départ qui le
    laisse passer ne fait que rendre le son plus fort. La ligne en bas de la fenêtre le
    dit ; là où elle indique que le niveau direct du plugin n'a pas été trouvé,
-   réglez-le dans la **Fenêtre** du plugin. **Joue sur** choisit la sortie ; **Niveau
-   de retour** est le niveau de l'effet pour tous les sons. La plupart des réverbs ont
+   réglez-le dans la **Fenêtre** du plugin. **Joue sur** choisit la seule sortie où il
+   revient ; **Niveau de retour** est le niveau de l'effet sur cette sortie, pour tous
+   les sons. La plupart des réverbs ont
    un niveau d'effet assez bas : une fois la partie directe coupée, StageRig met donc
    **Niveau de retour** à 12 dB au départ pour compenser ; baissez-le si l'effet est
    trop présent partout.
@@ -2361,7 +2362,7 @@ de départ auxquels son son envoie du signal.
 ### Mix de retour : à chacun son propre mix dans les in-ears
 
 Une sortie peut être un **mix de retour** : en plus de tout ce qu'on lui
-envoie, elle entend toutes les entrées, la piste d'accompagnement et les effets
+envoie, elle entend toutes les entrées, la piste d'accompagnement et chaque effet
 de départ, chacun à un niveau propre à ce mix. La première sortie reste le mix
 de la salle et n'entend aucun changement : on peut donc se monter dans ses
 oreilles sans que la salle le sache.
@@ -2369,10 +2370,11 @@ oreilles sans que la salle le sache.
 1. Ajoutez une sortie sur les canaux où sont branchés les in-ears (ou un retour
    de scène).
 2. Sélectionnez-la et cochez **Un mix de retour (in-ears) : il entend toutes les entrées**.
-   Elle démarre comme une copie de la salle : tout à 0 dB.
+   Elle démarre comme une copie de la salle : tout à 0 dB, et chaque effet de départ
+   au niveau de son retour.
 3. **Son mix...** ouvre ses niveaux : une barre pour chaque entrée, une pour la
    **Piste d'accompagnement** (avec les éventuels instruments partagés) et une
-   pour les **Effets de départ**. Tout en bas, c'est coupé ; un double-clic
+   pour chaque effet de départ, à son nom. Tout en bas, c'est coupé ; un double-clic
    remet à 0 dB. Le **Volume master** de la sortie règle le volume du mix
    entier.
 
@@ -2444,7 +2446,10 @@ son la traverse :
 - **Groupes**, les groupes que vous avez créés (voir plus bas) ;
 - **Clic**, le niveau du clic et du décompte ;
 - **Effets de départ**, les retours : le niveau auquel chacun revient, avec la
-  réverbération ou le delay lui-même dans ses emplacements. Chacun a sa couleur,
+  réverbération ou le delay lui-même dans ses emplacements. Le bouton sous son nom,
+  **Vers Main**, est la sortie où il revient ; appuyez dessus pour en choisir une
+  autre. Son fader est son niveau à cet endroit et nulle part ailleurs : chaque mix
+  de retour entend l'effet aussi, à un niveau propre. Chacun a sa couleur,
   la même sur son onglet et sur chaque bouton qui l'alimente, et pointer un
   bouton allume sa tranche ;
 - **Sorties**, le volume de chaque sortie, avec ses effets master dans ses
@@ -2518,7 +2523,7 @@ les morceaux.
 [Mix de retour](#mix-de-retour--à-chacun-son-propre-mix-dans-les-in-ears)) a son
 onglet. Appuyez sur celui de la batterie et la console devient les oreilles de
 la batterie : d'abord le niveau du mix lui-même, puis un fader pour chaque
-entrée, la piste d'accompagnement, les effets de départ et le **Clic** tels
+entrée, la piste d'accompagnement, chaque effet de départ et le **Clic** tels
 qu'on les y entend. Rien de ce qu'on bouge dans cette vue ne change la salle. Le
 clic est coupé au départ dans chaque mix : montez-le pour qui le veut, aussi
 fort que cette personne le veut. (La sortie à laquelle un morceau envoie déjà
@@ -3800,7 +3805,7 @@ gardé sur la tablette : chaque tablette peut donc avoir le sien.
 **Mon mix.** Quand la configuration a un [mix de retour](#mix-de-retour--à-chacun-son-propre-mix-dans-les-in-ears),
 le même endroit propose **Votre mix de retour**. Choisissez le vôtre et l'onglet Mixage s'ouvre
 sur **Mon mix** : **Mon niveau**, puis un curseur pour chaque entrée telle que vous l'entendez,
-vos propres entrées d'abord, puis la **Piste d'accompagnement** et les **Effets de départ**.
+vos propres entrées d'abord, puis la **Piste d'accompagnement** et chaque effet de départ.
 Rien ici ne change ce qu'entend la salle. La barre de niveau en haut
 montre alors votre mix au lieu de la sortie principale.
 

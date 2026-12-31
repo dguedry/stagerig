@@ -424,6 +424,36 @@ int main()
                     check (outs[0]["shares"].toString().contains ("Joel") && outs[extra].hasProperty ("shares"), "...and when another plays on them too");
                     engine.removeOutput (extra);
                 }
+                // Where a send effect comes back, and its own fader in a monitor mix
+                {
+                    const auto returns = [&]
+                    {
+                        const auto all = JSON::parse (ask ("/api/mixer?t=LAYERS"))["groups"];
+                        for (int g = 0; g < all.size(); ++g) if (all[g]["strips"][0]["k"].toString() == "s") return all[g]["strips"][0]["kind"].toString();
+                        return String();
+                    };
+                    check (returns() == "To " + engine.getSetup().outputs[0].name, "a send effect says which output it comes back on");
+                    const int ears = engine.addOutput ("Ears", 0, 1);
+                    engine.setOutputMonitor (ears, true);
+                    const auto inMix = [&]
+                    {
+                        const auto strips = JSON::parse (ask ("/api/mixer?mix=" + String (ears) + "&t=LAYERS"))["groups"][0]["strips"];
+                        for (int k = 0; k < strips.size(); ++k) if ((int) strips[k]["b"] == perf::Engine::monitorSend (fx)) return strips[k];
+                        return var();
+                    };
+                    check (inMix().isVoid(), "a send with no effect has no fader in a monitor mix");
+                    String error;
+                    check (engine.addEffect (perf::Engine::sendAddress (fx), 0, -1, perf::BuiltInEffectsFormat::describe ("stagerig:vocoder"), error), "an effect on the send");
+                    check (inMix()["name"].toString() == engine.getSetup().sends[(size_t) fx].name, "...and with one it has, by its name");
+                    const float house = engine.getSetup().sends[(size_t) fx].returnDb;
+                    ask ("/api/mixset?k=m&a=" + String (ears) + "&b=" + String (perf::Engine::monitorSend (fx)) + "&c=0&db=-7&t=LAYERS");
+                    MessageManager::getInstance()->runDispatchLoopUntil (100);
+                    check ((double) inMix()["db"] == -7.0 && engine.getSetup().sends[(size_t) fx].returnDb == house, "moved from the stand, it leaves the house's return alone");
+                    ask ("/api/mixset?k=m&a=" + String (ears) + "&b=" + String (perf::Engine::monitorSend (99)) + "&c=0&db=-7&t=LAYERS");
+                    MessageManager::getInstance()->runDispatchLoopUntil (100);
+                    check (engine.getSetup().outputs[(size_t) ears].monitorSendsDb.size() == 1, "one that is not there is let be");
+                    engine.removeOutput (ears);
+                }
                 engine.removeSend (fx);
                 check (engine.getSetup().inputs[0].sendsArePlain(), "the send goes, and the channels forget it");
             }

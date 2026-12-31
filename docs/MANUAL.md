@@ -1798,8 +1798,8 @@ whole setup: each sound says how much of itself goes there.
    the dry sound still comes from the sound itself, and a send effect that
    passes it on only makes the sound louder. The line at the bottom of the
    window says so; where it says the plugin's dry level could not be found,
-   set that in the plugin's **Window**. **Plays on** picks the output;
-   **Return level** is the effect's level for every sound. Most reverbs
+   set that in the plugin's **Window**. **Plays on** picks the one output it
+   comes back on; **Return level** is the effect's level there, for every sound. Most reverbs
    keep their own effect level low, so with the dry part off StageRig starts
    **Return level** at 12 dB to make up for it; turn it down if the effect
    is too much everywhere.
@@ -2161,16 +2161,17 @@ sound is sending to.
 ### Monitor mixes: each player's own mix for in-ears
 
 An output can be a **monitor mix**: besides anything sent to it, it hears
-every input, the backing track and the send effects, each at a level of its
+every input, the backing track and each send effect, each at a level of its
 own in that mix. The first output stays the house mix and hears no change,
 so a player can turn themselves up in their ears without the room knowing.
 
 1. Add an output on the channels the in-ears (or a wedge) are plugged into.
 2. Select it and tick **A monitor mix (in-ears): it hears every input**. It
-   starts as a copy of the house: everything at 0 dB.
+   starts as a copy of the house: everything at 0 dB, and each send effect as
+   loud as its return.
 3. **Its mix...** opens its levels: one bar for each input, one for the
-   **Backing track** (with any shared instruments) and one for the **Send
-   effects**. All the way down is off; a double-click is 0 dB. The output's
+   **Backing track** (with any shared instruments) and one for each send
+   effect, by its name. All the way down is off; a double-click is 0 dB. The output's
    own **Master volume** is how loud the whole mix is.
 
 The levels are saved with the setup. Each needs a pair of channels of its
@@ -2237,7 +2238,10 @@ In a narrow window the tabs are one button with a menu.
 - **Groups**, the groups you have made (see below);
 - **Click**, the level of the click and the count-in;
 - **Send effects**, the returns: how loud each one comes back, with the reverb or
-  the delay itself in its slots. Each has a colour, the same on its tab and on
+  the delay itself in its slots. The button under its name, **To Main**, is the
+  output it comes back on; press it to choose another. Its fader is its level
+  there and nowhere else: every monitor mix hears the effect too, at a level of
+  its own. Each has a colour, the same on its tab and on
   every knob that feeds it, and pointing at a knob lights up its strip;
 - **Outputs**, each output's volume, with its master effects in its slots. Under
   its name is what it is for and the interface's channels it plays on:
@@ -2304,7 +2308,7 @@ goes there, with **Pre** under each. The sends are the same in every song.
 **The monitor mixes on the faders.** Every output that is a monitor mix (see
 [Monitor mixes](#monitor-mixes-each-players-own-mix-for-in-ears)) has a tab.
 Press the drummer's and the console becomes the drummer's ears: the mix's own
-level first, then a fader for every input, the backing track, the send effects
+level first, then a fader for every input, the backing track, each send effect
 and the **Click** as they are heard there. Nothing moved in that view changes
 the house. The click starts at off in every mix: bring it up for whoever wants
 it, as loud as they want it. (The output a song already sends its click to goes
@@ -3474,7 +3478,7 @@ kept on the tablet, so each player's can differ.
 **My mix.** When the setup has a [monitor mix](#monitor-mixes-each-players-own-mix-for-in-ears),
 the same place offers **Your monitor mix**. Pick yours and the Mixer tab opens
 with **My mix**: **My level**, then a fader for every input as you hear it,
-your own inputs first, then the **Backing track** and the **Send effects**.
+your own inputs first, then the **Backing track** and each send effect.
 Nothing here changes what the house hears. The level bar along the top then
 shows your mix instead of the main output.
 

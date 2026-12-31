@@ -455,7 +455,7 @@ struct OutputDef
        the send effects. Never the first output, which is the house's. */
     bool monitor = false;
     float monitorTrackDb = 0.0f;      // the backing track and the shared instruments in this mix
-    float monitorEffectsDb = 0.0f;    // the send effects in this mix
+    std::vector<float> monitorSendsDb;    // each send effect in this mix, ahead of its return's fader in the house (Setup::monitorSendDb)
     float monitorClickDb = -60.0f;    // the click and the count-in in this mix, besides the output a song sends them to; -60: none
     ProgramDef chain;
 
@@ -980,6 +980,9 @@ struct Setup
     std::vector<ProgramDef> shared;
     /** The send effects (SendDef), at most maxSends. */
     static constexpr int maxSends = 8;
+    /** How loud a send effect is in a monitor mix. One that comes back on that very
+        output has its return's level there; one not set yet is as loud as in the house. */
+    float monitorSendDb (int output, int send) const;
     std::vector<SendDef> sends;
     /** The other outputs that play on any of this one's interface channels: they are heard together there. */
     std::vector<int> outputsSharing (int output) const;

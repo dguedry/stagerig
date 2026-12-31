@@ -2437,7 +2437,7 @@ private:
 //  SlotsPanel
 //==============================================================================
 /** A monitor mix's levels (OutputDef::monitor): every input, the backing track
-    and the send effects as that output hears them. The same faders as the
+    and each send effect as that output hears them. The same faders as the
     tablet's "My mix". */
 class MonitorMixComponent : public Component
 {
@@ -2448,7 +2448,8 @@ public:
         for (int i = 0; i < (int) setup.inputs.size(); ++i)
             if (! setup.inputs[(size_t) i].isTrack()) add (setup.inputs[(size_t) i].name, i);
         add (tr ("Backing track"), Engine::monitorTrack);
-        if (! setup.sends.empty()) add (tr ("Send effects"), Engine::monitorEffects);
+        for (int k = 0; k < (int) setup.sends.size(); ++k)
+            if (! setup.sends[(size_t) k].chain.effects.empty()) add (setup.sends[(size_t) k].name, Engine::monitorSend (k));
         add (tr ("Click"), Engine::monitorClick);
         setSize (360, 12 + 30 * (int) rows.size());
     }
@@ -2475,6 +2476,8 @@ private:
         row->level.setValue (engine.getMonitorLevel (output, source), dontSendNotification);
         row->level.setTooltip (source == Engine::monitorClick
                                    ? tr ("The click and the count-in in this mix, whichever output a song sends them to. All the way down is none, which is where it starts.")
+                             : Engine::sendOfMonitor (source) >= 0
+                                   ? tr ("How loud this send effect is in this mix. Its fader in the house does not change it.")
                                    : tr ("How loud this is in the monitor mix; the house hears no change. All the way down is off. Double-click for 0 dB, as loud as in the house."));
         row->level.onValueChange = [this, source, s = &row->level] { engine.setMonitorLevel (output, source, (float) s->getValue()); owner.markDirty(); };
         addAndMakeVisible (row->name); addAndMakeVisible (row->level);
@@ -7236,7 +7239,12 @@ void MainComponent::setWaitingAllWet()
             else                   said.add (tr ("{name}: if it has a dry level or a mix, set it all wet in its window. The sound itself is already playing.", { { "name", name } }));
 
             if (it->effect == 0 && dryOff && ! mixFull && ! wetHigh && std::abs (sends[(size_t) it->send].returnDb) < 0.01f)
+            {
                 engine.setSendReturnDb (it->send, 12.0f);
+                for (int o = 1; o < (int) setup.outputs.size(); ++o)        // and in every monitor mix, which hears it ahead of that fader
+                    if (setup.outputs[(size_t) o].monitor && std::abs (engine.getMonitorLevel (o, Engine::monitorSend (it->send))) < 0.01f)
+                        engine.setMonitorLevel (o, Engine::monitorSend (it->send), 12.0f);
+            }
 
             if (it->input >= 0 && it->input < (int) setup.inputs.size()
                 && it->program >= 0 && it->program < (int) setup.inputs[(size_t) it->input].programs.size())
@@ -8856,6 +8864,35 @@ private:
         });
     }
 
+    /** Which output a send effect comes back on. The monitor mixes are not offered: they hear it anyway, each at its own level. */
+    void sendOutputMenu (int send, Component& under)
+    {
+        const auto& setup = engine.getSetup();
+        if (send >= (int) setup.sends.size()) return;
+        PopupMenu m;
+        const int now = setup.sends[(size_t) send].output;
+        bool monitors = false;
+        for (int o = 0; o < (int) setup.outputs.size(); ++o)
+        {
+            monitors = monitors || setup.outputs[(size_t) o].monitor;
+            if (o == now || ! setup.outputs[(size_t) o].monitor)
+                m.addItem (o + 1, setup.outputs[(size_t) o].name + "  (" + outputKind (setup, o) + ", " + outputChannels (setup, o) + ")", true, o == now);
+        }
+        if (monitors)
+        {
+            m.addSeparator();
+            m.addItem (9999, tr ("Every monitor mix hears it too, at a level of its own"), false);
+        }
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (&under), [self = SafePointer<MixerComponent> (this), send, was = setup.sends[(size_t) send].name] (int r)
+        {
+            if (self == nullptr || r <= 0) return;
+            const auto& s = self->engine.getSetup();
+            if (send >= (int) s.sends.size() || s.sends[(size_t) send].name != was || r > (int) s.outputs.size()) return;
+            self->engine.setSendOutput (send, r - 1);
+            self->owner.markDirty();
+        });
+    }
+
     void newGroup()
     {
         const int k = engine.addMixGroup (tr ("Group {n}", { { "n", String (engine.getSetup().mixGroups.size() + 1) } }));
@@ -9054,6 +9091,15 @@ private:
                 fxBtn.setTooltip (what == What::output ? tr ("This output's master effects: an EQ for the room, a compressor, a limiter")
                                                        : tr ("The effects on this send: the reverb or the delay itself"));
             }
+            if (what == What::send)
+            {
+                addAndMakeVisible (to);
+                const auto& setup = mixer.engine.getSetup();
+                const int out = a < (int) setup.sends.size() ? setup.sends[(size_t) a].output : 0;
+                to.setButtonText (tr ("To {name}", { { "name", out < (int) setup.outputs.size() ? setup.outputs[(size_t) out].name : String() } }));
+                to.setTooltip (tr ("The output this send effect comes back on. Press to choose another."));
+                to.onClick = [this] { mixer.sendOutputMenu (a, to); };
+            }
             if (what == What::toSend)
             {
                 addAndMakeVisible (more);
@@ -9099,7 +9145,8 @@ private:
                               : what == What::trim       ? tr ("The input's level before its effects")
                               : what == What::group      ? tr ("The level of every channel in this group, on top of their own")
                               : what == What::click      ? tr ("The click's and the count-in's level")
-                              : what == What::send       ? tr ("How loud this send effect comes back")
+                              : what == What::send       ? tr ("How loud this send effect comes back on its output. The monitor mixes do not follow it: each has its own fader for it.")
+                              : what == What::monitor && Engine::sendOfMonitor (b) >= 0 ? tr ("How loud this send effect is in this mix. Its fader in the house does not change it.")
                               : what == What::monitor    ? tr ("How loud this is in the mix on show. The house hears no change.")
                               : what == What::toSend     ? tr ("How much of this channel goes to the send effect, whatever sound it is on")
                                                          : tr ("This output's volume. Right-click: Learn a knob or pedal for it."));
@@ -9149,6 +9196,7 @@ private:
                     if (what == What::channel)         soundBtn.setBounds (line);
                     else if (what == What::instrument) openBtn.setBounds (line);
                     else if (what == What::output)     kindWords = line;
+                    else if (what == What::send)       to.setBounds (line);
                     if (what == What::channel)
                     {
                         const auto place = [&] (EffectSlots& list, Rectangle<int>& caption, int rows)
@@ -9175,6 +9223,7 @@ private:
                     fxBtn.setBounds (line);
                     top.removeFromTop (2);
                     if (what == What::output) kindWords = top.removeFromTop (20);
+                    if (what == What::send)   to.setBounds (top.removeFromTop (20));
                 }
                 if (what == What::channel)
                 {
@@ -9228,10 +9277,10 @@ private:
                 g.setColour (mute.getToggleState() ? Colours::red.darker (0.25f) : accentDim);
                 g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (1.5f), 5.0f, 1.0f);
             }
-            if (what == What::send || what == What::toSend)
+            if (const int bus = what == What::send || what == What::toSend ? a : what == What::monitor ? Engine::sendOfMonitor (b) : -1; bus >= 0)
             {
                 // Its colour along the top, as on the knobs that feed it; and all round it while one is pointed at
-                g.setColour (sendColour (a));
+                g.setColour (sendColour (bus));
                 g.fillRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f).withHeight (4.0f), 2.0f);
                 if (what == What::send && mixer.pointed == a) g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (1.5f), 5.0f, 2.0f);
             }
@@ -9349,7 +9398,8 @@ private:
         StringArray members;
         bool only = false;      // an instrument's: the sound has no other
         ToggleButton on { tr ("On") };
-        TextButton mute { tr ("Mute") }, solo { tr ("Solo") }, groupsBtn { tr ("Groups") }, fxBtn { tr ("Effects...") }, sendsBtn { tr ("Sends...") }, more;
+        TextButton mute { tr ("Mute") }, solo { tr ("Solo") }, groupsBtn { tr ("Groups") }, fxBtn { tr ("Effects...") }, sendsBtn { tr ("Sends...") }, more,
+                   to;          // a send effect's: the output it comes back on
         std::vector<std::unique_ptr<ChannelSendKnob>> sendKnobs;
         Rectangle<int> meterArea, clipArea;
         float shownDb = -60.0f, heldDb = -60.0f;
@@ -9396,7 +9446,7 @@ private:
             }
         }
         for (const auto& gr : setup.mixGroups) s << "|g" << gr.name;
-        for (const auto& sd : setup.sends) s << "|s" << sd.name << (sd.chain.effects.empty() ? "#empty" : "");
+        for (const auto& sd : setup.sends) s << "|s" << sd.name << (sd.chain.effects.empty() ? "#empty" : "") << ">" << sd.output;
         for (const auto& o : setup.outputs) s << "|o" << o.name << (o.monitor ? "m" : "") << o.left << "+" << o.right;
         s << "|mix" << shownMix << "|send" << shownSend;
         for (int n : openSounds) s << "|open" << n;
@@ -9443,7 +9493,8 @@ private:
             for (int i = 0; i < (int) setup.inputs.size(); ++i)
                 if (! setup.inputs[(size_t) i].isTrack()) add (What::monitor, shownMix, i, 0, setup.inputs[(size_t) i].name);
             add (What::monitor, shownMix, Engine::monitorTrack, 0, tr ("Backing track"));
-            if (! setup.sends.empty()) add (What::monitor, shownMix, Engine::monitorEffects, 0, tr ("Send effects"));
+            for (int k = 0; k < (int) setup.sends.size(); ++k)
+                if (! sendIsEmpty (setup, k)) add (What::monitor, shownMix, Engine::monitorSend (k), 0, setup.sends[(size_t) k].name);
             add (What::monitor, shownMix, Engine::monitorClick, 0, tr ("Click"));
             g.count = (int) strips_.size();
             groups.push_back (g);

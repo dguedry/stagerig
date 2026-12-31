@@ -579,9 +579,11 @@ struct Engine::OutputRuntime
     std::atomic<float> pedalTop { 1.0f };        // the gain with the volume pedal all the way up
     std::atomic<bool> monitor { false };         // a monitor mix: it also hears every input, the track and the sends
     std::atomic<bool> hearsHouse { false };      // ...playing the house instead, for now (setOutputHearsHouse)
-    std::atomic<float> monTrack { 1.0f }, monEffects { 1.0f };
-    Glide gainGlide, trackGlide, effectsGlide, clickGlide, houseGlide, soloGlide;
-    Glide::Step trackStep {}, effectsStep {};    // this block's
+    std::atomic<float> monTrack { 1.0f };
+    std::array<std::atomic<float>, Setup::maxSends> monSend {};      // each send effect in this mix
+    std::array<Glide, Setup::maxSends> monSendGlide;
+    Glide gainGlide, trackGlide, clickGlide, houseGlide, soloGlide;
+    Glide::Step trackStep {};                    // this block's
     AudioBuffer<float> mix;
     perf::Takeover volumeTakeover;               // the MIDI thread's: a fader's hold on the volume
 };
@@ -2461,8 +2463,16 @@ int Engine::addSend (const String& name)
     if ((int) setup.sends.size() >= Setup::maxSends) return -1;
     SendDef def;
     def.name = name;
+    const int k = (int) setup.sends.size();
+    for (int o = 0; o < (int) setup.outputs.size(); ++o)        // in every monitor mix from the start, at 0 dB
+    {
+        auto& out = setup.outputs[(size_t) o];
+        if (! out.monitor) { out.monitorSendsDb.clear(); continue; }
+        while ((int) out.monitorSendsDb.size() < k) out.monitorSendsDb.push_back (setup.monitorSendDb (o, (int) out.monitorSendsDb.size()));
+        out.monitorSendsDb.resize ((size_t) k);
+        out.monitorSendsDb.push_back (0.0f);
+    }
     setup.sends.push_back (def);
-    const int k = (int) setup.sends.size() - 1;
 
     auto rt = std::make_unique<SendRuntime>();
     rt->chain.program = 0;
@@ -2474,6 +2484,7 @@ int Engine::addSend (const String& name)
         const ScopedLock sl (lock);
         sends.push_back (std::move (rt));
     }
+    syncMonitorMix();
     listeners.call ([] (Listener& l) { l.sendsChanged(); });
     return k;
 }
@@ -2499,6 +2510,8 @@ void Engine::removeSend (int send)
     for (auto& pd : setup.shared) forget (pd);
     for (auto& in : setup.inputs)           // ...and every channel
         if (send < (int) in.channelSends.size()) in.channelSends.erase (in.channelSends.begin() + send);
+    for (auto& out : setup.outputs)         // ...and every monitor mix
+        if (send < (int) out.monitorSendsDb.size()) out.monitorSendsDb.erase (out.monitorSendsDb.begin() + send);
 
     std::unique_ptr<SendRuntime> gone;
     {
@@ -2510,6 +2523,13 @@ void Engine::removeSend (int send)
                 rt->chanSend[k].store (last ? 0.0f : rt->chanSend[k + 1].load());
                 rt->chanSendPre[k].store (! last && rt->chanSendPre[k + 1].load());
                 rt->chanSendWas[k] = last ? 0.0f : rt->chanSendWas[k + 1];
+            }
+        for (auto& o : outputs)
+            for (size_t k = (size_t) send; k < (size_t) Setup::maxSends; ++k)
+            {
+                const bool last = k + 1 >= (size_t) Setup::maxSends;
+                o->monSend[k].store (last ? 0.0f : o->monSend[k + 1].load());
+                o->monSendGlide[k] = last ? Glide {} : o->monSendGlide[k + 1];
             }
         if (send < (int) sends.size())
         {
@@ -2549,6 +2569,8 @@ void Engine::setSendOutput (int send, int output)
     if (send < 0 || send >= (int) setup.sends.size() || output < 0 || output >= (int) setup.outputs.size()) return;
     setup.sends[(size_t) send].output = output;
     if (send < (int) sends.size()) sends[(size_t) send]->output.store (output);
+    syncMonitorMix();       // a mix it came back on hears it at a level of its own again
+    listeners.call ([] (Listener& l) { l.sendsChanged(); });       // the mixer names the output on its strip
 }
 
 void Engine::setSendReturnDb (int send, float dB)
@@ -2752,7 +2774,8 @@ void Engine::syncMonitorMix()
         const bool mon = def.monitor && o > 0 && o < maxMonitorOutputs;
         outputs[(size_t) o]->monitor.store (mon);
         outputs[(size_t) o]->monTrack.store (Decibels::decibelsToGain (def.monitorTrackDb, -59.9f));
-        outputs[(size_t) o]->monEffects.store (Decibels::decibelsToGain (def.monitorEffectsDb, -59.9f));
+        for (int k = 0; k < Setup::maxSends; ++k)
+            outputs[(size_t) o]->monSend[(size_t) k].store (Decibels::decibelsToGain (setup.monitorSendDb (o, k), -59.9f));
         any = any || mon;
     }
     for (int i = 0; i < (int) runtimes.size() && i < (int) setup.inputs.size(); ++i)
@@ -3201,7 +3224,13 @@ void Engine::setClickDb (float dB)
 void Engine::setOutputMonitor (int output, bool monitor)
 {
     if (output <= 0 || output >= (int) setup.outputs.size() || output >= maxMonitorOutputs) return;
-    setup.outputs[(size_t) output].monitor = monitor;
+    auto& def = setup.outputs[(size_t) output];
+    if (monitor && ! def.monitor)           // it starts as a copy of the house, its send effects too
+    {
+        def.monitorSendsDb.clear();
+        for (const auto& sd : setup.sends) def.monitorSendsDb.push_back (sd.returnDb);
+    }
+    def.monitor = monitor;
     if (! monitor) outputs[(size_t) output]->hearsHouse.store (false);
     syncMonitorMix();
     listeners.call ([] (Listener& l) { l.outputsChanged(); });
@@ -3212,7 +3241,14 @@ void Engine::setMonitorLevel (int output, int source, float dB)
     if (output <= 0 || output >= (int) setup.outputs.size() || output >= maxMonitorOutputs) return;
     dB = jlimit (-60.0f, 12.0f, dB);
     if (source == monitorTrack)        setup.outputs[(size_t) output].monitorTrackDb = dB;
-    else if (source == monitorEffects) setup.outputs[(size_t) output].monitorEffectsDb = dB;
+    else if (const int send = sendOfMonitor (source); send >= 0)
+    {
+        if (send >= (int) setup.sends.size()) return;
+        if (setup.sends[(size_t) send].output == output) { setSendReturnDb (send, dB); return; }      // it comes back here: this is its return
+        auto& levels = setup.outputs[(size_t) output].monitorSendsDb;
+        while ((int) levels.size() <= send) levels.push_back (setup.monitorSendDb (output, (int) levels.size()));
+        levels[(size_t) send] = dB;
+    }
     else if (source == monitorClick)   setup.outputs[(size_t) output].monitorClickDb = dB;
     else if (source >= 0 && source < (int) setup.inputs.size())
     {
@@ -3228,7 +3264,7 @@ float Engine::getMonitorLevel (int output, int source) const
 {
     if (output < 0 || output >= (int) setup.outputs.size()) return 0.0f;
     if (source == monitorTrack)   return setup.outputs[(size_t) output].monitorTrackDb;
-    if (source == monitorEffects) return setup.outputs[(size_t) output].monitorEffectsDb;
+    if (const int send = sendOfMonitor (source); send >= 0) return setup.monitorSendDb (output, send);
     if (source == monitorClick)   return setup.outputs[(size_t) output].monitorClickDb;
     if (source < 0 || source >= (int) setup.inputs.size()) return 0.0f;
     const auto& levels = setup.inputs[(size_t) source].monitorDb;
@@ -9992,10 +10028,7 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
         };
         if (monitors)
             for (auto& o : outputs)
-            {
                 o->trackStep = o->trackGlide.to (o->monTrack.load (std::memory_order_relaxed));
-                o->effectsStep = o->effectsGlide.to (o->monEffects.load (std::memory_order_relaxed));
-            }
         if (monitors && player != nullptr)
             for (auto& o : outputs)
                 if (! o->monitor.load (std::memory_order_relaxed))
@@ -10204,8 +10237,9 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
         static const MidiBuffer noMidi;
         /* The send effects, once every sound has sent them this block: each
            through its chain onto its output, ahead of the master effects. */
-        for (auto& sd : sends)
+        for (size_t k = 0; k < sends.size() && k < (size_t) Setup::maxSends; ++k)
         {
+            auto& sd = sends[k];
             if (outputs.empty()) break;
             AudioBuffer<float> view (sd->mix.getArrayOfWritePointers(), 2, n);
             runChain (sd->chain.effects, noMidi, view, n);
@@ -10215,7 +10249,8 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
             notePeak (sd->peak, view.getMagnitude (0, n) * jmax (g.from, g.to));
             outputs[(size_t) o]->mix.addFromWithRamp (0, 0, view.getReadPointer (0), n, g.from, g.to);
             outputs[(size_t) o]->mix.addFromWithRamp (1, 0, view.getReadPointer (1), n, g.from, g.to);
-            if (monitors) toMonitors (view, o, [] (OutputRuntime& mon, int) { return mon.effectsStep; }, g.from, g.to);
+            // The monitor mixes ahead of the return's fader, each at its own level: moving it in the house moves nobody's ears
+            if (monitors) toMonitors (view, o, [k] (OutputRuntime& mon, int) { return mon.monSendGlide[k].to (mon.monSend[k].load (std::memory_order_relaxed)); });
         }
         for (auto& o : outputs)
         {
