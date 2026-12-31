@@ -27,7 +27,7 @@ open source, with no licence, no dongle and no account.
 <p align="center">
   <a href="https://youtu.be/SSCcOTr5KkA"><img src="docs/images/getting-started-video.jpg" alt="StageRig, the basics: a 6-minute video on YouTube" width="640"></a><br>
   <b>New here?</b> <a href="https://youtu.be/SSCcOTr5KkA">Watch the basics in 6 minutes</a>: an input, a sound, layers, a guitar and its effects, outputs.<br>
-  <b>Then:</b> <a href="https://youtu.be/382Ot36g-9M">Guitar and Vocals</a>: the tuner, input effects, send effects and a mixer.<br>
+  <b>Then:</b> <a href="https://youtu.be/382Ot36g-9M">Guitar and Vocals</a>: the tuner, input effects, a shared reverb and a mixer.<br>
   <b>More, in order:</b> <a href="https://youtu.be/vR5yD0FFda8">Songs Deep Dive</a> · <a href="https://youtu.be/IduFAPcfQls">Program Changes: a Sound, the Part, or the Song</a> · <a href="https://youtu.be/2Etb9X7BH9E">More Inputs, Footswitches, Knobs and MIDI Out</a> · <a href="https://youtu.be/C7c99W8Hcuc">StageRig on a Tablet</a> · <a href="https://youtu.be/4nIGup4UY14">A Chart for Every Player</a> · <a href="https://youtu.be/uqAeEp8-8nw">Backing Tracks and Vamps</a> · <a href="https://youtu.be/_MVvn1iuYhE">Play a Song in Another Key Tonight</a> · <a href="https://youtu.be/pmDhu2iIB2w">Your Own Effects Rack</a> · <a href="https://youtu.be/ZuyXexgpQEY">One Kontakt, Many Sounds</a> · <a href="https://youtu.be/poY9cXuzvSQ">Velocity Curves</a> · <a href="https://www.youtube.com/playlist?list=PLOYzvuJDQU0g">all twelve in one list</a>
 </p>
 
@@ -65,15 +65,15 @@ other plugin, and it plays sampled instruments itself.
 - **Effects that stay put.** Each input can have its own effects that no
   program change touches -- a gate before a guitar's amp, a compressor on a
   vocal mic, a rotary speaker on the organ manual -- switched and turned from
-  that input's pedals and knobs. **Send effects** are a reverb or delay
-  loaded once for the whole setup: each sound sends to it at its own level,
-  and its tail rings on across a change. Audio inputs have a **tuner**,
+  that input's pedals and knobs. **Shared effects** are a reverb or
+  delay loaded once for the whole setup: each sound uses as much of it as it
+  wants, and its tail rings on across a change. Audio inputs have a **tuner**,
   which silences the sound while you tune.
 - **A MIDI monitor, and a light on every input.** Each input blinks when
   MIDI reaches it, and the monitor lists every message as it arrives: which
   device and channel, what it was, and what became of it.
 - **A mixer, and parts that fade.** One window shows every level with a
-  meter: each instrument of the sounds in play, the send effects, the
+  meter: each instrument of the sounds in play, the shared effects, the
   outputs. A song's part can fade its instruments in and out over 1 to 16
   seconds instead of switching them.
 - **Program changes never cut a note.** Keys you are holding and the sustain

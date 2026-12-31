@@ -29,7 +29,7 @@ savoir comment le son fonctionne à l'intérieur, voyez le [README](../README.md
 - [Splits et superpositions](#splits-et-superpositions)
 - [Effets](#effets)
   - [Effets d'entrée : les mêmes quel que soit le son](#effets-dentrée--les-mêmes-quel-que-soit-le-son)
-  - [Effets de départ : une réverb pour tous les sons](#effets-de-départ--une-réverb-pour-tous-les-sons)
+    - [Effets partagés : une réverb pour tous les sons](#effets-partagés--une-réverb-pour-tous-les-sons)
 - [Assignations MIDI : boutons et pédales](#assignations-midi--boutons-et-pédales)
 - [Claviers : boutons rotatifs, touches de commande, écrans et lumières](#claviers--boutons-rotatifs-touches-de-commande-écrans-et-lumières)
 - [Sorties et effets master](#sorties-et-effets-master)
@@ -177,7 +177,7 @@ droit pour **Copier**, **Copier toute cette section** et **Tout sélectionner**
 | **Morceaux** (tout à gauche, affiché par défaut) | Tous les morceaux en haut, l'ordre de passage de la set list choisie en dessous, et la **Lecture** de la piste d'accompagnement. |
 | **Entrées** (à gauche) | Vos claviers et vos entrées audio. Sélectionnez-en une pour modifier ses sons ; son nom, son appareil, son canal et ses réglages de changement de programme sont sous la liste. |
 | **Sons** (au milieu) | Les 128 sons de l'entrée sélectionnée. Un clic sur un son l'active. Le champ du nom, celui du groupe, **Copier**, **Coller**, **Déplacer...** et **Effacer** sont en dessous. |
-| **Instruments** (à droite, en haut) | Les instruments du son actuel, chacun avec ses commandes, sa chaîne MIDI et ses effets, puis **EFFETS SUR L'ENSEMBLE DU SON** et **DÉPARTS**. |
+| **Instruments** (à droite, en haut) | Les instruments du son actuel, chacun avec ses commandes, sa chaîne MIDI et ses effets, puis **EFFETS SUR L'ENSEMBLE DU SON** et **EFFETS PARTAGÉS**. |
 | **Contrôles** (à droite, en bas) | Trois onglets. **Ce son** : les boutons et pédales assignés aux paramètres des plugins dans ce son, avec l'apprentissage et les suggestions. **Partout, et chaque clavier** : tous les rôles des pédales et des interrupteurs, et les boutons rotatifs de chaque clavier. **Appris** : tout ce que l'on a donné à faire à une commande. |
 | **Clavier** (en bas, facultatif) | Un clavier à l'écran pour essayer des sons sans contrôleur. |
 | **Barre d'état** | Le fichier actuel, le processeur, la fréquence d'échantillonnage, la taille du tampon et la latence, et des avertissements comme *N coupures* (un plugin a répondu en retard), *N sous-alimentations* (l'interface audio s'est trouvée à sec : un clic ou un trou) ou *horloge tenue par une autre application*. Si l'un des deux compteurs grimpe, le tampon est trop petit pour le son : augmentez-le d'un cran dans **Audio...**. |
@@ -200,7 +200,7 @@ chacune est expliquée plus bas, là où elle compte.
 | --- | --- |
 | **Sons et plugins** (il s'ouvre ici) | **Télécharger des sons et des plugins...** (les sons et plugins gratuits de StageRig), **Plugins Windows...** (installe ou ouvre VST Environment), **Ouvrir la démo**, **Me prévenir quand StageRig Sounds a de nouveaux sons** ; vos propres bibliothèques d'échantillons (**Ajouter un fichier .zip...**, **Ajouter un dossier...**, **Retirer** pour chacune) ; **Plugins...** ; la soundfont du lecteur General MIDI (**Choisir une soundfont...**) |
 | **Entrées** | **Vos claviers...**, **Pédales et boutons...**, **Moniteur MIDI...**, **Rechercher les appareils MIDI** ; comment les sons changent : **Laisser sonner les notes tenues lors d'un changement de programme**, ce que choisit un **Changement de programme** (un son, la partie ou le morceau), **Libérer de la mémoire** |
-| **Audio et synchro** | **Interface audio...**, **Sorties et effets master...**, **Mixage...**, **Effets de départ...**, l'horloge MIDI vers chaque appareil MIDI, **Suivre une horloge MIDI**, **Ableton Link** |
+| **Audio et synchro** | **Interface audio...**, **Sorties et effets master...**, **Mixage...**, **Effets partagés...**, l'horloge MIDI vers chaque appareil MIDI, **Suivre une horloge MIDI**, **Ableton Link** |
 | **Le concert** | **Vérification avant concert...**, **Imprimer la liste des sons...**, **Enregistrer le concert** |
 | **StageRig** | **Démarrer StageRig au démarrage de l'ordinateur**, **Taille**, **Langue**, **Couleurs**, **Chercher les mises à jour une fois par jour** |
 
@@ -958,7 +958,7 @@ entrent. De gauche à droite :
 | **TRANSPOSER** | Décale les notes entrantes de cet instrument en demi-tons, jusqu'à trois octaves dans les deux sens ; `+12 st` est une octave plus haut. (Le **Transposer** d'un morceau est autre chose : il décale tous les claviers pour ce titre. Voyez *Créer un morceau*.) |
 | **DU CANAL** | De quels canaux MIDI cet instrument prend ses notes : *Tous les canaux*, normalement, ou n'importe quel ensemble d'entre eux : le premier canal que vous choisissez veut dire celui-là seul, chaque choix suivant en ajoute ou en retire un, et décocher le dernier revient à tous. Avec l'entrée sur *Tous les canaux*, un son peut donner à chaque canal ses propres instruments -- voyez *Répartir par canal* plus bas. |
 | **VERS LE CANAL** | Sur quel canal est l'instrument lui-même : *Même canal* que celui où les notes sont arrivées, normalement. Réglez-en un pour un synthé matériel, ou un plugin multitimbral comme Kontakt avec un son par canal. Un instrument partagé est toujours sur un canal à lui. |
-| **VERS LA SORTIE** | Affiché quand la configuration a plus d'une sortie. Sur quelle sortie joue l'instrument : *Celle du clavier*, normalement, ou une à lui -- le piano sur 1-2 et l'orgue sur 3-4 depuis un seul clavier, pour que la console les équilibre. Sur sa propre sortie, il y va directement après ses propres effets, son niveau et son pan : les effets du son et les effets d'entrée du clavier ne s'y appliquent pas, mais ses départs atteignent toujours les effets de départ. |
+| **VERS LA SORTIE** | Affiché quand la configuration a plus d'une sortie. Sur quelle sortie joue l'instrument : *Celle du clavier*, normalement, ou une à lui -- le piano sur 1-2 et l'orgue sur 3-4 depuis un seul clavier, pour que la console les équilibre. Sur sa propre sortie, il y va directement après ses propres effets, son niveau et son pan : les effets du son et les effets d'entrée du clavier ne s'y appliquent pas, mais il atteint toujours les effets partagés. |
 | **ZONE DE CLAVIER** | Deux poignées : la touche la plus grave et la plus aiguë qui atteignent cet instrument. La légende écrit la zone en toutes lettres. |
 | **VÉLOCITÉ** | Deux poignées : le note-on le plus doux et le plus fort qui atteignent cet instrument. |
 | **COURBE DE VÉLOCITÉ** | Transforme la force que votre jeu semble avoir pour le plugin, de *100 % plus doux* à *+100 % plus fort* en passant par *linéaire*. **Dessiner...**, à côté, dessine la courbe par points (voyez plus bas) ; la barre courbe alors ce dessin, pour un rapide plus doux ou plus dur, et son milieu affiche *courbe dessinée* au lieu de *linéaire*. |
@@ -1627,9 +1627,9 @@ Il y a quatre endroits pour les effets :
   qui appartiennent à l'entrée, pas à un son, si bien que changer de son n'y
   touche jamais. Voir
   [Effets d'entrée](#effets-dentrée--les-mêmes-quel-que-soit-le-son).
-- **Partagés par tous les sons** -- la ligne **DÉPARTS** : une réverb ou un delay
-  chargé une seule fois, où chaque son envoie à son propre niveau. Voir
-  [Effets de départ](#effets-de-départ--une-réverb-pour-tous-les-sons).
+- **Partagés par tous les sons** -- la ligne **EFFETS PARTAGÉS** : une réverb
+  ou un delay chargé une seule fois, dont chaque son utilise ce qu'il veut. Voir
+  [Effets partagés](#effets-partagés--une-réverb-pour-tous-les-sons).
 
 Chaque effet a une case à cocher pour le contourner, **▲** et **▼** pour le
 déplacer, **Fenêtre** et **X**. Les effets reçoivent le même MIDI que leur
@@ -1790,7 +1790,7 @@ un exciter, les garde, les met sur la sortie principale et les partage.
 - **Pour les utiliser :** **+ Ajouter un effet... ▸ Effets prêts**, sous le type
   choisi. Ils s'ajoutent après ce que la chaîne contient déjà ; rien n'est
   remplacé. Cela marche de la même façon aux cinq endroits : un instrument, un son
-  entier, une entrée, un départ et une sortie.
+  entier, une entrée, un effet partagé et une sortie.
 
 Un bouton ou une pédale qui a déjà une tâche à cet endroit la garde ; la ligne
 d'état le dit, et vous pouvez en régler un autre sous **ASSIGNATIONS MIDI**. Un jeu
@@ -1849,7 +1849,7 @@ un plugin d'instrument, avec ou sans effets :
 4. **Bouton physique ou pédale** lui donne un contrôleur, pour qu'un vrai bouton le
    tourne aussi : appuyez sur **Apprendre...** et bougez la commande, ou choisissez son
    numéro. Sur les effets d'un son ou d'une entrée, c'est le contrôleur de cette
-   entrée ; sur les effets d'une sortie ou d'un départ, il fonctionne depuis
+   entrée ; sur les effets d'une sortie ou d'un effet partagé, il fonctionne depuis
    n'importe quel clavier, comme le volume d'une sortie.
 5. Pour un interrupteur, **Chaque appui le bascule** convient à une pédale ou à un
    bouton-poussoir qui remonte tout seul : un appui l'allume, le suivant l'éteint. La
@@ -1918,23 +1918,23 @@ interrupteur y est un bouton à toucher.
 
 D'autres curseurs du pupitre viennent des effets autour du son :
 
-- **Départs.** Chaque effet de départ a un curseur à côté du niveau et du
-  panoramique, qui porte son nom (*Départ Reverb*) : la quantité de ce son qui y va.
+- **Effets partagés.** Chacun a un curseur à côté du niveau et du panoramique, à son
+  nom (*Quantité de Reverb*) : ce que ce son en utilise.
   Le « plus de réverb » que demande le chant.
 - **Effets d'entrée.** Les boutons des effets propres à une entrée (le Gate, le
   Compress, le De-ess d'une tranche de chant) sont sous cette entrée, avec le titre
   **Effets d'entrée**, repliés jusqu'à ce que vous touchiez le titre : on les règle à
   la balance, puis on n'y touche plus. Replié, le titre indique combien de ses
   interrupteurs sont à l'arrêt : rien de coupé ne se cache donc à votre insu.
-- **Les boutons propres à un départ** (la longueur d'une réverb) sont ceux de tout le
+- **Les boutons propres à un effet partagé** (la longueur d'une réverb) sont ceux de tout le
   groupe : ils ne figurent donc qu'une fois, sous toutes les entrées, et seulement
   quand vous le demandez.
 
 N'importe quel titre replie ses boutons d'un toucher, et chaque tablette retient les
 siens. Pour garder un jeu de boutons complètement hors des tablettes, décochez
 **Afficher ces boutons sur la tablette** dans la fenêtre où on crée les boutons
-(**Boutons à l'écran...**). Ceux d'un son et d'une entrée sont cochés au départ ; ceux d'un
-départ sont décochés. Les boutons d'une sortie ne sont jamais sur la tablette :
+(**Boutons à l'écran...**). Ceux d'un son et d'une entrée sont cochés par défaut ; ceux d'un
+effet partagé sont décochés. Les boutons d'une sortie ne sont jamais sur la tablette :
 personne ne devrait pouvoir toucher au limiteur général depuis un pupitre.
 
 
@@ -1968,50 +1968,49 @@ toutes les pédales et tous les boutons de ces effets, et jusqu'où chacun dépl
 réglage. Ce que ces commandes prennent est absorbé à cet endroit (sauf si **Laisser
 passer** est coché) : une pédale qui contourne le gate n'atteint donc pas aussi le son.
 
-### Effets de départ : une réverb pour tous les sons
+### Effets partagés : une réverb pour tous les sons
 
 *En vidéo :* [Guitar and Vocals](https://youtu.be/382Ot36g-9M) met en place une seule réverb pour une guitare et un piano.
 
 Une réverb dans chaque son, c'est une réverb chargée pour chaque son, et une réverb
-qui s'arrête net quand vous changez de son. Un **effet de départ** est chargé une
-seule fois pour toute la configuration : chaque son dit quelle part de lui-même y va.
+qui s'arrête net quand vous changez de son. Un **effet partagé** est chargé une
+seule fois pour toute la configuration, et chaque son dit combien il en utilise.
 
-1. Sous les effets d'un son, la ligne **DÉPARTS** a **+ Ajouter un effet de
-   départ...**. Choisissez l'effet voulu : une réverb, un delay, ou n'importe quel
-   autre que vous avez. Le départ est créé avec cet effet, et en porte le nom.
-2. **Effets de départ...** sur la même ligne (aussi sous **Options ▸ Audio et
+1. Sous les effets d'un son, la ligne **EFFETS PARTAGÉS** a **+ Ajouter un effet
+   partagé...**. Choisissez l'effet : une réverb, un delay, ou n'importe quel autre
+   que vous avez. Il prend le nom de l'effet.
+2. **Effets partagés...** sur la même ligne (aussi sous **Options ▸ Audio et
    synchro**) contient ses réglages, et permet d'en ajouter d'autres. StageRig règle
-   l'effet 100 % traité (son niveau direct coupé, ou son mix à
-   100 %) : le son direct vient toujours du son lui-même, et un effet de départ qui le
-   laisse passer ne fait que rendre le son plus fort. La ligne en bas de la fenêtre le
-   dit ; là où elle indique que le niveau direct du plugin n'a pas été trouvé,
-   réglez-le dans la **Fenêtre** du plugin. **Joue sur** choisit la seule sortie où il
-   revient ; **Niveau de retour** est le niveau de l'effet sur cette sortie, pour tous
-   les sons. La plupart des réverbs ont
-   un niveau d'effet assez bas : une fois la partie directe coupée, StageRig met donc
-   **Niveau de retour** à 12 dB au départ pour compenser ; baissez-le si l'effet est
-   trop présent partout.
-3. Le son où vous étiez envoie aussitôt au nouvel effet : vous l'entendez dès que vous
-   jouez. Tous les autres sons n'envoient rien tant que vous ne le demandez pas : dans
-   chaque son, la ligne **DÉPARTS** a une case et un curseur pour chaque effet de
-   départ. Cochez la case et ce son y va ; le curseur dit combien. La case coupe à
-   nouveau l'envoi et garde le niveau.
+   l'effet 100 % traité (son niveau direct coupé, ou son mix à 100 %) : le son direct
+   vient toujours du son lui-même, et un effet partagé qui le laisse passer ne fait
+   que rendre le son plus fort. La ligne en bas de la fenêtre le dit ; là où elle
+   indique que le niveau direct du plugin n'a pas été trouvé, réglez-le dans la
+   **Fenêtre** du plugin. **Joue sur** choisit la seule sortie où il joue ;
+   **Niveau** est le niveau de l'effet sur cette sortie, pour tous les sons. La
+   plupart des réverbs ont un niveau d'effet assez bas : une fois la partie directe
+   coupée, StageRig met donc d'abord **Niveau** à 12 dB pour compenser ;
+   baissez-le si l'effet est trop présent partout.
+3. Le son où vous étiez utilise aussitôt le nouvel effet : vous l'entendez dès que
+   vous jouez. Aucun autre son ne l'utilise tant que vous ne le demandez pas : dans
+   chaque son, la ligne **EFFETS PARTAGÉS** a une case et un curseur pour chacun.
+   Cochez la case et ce son l'utilise ; le curseur dit combien. Décochez-la et le son
+   s'en passe, en gardant la quantité pour la prochaine fois.
 
-Pas de réverb sur un son ? Regardez d'abord sa ligne **DÉPARTS** : une case vide veut
-dire que ce son n'y envoie rien. Cochez-la. Un départ sans effet n'est pas
-sur la ligne : il est sur [la table de mixage](#la-table-de-mixage), avec **Choisir un effet** et
-**Retirer...**.
+Pas de réverb sur un son ? Regardez d'abord sa ligne **EFFETS PARTAGÉS** : une case
+vide veut dire que ce son ne l'utilise pas. Cochez-la. Un effet partagé encore sans
+plugin n'est pas sur la ligne : il est dans [la table de mixage](#la-table-de-mixage),
+avec **Choisir un effet** et **Retirer...**.
 
 Changer de son ne charge rien, et la queue de la réverb continue de sonner sous le son
-suivant. Jusqu'à huit effets de départ -- un hall, une plate, un delay au tempo.
+suivant. Jusqu'à huit effets partagés -- un hall, une plate, un delay au tempo.
 
-Pour y envoyer une entrée quel que soit son son -- une voix qui veut toujours la
-réverbération --, utilisez le départ de son canal dans
+Pour le mettre sur une entrée quel que soit son son -- une voix qui veut toujours la
+réverbération --, montez son bouton sur cette entrée dans
 [la table de mixage](#la-table-de-mixage).
 
-Une pédale ou un bouton commande le départ d'un son depuis **CONTRÔLES ▸ Ce son** : la
-liste des cibles contient **Envoyer à Reverb**, avec **Marche / arrêt** pour une pédale
-et **Niveau** pour un bouton.
+Une pédale ou un bouton change la quantité qu'un son utilise depuis **CONTRÔLES ▸ Ce
+son** : la liste des cibles contient **Quantité de Reverb**, avec **Marche / arrêt**
+pour une pédale et **Niveau** pour un bouton.
 
 ## Assignations MIDI : boutons et pédales
 
@@ -2315,7 +2314,7 @@ des Komplete Kontrol MK2 et MK3 ne sont pas encore pilotés.
 
 ## Sorties et effets master
 
-Tout ce qu'une entrée produit -- et chaque effet de départ -- arrive sur une
+Tout ce qu'une entrée produit -- et chaque effet partagé -- arrive sur une
 **sortie** : une paire de canaux de l'interface audio. Une nouvelle
 configuration en a une, *Main*, sur les canaux 1-2, et la plupart des
 installations n'ont besoin de rien d'autre. C'est dans **Options ▸ Audio et synchro ▸ Sorties et effets master...**
@@ -2336,7 +2335,7 @@ qu'il peut y en avoir davantage :
   sur 3-4, et l'ingé son de façade les équilibre séparément, sans deuxième
   entrée clavier à configurer. Un instrument sur sa propre sortie ne passe pas
   par les effets du son ni par les effets d'entrée du clavier (ses propres
-  effets, et les départs, s'appliquent toujours) ; mettez l'effet dont il a
+  effets, et les effets partagés, s'appliquent toujours) ; mettez l'effet dont il a
   besoin sur l'instrument lui-même. Un son prêt venu d'ailleurs joue tous ses
   instruments sur la sortie de son clavier.
 - Chaque sortie a un **Volume master** et des **EFFETS MASTER**, appliqués à
@@ -2357,30 +2356,30 @@ qu'il peut y en avoir davantage :
 
 Le sélecteur **GUI** de la tablette liste les effets master d'une sortie sous
 chaque entrée qui y arrive, avec les effets de l'entrée elle-même et les effets
-de départ auxquels son son envoie du signal.
+partagés que son son utilise.
 
 ### Mix de retour : à chacun son propre mix dans les in-ears
 
 Une sortie peut être un **mix de retour** : en plus de tout ce qu'on lui
 envoie, elle entend toutes les entrées, la piste d'accompagnement et chaque effet
-de départ, chacun à un niveau propre à ce mix. La première sortie reste le mix
-de la salle et n'entend aucun changement : on peut donc se monter dans ses
-oreilles sans que la salle le sache.
+partagé, chacun à un niveau propre à ce mix. La première sortie reste le mix
+principal et ne change pas : on peut donc se monter dans ses oreilles sans que le
+public le sache.
 
 1. Ajoutez une sortie sur les canaux où sont branchés les in-ears (ou un retour
    de scène).
 2. Sélectionnez-la et cochez **Un mix de retour (in-ears) : il entend toutes les entrées**.
-   Elle démarre comme une copie de la salle : tout à 0 dB, et chaque effet de départ
-   au niveau de son retour.
-3. **Son mix...** ouvre ses niveaux : une barre pour chaque entrée, une pour la
+   Elle démarre comme une copie du mix principal : tout à 0 dB, et chaque effet
+   partagé au niveau qu'il y a.
+3. **Ouvrir ce mix** ouvre ses niveaux : une barre pour chaque entrée, une pour la
    **Piste d'accompagnement** (avec les éventuels instruments partagés) et une
-   pour chaque effet de départ, à son nom. Tout en bas, c'est coupé ; un double-clic
+   pour chaque effet partagé, à son nom. Tout en bas, c'est coupé ; un double-clic
    remet à 0 dB. Le **Volume master** de la sortie règle le volume du mix
    entier.
 
 Les niveaux sont enregistrés avec la configuration. Chaque mix demande sa
-propre paire de canaux : une interface à quatre sorties donne donc la salle et
-un mix de retour, une interface à huit en donne trois. Un instrument ou un
+propre paire de canaux : une interface à quatre sorties donne donc le mix principal
+et un mix de retour, une interface à huit en donne trois. Un instrument ou un
 fichier d'accompagnement envoyé directement à la sortie de retour (un clic que
 seule la batterie entend) y joue toujours comme avant. Sur la tablette, chaque
 personne choisit le mix qui est le sien et règle ces niveaux depuis le pupitre :
@@ -2419,163 +2418,165 @@ mais les deux autres raisons demeurent.
 **Mixage**, dans la barre d'outils, met la table de mixage en bas de la fenêtre
 principale, comme **Clavier** le fait pour le clavier. **Plein écran**, en haut
 à droite, lui donne toute la fenêtre, avec les morceaux à côté ; **Options ▸
-Audio et synchro ▸ Mixage...** l'ouvre dans sa propre fenêtre. C'est votre
-installation vue comme une console, chaque niveau avec son vumètre.
+Audio et synchro ▸ Mixage...** l'ouvre dans sa propre fenêtre. C'est toute
+votre installation côte à côte, chaque niveau avec son vumètre.
 
 **De quel mix il s'agit**, c'est la rangée du haut qui le dit. Les faders sont
 un mix à la fois, et la ligne à côté des onglets indique lequel, et s'il vaut
 pour tous les sons et morceaux :
 
-- **Salle**, c'est ce que le public entend. La table s'ouvre dessus ;
+- **Main**, c'est ce que le public entend : votre première sortie, avec le nom
+  qu'elle a sous **Sorties**. La table s'ouvre dessus ;
 - ensuite, un onglet pour chaque mix de retour, à son nom : les faders deviennent
   ce que cette personne entend ;
-- sous **Départs vers :**, un onglet pour chaque effet de départ : les faders
-  deviennent ce que chaque canal y envoie ;
-- **+ Ajouter** met quelque chose de nouveau sur la console : un **canal** (un
-  clavier, un micro ou un instrument), un **groupe**, un **effet de départ**,
-  dont vous choisissez le plugin, ou un **mix de retour** sur deux sorties
-  libres de l'interface.
+- **+ Ajouter** met quelque chose de nouveau sur la table : une **entrée** (un
+  clavier, un micro ou un instrument), un **groupe**, un **effet partagé**, dont
+  vous choisissez le plugin, ou un **mix de retour** sur deux sorties libres de
+  l'interface.
 
 Dans une fenêtre étroite, les onglets deviennent un seul bouton avec un menu.
 
-**Sur les faders de la salle**, la console se lit de gauche à droite, comme le
-son la traverse :
+**Qu'est-ce que c'est ?** Pointez n'importe quel élément de la table de mixage :
+la ligne du bas dit en une phrase à quoi il sert.
 
-- **Canaux**, un pour chaque entrée. Le canal appartient à l'entrée, pas au son :
-  il reste donc où vous l'avez mis quand les sons et les morceaux changent ;
+**Le mix principal** se lit de gauche à droite, comme le son le traverse :
+
+- **Entrées**, les mêmes que dans votre liste ENTRÉES. Une tranche appartient à
+  l'entrée, pas au son : elle reste donc où vous l'avez mise quand les sons et
+  les morceaux changent ;
 - **Groupes**, les groupes que vous avez créés (voir plus bas) ;
 - **Clic**, le niveau du clic et du décompte ;
-- **Effets de départ**, les retours. C'est là que la réverbération ou le delay est
-  calculé, une seule fois pour tout le monde, et la tranche se lit de haut en bas
-  dans le sens du son : **De :** nomme les canaux qui y envoient en ce moment, par
-  leur propre bouton ou par le son qu'ils jouent ; dessous, l'effet lui-même, dans
-  ses emplacements ; puis le fader, le niveau auquel il revient ; et tout en bas
-  **Vers Main**, la sortie où il revient, à presser pour en choisir une autre. Le
-  fader est son niveau à cet endroit et nulle part ailleurs : chaque mix de retour
-  entend l'effet aussi, à un niveau propre. Un départ sans effet n'a que **Choisir un
-  effet** et **Retirer...**, et aucun canal ne le propose. Chacun a sa couleur,
-  la même sur son onglet et sur chaque bouton qui l'alimente, et pointer un
-  bouton allume sa tranche ;
-- **Sorties**, le volume de chaque sortie, avec ses effets master dans ses
-  emplacements. Sous son nom se trouvent son rôle et les canaux de l'interface
-  sur lesquels elle joue : **Salle**, la première, est ce que le public entend ;
-  un **Mix de retour** entend toutes les entrées à ses propres niveaux ; une
-  **Sortie en plus** ne joue que ce qu'on lui envoie. En ambre, une autre sortie
-  joue sur les mêmes canaux et on entend les deux ensemble. Le bouton du bas est
-  **Son mix...** sur un mix de retour, qui mène à son onglet, ou **Régler...**
+- **Effets partagés**, par exemple une seule réverb que toutes les entrées
+  peuvent utiliser. **Utilisé par :** nomme les entrées qui s'en servent en ce
+  moment, par leur propre bouton ou par le son qu'elles jouent ; dessous, l'effet
+  lui-même ; **Par entrée...** montre côte à côte ce que chaque entrée en
+  reçoit ; puis le fader, le niveau de l'effet ; et tout en bas **Vers Main**, la
+  sortie où il joue, à presser pour en choisir une autre. Le fader est son niveau
+  à cet endroit et nulle part ailleurs : chaque mix de retour entend l'effet
+  aussi, à un niveau propre. Un effet partagé encore sans plugin n'a que
+  **Choisir un effet** et **Retirer...**, et aucune entrée ne le propose. Chacun a
+  sa couleur, la même sur chacun de ses boutons, et pointer un bouton allume sa
+  tranche ;
+- **Sorties**, le volume de chaque sortie, avec ses effets master. Sous son nom
+  se trouvent son rôle et les canaux de l'interface sur lesquels elle joue :
+  **Mix principal**, la première, est ce que le public entend ; un **Mix de
+  retour** entend toutes les entrées à ses propres niveaux ; une **Sortie en
+  plus** ne joue que ce qu'on lui envoie. En ambre, une autre sortie joue sur les
+  mêmes canaux et on entend les deux ensemble. Le bouton du bas est **Ouvrir ce
+  mix** sur un mix de retour, qui mène à son onglet, ou **Réglages**
   pour les canaux de la sortie, sa pédale de volume, et pour en faire un mix de
   retour.
 
-**Un canal**, de haut en bas :
+**La tranche d'une entrée**, de haut en bas :
 
-- **le son qu'il joue.** Appuyez dessus pour avoir les instruments de ce son à
-  côté du canal, chacun avec un fader, un interrupteur **Marche** et **Ouvrir**
+- **le son qu'elle joue.** Appuyez dessus pour avoir les instruments de ce son à
+  côté de l'entrée, chacun avec un fader, un interrupteur **Marche** et **Ouvrir**
   (et, pour une entrée audio, son **Niveau d'entrée**). Appuyez encore pour les
   ranger. Eux changent avec le son ;
-- **EFFETS D'ENTRÉE** et **EFFETS DU SON**.
-  Ceux de l'entrée restent quel que soit son son ; ceux du son appartiennent au
-  son joué en ce moment et changent avec lui. (Un clavier traverse d'abord les
-  effets de son son, puis les siens ; un micro ou une guitare, d'abord les
-  siens.) Quand les instruments du son sont affichés, l'instrument unique
-  d'un son a la même liste ; s'il y en a plusieurs, chacun montre ce qui est
-  **SUR LUI SEUL**, qui est aussi en haut de ceux du son. Cliquez sur un nom
-  pour ouvrir l'effet, et sur son voyant pour le contourner. **+ Effet** ajoute
-  un de vos plugins. Un clic droit donne
-  l'ordre, la suppression, et tous les effets dans une seule fenêtre, où une
-  pédale peut apprendre à en commuter un ;
-- **ENVOYER VERS**, un bouton rotatif pour chaque effet de départ : la quantité de
-  ce canal qui y est copiée. L'effet lui-même est sur sa propre tranche (voir plus
-  bas) ;
-- **Groupes**, les groupes dont il fait partie, dès qu'il y en a ;
+- **EFFETS D'ENTRÉE** (*tous les sons*) et **EFFETS DU SON** (*ce son*). Ceux de
+  l'entrée restent quel que soit son son ; ceux du son appartiennent au son joué
+  en ce moment et changent avec lui. (Un clavier traverse d'abord les effets de
+  son son, puis les siens ; un micro ou une guitare, d'abord les siens.) Quand
+  les instruments du son sont affichés, l'instrument unique d'un son a la même
+  liste ; s'il y en a plusieurs, chacun montre ses **EFFETS DE L'INSTRUMENT**
+  (*lui seul*), qui sont aussi en haut de ceux du son. Cliquez sur un nom pour
+  ouvrir l'effet, et sur son voyant pour le contourner. **+ Effet** ajoute un de
+  vos plugins. Un clic droit donne l'ordre, la suppression, et tous les effets
+  dans une seule fenêtre, où une pédale peut apprendre à en commuter un ;
+- **EFFETS PARTAGÉS**, un bouton rotatif pour chacun : la quantité que cette
+  entrée en reçoit. L'effet lui-même est sur sa propre tranche (voir plus bas) ;
+- **Groupes**, les groupes dont elle fait partie, dès qu'il y en a ;
 - **Pan**, sa place de gauche à droite. Double-cliquez pour le centre ;
-- **le fader**, le niveau de l'entrée dans la salle. Ce qu'elle envoie aux
-  effets de départ le suit : si vous baissez une voix, sa réverbération baisse
-  aussi. Les mix de retour ne le suivent pas : baisser la guitare en façade la
-  laisse là où la batterie l'avait mise dans ses oreilles ;
-- **Muet**, pour la salle aussi : il coupe l'entrée en façade et dans ce qu'elle
-  envoie aux effets de départ. Les mix de retour la gardent : une voix coupée
-  entre les morceaux s'entend donc toujours elle-même ;
+- **le fader**, le niveau de l'entrée dans le mix principal. Ses effets partagés
+  le suivent : si vous baissez une voix, sa réverbération baisse aussi. Les mix de
+  retour ne le suivent pas : baisser la guitare en façade la laisse là où la
+  batterie l'avait mise dans ses oreilles ;
+- **Muet**, pour le mix principal aussi : il coupe l'entrée en façade, et ses
+  effets partagés avec elle. Les mix de retour la gardent : une voix coupée entre
+  les morceaux s'entend donc toujours elle-même ;
 - **Solo** (voir plus bas).
 
 Une table de mixage basse n'a pas la place pour tout cela, et met les effets et
-les départs derrière un bouton chacun : appuyez sur **Plein écran** pour les
-avoir sur les canaux.
+les effets partagés derrière un bouton chacun : appuyez sur **Plein écran** pour
+les avoir sur les tranches.
 
-**Un effet à soi, ou un départ ?** Un effet sur le canal est pour cette entrée
-seule, et tout son signal y passe : un EQ, un compresseur, un gate. Un départ
-sert à un effet que tout le groupe partage, une réverbération ou un delay :
-chaque canal lui donne ce qu'il veut, il y en a un seul à régler au lieu de huit,
-et le groupe sonne comme s'il était dans une même pièce.
+**Un effet à soi, ou un effet partagé ?** Un effet sur l'entrée est pour elle
+seule, et tout son signal y passe : un EQ, un compresseur, un gate. Un effet
+partagé sert à tout le groupe, une réverbération ou un delay : chaque entrée en
+prend ce qu'elle veut, il y en a un seul à régler au lieu de huit, et le groupe
+sonne comme s'il était dans une même pièce.
 
-**Les départs du canal.** Chaque canal a un bouton rotatif pour chaque
-[effet de départ](#effets-de-départ--une-réverb-pour-tous-les-sons), avec le nom de l'effet et la quantité envoyée. Faites-le
-glisser vers le haut ou le bas ; double-cliquez pour couper. Le départ
-appartient au canal : une voix garde donc sa réverbération quel que soit son
-son, et les départs propres à un son s'y ajoutent. Il est pris après le fader,
-si bien que la réverbération baisse avec la voix, et il suit le panoramique.
-Faites un clic droit dessus et choisissez **Avant le fader** : l'effet reste
-alors tel quel quand le fader bouge, au centre, et le bouton indique *(pré)*.
-**Muet** coupe les deux. Tant qu'aucun effet de départ n'existe, **+ Départ**
-demande quel effet vous voulez, crée le premier et y envoie ce canal. Un départ
-sans effet n'a pas de bouton ici et ne s'entend pas ; c'est sur sa tranche, sous
-**Effets de départ**, qu'on lui en donne un. Éteindre l'effet d'un départ avec son
-voyant coupe le départ, et il ne reste que le son propre des canaux.
+**Les effets partagés d'une entrée.** Chaque entrée a un bouton rotatif pour
+chaque [effet partagé](#effets-partagés--une-réverb-pour-tous-les-sons), avec le
+nom de l'effet et sa quantité. Faites-le glisser vers le haut ou le bas ;
+double-cliquez pour couper. Il appartient à l'entrée : une voix garde donc sa
+réverbération quel que soit son son, et ce qu'un son utilise sous ses propres
+**EFFETS PARTAGÉS** s'y ajoute. Il suit le fader, si bien que la réverbération
+baisse avec la voix, et il suit le panoramique. Faites un clic droit dessus et
+choisissez **Fixe** : l'effet reste alors tel quel quand le fader bouge, au
+centre, et le bouton indique *(fixe)*. **Muet** coupe les deux. Tant qu'aucun
+effet partagé n'existe, **+ Effet partagé** demande quel effet vous voulez, crée
+le premier et en met un peu sur cette entrée. Un effet partagé sans plugin n'a
+pas de bouton ici et ne s'entend pas ; c'est sur sa tranche, sous **Effets
+partagés**, qu'on lui en donne un. Éteindre l'effet avec son voyant le coupe, et
+il ne reste que le son propre des entrées.
 
-Pour régler un effet pour tout le groupe, appuyez sur son onglet sous **Départs
-vers :**. Le premier fader est ce qui revient, les autres sont ce que chaque
-canal y envoie, avec **Pré** sous chacun. Les départs sont les mêmes dans tous
-les morceaux.
+Pour régler un effet pour tout le groupe, appuyez sur **Par entrée...** sur sa
+tranche. Le premier fader est le niveau de l'effet, les autres sont ce que chaque
+entrée en reçoit, avec **Fixe** sous chacun. **Retour à Main** ramène au mix. Les
+quantités sont les mêmes dans tous les morceaux.
 
 **Les mix de retour sur les faders.** Chaque sortie qui est un mix de retour (voir
 [Mix de retour](#mix-de-retour--à-chacun-son-propre-mix-dans-les-in-ears)) a son
-onglet. Appuyez sur celui de la batterie et la console devient les oreilles de
+onglet. Appuyez sur celui de la batterie et les faders deviennent les oreilles de
 la batterie : d'abord le niveau du mix lui-même, puis un fader pour chaque
-entrée, la piste d'accompagnement, chaque effet de départ et le **Clic** tels
-qu'on les y entend. Rien de ce qu'on bouge dans cette vue ne change la salle. Le
-clic est coupé au départ dans chaque mix : montez-le pour qui le veut, aussi
-fort que cette personne le veut. (La sortie à laquelle un morceau envoie déjà
-son clic continue de le recevoir au niveau du fader **Clic**.) Chaque fader est
-le niveau de l'entrée dans ces oreilles par rapport à ce qu'elle donne après ses
-propres effets et avant son fader de salle : 0 dB, c'est comme elle arrive. Le
-vumètre à côté montre ce qui parvient au mix. Un mix de retour est le même dans
-tous les morceaux.
+entrée, la piste d'accompagnement, chaque effet partagé et le **Clic** tels
+qu'on les y entend. Rien de ce qu'on bouge dans cette vue ne change le mix
+principal. Au début, le clic est coupé dans chaque mix : montez-le pour qui le
+veut, aussi fort que cette personne le veut. (La sortie sur laquelle un morceau
+joue déjà son clic continue de le recevoir au niveau du fader **Clic**.) Chaque
+fader est le niveau de l'entrée dans ces oreilles par rapport à ce qu'elle donne
+après ses propres effets et avant son fader du mix principal : 0 dB, c'est comme
+elle arrive. Le vumètre à côté montre ce qui parvient au mix. Un mix de retour
+est le même dans tous les morceaux.
 
-**Entendre la salle**, sous le niveau du mix, met ces oreilles sur la salle :
-tant que c'est actif, elles jouent exactement ce qui sort de la première sortie,
-effets master compris, à leur propre volume, et non leur mix. Cela sert à
-vérifier le son de la salle depuis la scène ; ce n'est jamais enregistré, et
-l'éteindre ramène le mix. Une tablette qui a son propre mix de retour a le même
-interrupteur en haut de **Mon mix**.
+**Entendre le mix principal**, sous le niveau du mix de retour, met le mix
+principal dans ces oreilles : tant que c'est actif, elles jouent exactement ce
+qui sort de la première sortie, effets master compris, à leur propre volume, et
+non leur mix. Cela sert à vérifier le son de façade depuis la scène ; ce n'est
+jamais enregistré, et l'éteindre ramène le mix. Une tablette qui a son propre mix
+de retour a le même interrupteur en haut de **Mon mix**.
 
-**Solo.** **Solo** sur un canal vous permet de l'entendre seul, et plusieurs
-canaux peuvent être en solo à la fois. L'endroit où vous l'entendez se choisit
-dans **Solo vers :**, en bas. Laissé sur *la salle*, le solo se fait sur place :
-tous les autres canaux se taisent dans la salle aussi longtemps que le solo est
+**Solo.** **Solo** sur une entrée vous permet de l'entendre seule, et plusieurs
+entrées peuvent être en solo à la fois. L'endroit où vous l'entendez se choisit
+sous **Plus...**, en bas à droite, dans **Solo vers**. Laissé sur le mix
+principal, toutes les autres entrées s'y taisent aussi longtemps que le solo est
 actif ; c'est fait pour une balance, pas pour un concert. (La piste
 d'accompagnement et les mix de retour continuent.) Dirigé plutôt vers une sortie
 -- que vous avez créée pour votre casque --, le solo fait jouer à cette sortie
-les canaux en solo seuls, tels qu'ils sonnent avant leurs faders, et la salle
-n'entend aucun changement ; quand rien n'est en solo, elle revient à ce qu'elle
-joue d'habitude. **Annuler les solos** apparaît tant que quelque chose est en
-solo. Les solos ne sont jamais enregistrés : une configuration ne peut donc pas
-s'ouvrir avec la moitié du groupe muette.
+les entrées en solo seules, telles qu'elles sonnent avant leurs faders, et le mix
+principal ne change pas du tout ; quand rien n'est en solo, elle revient à ce
+qu'elle joue d'habitude, et **Solo vers :**, en bas, dit de quelle sortie il
+s'agit. **Annuler les solos** apparaît tant que quelque chose est en solo. Les
+solos ne sont jamais enregistrés : une configuration ne peut donc pas s'ouvrir
+avec la moitié du groupe muette.
 
 **Groupes.** **+ Ajouter**, à côté des onglets, puis **Groupe** crée un fader et
-un **Muet** pour plusieurs canaux : les voix, la batterie, tout le monde sauf le
+un **Muet** pour plusieurs entrées : les voix, la batterie, tout le monde sauf le
 chant pendant qu'on parle entre les morceaux. Il demande aussitôt un nom et les
-canaux qui en font partie. Sa tranche en donne la liste, et **Canaux...** y
-permet d'en changer ; **Groupes** sur chaque canal aussi. Un canal peut être
-dans plusieurs groupes. Le fader d'un groupe s'ajoute à ceux des canaux, et son
-muet les coupe tous à la fois, dans la salle. Faites un clic droit sur le nom
-d'un groupe pour le supprimer. Il y a de la place pour huit.
+entrées qui en font partie. Sa tranche en donne la liste, et **Entrées...** y
+permet d'en changer ; **Groupes** sur chaque entrée aussi. Une entrée peut être
+dans plusieurs groupes. Le fader d'un groupe s'ajoute à ceux des entrées, et son
+muet les coupe toutes à la fois, dans le mix principal. Faites un clic droit sur
+le nom d'un groupe pour le supprimer. Il y a de la place pour huit.
 
-**Le mix propre à un morceau.** Les faders et les muets de la salle forment un
-seul mix pour tout le concert, jusqu'à ce qu'un morceau ait besoin du sien :
+**Le mix propre à un morceau.** Les faders et les muets du mix principal sont les
+mêmes pour tout le concert, jusqu'à ce qu'un morceau ait besoin des siens :
 quelqu'un d'autre prend le chant principal, le titre acoustique demande une
 batterie plus basse. Choisissez le morceau, cochez **Mix propre à ce morceau**
-à côté des onglets, et réglez les canaux et les groupes pour lui. La ligne y dit
-alors que les faders ne valent que pour ce morceau. Dès lors, la console s'y
-place chaque fois que ce morceau est choisi, et revient au mix du concert au
+à côté des onglets, et réglez les entrées et les groupes pour lui. La ligne y dit
+alors que les faders ne valent que pour ce morceau. Dès lors, la table de mixage
+s'y place chaque fois que ce morceau est choisi, et revient au mix du concert au
 prochain morceau qui n'en a pas. Ce que vous bougez pendant que le morceau est
 en place est gardé pour ce morceau seul ; décochez la case, et le morceau joue
 de nouveau sur le mix du concert. Les panoramiques, les mix de retour et le niveau
@@ -2583,13 +2584,17 @@ du clic restent les mêmes pour tous les morceaux. Un morceau partagé comme
 fichier laisse son mix derrière lui, puisque ce mix désigne les entrées de cette
 configuration.
 
-**Chercher le larsen**, en bas, écoute tous les micros et toutes les entrées
+**Plus...**, en bas à droite, contient ce dont on n'a besoin que de temps en
+temps : **Solo vers**, **Chercher le larsen** et **Enregistrer aussi chaque
+entrée**. Ce qui est actif s'affiche à côté, pour le voir et l'éteindre.
+
+**Chercher le larsen**, sous **Plus...**, écoute tous les micros et toutes les entrées
 audio à la recherche d'un sifflement : une note fixe et étroite qui se détache
 nettement de tout ce qui l'entoure, ce qu'est un larsen quand il démarre. Quand
 il en entend un, un bouton rouge dit où -- *Vocals siffle à 2.51 kHz : couper*
 -- et si vous appuyez dessus, il place une coupure étroite de 12 dB à cette
-fréquence sur cette entrée, avant ses effets : la salle et tous les mix de retour
-en sont donc débarrassés. Si ça siffle encore au même endroit, un nouvel appui
+fréquence sur cette entrée, avant ses effets : le mix principal et tous les mix de
+retour en sont donc débarrassés. Si ça siffle encore au même endroit, un nouvel appui
 creuse la même coupure de 6 dB de plus. Pour chasser les larsens d'une salle
 avant le concert, activez-le et montez les micros lentement, en coupant chaque
 sifflement à mesure qu'il est signalé. **coupures...** liste les coupures
@@ -2598,7 +2603,7 @@ elles sont enregistrées avec la configuration. Une note tenue à la flûte, au
 sifflet ou sur un synthé très pur peut ressembler à un larsen : rien n'est coupé
 tant que vous n'avez pas appuyé sur le bouton.
 
-**Enregistrer aussi chaque entrée**, en bas, fait d'un enregistrement un
+**Enregistrer aussi chaque entrée**, sous **Plus...**, fait d'un enregistrement un
 multipiste : voir [Enregistrer le concert](#enregistrer-le-concert).
 
 Les faders des instruments sont les mêmes niveaux que partout ailleurs, il n'y a
@@ -2610,9 +2615,9 @@ fenêtre vous suit quand vous changez de son. Double-cliquez sur un fader pour
 -9 dB et rouge dans le dernier décibel, avec des repères à -6, -12, -24 et
 -48 dB. Un trait garde pendant une seconde et demie le niveau le plus fort
 atteint, et le petit voyant au-dessus s'allume quand on touche le maximum et
-reste allumé jusqu'à ce que vous cliquiez dessus : un canal qui a saturé pendant
+reste allumé jusqu'à ce que vous cliquiez dessus : une entrée qui a saturé pendant
 que vous regardiez ailleurs se voit donc encore. Le vumètre d'un groupe est
-celui de son canal le plus fort.
+celui de son entrée la plus forte.
 
 ## Morceaux et set lists
 
@@ -2797,7 +2802,7 @@ sélectionné dans un seul fichier : les sons que joue chaque clavier, les
 parties, le tempo, la tonalité et les notes du morceau, et toutes ses
 partitions. Ajoutez-y un mot si vous le voulez, et dites quel clavier porte le
 morceau. La fenêtre liste ce qui part, et dit ce qui ne le peut pas : les
-enregistrements de la piste d'accompagnement, les effets de départ de la
+enregistrements de la piste d'accompagnement, les effets partagés de la
 configuration, les sons d'une entrée audio, et les messages à vos propres
 appareils MIDI.
 
@@ -3767,37 +3772,37 @@ page.
 ### L'onglet Mixage
 
 L'onglet **Mixage** est la [table de mixage](#la-table-de-mixage) de
-l'ordinateur sur le pupitre : la même console, avec ses tranches côte à côte.
-Faites-la glisser de côté pour voir le reste. Le **canal** de chaque entrée a,
-de haut en bas, le son qu'il joue (touchez-le pour avoir les instruments de ce
-son à côté du canal, et le **Niveau d'entrée** d'une entrée audio), ses
-**EFFETS D'ENTRÉE** et ses **EFFETS DU SON**, à activer et couper d'un toucher, ses boutons **ENVOYER VERS**, son **Pan**, le
-fader, puis **Muet** et **Solo**. Après les canaux viennent les **Groupes**, le
-**Clic**, les **Effets de départ** aux couleurs des boutons qui les alimentent
-(chacun dit quels canaux il entend et où il va),
-et les **Sorties**. On ajoute et on ouvre les effets, et on crée les groupes, à
-l'ordinateur.
+l'ordinateur sur le pupitre, avec ses tranches côte à côte. Faites-la glisser de
+côté pour voir le reste. Chacune de vos **Entrées** a, de haut en bas, le son
+qu'elle joue (touchez-le pour avoir les instruments de ce son à côté de l'entrée,
+et le **Niveau d'entrée** d'une entrée audio), ses **EFFETS D'ENTRÉE** et ses
+**EFFETS DU SON**, à activer et couper d'un toucher, ses boutons **EFFETS
+PARTAGÉS**, son **Pan**, le fader, puis **Muet** et **Solo**. Après les entrées
+viennent les **Groupes**, le **Clic**, les **Effets partagés** aux couleurs de
+leurs boutons (chacun dit quelles entrées l'utilisent et sur quelle sortie il
+joue), et les **Sorties**. On ajoute et on ouvre les effets, et on crée les
+groupes, à l'ordinateur.
 
 Les faders sont toujours à l'écran. Sur une tablette tenue en hauteur, les
-effets et les départs sont au-dessus ; quand la place manque, **Effets et
-départs**, au-dessus de la console, les montre à la place des faders, et un
+effets sont au-dessus ; quand la place manque, **Effets**, au-dessus des tranches,
+les montre à la place des faders, et un
 second toucher ramène les faders.
 
 Un fader ou un bouton bouge d'autant que votre doigt, et ne saute jamais jusqu'à
-lui. Deux touchers mettent un fader à 0 dB, un départ à zéro et un panoramique
+lui. Deux touchers mettent un fader à 0 dB, un effet partagé à zéro et un panoramique
 au centre. Le vumètre à côté d'un fader passe à l'orange près du haut et au
 rouge quand il va saturer. Ce sont les mêmes niveaux qu'à l'ordinateur : un
 mouvement ici est enregistré avec la configuration, et celui d'un instrument
 vaut pour la partie quand un morceau avec des parties est en place.
 
 Une tablette à laquelle on n'a pas donné de mix de retour à elle -- celle de la
-personne au son -- a au-dessus de la console une rangée de boutons qui disent de
-quel mix il s'agit : **Salle**, un pour chaque mix de retour et un pour chaque
-effet de départ. Touchez celui de quelqu'un et les faders sont ses oreilles, à
-régler pour cette personne ; touchez **Départs vers Reverb** et ils sont ce que
-chaque canal y envoie ; touchez **Salle** pour revenir. La ligne en dessous dit
+personne au son -- a en haut une rangée de boutons qui disent de quel mix il
+s'agit : **Main**, et un pour chaque mix de retour. Touchez celui de quelqu'un et
+les faders sont ses oreilles, à régler pour cette personne ; touchez **Main** pour
+revenir. **Par entrée...** sur un effet partagé fait des faders ce que chaque
+entrée en reçoit, et **Retour à Main** ramène au mix. La ligne en dessous dit
 ce que vous changez. Avec un morceau en place, **Donner à (ce morceau) son
-propre mix** garde les faders et les muets de la salle pour ce morceau, comme
+propre mix** garde les faders et les muets du mix principal pour ce morceau, comme
 **Mix propre à ce morceau** à l'ordinateur. **Chercher le larsen** guette un
 sifflement comme à l'ordinateur : le bouton rouge qui apparaît le coupe, et
 chaque coupure faite est listée à côté, à retirer d'un toucher. L'endroit où
@@ -3806,15 +3811,15 @@ l'on entend un solo se choisit à l'ordinateur.
 **Vos entrées seulement.** Quand vous êtes plusieurs à jouer, chaque tablette peut ne montrer que
 les siennes : touchez le nom de la configuration en haut et, sous **Cette tablette**, cochez
 vos entrées. L'onglet Sons et le mixage montrent alors celles-là et rien d'autre,
-et le mixage laisse de côté les effets de départ et les sorties, qui sont
+et le mixage laisse de côté les effets partagés et les sorties, qui sont
 à tout le groupe. Si aucune n'est cochée, la tablette montre toutes les entrées. Ce choix est
 gardé sur la tablette : chaque tablette peut donc avoir le sien.
 
 **Mon mix.** Quand la configuration a un [mix de retour](#mix-de-retour--à-chacun-son-propre-mix-dans-les-in-ears),
 le même endroit propose **Votre mix de retour**. Choisissez le vôtre et l'onglet Mixage s'ouvre
 sur **Mon mix** : **Mon niveau**, puis un curseur pour chaque entrée telle que vous l'entendez,
-vos propres entrées d'abord, puis la **Piste d'accompagnement** et chaque effet de départ.
-Rien ici ne change ce qu'entend la salle. La barre de niveau en haut
+vos propres entrées d'abord, puis la **Piste d'accompagnement** et chaque effet partagé.
+Rien ici ne change ce qu'entend le public. La barre de niveau en haut
 montre alors votre mix au lieu de la sortie principale.
 
 Un lien peut porter ces deux choix, pour préparer une tablette d'un seul coup : ajoutez
@@ -5124,7 +5129,7 @@ tempo et le premier temps d'un enregistrement, puis quitte.
 
 | Action | Où |
 |---|---|
-| Double-cliquer sur une barre de niveau, de pan, de transposition ou de courbe | La remet à sa valeur neutre. De même pour un volume master, un niveau de retour et un niveau d'entrée (0 dB), le pitch bend à l'écran (au centre) et le départ d'un son (-12 dB). |
+| Double-cliquer sur une barre de niveau, de pan, de transposition ou de courbe | La remet à sa valeur neutre. De même pour un volume master, le niveau d'un effet partagé et un niveau d'entrée (0 dB), le pitch bend à l'écran (au centre) et la quantité d'un effet partagé dans un son (-12 dB). |
 | Cliquer sur une barre sans glisser | Ouvre son nombre à la saisie, un instant plus tard (un second clic dans cet instant est un double-clic, qui la remet à sa valeur neutre). |
 | Glisser les poignées d'un curseur de plage | Règle les limites basse et haute d'une zone de clavier ou d'une plage de vélocité. |
 | Taper dans le sélecteur de paramètres | Filtre des milliers de paramètres ; les flèches et les touches Page déplacent, Entrée choisit, Échap annule. Entrée, Espace ou Bas l'ouvre depuis le clavier. |

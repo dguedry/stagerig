@@ -761,7 +761,8 @@ void SendDef::dropEffectName (int place, const String& takenOff)
         if (plain && full.containsWholeWord (name)) name = full;
         return;
     }
-    if (plain || isNamedAfter (name, takenOff)) name = "Send " + String (place + 1);
+    const bool numbered = name.startsWith ("Send ") && name.length() > 5 && name.substring (5).containsOnly ("0123456789");     // ...and what they called an empty one
+    if (plain || numbered || isNamedAfter (name, takenOff)) name = "Shared effect " + String (place + 1);
 }
 
 bool SendDef::isNamedAfter (const String& name, const String& effect)

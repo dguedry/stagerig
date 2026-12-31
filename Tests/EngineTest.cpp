@@ -2703,7 +2703,7 @@ static void testSongFiles (PluginHost& host, PropertiesFile& settings, const Fil
     CHECK (SongFiles::take (from, song, here, taken, notes, error));
     CHECK (taken.keyboards.size() == 2 && taken.keyboards[0].sounds.size() == 2 && taken.keyboards[1].sounds.size() == 1);
     CHECK (taken.keyboards[0].soundName() == "Strings" && taken.charts.size() == 2 && taken.song.charts.size() == 2);
-    CHECK (notes.joinIntoString ("|").contains ("Gone.pdf") && notes.joinIntoString ("|").contains ("send effects") && notes.joinIntoString ("|").contains ("MIDI devices"));
+    CHECK (notes.joinIntoString ("|").contains ("Gone.pdf") && notes.joinIntoString ("|").contains ("shared effects") && notes.joinIntoString ("|").contains ("MIDI devices"));
     CHECK (taken.song.markers[0].trigger.kind == MarkerDef::Trigger::Kind::none && notes.joinIntoString ("|").contains ("teaches their own"));
     CHECK (taken.keyboards[0].sounds[0].mappings.size() == 2);        // the one on a send stays behind
     taken.about = "For the duo";

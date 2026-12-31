@@ -2028,7 +2028,7 @@ String Engine::openPluginWindow (int inputIndex, int program, int slot, int effe
     {
         const int k = sendFromAddress (inputIndex);
         if (k >= 0 && k < (int) setup.sends.size())
-            title = tr ("Send {name}", { { "name", setup.sends[(size_t) k].name } }) + " / " + tr ("effect {n}", { { "n", String (effect + 1) } }) + " / " + plugin->getName();
+            title = tr ("Shared effect {name}", { { "name", setup.sends[(size_t) k].name } }) + " / " + tr ("effect {n}", { { "n", String (effect + 1) } }) + " / " + plugin->getName();
     }
     else if (validInput (inputIndex) && program >= 0 && program < InputDef::numPrograms)
     {
@@ -8555,7 +8555,7 @@ String Engine::givePanelController (int inputIndex, int program, int slot, int k
     {
         // On an output or a send it works from every keyboard: one already turning another of those, or an output's volume, is not taken from it
         if ((isOutputAddress (inputIndex) || isSendAddress (inputIndex)) && cc != k.cc && rigControllerInUse (cc, inputIndex))
-            return tr ("CC {cc} already turns a knob on another output or send, or an output's volume.", { { "cc", String (cc) } });
+            return tr ("CC {cc} already turns a knob on another output or shared effect, or an output's volume.", { { "cc", String (cc) } });
         for (int i = 0; i < (int) knobs.size(); ++i)
             if (i != knob && knobs[(size_t) i].cc == cc) return tr ("CC {cc} already turns {knob} here.", { { "cc", String (cc) }, { "knob", knobs[(size_t) i].name } });
     }
@@ -11746,7 +11746,7 @@ std::vector<Engine::CheckItem> Engine::showCheck() const
         if (! setup.inputs[(size_t) i].rack.effects.empty())
             inspect (inputRackAddress (i), 0, getLoaded (inputRackAddress (i), 0), setup.inputs[(size_t) i].rack, tr ("{name}'s input effects", { { "name", setup.inputs[(size_t) i].name } }));
     for (int k = 0; k < (int) setup.sends.size(); ++k)
-        inspect (sendAddress (k), 0, getLoaded (sendAddress (k), 0), setup.sends[(size_t) k].chain, tr ("the send {name}", { { "name", setup.sends[(size_t) k].name } }));
+        inspect (sendAddress (k), 0, getLoaded (sendAddress (k), 0), setup.sends[(size_t) k].chain, tr ("the shared effect {name}", { { "name", setup.sends[(size_t) k].name } }));
 
     for (auto& m : missingFiles) add (CheckItem::problem, tr ("Plugin not installed: {plugin}.", { { "plugin", m } }));
     if (pluginsOk > 0) add (CheckItem::good, trn (pluginsOk, "{n} plugin running", "{n} plugins running"));

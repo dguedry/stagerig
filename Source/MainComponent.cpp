@@ -2475,10 +2475,10 @@ private:
         row->level.setDoubleClickReturnValue (true, 0.0);
         row->level.setValue (engine.getMonitorLevel (output, source), dontSendNotification);
         row->level.setTooltip (source == Engine::monitorClick
-                                   ? tr ("The click and the count-in in this mix, whichever output a song sends them to. All the way down is none, which is where it starts.")
+                                   ? tr ("The click and the count-in in this mix, whichever output a song plays them on. All the way down is none, which is where it starts.")
                              : Engine::sendOfMonitor (source) >= 0
-                                   ? tr ("How loud this send effect is in this mix. Its fader in the house does not change it.")
-                                   : tr ("How loud this is in the monitor mix; the house hears no change. All the way down is off. Double-click for 0 dB, as loud as in the house."));
+                                   ? tr ("How loud this shared effect is in this monitor mix. Its fader in the main mix does not change it.")
+                                   : tr ("How loud this is in the monitor mix; the main mix does not change. All the way down is off. Double-click for 0 dB, as it arrives."));
         row->level.onValueChange = [this, source, s = &row->level] { engine.setMonitorLevel (output, source, (float) s->getValue()); owner.markDirty(); };
         addAndMakeVisible (row->name); addAndMakeVisible (row->level);
         rows.push_back (std::move (row));
@@ -2490,7 +2490,7 @@ private:
 /** What an output is for, in two words: the audience's, a player's ears, or one more that plays only what is sent to it. */
 static String outputKind (const Setup& setup, int k)
 {
-    return k == 0 ? tr ("House") : k < (int) setup.outputs.size() && setup.outputs[(size_t) k].monitor ? tr ("Monitor mix") : tr ("Extra output");
+    return k == 0 ? tr ("Main mix") : k < (int) setup.outputs.size() && setup.outputs[(size_t) k].monitor ? tr ("Monitor mix") : tr ("Extra output");
 }
 
 /** The interface channels it plays on, "1+2". */
@@ -2587,11 +2587,10 @@ public:
 
         // A monitor mix, for in-ears: it hears everything, each at a level of its own
         addAndMakeVisible (monitorToggle);
-        monitorToggle.setTooltip (tr ("For in-ears or a wedge: this output also hears every input, the backing track and the send effects, each at its own level here, "
-                                  "whatever the house hears. A tablet can take it as its own mix. Not for the first output, which is the house's."));
+        monitorToggle.setTooltip (tr ("For in-ears or a wedge: this output also hears every input, the backing track and the shared effects, each at its own level here, whatever the audience hears. A tablet can take it as its own mix. Not for the first output, which is the main mix."));
         monitorToggle.onClick = [this] { if (int s = list.getSelectedRow(); s > 0) { engine.setOutputMonitor (s, monitorToggle.getToggleState()); owner.markDirty(); refresh(); } };
         addAndMakeVisible (mixBtn);
-        mixBtn.setTooltip (tr ("How loud each input, the backing track and the send effects are in this monitor mix"));
+        mixBtn.setTooltip (tr ("How loud each input, the backing track and each shared effect are in this monitor mix"));
         mixBtn.onClick = [this]
         {
             if (int s = list.getSelectedRow(); s > 0)
@@ -2732,7 +2731,7 @@ private:
     TextButton learnBtn { tr ("Learn...") };
     ComboBox topBox;
     ToggleButton monitorToggle { tr ("A monitor mix (in-ears): it hears every input") };
-    TextButton mixBtn { tr ("Its mix...") };
+    TextButton mixBtn { tr ("Open this mix") };
     EffectChainComponent chain;
 };
 
@@ -2849,7 +2848,7 @@ static bool isUnchosenSendName (Engine& engine, const String& name)
         if (! d.isInstrument && SendDef::isNamedAfter (name, d.name)) return true;
     if (name == "Reverb" || name == "Delay" || name == "Chorus") return true;       // what older versions called them
     for (int n = 1; n <= Setup::maxSends; ++n)
-        if (name == "Send " + String (n) || name == tr ("Send {n}", { { "n", String (n) } })) return true;
+        if (name == "Send " + String (n) || name == "Shared effect " + String (n) || name == tr ("Shared effect {n}", { { "n", String (n) } })) return true;
     return false;
 }
 
@@ -2927,8 +2926,8 @@ public:
 
         addAndMakeVisible (addBtn);
         addAndMakeVisible (removeBtn);
-        addBtn.setTooltip (tr ("Add a send effect: a reverb or a delay that every sound can send to"));
-        removeBtn.setTooltip (tr ("Remove this send effect; every sound forgets its level for it"));
+        addBtn.setTooltip (tr ("Add a shared effect: a reverb or a delay that every sound can use"));
+        removeBtn.setTooltip (tr ("Remove this shared effect; every sound forgets its level for it"));
         addBtn.onClick = [this]
         {
             owner.pickSendEffect (addBtn, -1, [self = SafePointer<SendsComponent> (this)] (int k)
@@ -2942,7 +2941,7 @@ public:
         {
             const int sel = list.getSelectedRow();
             if (sel < 0 || sel >= (int) engine.getSetup().sends.size()) return;
-            confirm (tr ("Remove send effect"), tr ("Remove \"{name}\"?\n\nEvery sound forgets how much it sent there. There is no undo.", { { "name", engine.getSetup().sends[(size_t) sel].name } }), tr ("Remove"),
+            confirm (tr ("Remove shared effect"), tr ("Remove \"{name}\"?\n\nEvery sound and input forgets how much of it they used. There is no undo.", { { "name", engine.getSetup().sends[(size_t) sel].name } }), tr ("Remove"),
                      [this, sel] { engine.removeSend (sel); if (sel < (int) effectsSeen.size()) effectsSeen.erase (effectsSeen.begin() + sel); owner.markDirty(); list.updateContent(); list.selectRow (jmax (0, sel - 1)); refresh(); });
         };
 
@@ -2950,7 +2949,7 @@ public:
         nameEditor.onTextChange = [this] { if (int s = list.getSelectedRow(); s >= 0) { engine.setSendName (s, nameEditor.getText()); owner.markDirty(); list.repaintRow (s); } };
 
         addAndMakeVisible (outputBox);
-        outputBox.setTooltip (tr ("Which output what comes back from this effect plays on, ahead of that output's master effects"));
+        outputBox.setTooltip (tr ("Which output this effect plays on, ahead of that output's master effects"));
         outputBox.onChange = [this] { if (int s = list.getSelectedRow(); s >= 0 && outputBox.getSelectedId() > 0) { engine.setSendOutput (s, outputBox.getSelectedId() - 1); owner.markDirty(); } };
 
         addAndMakeVisible (level);
@@ -2959,7 +2958,7 @@ public:
         level.setSliderStyle (Slider::LinearBar);
         level.setTextValueSuffix (tr (" dB"));
         level.setDoubleClickReturnValue (true, 0.0);
-        level.setTooltip (tr ("How loud what comes back from this effect is, for every sound. Double-click for 0 dB."));
+        level.setTooltip (tr ("How loud this effect is, for every sound. Double-click for 0 dB."));
         level.onValueChange = [this] { if (int s = list.getSelectedRow(); s >= 0) { engine.setSendReturnDb (s, (float) level.getValue()); owner.markDirty(); } };
 
         for (auto* l : { &nameLabel, &outputLabel, &levelLabel, &about })
@@ -2969,8 +2968,7 @@ public:
             l->setFont (FontOptions (12.0f));
         }
         about.setJustificationType (Justification::topLeft);
-        about.setText (tr ("Each sound sends to it at its own level: under the sound's effects, SENDS. The plugin loads once, "
-                       "so changing sounds loads nothing and what it is playing rings on."), dontSendNotification);
+        about.setText (tr ("Each sound takes as much of it as it wants: under the sound's effects, SHARED EFFECTS. The plugin loads once, so changing sounds loads nothing and what it is playing rings on."), dontSendNotification);
         addAndMakeVisible (chainLabel);
         chainLabel.setFont (FontOptions (13.0f, Font::bold));
         chainLabel.setColour (Label::textColourId, perf::theme::heading);
@@ -3000,7 +2998,7 @@ public:
         {
             nameEditor.setText ({}, dontSendNotification);
             outputBox.clear (dontSendNotification);
-            chainLabel.setText (tr ("No send effects yet: + Add makes one."), dontSendNotification);
+            chainLabel.setText (tr ("No shared effects yet: + Add makes one."), dontSendNotification);
             return;
         }
         const auto& def = all[(size_t) s];
@@ -3010,8 +3008,8 @@ public:
         for (int o = 0; o < (int) engine.getSetup().outputs.size(); ++o)
             outputBox.addItem (engine.getSetup().outputs[(size_t) o].name, o + 1);
         outputBox.setSelectedId (def.output + 1, dontSendNotification);
-        chainLabel.setText (def.chain.effects.empty() ? tr ("EMPTY: CHOOSE AN EFFECT  (until then nothing comes back from it)")
-                                                          : tr ("EFFECTS ON THE SEND  (StageRig sets them all wet where it can)"), dontSendNotification);
+        chainLabel.setText (def.chain.effects.empty() ? tr ("EMPTY: CHOOSE AN EFFECT  (until then no sound can use it)")
+                                                          : tr ("THE EFFECT ITSELF  (StageRig sets it all wet where it can)"), dontSendNotification);
         chain.rebuild (def.chain.effects, Engine::sendAddress (s), 0);
         resized();
     }
@@ -3056,7 +3054,7 @@ public:
             for (auto& pd : in.programs) if (pd.sendLevel (row).isUsed()) ++users;
         if (d.chain.effects.empty()) { g.drawText (tr ("Empty: choose an effect"), 8, 21, w - 12, 16, Justification::centredLeft, true); return; }
         g.drawText (trn ((int) d.chain.effects.size(), "{n} effect", "{n} effects") + ", "
-                    + trn (users, "{n} sound sends here", "{n} sounds send here"), 8, 21, w - 12, 16, Justification::centredLeft, true);
+                    + trn (users, "{n} sound uses it", "{n} sounds use it"), 8, 21, w - 12, 16, Justification::centredLeft, true);
     }
     void selectedRowsChanged (int) override { refresh(); }
 
@@ -3082,7 +3080,7 @@ private:
     MainComponent& owner;
     ListBox list;
     TextButton addBtn { tr ("+ Add") }, removeBtn { tr ("- Remove") };
-    Label nameLabel { {}, tr ("Name") }, outputLabel { {}, tr ("Plays on") }, levelLabel { {}, tr ("Return level") }, about, chainLabel;
+    Label nameLabel { {}, tr ("Name") }, outputLabel { {}, tr ("Plays on") }, levelLabel { {}, tr ("Level") }, about, chainLabel;
     TextEditor nameEditor;
     ComboBox outputBox;
     Slider level;
@@ -3221,9 +3219,7 @@ public:
             noAudioNote.setMinimumHorizontalScale (0.8f);
             noAudioNote.setText (tr ("Its sound goes from the device to your mixer. To bring it in here for effects, level and pan: "
                                  "Device... > Audio comes back on."), dontSendNotification);
-            outputBox.setTooltip (tr ("Which output this instrument plays on. Normally its keyboard's. One of its own takes it there "
-                                  "straight after its own effects, level and pan, past the sound's and the keyboard's effects (its sends still reach the send effects): "
-                                  "the piano on 1-2 and the organ on 3-4 from one keyboard, for the desk to balance."));
+            outputBox.setTooltip (tr ("Which output this instrument plays on. Normally its keyboard's. One of its own takes it there straight after its own effects, level and pan, past the sound's and the keyboard's effects (it still reaches the shared effects): the piano on 1-2 and the organ on 3-4 from one keyboard, for the sound desk to balance."));
             for (auto* c : { &gainCap, &transposeCap, &keysCap, &chCap, &inChCap, &panCap, &velCap, &curveCap, &outputCap })
             {
                 addAndMakeVisible (c);
@@ -3928,9 +3924,9 @@ public:
             lines.clear();
             const auto& all = panel.engine.getSetup().sends;
             const auto there = sendsWithEffect (panel.engine.getSetup());
-            setupBtn.setButtonText (there.empty() ? tr ("+ Add a send effect...") : tr ("Send effects..."));
-            setupBtn.setTooltip (there.empty() ? tr ("A reverb or a delay the whole setup shares: each sound sends to it at its own level, and changing sounds loads nothing")
-                                             : tr ("The send effects themselves: their plugins, names, outputs and return levels"));
+            setupBtn.setButtonText (there.empty() ? tr ("+ Add a shared effect...") : tr ("Shared effects..."));
+            setupBtn.setTooltip (there.empty() ? tr ("A reverb or a delay the whole setup shares: each sound takes as much of it as it wants, and changing sounds loads nothing")
+                                             : tr ("The shared effects themselves: their plugins, names, outputs and levels"));
             for (int k : there)
             {
                 auto line = std::make_unique<Line>();
@@ -3944,8 +3940,8 @@ public:
                 const bool never = ! sl.isUsed();
                 if (never) { sl.gainDb = SendLevel::startDb; sl.on = false; }
                 line->on.setToggleState (sl.on, dontSendNotification);
-                line->on.setTooltip (never ? tr ("Tick to send this sound to {name}", { { "name", all[(size_t) k].name } })
-                                           : String (tr ("On (off = this sound sends nothing there, and keeps its level for when it is on again)")));
+                line->on.setTooltip (never ? tr ("Tick to put {name} on this sound", { { "name", all[(size_t) k].name } })
+                                           : String (tr ("On (off = this sound does without it, and keeps its level for when it is on again)")));
                 line->level.setRange (SendLevel::offDb, 12.0, 0.5);
                 line->level.setScrollWheelEnabled (false);
                 line->level.setSliderStyle (Slider::LinearBar);
@@ -4000,7 +3996,7 @@ public:
         struct Line { ToggleButton on; Label name; Slider level; };
         int input = -1, program = -1;
         SlotsPanel& panel;
-        Label header { {}, tr ("SENDS  (to the effects every sound shares)") };
+        Label header { {}, tr ("SHARED EFFECTS  (one of each, for every sound)") };
         TextButton setupBtn;
         std::vector<std::unique_ptr<Line>> lines;
     };
@@ -4104,7 +4100,7 @@ public:
         tunerBtn.setVisible (audioInput);
         trimCap.setVisible (audioInput);
         trim.setVisible (audioInput);
-        emptyLabel.setText (audioInput ? tr ("No effects in this sound. The signal passes straight through; add an effect below.")
+        emptyLabel.setText (audioInput ? tr ("No effects in this sound. The signal passes straight through; add an effect above.")
                             : trackInput ? tr ("No backing-track parts yet. Add a MIDI file to the song (Parts and backing track... under the songs) and pick what plays each of its parts there.")
                                          : tr ("No instruments in this sound. Click \"Add instrument...\""), dontSendNotification);
         const bool starting = ! audioInput && ! trackInput && rows.empty() && owner.setupIsEmpty();
@@ -4141,7 +4137,6 @@ public:
         r.removeFromTop (4);
         viewport.setBounds (r);
         firstSteps.setBounds (r);
-        emptyLabel.setBounds (r.withTrimmedBottom (r.getHeight() / 3));
         layoutRows();
     }
 
@@ -4175,6 +4170,9 @@ private:
 
         const int w = viewport.getWidth() - (total > viewport.getHeight() ? viewport.getScrollBarThickness() : 0);
         container.setSize (jmax (1, w), jmax (1, total));
+        // That there is nothing yet, in what the rows leave; with no room for it, the rows say enough
+        const auto left = viewport.getBounds().withTrimmedTop (total);
+        emptyLabel.setBounds (left.getHeight() >= 24 ? left.withTrimmedBottom (left.getHeight() / 3) : Rectangle<int>());
         int y = 0;
         for (auto& r : rows) { r->setBounds (0, y, w, r->preferredHeight()); y += r->preferredHeight() + 4; }
         if (programChain != nullptr) { programChain->setBounds (0, y, w, programChain->preferredHeight()); y += programChain->preferredHeight() + 4; }
@@ -4877,7 +4875,7 @@ public:
             // The sound's sends: a pedal switches one, a knob is its level.
             if (! isRack() && addrInput() >= 0)
                 for (int k = 0; k < (int) engine.getSetup().sends.size(); ++k)
-                    targets.push_back ({ MappingDef::sendTarget (k), -1, tr ("Send to {name}", { { "name", engine.getSetup().sends[(size_t) k].name } }) });
+                    targets.push_back ({ MappingDef::sendTarget (k), -1, tr ("Amount of {name}", { { "name", engine.getSetup().sends[(size_t) k].name } }) });
         }
         for (int i = 0; i < (int) targets.size(); ++i)
             targetBox.addItem (targets[(size_t) i].label, i + 1);
@@ -5123,7 +5121,7 @@ private:
         for (auto& t : targets)
             if (t.slot == slot && t.effect == effect) return t.label;
         if (const int k = MappingDef::sendOf (slot); k >= 0)
-            return k < (int) engine.getSetup().sends.size() ? tr ("Send to {name}", { { "name", engine.getSetup().sends[(size_t) k].name } }) : tr ("Send {k}", { { "k", String (k + 1) } });
+            return k < (int) engine.getSetup().sends.size() ? tr ("Amount of {name}", { { "name", engine.getSetup().sends[(size_t) k].name } }) : tr ("Shared effect {k}", { { "k", String (k + 1) } });
         if (slot < 0) return tr (isRack() ? "Input effect {n}" : "Sound effect {n}", { { "n", String (effect + 1) } });
         return String (slot + 1) + (effect >= 0 ? " > " + tr ("effect {n}", { { "n", String (effect + 1) } }) : String());
     }
@@ -5168,7 +5166,7 @@ private:
         }
         if (plugin == nullptr)
         {
-            paramBox.setTextWhenNothingSelected (MappingDef::sendOf (t != nullptr ? t->slot : 0) >= 0 ? tr ("(a send: on and off, or its level)")
+            paramBox.setTextWhenNothingSelected (MappingDef::sendOf (t != nullptr ? t->slot : 0) >= 0 ? tr ("(a shared effect: on and off, or how much of it)")
                                                  : sharedTarget ? tr ("(a shared instrument: set it in its own window)")
                                                  : t != nullptr ? tr ("(plugin not loaded)") : tr ("(no plugin)"));
             if (reselect > 0) paramBox.setSelectedId (reselect, dontSendNotification);
@@ -5377,8 +5375,8 @@ public:
         else if (of == Of::send)
         {
             moreBtn.setVisible (true);
-            moreBtn.setButtonText (tr ("Send settings..."));
-            moreBtn.setTooltip (tr ("Its name, its level and the output it plays on; and adding or removing send effects"));
+            moreBtn.setButtonText (tr ("Shared effect settings..."));
+            moreBtn.setTooltip (tr ("Its name, its level and the output it plays on; and adding or removing shared effects"));
             moreBtn.onClick = [this] { owner.showSends (index); };
             if (const auto* d = def()) seen = (int) d->effects.size();
         }
@@ -5424,7 +5422,7 @@ private:
         const auto& inputs = engine.getSetup().inputs;
         about.setText (of == Of::output ? tr ("On everything {name} plays, just before its fader.", { { "name", name() } })
                        : of == Of::sound ? (slot >= 0 ? tr ("On {name} alone, in this sound.", { { "name", name() } }) : tr ("On all of {name}, after its instruments. Other sounds do not get them.", { { "name", name() } }))
-                       : of == Of::send ? tr ("What the channels send to {name} goes through these.", { { "name", name() } })
+                       : of == Of::send ? tr ("Every input that uses {name} goes through these.", { { "name", name() } })
                        : inputs[(size_t) index].isTrack() ? tr ("On the instruments that play your songs' MIDI files.")
                        : inputs[(size_t) index].isAudio() ? tr ("On {name}, before its sound: they stay when you change sounds.", { { "name", name() } })
                                                           : tr ("On {name}, after its sound: they stay when you change sounds.", { { "name", name() } }), dontSendNotification);
@@ -5655,7 +5653,7 @@ MainComponent::MainComponent (Engine& e, PropertiesFile& s, const File& initialS
     addAndMakeVisible (mixerBtn);
     mixerBtn.setClickingTogglesState (true);
     mixerBtn.setColour (TextButton::buttonOnColourId, accentDim);
-    mixerBtn.setTooltip (tr ("Show the mixer along the bottom: a fader, a mute and a pan for every input, groups, the click, the send effects and the outputs"));
+    mixerBtn.setTooltip (tr ("Show the mixer along the bottom: a fader, a mute and a pan for every input, groups, the click, the shared effects and the outputs"));
     mixerBtn.onClick = [this] { showMixerPane (mixerBtn.getToggleState()); };
     mixerBtn.setToggleState (settings.getBoolValue ("showMixer", false), dontSendNotification);
     if (mixerBtn.getToggleState())
@@ -7242,7 +7240,7 @@ void MainComponent::setWaitingAllWet()
 
             StringArray said;
             const auto name = sends[(size_t) it->send].chain.effects[(size_t) it->effect].plugin.name;
-            if (dryOff || mixFull) said.add (tr ("{name} is set all wet, as a send effect has to be.", { { "name", name } }));
+            if (dryOff || mixFull) said.add (tr ("{name} is set all wet, as a shared effect has to be.", { { "name", name } }));
             else                   said.add (tr ("{name}: if it has a dry level or a mix, set it all wet in its window. The sound itself is already playing.", { { "name", name } }));
 
             if (it->effect == 0 && dryOff && ! mixFull && ! wetHigh && std::abs (sends[(size_t) it->send].returnDb) < 0.01f)
@@ -7257,7 +7255,7 @@ void MainComponent::setWaitingAllWet()
                 && it->program >= 0 && it->program < (int) setup.inputs[(size_t) it->input].programs.size())
             {
                 const auto sound = setup.inputs[(size_t) it->input].programs[(size_t) it->program].name;
-                said.add (tr ("{sound} sends to {name}. For any other sound, tick {name2} in its SENDS row.", { { "sound", (sound.isNotEmpty() ? "\"" + sound + "\"" : String (tr ("The sound"))) }, { "name", sends[(size_t) it->send].name }, { "name2", sends[(size_t) it->send].name } }));
+                said.add (tr ("{sound} now has some {name}. For any other sound, tick {name2} under its SHARED EFFECTS.", { { "sound", (sound.isNotEmpty() ? "\"" + sound + "\"" : String (tr ("The sound"))) }, { "name", sends[(size_t) it->send].name }, { "name2", sends[(size_t) it->send].name } }));
             }
             showStatus (said.joinIntoString ("  "));
             engine.sendsWereChanged();
@@ -8119,11 +8117,13 @@ public:
         if (input >= (int) setup.inputs.size() || send >= (int) setup.sends.size()) return;
         const auto s = setup.inputs[(size_t) input].channelSend (send);
         const auto& called = setup.sends[(size_t) send].name;
+        const auto& whose = setup.inputs[(size_t) input].name;
         if (! knob.isMouseButtonDown() && ! approximatelyEqual ((float) knob.getValue(), s.db)) { knob.setValue (s.db, dontSendNotification); repaint(); }
         if (pre != s.pre) { pre = s.pre; repaint(); }
-        if (name == called) return;
+        if (name == called && inputName == whose) return;
         name = called;
-        knob.setTooltip (tr ("How much of this channel goes to {name}, whatever sound it is on. Double-click: off. Right-click: after the fader or ahead of it. A sound's own sends come on top.", { { "name", name } }));
+        inputName = whose;
+        knob.setTooltip (tr ("How much {name} goes on {input}. The same whatever sound it is on. Double-click for off; right-click for whether it follows the fader. What its sound uses comes on top.", { { "name", name }, { "input", inputName } }));
         repaint();
     }
     void resized() override { knob.setBounds (getLocalBounds().removeFromLeft (height).reduced (1)); }
@@ -8136,7 +8136,7 @@ public:
         g.drawFittedText (name, r.removeFromTop (height / 2), Justification::bottomLeft, 1, 0.7f);
         g.setColour (off ? textDim : sendColour (send));
         g.setFont (FontOptions (11.0f));
-        g.drawFittedText ((off ? String (tr ("Off")) : tr ("{v} dB", { { "v", String (knob.getValue(), 1) } })) + (pre ? " " + String (tr ("(pre)")) : String()), r, Justification::topLeft, 1, 0.7f);
+        g.drawFittedText ((off ? String (tr ("Off")) : tr ("{v} dB", { { "v", String (knob.getValue(), 1) } })) + (pre ? " " + String (tr ("(fixed)")) : String()), r, Justification::topLeft, 1, 0.7f);
     }
     void mouseDown (const MouseEvent& e) override { if (e.mods.isPopupMenu() && e.eventComponent == this) showMenu(); }
     /** The effect first, then a send for it (or this empty one filled), with this channel going there. */
@@ -8165,8 +8165,8 @@ private:
     {
         PopupMenu m;
         m.addSectionHeader (name);
-        m.addItem (1, tr ("After the fader: the effect goes down with the channel"), true, ! pre);
-        m.addItem (2, tr ("Ahead of the fader: the effect stays as it is"), true, pre);
+        m.addItem (1, tr ("Follows the fader: turn the input down and its effect goes down too"), true, ! pre);
+        m.addItem (2, tr ("Fixed: the effect stays as it is when the fader moves"), true, pre);
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (this), [safe = SafePointer<ChannelSendKnob> (this)] (int r)
         {
             if (safe == nullptr || r <= 0) return;
@@ -8179,7 +8179,7 @@ private:
     MainComponent& owner;
     int input, send;
     bool pre = false;
-    String name;
+    String name, inputName;
     Knob knob;
 };
 
@@ -8420,8 +8420,8 @@ public:
     {
         g.setColour (textDim);
         g.setFont (FontOptions (11.0f, Font::bold));
-        g.drawFittedText (tr ("INPUT EFFECTS"), inputs.getBounds().translated (0, -caption).withHeight (caption), Justification::centredLeft, 1, 0.7f);
-        g.drawFittedText (tr ("SOUND EFFECTS"), sound.getBounds().translated (0, -caption).withHeight (caption), Justification::centredLeft, 1, 0.7f);
+        g.drawFittedText (tr ("INPUT EFFECTS") + ": " + tr ("every sound"), inputs.getBounds().translated (0, -caption).withHeight (caption), Justification::centredLeft, 1, 0.7f);
+        g.drawFittedText (tr ("SOUND EFFECTS") + ": " + tr ("this sound"), sound.getBounds().translated (0, -caption).withHeight (caption), Justification::centredLeft, 1, 0.7f);
     }
 private:
     static constexpr int caption = 18;
@@ -8457,7 +8457,7 @@ public:
     {
         g.setColour (textDim);
         g.setFont (FontOptions (10.0f, Font::bold));
-        g.drawFittedText (tr ("SEND TO"), getLocalBounds().reduced (8, 6).withHeight (captionHigh), Justification::centredLeft, 1, 0.7f);
+        g.drawFittedText (tr ("SHARED EFFECTS"), getLocalBounds().reduced (8, 6).withHeight (captionHigh), Justification::centredLeft, 1, 0.7f);
     }
 private:
     static constexpr int captionHigh = 14;
@@ -8487,7 +8487,7 @@ public:
         name.onTextChange = [this] { if (name.getText().trim().isNotEmpty()) { engine.setMixGroupName (group, name.getText().trim()); owner.markDirty(); } };
         name.onReturnKey = [this] { close(); };
         addAndMakeVisible (about);
-        about.setText (tr ("Tick the channels its fader and mute work on:"), dontSendNotification);
+        about.setText (tr ("Tick the inputs its fader and mute work on:"), dontSendNotification);
         about.setFont (FontOptions (13.0f));
         about.setColour (Label::textColourId, textDim);
         about.setMinimumHorizontalScale (0.75f);
@@ -8562,18 +8562,17 @@ public:
         hint.setJustificationType (Justification::centredLeft);
         hint.setMinimumHorizontalScale (0.75f);
         for (const auto& n : StringArray::fromTokens (owner.getSettings().getValue ("mixerOpenSounds"), ",", {})) if (n.isNotEmpty()) openSounds.insert (n.getIntValue());
-        addAndMakeVisible (recordInputs);
+        addChildComponent (recordInputs);
         recordInputs.setTooltip (tr ("A recording also keeps every input in a file of its own, as it was before its fader: the night as a multitrack"));
         recordInputs.onClick = [this] { engine.setRecordInputs (recordInputs.getToggleState()); owner.markDirty(); };
         addChildComponent (songMix);
-        songMix.setTooltip (tr ("This song keeps the house faders and mutes as you set them while it is up, and brings them back each time it is chosen. "
-                            "Songs without their own mix play on the setup's."));
+        songMix.setTooltip (tr ("This song keeps the main mix's faders and mutes as you set them while it is up, and brings them back each time it is chosen. Songs without their own mix play on the setup's."));
         songMix.onClick = [this]
         {
             engine.setSongOwnMix (engine.currentSongIndex(), songMix.getToggleState());
             owner.markDirty();
         };
-        addAndMakeVisible (findFeedback);
+        addChildComponent (findFeedback);
         findFeedback.setClickingTogglesState (true);
         findFeedback.setColour (TextButton::buttonOnColourId, accentDim);
         findFeedback.setTooltip (tr ("Listens to every microphone and audio input for a ring -- feedback starting -- and offers to cut it. Bring the microphones up slowly with this on to ring out a room."));
@@ -8587,17 +8586,14 @@ public:
             engine.addInputNotch (r.input, r.hz);
             owner.markDirty();
         };
-        for (auto* c : { &mixFor, &sendsTo })
-        {
-            addChildComponent (c);
-            c->setFont (FontOptions (12.0f));
-            c->setColour (Label::textColourId, textDim);
-            c->setJustificationType (Justification::centredRight);
-            c->setBorderSize ({ 0, 0, 0, 2 });
-        }
+        addChildComponent (mixFor);
+        mixFor.setFont (FontOptions (12.0f));
+        mixFor.setColour (Label::textColourId, textDim);
+        mixFor.setJustificationType (Justification::centredRight);
+        mixFor.setBorderSize ({ 0, 0, 0, 2 });
         addChildComponent (mixPick);
         mixPick.setColour (TextButton::buttonColourId, accentDim);
-        mixPick.setTooltip (tr ("What the faders are: the house; one of the monitor mixes -- then every fader is that input's level in those ears, and the house hears no change; or how much of each channel goes to a send effect"));
+        mixPick.setTooltip (tr ("Whose mix the faders are: the main one, or a player's monitor mix"));
         mixPick.onClick = [this]
         {
             PopupMenu m;
@@ -8609,14 +8605,25 @@ public:
             });
         };
         addAndMakeVisible (addMix);
-        addMix.setTooltip (tr ("Add to the desk: a channel, a group, a send effect or a monitor mix"));
+        addMix.setTooltip (tr ("Add to the mixer: an input, a group, a shared effect or a monitor mix"));
         addMix.onClick = [this]
         {
             showAddToDesk();
         };
-        addAndMakeVisible (soloTo);
-        soloTo.setTooltip (tr ("Where a soloed channel is heard: an output for your headphones, which then plays the soloed channels alone and leaves the house as it was; or in place, in the house"));
+        addChildComponent (soloTo);
+        soloTo.setTooltip (tr ("Where a soloed input is heard"));
         soloTo.onClick = [this] { pickSoloOutput(); };
+        addAndMakeVisible (tools);
+        tools.setTooltip (tr ("Tools you need now and then: where solo is heard, finding feedback, and recording each input"));
+        tools.onClick = [this] { showTools(); };
+        addAndMakeVisible (help);
+        help.setFont (FontOptions (13.0f));
+        help.setColour (Label::textColourId, textDim);
+        help.setMinimumHorizontalScale (0.75f);
+        help.setInterceptsMouseClicks (false, false);
+        addChildComponent (backBtn);
+        backBtn.setColour (TextButton::buttonColourId, accentDim);
+        backBtn.onClick = [this] { MessageManager::callAsync ([self = SafePointer<MixerComponent> (this)] { if (self != nullptr) self->show ({}); }); };
         addChildComponent (clearSolo);
         clearSolo.setColour (TextButton::buttonColourId, amber.darker (0.2f));
         clearSolo.onClick = [this] { engine.clearSolos(); };
@@ -8656,15 +8663,17 @@ public:
             if (hint.getWidth() >= w + 230) songMix.setBounds (hint.getBounds().withLeft (hint.getRight() - w).withHeight (24)), hint.setBounds (hint.getBounds().withTrimmedRight (w + 8));
             else songMix.setBounds (foot.removeFromLeft (w));
         }
-        recordInputs.setBounds (foot.removeFromRight (wideTick (recordInputs, 190)));
+        // The tools are behind one button; what is on or in force stands beside it, to see and to stop
+        tools.setBounds (foot.removeFromRight (roomFor (tools, 74, 24)));
         foot.removeFromRight (8);
-        findFeedback.setBounds (foot.removeFromRight (wide (findFeedback, 104)));
-        foot.removeFromRight (8);
-        soloTo.setBounds (foot.removeFromRight (wide (soloTo, 150)));
-        foot.removeFromRight (8);
-        if (clearSolo.isVisible()) { clearSolo.setBounds (foot.removeFromRight (wide (clearSolo, 90))); foot.removeFromRight (8); }
-        if (notches.isVisible()) { notches.setBounds (foot.removeFromRight (wide (notches, 96))); foot.removeFromRight (8); }
-        if (notchIt.isVisible()) { notchIt.setBounds (foot.removeFromRight (jmin (330, foot.getWidth()))); foot.removeFromRight (8); }
+        const auto beside = [&foot] (Component& c, int width) { if (c.isVisible()) { c.setBounds (foot.removeFromRight (jmin (width, foot.getWidth()))); foot.removeFromRight (8); } };
+        beside (recordInputs, wideTick (recordInputs, 190));
+        beside (findFeedback, wide (findFeedback, 104));
+        beside (soloTo, wide (soloTo, 150));
+        beside (clearSolo, wide (clearSolo, 90));
+        beside (notches, wide (notches, 96));
+        beside (notchIt, 330);
+        help.setBounds (foot);
         r.removeFromBottom (4);
         viewport.setBounds (r);
         layoutStrips();
@@ -8675,7 +8684,8 @@ private:
 
     struct Strip;
     //------------------------------------------------------------ whose mix the faders are
-    /** One tab: the house, a player's monitor mix, or the sends to a shared effect. */
+    /** What the faders are: the main mix or a player's monitor mix, a tab each; or how much of one
+        shared effect every input gets, opened from the effect's own strip. */
     struct View { String name, longName; int mix = 0, send = -1; };
     bool isShown (const View& v) const { return v.mix == shownMix && v.send == shownSend; }
     void show (const View& v)
@@ -8686,26 +8696,28 @@ private:
         rebuild();
     }
 
+    /** The first output's own name: what the audience hears. */
+    String mainName() const
+    {
+        const auto& outs = engine.getSetup().outputs;
+        return outs.empty() || outs[0].name.trim().isEmpty() ? String (tr ("Main mix")) : outs[0].name;
+    }
+
     void makeTabs()
     {
         const auto& setup = engine.getSetup();
         views.clear();
         tabs.clear();
-        views.push_back ({ tr ("House"), tr ("The house"), 0, -1 });
+        views.push_back ({ mainName(), mainName(), 0, -1 });
         for (int k = 1; k < (int) setup.outputs.size(); ++k)
             if (setup.outputs[(size_t) k].monitor) views.push_back ({ setup.outputs[(size_t) k].name, tr ("Monitor mix: {name}", { { "name", setup.outputs[(size_t) k].name } }), k, -1 });
-        for (int k = 0; k < (int) setup.sends.size(); ++k)
-            if (! sendIsEmpty (setup, k))           // faders for an empty one would do nothing
-            views.push_back ({ setup.sends[(size_t) k].name, tr ("Sends to {name}", { { "name", setup.sends[(size_t) k].name } }), 0, k });
         for (int k = 0; k < (int) views.size(); ++k)
         {
             auto* b = tabs.emplace_back (std::make_unique<TextButton> (views[(size_t) k].name)).get();
             b->setColour (TextButton::buttonOnColourId, accentDim);
             b->setToggleState (isShown (views[(size_t) k]), dontSendNotification);
-            if (const int fx = views[(size_t) k].send; fx >= 0) { b->setColour (TextButton::textColourOffId, sendColour (fx)); b->setColour (TextButton::textColourOnId, sendColour (fx).brighter (0.5f)); }
-            b->setTooltip (views[(size_t) k].send >= 0 ? tr ("The faders become how much of each channel goes to {name}", { { "name", views[(size_t) k].name } })
-                           : k == 0 ? tr ("The faders are what the audience hears")
-                                    : tr ("The faders become what {name} hears; the house hears no change", { { "name", views[(size_t) k].name } }));
+            b->setTooltip (k == 0 ? tr ("{name}: what the audience hears", { { "name", views[(size_t) k].name } })
+                                  : tr ("The faders become what {name} hears; the main mix does not change", { { "name", views[(size_t) k].name } }));
             b->onClick = [self = SafePointer<MixerComponent> (this), k]
             {
                 // Later: showing it makes the tabs again, this button among them
@@ -8714,6 +8726,7 @@ private:
             addAndMakeVisible (b);
             if (isShown (views[(size_t) k])) mixPick.setButtonText (views[(size_t) k].longName);
         }
+        backBtn.setButtonText (tr ("Back to {name}", { { "name", mainName() } }));
         sayWhat();
     }
 
@@ -8724,9 +8737,9 @@ private:
         const int song = engine.currentSongIndex();
         String line;
         if (shownSend >= 0 && shownSend < (int) setup.sends.size())
-            line = tr ("How much of each channel goes to {name}. The same for every sound and song.", { { "name", setup.sends[(size_t) shownSend].name } });
+            line = tr ("How much {name} each input gets. The same for every sound and song.", { { "name", setup.sends[(size_t) shownSend].name } });
         else if (shownMix > 0 && shownMix < (int) setup.outputs.size())
-            line = tr ("What {name} hears. The house hears no change. The same for every sound and song.", { { "name", setup.outputs[(size_t) shownMix].name } });
+            line = tr ("What {name} hears. The main mix does not change. The same for every sound and song.", { { "name", setup.outputs[(size_t) shownMix].name } });
         else if (engine.songHasOwnMix (song) && song < (int) setup.songs.size())
             line = tr ("What the audience hears, in {song} only.", { { "song", setup.songs[(size_t) song].name } });
         else line = tr ("What the audience hears. The same for every sound and song.");
@@ -8737,27 +8750,29 @@ private:
     {
         const auto widthOf = [] (const TextButton& b) { return jlimit (54, 150, GlyphArrangement::getStringWidthInt (Font (FontOptions (15.0f)), b.getButtonText()) + 22); };
         const auto labelWidth = [] (const Label& l) { return GlyphArrangement::getStringWidthInt (l.getFont(), l.getText()) + 10; };
-        bool anySend = false;
         int needs = labelWidth (mixFor) + roomFor (addMix, 60, 24) + 4;
-        for (int k = 0; k < (int) tabs.size(); ++k) { needs += widthOf (*tabs[(size_t) k]) + 4; anySend = anySend || views[(size_t) k].send >= 0; }
-        if (anySend) needs += labelWidth (sendsTo) + 8;
+        for (const auto& t : tabs) needs += widthOf (*t) + 4;
         if (fillBtn.isVisible()) { fillBtn.setBounds (r.removeFromRight (roomFor (fillBtn, 90, 24))); r.removeFromRight (8); }
+        // One shared effect on the faders: whose mix does not come into it, only the way back
+        const bool one = shownSend >= 0;
         // All in a row while they leave room for a few words after them; else one button with a menu
         const bool row = needs + 120 <= r.getWidth();
-        mixPick.setVisible (! row);
-        mixFor.setVisible (true);
-        sendsTo.setVisible (row && anySend);
-        mixFor.setBounds (r.removeFromLeft (labelWidth (mixFor)));
-        bool sendsBegun = false;
-        for (int k = 0; k < (int) tabs.size(); ++k)
+        backBtn.setVisible (one);
+        addMix.setVisible (! one);
+        mixPick.setVisible (! one && ! row);
+        mixFor.setVisible (! one);
+        for (auto& t : tabs) t->setVisible (! one && row);
+        if (one)
         {
-            tabs[(size_t) k]->setVisible (row);
-            if (! row) continue;
-            if (views[(size_t) k].send >= 0 && ! sendsBegun) { sendsBegun = true; r.removeFromLeft (8); sendsTo.setBounds (r.removeFromLeft (labelWidth (sendsTo))); }
-            tabs[(size_t) k]->setBounds (r.removeFromLeft (widthOf (*tabs[(size_t) k])));
-            r.removeFromLeft (4);
+            backBtn.setBounds (r.removeFromLeft (roomFor (backBtn, 110, 24)));
+            r.removeFromLeft (10);
+            hint.setBounds (r);
+            return;
         }
-        if (! row) { mixPick.setBounds (r.removeFromLeft (jmin (220, r.getWidth() / 2))); r.removeFromLeft (4); }
+        mixFor.setBounds (r.removeFromLeft (labelWidth (mixFor)));
+        if (row)
+            for (auto& t : tabs) { t->setBounds (r.removeFromLeft (widthOf (*t))); r.removeFromLeft (4); }
+        else { mixPick.setBounds (r.removeFromLeft (jmin (220, r.getWidth() / 2))); r.removeFromLeft (4); }
         addMix.setBounds (r.removeFromLeft (roomFor (addMix, 60, 24)));
         r.removeFromLeft (10);
         hint.setBounds (r);
@@ -8782,9 +8797,9 @@ private:
         kinds.addItem (11, tr ("Keyboard (MIDI)"));
         kinds.addItem (12, tr ("Audio input (microphone, guitar, hardware synth)"));
         // In the order the desk has them, each with what it is for
-        m.addSubMenu (tr ("Channel:  a keyboard, a microphone, an instrument"), kinds);
-        m.addItem (3, tr ("Group:  one fader and one mute for several channels..."), (int) setup.mixGroups.size() < Setup::maxMixGroups);
-        m.addItem (2, tr ("Send effect:  one effect that several channels share..."), (int) setup.sends.size() < Setup::maxSends);
+        m.addSubMenu (tr ("Input:  a keyboard, a microphone, an instrument"), kinds);
+        m.addItem (3, tr ("Group:  one fader and one mute for several inputs..."), (int) setup.mixGroups.size() < Setup::maxMixGroups);
+        m.addItem (2, tr ("Shared effect:  one reverb or delay for several inputs..."), (int) setup.sends.size() < Setup::maxSends);
         m.addSubMenu (tr ("Monitor mix:  levels of its own, for in-ears or a wedge"), ears);
         m.addSeparator();
         m.addItem (1, tr ("All outputs..."));
@@ -8807,7 +8822,7 @@ private:
 
     void newEars (int channel)
     {
-        auto* w = new AlertWindow (tr ("New monitor mix"), tr ("Who is it for? It starts with every input as it arrives. Set it on its own tab; the house hears no change."), MessageBoxIconType::NoIcon, this);
+        auto* w = new AlertWindow (tr ("New monitor mix"), tr ("Who is it for? It starts with every input as it arrives. Set it on its own tab; the main mix does not change."), MessageBoxIconType::NoIcon, this);
         int n = 1;
         for (const auto& o : engine.getSetup().outputs) n += o.monitor ? 1 : 0;
         w->addTextEditor ("name", tr ("Monitor {n}", { { "n", String (n) } }));
@@ -8842,7 +8857,7 @@ private:
         if (send >= (int) setup.sends.size()) return;
         PopupMenu m;
         m.addItem (1, tr ("Rename, level and output..."));
-        m.addItem (2, tr ("Remove this send effect..."));
+        m.addItem (2, tr ("Remove this shared effect..."));
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (&under), [self = SafePointer<MixerComponent> (this), send, was = setup.sends[(size_t) send].name] (int r)
         {
             if (self == nullptr || r <= 0) return;
@@ -8858,7 +8873,7 @@ private:
         const auto& setup = engine.getSetup();
         if (send >= (int) setup.sends.size()) return;
         const String was = setup.sends[(size_t) send].name;
-        confirm (tr ("Remove send effect"), tr ("Remove \"{name}\"?\n\nEvery sound forgets how much it sent there. There is no undo.", { { "name", was } }), tr ("Remove"),
+        confirm (tr ("Remove shared effect"), tr ("Remove \"{name}\"?\n\nEvery sound and input forgets how much of it they used. There is no undo.", { { "name", was } }), tr ("Remove"),
                  [self = SafePointer<MixerComponent> (this), send, was]
         {
             if (self == nullptr) return;
@@ -8936,7 +8951,7 @@ private:
     /** What the strips have room for at this height, the same on all of them, so the faders stand in line. */
     struct Plan { int slotRows = 0, inputRows = 0, soundRows = 0; bool sends = false; int head = 0; };      // slotRows: a channel's two lists together
     Plan plan;
-    static constexpr int captionHeight = 14, panHigh = 50;
+    static constexpr int captionHeight = 14, fxCaptionHeight = 25, panHigh = 50;       // an effects list says what it is and when it applies, in two lines
 
     void makePlan (int stripHeight)
     {
@@ -8961,7 +8976,7 @@ private:
                 }
             }
             else if (s->slots != nullptr) others = jmax (others, s->slots->count());
-        const int captions = 2 * captionHeight, sendsHigh = captionHeight + (sends == 0 ? 22 : sends * ChannelSendKnob::height);
+        const int captions = 2 * fxCaptionHeight, sendsHigh = captionHeight + (sends == 0 ? 22 : sends * ChannelSendKnob::height);
         if (room >= captions + 3 * EffectSlots::slotHeight + 22)
         {
             plan.sends = room >= captions + 4 * EffectSlots::slotHeight + sendsHigh;
@@ -9039,14 +9054,14 @@ private:
                 addAndMakeVisible (mute);
                 mute.setClickingTogglesState (true);
                 mute.setColour (TextButton::buttonOnColourId, Colours::red.darker (0.25f));
-                mute.setTooltip (what == What::channel ? tr ("Silences this input in the house and in what it sends to the send effects. The monitor mixes keep it.")
-                                                       : tr ("Silences every channel in this group, in the house; the monitor mixes keep them"));
+                mute.setTooltip (what == What::channel ? tr ("Silences this input in the main mix, and its shared effects with it. The monitor mixes keep it.")
+                                                       : tr ("Silences every input in this group in the main mix. The monitor mixes keep them."));
                 mute.onClick = [this] { mixer.setMuted (*this, mute.getToggleState()); };
             }
             if (what == What::group)
             {
                 addAndMakeVisible (more);
-                more.setTooltip (tr ("Which channels are in this group"));
+                more.setTooltip (tr ("Which inputs are in this group"));
                 more.onClick = [this] { mixer.fillGroup (a, more); };
             }
             if (what == What::channel)
@@ -9054,7 +9069,7 @@ private:
                 addAndMakeVisible (solo);
                 solo.setClickingTogglesState (true);
                 solo.setColour (TextButton::buttonOnColourId, amber.darker (0.2f));
-                solo.setTooltip (tr ("Hear this channel alone: on the listening output if one is chosen (Solo to..., below), else in the house, where the others go quiet"));
+                solo.setTooltip (tr ("Hear this input alone. In the main mix the others go quiet; to listen on your headphones instead, choose their output under More..., Solo to."));
                 solo.onClick = [this] { mixer.engine.setInputSolo (a, solo.getToggleState()); };
                 addAndMakeVisible (pan);
                 pan.colour = textDim;           // no send's colour, and not the blue of a level
@@ -9068,9 +9083,9 @@ private:
                 slots->onMore      = [this] { showBoth (*slots); };
                 soundSlots->onMore = [this] { showBoth (*soundSlots); };
                 fxBtn.onClick      = [this] { showBoth (fxBtn); };
-                fxBtn.setTooltip (tr ("The input's own effects, which stay whatever it plays, and those of the sound that is playing"));
+                fxBtn.setTooltip (tr ("The input's own effects, which stay whatever sound it is on, and those of the sound it is playing"));
                 addAndMakeVisible (soundBtn);
-                soundBtn.setTooltip (tr ("Shows or puts away the instruments of the sound this input is playing, each with a fader. They change with the sound; the channel does not."));
+                soundBtn.setTooltip (tr ("Shows or puts away the instruments of the sound this input is playing, each with a fader. They change with the sound; the input's own fader does not."));
                 soundBtn.onClick = [this] { mixer.openSound (a, mixer.openSounds.count (a) == 0); };
                 for (int k : sendsWithEffect (mixer.engine.getSetup()))
                 {
@@ -9078,15 +9093,15 @@ private:
                     sendKnobs.back()->onPointed = [this] (int send) { mixer.pointAt (send); };
                 }
                 addAndMakeVisible (sendsBtn);
-                sendsBtn.setTooltip (sendKnobs.empty() ? tr ("A reverb or a delay the whole band shares: make one, and each channel gets a send to it")
-                                                       : tr ("How much of this channel goes to each send effect, whatever sound it is on"));
+                sendsBtn.setTooltip (sendKnobs.empty() ? tr ("Add a reverb or a delay the whole band shares. Each input then has a knob for how much of it to use.")
+                                                       : tr ("How much of each shared effect goes on this input, whatever sound it is on"));
                 sendsBtn.onClick = [this]
                 {
                     if (sendKnobs.empty()) ChannelSendKnob::chooseFor (mixer.engine, mixer.owner, a, sendsBtn, firstEmptySend (mixer.engine.getSetup()));
                     else CallOutBox::launchAsynchronously (std::make_unique<ChannelSendsBox> (mixer.engine, mixer.owner, a), sendsBtn.getScreenBounds(), nullptr);
                 };
                 addAndMakeVisible (groupsBtn);
-                groupsBtn.setTooltip (tr ("The groups this channel is in"));
+                groupsBtn.setTooltip (tr ("The groups this input is in"));
                 groupsBtn.onClick = [this] { mixer.pickGroups (*this); };
             }
             if (what == What::output || (what == What::send && ! empty))
@@ -9094,7 +9109,7 @@ private:
                 if (what == What::output) makeSlots ({ Engine::outputAddress (a) }, [this] { mixer.owner.showOutputEffects (a); });
                 else                      makeSlots ({ Engine::sendAddress (a) }, [this] { mixer.owner.showSendEffects (a); });
                 fxBtn.setTooltip (what == What::output ? tr ("This output's master effects: an EQ for the room, a compressor, a limiter")
-                                                       : tr ("The effects on this send: the reverb or the delay itself"));
+                                                       : tr ("The shared effect itself: the reverb or the delay every input can use"));
             }
             if (empty)
             {
@@ -9102,10 +9117,10 @@ private:
                 fader.setVisible (false);
                 addAndMakeVisible (more);
                 more.setButtonText (tr ("Choose an effect"));
-                more.setTooltip (tr ("There is no effect on this send, so no channel is offered it and nothing comes back"));
+                more.setTooltip (tr ("No plugin is chosen here yet, so no input can use it"));
                 more.onClick = [this] { mixer.owner.pickSendEffect (more, a, {}); };
                 addAndMakeVisible (drop);
-                drop.setTooltip (tr ("Remove this send effect..."));
+                drop.setTooltip (tr ("Remove this shared effect..."));
                 drop.onClick = [this] { mixer.askRemoveSend (a); };
             }
             else if (what == What::send)
@@ -9122,16 +9137,23 @@ private:
                 const auto& setup = mixer.engine.getSetup();
                 const int out = a < (int) setup.sends.size() ? setup.sends[(size_t) a].output : 0;
                 to.setButtonText (tr ("To {name}", { { "name", out < (int) setup.outputs.size() ? setup.outputs[(size_t) out].name : String() } }));
-                to.setTooltip (tr ("The output this send effect comes back on. Press to choose another."));
+                to.setTooltip (tr ("The output this shared effect plays on. Press to choose another."));
                 to.onClick = [this] { mixer.sendOutputMenu (a, to); };
+                if (mixer.shownSend < 0)
+                {
+                    addAndMakeVisible (more);
+                    more.setButtonText (tr ("Each input..."));
+                    more.setTooltip (tr ("How much {name} each input gets, side by side on the faders", { { "name", title } }));
+                    more.onClick = [this] { MessageManager::callAsync ([m = SafePointer<MixerComponent> (&mixer), k = a] { if (m != nullptr) m->show ({ {}, {}, 0, k }); }); };      // later: it makes the strips again
+                }
             }
             if (what == What::toSend)
             {
                 addAndMakeVisible (more);
-                more.setButtonText (tr ("Pre"));
+                more.setButtonText (tr ("Fixed"));
                 more.setClickingTogglesState (true);
                 more.setColour (TextButton::buttonOnColourId, accentDim);
-                more.setTooltip (tr ("Ahead of the channel's fader: the effect stays as it is when the fader moves. Off, it goes down with the channel."));
+                more.setTooltip (tr ("Fixed: the effect stays as it is when the input's fader moves. Off, it goes down with the input."));
                 more.onClick = [this] { mixer.engine.setInputSendPre (b, a, more.getToggleState()); mixer.owner.markDirty(); };
             }
             if (what == What::output)
@@ -9143,16 +9165,16 @@ private:
                 if (c == 1)
                 {
                     // In the mix's own view: these ears on the house, to check it from the stage
-                    more.setButtonText (tr ("Hear the house"));
+                    more.setButtonText (tr ("Hear the main mix"));
                     more.setClickingTogglesState (true);
                     more.setColour (TextButton::buttonOnColourId, amber.darker (0.2f));
                     more.setToggleState (mixer.engine.outputHearsHouse (a), dontSendNotification);
-                    more.setTooltip (tr ("Hear the house in these ears: while this is on they play exactly what leaves the first output, at their own volume, and not their mix"));
+                    more.setTooltip (tr ("Hear the main mix in these ears. While this is on they play exactly what the audience hears, at their own volume, and not their own mix."));
                     more.onClick = [this] { mixer.engine.setOutputHearsHouse (a, more.getToggleState()); };
                 }
                 else {
-                more.setButtonText (monitorMix ? tr ("Its mix...") : tr ("Set up..."));
-                more.setTooltip (monitorMix ? tr ("How loud each input, the backing track and the send effects are in this monitor mix")
+                more.setButtonText (monitorMix ? tr ("Open this mix") : tr ("Output settings"));
+                more.setTooltip (monitorMix ? tr ("How loud each input, the backing track and each shared effect are in this monitor mix")
                                  : a == 0   ? tr ("This output's channels, master effects and volume pedal")
                                             : tr ("It plays only what is sent to it. To make it a player's monitor mix, choose its channels and tick the box for a monitor mix there."));
                 if (const auto same = mixer.engine.getSetup().outputsSharing (a); ! same.empty())
@@ -9165,15 +9187,15 @@ private:
                 };
                 }
             }
-            fader.setTooltip (what == What::channel      ? tr ("This input's level in the house, whatever sound it is on. The monitor mixes do not follow it.")
+            fader.setTooltip (what == What::channel      ? tr ("How loud this input is in the main mix, whatever sound it is on. The monitor mixes do not follow it.")
                               : what == What::instrument ? tr ("This instrument's level in the sound. Right-click: Learn a knob or pedal for it.")
                               : what == What::trim       ? tr ("The input's level before its effects")
-                              : what == What::group      ? tr ("The level of every channel in this group, on top of their own")
+                              : what == What::group      ? tr ("The level of every input in this group, on top of their own")
                               : what == What::click      ? tr ("The click's and the count-in's level")
-                              : what == What::send       ? tr ("How loud this send effect comes back on its output. The monitor mixes do not follow it: each has its own fader for it.")
-                              : what == What::monitor && Engine::sendOfMonitor (b) >= 0 ? tr ("How loud this send effect is in this mix. Its fader in the house does not change it.")
-                              : what == What::monitor    ? tr ("How loud this is in the mix on show. The house hears no change.")
-                              : what == What::toSend     ? tr ("How much of this channel goes to the send effect, whatever sound it is on")
+                              : what == What::send       ? tr ("How loud this shared effect is on its output. The monitor mixes do not follow it: each has its own fader for it.")
+                              : what == What::monitor && Engine::sendOfMonitor (b) >= 0 ? tr ("How loud this shared effect is in this monitor mix. Its fader in the main mix does not change it.")
+                              : what == What::monitor    ? tr ("How loud this is in this monitor mix. The main mix does not change.")
+                              : what == What::toSend     ? tr ("How much of the shared effect goes on this input, whatever sound it is on")
                                                          : tr ("This output's volume. Right-click: Learn a knob or pedal for it."));
         }
         /** A send effect's: the channels it hears now. */
@@ -9181,10 +9203,10 @@ private:
         {
             if (what != What::send || empty) return;
             const auto names = mixer.engine.getSetup().feeding (a).joinIntoString (", ");
-            const auto words = names.isEmpty() ? String (tr ("From: no channel yet")) : tr ("From: {names}", { { "names", names } });
+            const auto words = names.isEmpty() ? String (tr ("Used by: nothing yet")) : tr ("Used by: {names}", { { "names", names } });
             if (words == from.getText()) return;
             from.setText (words, dontSendNotification);
-            from.setTooltip (names.isEmpty() ? String (tr ("No channel sends to it. Turn up its knob under SEND TO on a channel.")) : words);
+            from.setTooltip (names.isEmpty() ? String (tr ("No input uses it. Turn up its knob under SHARED EFFECTS on an input.")) : words);
         }
         void showBoth (Component& under)
         {
@@ -9236,7 +9258,7 @@ private:
                     {
                         const auto place = [&] (EffectSlots& list, Rectangle<int>& caption, int rows)
                         {
-                            caption = top.removeFromTop (captionHeight);
+                            caption = top.removeFromTop (fxCaptionHeight);
                             list.setBounds (top.removeFromTop (rows * EffectSlots::slotHeight));
                         };
                         place (*slots, fxCaption, plan.inputRows);
@@ -9244,8 +9266,11 @@ private:
                     }
                     else
                     {
-                        fxCaption = top.removeFromTop (captionHeight);
-                        slots->setBounds (top.removeFromTop (plan.slotRows * EffectSlots::slotHeight));
+                        fxCaption = top.removeFromTop (fxCaptionHeight);
+                        // A shared effect's last line is the button for how much of it each input gets
+                        const int spare = what == What::send ? 1 : 0;
+                        slots->setBounds (top.removeFromTop ((plan.slotRows - spare) * EffectSlots::slotHeight));
+                        if (spare) more.setBounds (top.removeFromTop (EffectSlots::slotHeight).withTrimmedTop (1));
                     }
                 }
                 else
@@ -9257,6 +9282,7 @@ private:
                     fxBtn.setBounds (line);
                     top.removeFromTop (2);
                     if (what == What::output) kindWords = top.removeFromTop (20);
+                    if (what == What::send) more.setBounds (top.removeFromTop (20));
                 }
                 if (what == What::channel)
                 {
@@ -9302,7 +9328,7 @@ private:
                 solo.setBounds (row.reduced (1, 0));
             }
             else if (what == What::group) mute.setBounds (r.removeFromBottom (24).withSizeKeepingCentre (jmin (70, r.getWidth()), 22));
-            else if (what == What::output || what == What::toSend) more.setBounds (r.removeFromBottom (24).withSizeKeepingCentre (jmin (78, r.getWidth()), 22));
+            else if (what == What::output || what == What::toSend) more.setBounds (r.removeFromBottom (24).withSizeKeepingCentre (r.getWidth() - 2, 22));
             else r.removeFromBottom (24);
             meterArea = r.removeFromRight (14).withTrimmedBottom (22).withTrimmedTop (4);
             clipArea = meterArea.removeFromTop (7);
@@ -9333,8 +9359,20 @@ private:
             }
             g.setColour (textDim);
             g.setFont (FontOptions (10.0f, Font::bold));
-            g.drawFittedText (what == What::channel ? tr ("INPUT EFFECTS") : what != What::instrument ? tr ("EFFECTS") : only ? tr ("SOUND EFFECTS") : tr ("ONLY ON THIS ONE"), fxCaption, Justification::centredLeft, 1, 0.7f);
-            g.drawFittedText (tr ("SOUND EFFECTS"), soundCaption, Justification::centredLeft, 1, 0.7f);
+            const auto caption = [&g] (Rectangle<int> at, const String& title, const String& when)
+            {
+                if (at.isEmpty()) return;
+                g.setFont (FontOptions (10.0f, Font::bold));
+                g.drawFittedText (title, at.removeFromTop (at.getHeight() / 2), Justification::bottomLeft, 1, 0.7f);
+                g.setFont (FontOptions (10.0f));
+                g.drawFittedText (when, at, Justification::topLeft, 1, 0.7f);
+            };
+            if (what == What::channel)         caption (fxCaption, tr ("INPUT EFFECTS"), tr ("every sound"));
+            else if (what != What::instrument) g.drawFittedText (tr ("EFFECTS"), fxCaption, Justification::bottomLeft, 1, 0.7f);
+            else if (only)                     caption (fxCaption, tr ("SOUND EFFECTS"), tr ("this sound"));
+            else                               caption (fxCaption, tr ("INSTRUMENT EFFECTS"), tr ("this one only"));
+            caption (soundCaption, tr ("SOUND EFFECTS"), tr ("this sound"));
+            g.setFont (FontOptions (10.0f, Font::bold));
             if (! membersArea.isEmpty())
             {
                 // Who is in the group, a line each; more than fit are counted
@@ -9354,7 +9392,7 @@ private:
                 g.drawFittedText (outputKind (setup, a) + ", " + outputChannels (setup, a), kindWords, Justification::centred, 2, 0.75f);
                 g.setColour (textDim);
             }
-            g.drawFittedText (tr ("SEND TO"), sendCaption, Justification::centredLeft, 1, 0.7f);
+            g.drawFittedText (tr ("SHARED EFFECTS"), sendCaption, Justification::centredLeft, 1, 0.7f);
             if (! panWords.isEmpty())
             {
                 g.setFont (FontOptions (11.0f));
@@ -9441,7 +9479,7 @@ private:
         StringArray members;
         bool only = false;      // an instrument's: the sound has no other
         ToggleButton on { tr ("On") };
-        TextButton mute { tr ("Mute") }, solo { tr ("Solo") }, groupsBtn { tr ("Groups") }, fxBtn { tr ("Effects...") }, sendsBtn { tr ("Sends...") }, more,
+        TextButton mute { tr ("Mute") }, solo { tr ("Solo") }, groupsBtn { tr ("Groups") }, fxBtn { tr ("Effects...") }, sendsBtn { tr ("Shared...") }, more,
                    to,          // a send effect's: the output it comes back on
                    drop { tr ("Remove...") };
         Label from;             // ...and the channels that feed it
@@ -9518,7 +9556,7 @@ private:
         {
             /* One send effect on the faders: its own level, then how much of every channel goes there. */
             builtShape = shape();
-            Group g; g.title = tr ("Sends to {name}", { { "name", setup.sends[(size_t) shownSend].name } }); g.first = 0;
+            Group g; g.title = tr ("{name} on each input", { { "name", setup.sends[(size_t) shownSend].name } }); g.first = 0;
             add (What::send, shownSend, 0, 0, tr ("{name} level", { { "name", setup.sends[(size_t) shownSend].name } }));
             for (const bool track : { false, true })
                 for (int i = 0; i < (int) setup.inputs.size(); ++i)
@@ -9561,7 +9599,7 @@ private:
             if (! open && ! groups.empty() && channelsOnly) { add (What::channel, i, p, 0, in.name); ++groups.back().count; return; }
             channelsOnly = ! open;
             Group g;
-            g.title = open ? in.name + (prog.name.isNotEmpty() ? ": " + prog.name : String()) : tr ("Channels");
+            g.title = open ? in.name + (prog.name.isNotEmpty() ? ": " + prog.name : String()) : tr ("Inputs");
             g.first = (int) strips_.size();
             add (What::channel, i, p, 0, in.name);
             if (! open) { g.count = 1; groups.push_back (g); return; }
@@ -9588,7 +9626,7 @@ private:
         }
         if (! setup.sends.empty())
         {
-            Group g; g.title = tr ("Send effects  (returns)"); g.first = (int) strips_.size(); g.count = (int) setup.sends.size();
+            Group g; g.title = tr ("Shared effects"); g.first = (int) strips_.size(); g.count = (int) setup.sends.size();
             for (int k = 0; k < (int) setup.sends.size(); ++k) add (What::send, k, 0, 0, setup.sends[(size_t) k].name);
             groups.push_back (g);
         }
@@ -9653,15 +9691,17 @@ private:
             if (ring) notchIt.setButtonText (tr ("{name} rings at {hz}: cut it", { { "name", setup.inputs[(size_t) r.input].name }, { "hz", hzText (r.hz) } }));
             notches.setButtonText (trn (cuts, "{n} cut...", "{n} cuts..."));
             const int so = setup.soloOutput;
-            soloTo.setButtonText (so >= 0 && so < (int) setup.outputs.size() ? tr ("Solo to: {name}", { { "name", setup.outputs[(size_t) so].name } }) : tr ("Solo to: the house"));
-            const bool soloing = engine.anySolo();
-            if (clearSolo.isVisible() != soloing) { clearSolo.setVisible (soloing); resized(); }
-            if (notchIt.isVisible() != ring || notches.isVisible() != (cuts > 0))
-            {
-                notchIt.setVisible (ring);
-                notches.setVisible (cuts > 0);
-                resized();
-            }
+            const bool elsewhere = so >= 0 && so < (int) setup.outputs.size();
+            if (elsewhere) soloTo.setButtonText (tr ("Solo to: {name}", { { "name", setup.outputs[(size_t) so].name } }));
+            bool changed = false;
+            const auto want = [&changed] (Component& c, bool shown) { if (c.isVisible() != shown) { c.setVisible (shown); changed = true; } };
+            want (recordInputs, setup.recordInputs);
+            want (findFeedback, engine.isFindingFeedback());
+            want (soloTo, elsewhere);
+            want (clearSolo, engine.anySolo());
+            want (notchIt, ring);
+            want (notches, cuts > 0);
+            if (changed) resized();
         }
         for (auto& s : strips_)
         {
@@ -9688,7 +9728,7 @@ private:
                             for (auto& bar : s->sendKnobs) bar->sync();
                             int used = 0;
                             for (int k : sendsWithEffect (setup)) used += in.channelSend (k).isUsed() ? 1 : 0;
-                            s->sendsBtn.setButtonText (used > 0 ? tr ("Sends ({n})...", { { "n", String (used) } }) : s->sendKnobs.empty() ? tr ("+ Send") : tr ("Sends..."));
+                            s->sendsBtn.setButtonText (used > 0 ? tr ("Shared ({n})...", { { "n", String (used) } }) : s->sendKnobs.empty() ? tr ("+ Shared effect") : tr ("Shared..."));
                         }
                     }
                     break;
@@ -9711,7 +9751,7 @@ private:
                         if (const auto in = channelsInGroup (setup, s->a); in != s->members || s->more.getButtonText().isEmpty())
                         {
                             s->members = in;
-                            s->more.setButtonText (in.isEmpty() ? tr ("Add channels...") : tr ("Channels..."));
+                            s->more.setButtonText (in.isEmpty() ? tr ("Add inputs...") : tr ("Inputs..."));
                             s->repaint();
                         }
                     }
@@ -9778,22 +9818,46 @@ private:
         owner.markDirty();
     }
 
+    /** What is needed now and then, out of the way until then. What is on stands beside the button. */
+    void showTools()
+    {
+        PopupMenu m;
+        m.addSubMenu (tr ("Solo to"), soloMenu());
+        m.addItem (9001, tr ("Find feedback"), true, engine.isFindingFeedback());
+        m.addItem (9002, tr ("Record each input too"), true, engine.getSetup().recordInputs);
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (&tools), [self = SafePointer<MixerComponent> (this)] (int r)
+        {
+            if (self == nullptr || r <= 0) return;
+            if (r == 9001) self->engine.setFindFeedback (! self->engine.isFindingFeedback());
+            else if (r == 9002) { self->engine.setRecordInputs (! self->engine.getSetup().recordInputs); self->owner.markDirty(); }
+            else self->soloChosen (r);
+            self->sync();
+        });
+    }
+
     /** Where solos are listened to. */
     void pickSoloOutput()
     {
+        soloMenu().showMenuAsync (PopupMenu::Options().withTargetComponent (&soloTo), [self = SafePointer<MixerComponent> (this)] (int r)
+        {
+            if (self != nullptr && r > 0) { self->soloChosen (r); self->sync(); }
+        });
+    }
+    void soloChosen (int r)
+    {
+        engine.setSoloOutput (r - 2);
+        owner.markDirty();
+    }
+    PopupMenu soloMenu() const
+    {
         const auto& setup = engine.getSetup();
         PopupMenu m;
-        m.addSectionHeader (tr ("A soloed channel is heard"));
-        m.addItem (1, tr ("In the house: the other channels go quiet"), true, setup.soloOutput < 0);
-        for (int k = 1; k < (int) setup.outputs.size(); ++k)       // never the first output: that is the house
-            m.addItem (2 + k, tr ("On {name} alone: the house is left as it was", { { "name", setup.outputs[(size_t) k].name } }), true, setup.soloOutput == k);
+        m.addSectionHeader (tr ("A soloed input is heard"));
+        m.addItem (1, tr ("In the main mix: the other inputs go quiet"), true, setup.soloOutput < 0);
+        for (int k = 1; k < (int) setup.outputs.size(); ++k)       // never the first output: that is the main mix
+            m.addItem (2 + k, tr ("On {name} alone: the main mix is left as it was", { { "name", setup.outputs[(size_t) k].name } }), true, setup.soloOutput == k);
         if (setup.outputs.size() < 2) m.addItem (99, tr ("(add an output for your headphones in Options > Outputs to listen there)"), false);
-        m.showMenuAsync (PopupMenu::Options().withTargetComponent (&soloTo), [this] (int r)
-        {
-            if (r <= 0) return;
-            engine.setSoloOutput (r - 2);
-            owner.markDirty();
-        });
+        return m;
     }
 
     static String hzText (float hz) { return hz >= 1000.0f ? String (hz / 1000.0f, 2) + " kHz" : String (roundToInt (hz)) + " Hz"; }
@@ -9835,8 +9899,23 @@ private:
         });
     }
 
+    /** Along the bottom: in a sentence, what the thing under the mouse is for. */
+    void sayHelp()
+    {
+        String tip;
+        auto* under = Desktop::getInstance().getMainMouseSource().getComponentUnderMouse();
+        if (under != nullptr && (under == this || isParentOf (under)))
+            for (auto* c = under; c != nullptr && c != this && tip.isEmpty(); c = c->getParentComponent())
+                if (auto* t = dynamic_cast<TooltipClient*> (c)) tip = t->getTooltip();
+        // The first sentence; the rest is in the tooltip itself
+        if (const int end = tip.indexOf (". "); end > 0) tip = tip.substring (0, end + 1);
+        if (tip.isEmpty()) tip = tr ("Point at anything here to see what it does.");
+        if (help.getText() != tip) help.setText (tip, dontSendNotification);
+    }
+
     void timerCallback() override
     {
+        if (ticks % 2 == 0) sayHelp();
         if (stale.exchange (false))
         {
             if (shape() != builtShape) rebuild(); else sync();
@@ -9907,20 +9986,20 @@ private:
     void sayFill()
     {
         fillBtn.setButtonText (fills ? tr ("Back to the sounds") : tr ("Full size"));
-        fillBtn.setTooltip (fills ? tr ("The mixer along the bottom again, with the inputs and sounds above it") : tr ("The mixer over the whole window: longer faders, and every effect and send on its channel"));
+        fillBtn.setTooltip (fills ? tr ("The mixer along the bottom again, with the inputs and sounds above it") : tr ("The mixer over the whole window: longer faders, and every effect on its input"));
         resized();
     }
     TextButton addMix { tr ("+ Add") }, fillBtn;
     bool fills = false;
-    Label mixFor { {}, tr ("Mix for:") }, sendsTo { {}, tr ("Sends to:") };
+    Label mixFor { {}, tr ("Mix for:") }, help;
     std::vector<View> views;
     std::vector<std::unique_ptr<TextButton>> tabs;
     std::set<int> openSounds;     // the inputs whose sound's instruments are shown beside their channel
     int ticks = 0;
     ToggleButton recordInputs { tr ("Record each input too") }, songMix { tr ("This song's own mix") };
     TextButton findFeedback { tr ("Find feedback") }, notchIt, notches, soloTo, clearSolo { tr ("Clear solos") };
-    TextButton mixPick;
-    int shownMix = 0;             // 0: the house; else the in-ear output whose mix the faders are
+    TextButton mixPick, backBtn, tools { tr ("More...") };
+    int shownMix = 0;             // 0: the main mix; else the in-ear output whose mix the faders are
     int shownSend = -1;           // the send effect whose sends the faders are, else none
     String builtShape;
     std::atomic<bool> stale { false };
@@ -9961,7 +10040,7 @@ void MainComponent::showSends (int select)
 {
     auto* content = new SendsComponent (engine, *this, select);
     content->setSize (760, 460);
-    perf::theme::launchDialog (content, tr ("Send effects"), 0, 0);
+    perf::theme::launchDialog (content, tr ("Shared effects"), 0, 0);
 }
 
 int MainComponent::putOnSend (int into, const String& wasNamed, const String& title, const std::function<bool (int address)>& add)
@@ -9969,11 +10048,11 @@ int MainComponent::putOnSend (int into, const String& wasNamed, const String& ti
     const auto& sends = engine.getSetup().sends;
     if (into >= 0 && (! sendIsEmpty (engine.getSetup(), into) || sends[(size_t) into].name != wasNamed))
     {
-        showStatus (tr ("The send this was for has changed or gone. Choose again."));
+        showStatus (tr ("The shared effect this was for has changed or gone. Choose again."));
         return -1;
     }
     const int k = into >= 0 ? into : engine.addSend (title);
-    if (k < 0) { showStatus (tr ("That is as many send effects as there can be ({maxSends}).", { { "maxSends", String (Setup::maxSends) } })); return -1; }
+    if (k < 0) { showStatus (tr ("That is as many shared effects as there can be ({maxSends}).", { { "maxSends", String (Setup::maxSends) } })); return -1; }
     if (! add (Engine::sendAddress (k)) || sendIsEmpty (engine.getSetup(), k))
     {
         if (into < 0) engine.removeSend (k);         // no send without its effect
@@ -10002,7 +10081,7 @@ void MainComponent::pickSendEffect (Component& under, int into, std::function<vo
     const auto& setup = engine.getSetup();
     if (into < 0 && (int) setup.sends.size() >= Setup::maxSends)
     {
-        showStatus (tr ("That is as many send effects as there can be ({maxSends}).", { { "maxSends", String (Setup::maxSends) } }));
+        showStatus (tr ("That is as many shared effects as there can be ({maxSends}).", { { "maxSends", String (Setup::maxSends) } }));
         return;
     }
     const String wasNamed = into >= 0 && into < (int) setup.sends.size() ? setup.sends[(size_t) into].name : String();
@@ -11560,7 +11639,7 @@ public:
         {
             addAndMakeVisible (tabletBox);
             tabletBox.setToggleState (engine.panelOnTablet (address, program), dontSendNotification);
-            tabletBox.setTooltip (Engine::isSendAddress (address) ? tr ("Ticked: this send's knobs are on every tablet, under the inputs, folded away until tapped")
+            tabletBox.setTooltip (Engine::isSendAddress (address) ? tr ("Ticked: this shared effect's knobs are on every tablet, under the inputs, folded away until tapped")
                                   : Engine::isInputRackAddress (address) ? tr ("Ticked: these knobs are on the tablet under this input, folded away until tapped")
                                   : tr ("Ticked: this sound's knobs are on the tablet, under its level and pan"));
             tabletBox.onClick = [this] { engine.setPanelOnTablet (address, program, tabletBox.getToggleState()); owner.markDirty(); };
@@ -11843,7 +11922,7 @@ private:
         auto* k = now();
         for (auto* c : std::initializer_list<Component*> { &nameEd, &ccBox, &learnBtn, &trySlider, &addBtn, &removeBtn }) c->setEnabled (k != nullptr);
         if (Engine::isOutputAddress (address) || Engine::isSendAddress (address))
-            ccBox.setTooltip (tr ("A controller that turns it too, from any keyboard: an output's and a send's knobs belong to the rig, as an output's volume does"));
+            ccBox.setTooltip (tr ("A controller that turns it too, from any keyboard: an output's and a shared effect's knobs belong to the rig, as an output's volume does"));
         targetRows.clear();
         if (k != nullptr)
         {
@@ -12076,8 +12155,8 @@ void MainComponent::keepEffects (int address, int program, int slot)
         if (e.kind == EffectDef::Kind::plugin) names.add (e.plugin.name);
     if (names.isEmpty()) { showStatus (tr ("There are no effects here to keep yet.")); return; }
 
-    auto* w = new AlertWindow (tr ("Keep these effects"), trn (names.size(), "{names}, as it is set now, with the knobs and pedals on it. Add effect > Ready effects then puts it on any instrument, sound, input, send or output.",
-                                        "{names}, in this order and as they are set now, with the knobs and pedals on them. Add effect > Ready effects then puts them on any instrument, sound, input, send or output.",
+    auto* w = new AlertWindow (tr ("Keep these effects"), trn (names.size(), "{names}, as it is set now, with the knobs and pedals on it. Add effect > Ready effects then puts it on any instrument, sound, input, shared effect or output.",
+                                        "{names}, in this order and as they are set now, with the knobs and pedals on them. Add effect > Ready effects then puts them on any instrument, sound, input, shared effect or output.",
                                         { { "names", names.joinIntoString (", ") } }),
                                MessageBoxIconType::NoIcon);
     w->addTextEditor ("name", names.size() == 1 ? names[0] : String (tr ("My effects")), tr ("Name"));

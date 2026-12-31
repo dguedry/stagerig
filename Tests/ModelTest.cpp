@@ -427,13 +427,17 @@ int main()
                 CHECK (outs.outputsSharing (1).empty() && outs.outputsSharing (3).empty() && outs.outputsSharing (9).empty() && outs.outputsSharing (-1).empty());
             }
             // The first has no effect, so it is not called a reverb; a name the player chose stays.
-            CHECK (back.sends[0].name == "Send 1");
+            CHECK (back.sends[0].name == "Shared effect 1");
             {
                 Setup named = withSends;
                 named.sends[0].name = "Big hall";
                 CHECK (Setup::fromVar (named.toVar()).sends[0].name == "Big hall");
                 named.sends[0].dropEffectName (0, "Big hall");
-                CHECK (named.sends[0].name == "Send 1");
+                CHECK (named.sends[0].name == "Shared effect 1");
+                named.sends[0].name = "Send 3";             // what older versions called an empty one
+                CHECK (Setup::fromVar (named.toVar()).sends[0].name == "Shared effect 1");
+                named.sends[0].name = "Send it";
+                CHECK (Setup::fromVar (named.toVar()).sends[0].name == "Send it");
                 named.sends[1].dropEffectName (1);
                 CHECK (named.sends[1].name == "Delay");
                 named.sends[1].chain.effects[0].plugin.name = "Calf Vintage Delay";     // which delay it is

@@ -28,7 +28,7 @@ works inside, see the [README](../README.md).
 - [Splits and layers](#splits-and-layers)
 - [Effects](#effects)
   - [Input effects: the same whatever the sound](#input-effects-the-same-whatever-the-sound)
-  - [Send effects: one reverb for every sound](#send-effects-one-reverb-for-every-sound)
+    - [Shared effects: one reverb for every sound](#shared-effects-one-reverb-for-every-sound)
 - [MIDI mappings: knobs and pedals](#midi-mappings-knobs-and-pedals)
 - [Keyboards: knobs, buttons, screens and lights](#keyboards-knobs-buttons-screens-and-lights)
 - [Outputs and master effects](#outputs-and-master-effects)
@@ -164,7 +164,7 @@ everything** (Ctrl+A).
 | **Songs** (far left, on by default) | Every song on top, the running order of the chosen set list below, and the backing track's **Play**. |
 | **Inputs** (left) | Your keyboards and audio inputs. Select one to edit its sounds; its name, device, channel and Program Change settings are below the list. |
 | **Sounds** (middle) | The 128 sounds of the selected input. Clicking one activates it. The name box, the group box, **Copy**, **Paste**, **Move...** and **Clear** are below. |
-| **Instruments** (right, top) | The instruments of the current sound, each with its controls, MIDI chain and effects, then **EFFECTS ON THE WHOLE SOUND** and **SENDS**. |
+| **Instruments** (right, top) | The instruments of the current sound, each with its controls, MIDI chain and effects, then **EFFECTS ON THE WHOLE SOUND** and **SHARED EFFECTS**. |
 | **Controls** (right, bottom) | Three tabs. **This sound**: knobs and pedals mapped to plugin parameters in this sound, with Learn and Suggest. **Everywhere, and each keyboard**: every pedal and button job, and each keyboard's knobs. **Learned**: everything a control was given to do. |
 | **Keys** (bottom, optional) | An on-screen keyboard for trying sounds without a controller. |
 | **Status bar** | Current file, CPU, sample rate, buffer size and latency, and warnings such as *N dropouts* (a plugin answered late), *N underruns* (the audio interface ran dry: a click or a gap) or *clock held by another app*. Either count climbing means the buffer is too small for the sound: raise it one step in **Audio...**. |
@@ -185,7 +185,7 @@ needs looking up; each is explained where it matters below.
 | --- | --- |
 | **Sounds and plugins** (it opens here) | **Download sounds and plugins...** (StageRig's free sounds and plugins), **Windows plugins...** (installs or opens VST Environment), **Open the demo**, **Tell me when StageRig Sounds has new sounds**; your own sample libraries (**Add a .zip file...**, **Add a folder...**, **Remove** each); **Plugins...**; the General MIDI player's soundfont (**Choose a soundfont...**) |
 | **Inputs** | **Your keyboards...**, **Pedals and buttons...**, **MIDI monitor...**, **Rescan MIDI devices**; how sounds change: **Let held notes ring through a program change**, what **Program changes pick** (a sound, the part or the song), **Free up memory** |
-| **Audio and sync** | **Audio interface...**, **Outputs and master effects...**, **Mixer...**, **Send effects...**, MIDI clock to each MIDI device, **Follow a MIDI clock**, **Ableton Link** |
+| **Audio and sync** | **Audio interface...**, **Outputs and master effects...**, **Mixer...**, **Shared effects...**, MIDI clock to each MIDI device, **Follow a MIDI clock**, **Ableton Link** |
 | **The show** | **Pre-show check...**, **Print the sound list...**, **Record the gig** |
 | **StageRig** | **Start StageRig when the computer starts**, **Size**, **Language**, **Colours**, **Check for updates once a day** |
 
@@ -852,7 +852,7 @@ transpose, curve and channels decide which notes enter at all. Left to right:
 | **TRANSPOSE** | Shifts this instrument's incoming notes in semitones, up to three octaves either way; `+12 st` is an octave up. (A song's **Transpose** is a different thing: it shifts every keyboard for that number. See *Making a song*.) |
 | **FROM CHANNEL** | Which MIDI channels this instrument takes notes from: *All channels*, normally, or any set of them: the first channel you pick means that one alone, each pick after it adds or removes one, and unticking the last goes back to all. With the input on *All channels*, one sound can give each channel its own instruments -- see *Routing by channel* below. |
 | **TO CHANNEL** | Which channel the instrument itself is on: *Same channel* as the notes came in on, normally. Set one for a hardware synth, or a multitimbral plugin such as Kontakt with a sound per channel. A shared instrument is always on a channel of its own. |
-| **TO OUTPUT** | Shown when the setup has more than one output. Which output the instrument plays on: *The keyboard's*, normally, or one of its own -- the piano on 1-2 and the organ on 3-4 from one keyboard, so the desk balances them. On its own output it goes there straight after its own effects, level and pan: the sound's effects and the keyboard's input effects are not on it, though its sends still reach the send effects. |
+| **TO OUTPUT** | Shown when the setup has more than one output. Which output the instrument plays on: *The keyboard's*, normally, or one of its own -- the piano on 1-2 and the organ on 3-4 from one keyboard, so the desk balances them. On its own output it goes there straight after its own effects, level and pan: the sound's effects and the keyboard's input effects are not on it, though it still reaches the shared effects. |
 | **KEY RANGE** | Two handles: the lowest and highest key that reach this instrument. The caption spells the range out. |
 | **VELOCITY** | Two handles: the softest and loudest note-on that reach this instrument. |
 | **VELOCITY CURVE** | Reshapes how hard your playing appears to the plugin, from *100 % softer* through *linear* to *+100 % louder*. **Draw...** beside it draws the curve by points (see below); the bar then bends that drawing, for a quick softer or harder, and its middle reads *drawn curve* instead of *linear*. |
@@ -1464,9 +1464,9 @@ There are four places for effects:
 - **Per input** -- **Input effects...** under the inputs list: effects that
   belong to the input, not to a sound, so changing sounds never touches them.
   See [Input effects](#input-effects-the-same-whatever-the-sound).
-- **Shared by every sound** -- the **SENDS** row: a reverb or delay loaded
-  once, that each sound sends to at its own level. See
-  [Send effects](#send-effects-one-reverb-for-every-sound).
+- **Shared by every sound** -- the **SHARED EFFECTS** row: a reverb or delay
+  loaded once, that each sound uses as much of as it wants. See
+  [Shared effects](#shared-effects-one-reverb-for-every-sound).
 
 Each effect has a checkbox to bypass it, **▲** and **▼** to reorder, **Window**
 and **X**. Effects receive the same MIDI as their instrument, so tempo-synced
@@ -1735,20 +1735,20 @@ button there.
 
 More of the stand's sliders come from the effects around the sound:
 
-- **Sends.** Each send effect has a slider beside level and pan, named for it
-  (*Reverb send*): how much of this sound goes to it. A singer's "more reverb".
+- **Shared effects.** Each has a slider beside level and pan, named for it
+  (*Reverb amount*): how much of it this sound uses. A singer's "more reverb".
 - **Input effects.** The knobs of an input's own effects (a vocal strip's Gate,
   Compress, De-ess) are under that input, headed **Input effects**, folded
   away until you tap the heading: they are set at the soundcheck and then left
   alone. Folded, the heading says how many of its switches are off, so nothing
   switched off hides unseen.
-- **A send's own knobs** (a reverb's length) are the whole band's, so they are
+- **A shared effect's own knobs** (a reverb's length) are the whole band's, so they are
   listed once, under all the inputs, and only when you ask for them.
 
 Any heading folds its knobs away with a tap, and each tablet remembers its own.
 To keep a set of knobs off the tablets altogether, untick **Show these knobs on
 the tablet** in the window where the knobs are made (**On-screen knobs...**). A sound's
-and an input's start ticked; a send's start unticked. An output's knobs are
+and an input's start ticked; a shared effect's start unticked. An output's knobs are
 never on the tablet: nobody should reach the master limiter from a music
 stand.
 
@@ -1782,45 +1782,47 @@ these effects in a table, with how far each one moves its setting. What these
 take is used up there (unless **Pass through** is ticked), so a pedal that
 bypasses the gate does not also reach the sound.
 
-### Send effects: one reverb for every sound
+### Shared effects: one reverb for every sound
 
 *On video:* [Guitar and Vocals](https://youtu.be/382Ot36g-9M) sets up one reverb for a guitar and a piano.
 
 A reverb in every sound means a reverb loaded for every sound, and a reverb
-that stops dead when you change sounds. A **send effect** is loaded once for the
-whole setup: each sound says how much of itself goes there.
+that stops dead when you change sounds. A **shared effect** is loaded once for
+the whole setup, and each sound says how much of it to use.
 
-1. Under a sound's effects, the **SENDS** row has **+ Add a send effect...**.
-   Choose the effect it is for: a reverb, a delay, or any other you have. The
-   send is made with that effect on it, and named for it.
-2. **Send effects...** on the same row (also under **Options ▸ Audio and sync**)
-   has its settings, and more of them. StageRig sets the effect all wet (its dry level off, or its mix at 100%):
-   the dry sound still comes from the sound itself, and a send effect that
-   passes it on only makes the sound louder. The line at the bottom of the
-   window says so; where it says the plugin's dry level could not be found,
-   set that in the plugin's **Window**. **Plays on** picks the one output it
-   comes back on; **Return level** is the effect's level there, for every sound. Most reverbs
-   keep their own effect level low, so with the dry part off StageRig starts
-   **Return level** at 12 dB to make up for it; turn it down if the effect
-   is too much everywhere.
-3. The sound you were on sends to the new effect at once, so you hear it as
-   soon as you play. Every other sound sends nothing until you say so: in each
-   sound, the **SENDS** row has a tick and a slider for each send effect.
-   Tick the box and this sound goes there; the slider is how much. The tick
-   switches the send off again and keeps the level.
+1. Under a sound's effects, the **SHARED EFFECTS** row has **+ Add a shared
+   effect...**. Choose the effect: a reverb, a delay, or any other you have. It
+   takes the effect's name.
+2. **Shared effects...** on the same row (also under **Options ▸ Audio and
+   sync**) has its settings, and more of them. StageRig sets the effect all wet
+   (its dry level off, or its mix at 100%): the dry sound still comes from the
+   sound itself, and a shared effect that passes it on only makes the sound
+   louder. The line at the bottom of the window says so; where it says the
+   plugin's dry level could not be found, set that in the plugin's **Window**.
+   **Plays on** picks the one output it plays on; **Level** is how loud the
+   effect is there, for every sound. Most reverbs keep their own effect level
+   low, so with the dry part off StageRig starts **Level** at 12 dB to make up
+   for it; turn it down if the effect is too much everywhere.
+3. The sound you were on uses the new effect at once, so you hear it as soon as
+   you play. No other sound does until you say so: in each sound, the **SHARED
+   EFFECTS** row has a tick and a slider for each one. Tick the box and this
+   sound uses it; the slider is how much. Untick it and the sound does without,
+   and keeps the amount for next time.
 
-No reverb on a sound? Look at its **SENDS** row first: an empty box means this
-sound sends nothing there. Tick it. A send with no effect on it is not in the
-row: it is on [the mixer](#the-mixer), with **Choose an effect** and **Remove...**.
+No reverb on a sound? Look at its **SHARED EFFECTS** row first: an empty box
+means this sound does not use it. Tick it. One with no plugin yet is not in the
+row: it is in [the mixer](#the-mixer), with **Choose an effect** and
+**Remove...**.
 
 Changing sounds loads nothing, and the reverb's tail rings on under the next
-sound. Up to eight send effects -- a hall, a plate, a tempo delay.
+sound. Up to eight shared effects -- a hall, a plate, a tempo delay.
 
-To send an input there whatever sound it is on -- a singer who always wants
-the reverb -- use its channel's send in [the mixer](#the-mixer).
+To put it on an input whatever sound it is on -- a singer who always wants the
+reverb -- turn up its knob on that input in [the mixer](#the-mixer).
 
-A pedal or knob works a sound's send from **CONTROLS ▸ This sound**: the targets list
-has **Send to Reverb**, with **On / off** for a pedal and **Level** for a knob.
+A pedal or knob changes how much a sound uses from **CONTROLS ▸ This sound**:
+the targets list has **Amount of Reverb**, with **On / off** for a pedal and
+**Level** for a knob.
 
 ## MIDI mappings: knobs and pedals
 
@@ -2037,7 +2039,7 @@ says what happens instead:
 Each keyboard can have its own choice (**When its knob is not where the
 value is**, under its name), or follow the rig's. It covers a keyboard's
 eight knobs, MIDI mappings from a knob or fader to a parameter, an
-instrument's level or a send's level, and an output's volume pedal. Switches
+instrument's level or how much of a shared effect a sound uses, and an output's volume pedal. Switches
 (a Leslie's slow and fast, an effect on or off), the wheels and aftertouch
 always go straight through. The knobs and dials on the screen are never
 held back. A knob that has the value lets go of it when something else
@@ -2118,7 +2120,7 @@ Kontrol MK2 and MK3 are not driven yet.
 
 ## Outputs and master effects
 
-Everything an input makes -- and every send effect -- lands on an **output**: a pair of the audio
+Everything an input makes -- and every shared effect -- lands on an **output**: a pair of the audio
 interface's channels. A new setup has one, *Main*, on channels 1-2, and that is
 all most rigs need. **Options ▸ Audio and sync ▸ Outputs and master effects...** is where there
 can be more:
@@ -2136,7 +2138,7 @@ can be more:
   organ on one keyboard, send the piano to 1-2 and the organ to 3-4, and the
   front-of-house engineer balances them apart, with no second keyboard input
   to set up. An instrument on its own output skips the sound's effects and the
-  keyboard's input effects (its own effects, and the sends, still apply); put
+  keyboard's input effects (its own effects, and the shared effects, still apply); put
   an effect it needs on the instrument itself. A ready sound brought in from
   elsewhere plays every instrument on its keyboard's output.
 - Every output has a **Master volume** and **MASTER EFFECTS**, applied to
@@ -2155,27 +2157,27 @@ can be more:
   it gets there.
 
 The tablet's **GUI** chooser lists an output's master effects under every input
-that lands on it, along with the input's own effects and the send effects its
-sound is sending to.
+that lands on it, along with the input's own effects and the shared effects
+its sound uses.
 
 ### Monitor mixes: each player's own mix for in-ears
 
 An output can be a **monitor mix**: besides anything sent to it, it hears
-every input, the backing track and each send effect, each at a level of its
-own in that mix. The first output stays the house mix and hears no change,
+every input, the backing track and each shared effect, each at a level of its
+own in that mix. The first output stays the main mix and does not change,
 so a player can turn themselves up in their ears without the room knowing.
 
 1. Add an output on the channels the in-ears (or a wedge) are plugged into.
 2. Select it and tick **A monitor mix (in-ears): it hears every input**. It
-   starts as a copy of the house: everything at 0 dB, and each send effect as
-   loud as its return.
-3. **Its mix...** opens its levels: one bar for each input, one for the
-   **Backing track** (with any shared instruments) and one for each send
+   starts as a copy of the main mix: everything at 0 dB, and each shared effect as
+   loud as it is there.
+3. **Open this mix** opens its levels: one bar for each input, one for the
+   **Backing track** (with any shared instruments) and one for each shared
    effect, by its name. All the way down is off; a double-click is 0 dB. The output's
    own **Master volume** is how loud the whole mix is.
 
 The levels are saved with the setup. Each needs a pair of channels of its
-own, so an interface with four outputs gives the house and one monitor mix,
+own, so an interface with four outputs gives the main mix and one monitor mix,
 one with eight gives three. An instrument or a backing-track file sent
 straight to the monitor output (a click only the drummer hears) still plays
 there as before. On the tablet, a player picks the mix as their own and
@@ -2213,159 +2215,169 @@ the other two reasons remain.
 **Mixer** in the toolbar puts the mixer along the bottom of the main window,
 as **Keys** does the keyboard. **Full size**, at its top right, gives it the
 whole window, with the songs beside it; **Options ▸ Audio and sync ▸
-Mixer...** opens it in a window of its own. It is the rig as a mixing desk,
+Mixer...** opens it in a window of its own. It is the whole rig side by side,
 every level with a meter.
 
 **Whose mix it is** is the row along the top. The faders are one mix at a time,
 and the line beside the tabs says which, and whether it is for every sound and
 song:
 
-- **House** is what the audience hears. It is where the mixer opens;
+- **Main** is what the audience hears: your first output, by the name it has
+  under **Outputs**. It is where the mixer opens;
 - after it, a tab for each monitor mix, by its name: the faders become what that
   player hears;
-- under **Sends to:**, a tab for each send effect: the faders become how much
-  of every channel goes there;
-- **+ Add** puts something new on the desk: a **channel** (a keyboard, a
-  microphone or an instrument), a **group**, a **send effect**, for which you
+- **+ Add** puts something new on the mixer: an **input** (a keyboard, a
+  microphone or an instrument), a **group**, a **shared effect**, for which you
   choose the plugin, or a **monitor mix** on two free outputs of the interface.
 
 In a narrow window the tabs are one button with a menu.
 
-**On the house's faders** the desk reads from left to right as the sound goes:
+**What is this?** Point at anything in the mixer, and the line along the bottom
+says in a sentence what it does.
 
-- **Channels**, one for each input. The channel belongs to the input, not to
-  the sound, so it stays where you put it as sounds and songs change;
+**The main mix** reads from left to right as the sound goes:
+
+- **Inputs**, the same ones as in your INPUTS list. A strip belongs to the
+  input, not to the sound, so it stays where you put it as sounds and songs
+  change;
 - **Groups**, the groups you have made (see below);
 - **Click**, the level of the click and the count-in;
-- **Send effects**, the returns. This is where a reverb or a delay is worked out,
-  once for everyone, and its strip reads down the way the sound goes: **From:**
-  names the channels that send to it now, by their own knob or by the sound they
-  are on; under it is the effect itself, in its slots; then the fader, how loud
-  it comes back; and at the bottom **To Main**, the output it comes back on,
-  which you press to choose another. The fader is its level there and nowhere
-  else: every monitor mix hears the effect too, at a level of its own. One with
-  no effect on it has only **Choose an effect** and **Remove...**, and no channel
-  is offered it. Each has a colour, the same on its tab and on
-  every knob that feeds it, and pointing at a knob lights up its strip;
-- **Outputs**, each output's volume, with its master effects in its slots. Under
-  its name is what it is for and the interface's channels it plays on:
-  **House**, the first one, is what the audience hears; a **Monitor mix** hears
-  every input at levels of its own; an **Extra output** plays only what is sent
-  to it. In amber, another output plays on the same channels and the two are
-  heard together. The button at the bottom is **Its mix...** on a monitor mix,
-  which goes to its tab, or **Set up...** for the output's channels, its volume
-  pedal, and making it a monitor mix.
+- **Shared effects**, such as one reverb that every input can use. **Used by:**
+  names the inputs that use it now, by their own knob or by the sound they are
+  on; under it is the effect itself; **Each input...** shows how much of it
+  every input gets, side by side; then the fader, how loud the effect is; and at
+  the bottom **To Main**, the output it plays on, which you press to choose
+  another. The fader is its level there and nowhere else: every monitor mix
+  hears the effect too, at a level of its own. One with no plugin yet has only
+  **Choose an effect** and **Remove...**, and no input is offered it. Each has a
+  colour, the same on every knob for it, and pointing at a knob lights up its
+  strip;
+- **Outputs**, each output's volume, with its master effects. Under its name is
+  what it is for and the interface's channels it plays on: **Main mix**, the
+  first one, is what the audience hears; a **Monitor mix** hears every input at
+  levels of its own; an **Extra output** plays only what is sent to it. In
+  amber, another output plays on the same channels and the two are heard
+  together. The button at the bottom is **Open this mix** on a monitor mix,
+  which goes to its tab, or **Output settings** for the output's channels, its
+  volume pedal, and making it a monitor mix.
 
-**A channel**, from the top down:
+**An input's strip**, from the top down:
 
 - **the sound it is playing.** Press it for that sound's instruments beside the
-  channel, each with a fader, an **On** switch and **Open** (and, for an audio
+  input, each with a fader, an **On** switch and **Open** (and, for an audio
   input, its **Input level**). Press it again to put them away. These change
   with the sound;
-- **INPUT EFFECTS** and **SOUND EFFECTS**. The input's stay whatever sound it is on; the sound's belong to the
-  sound that is playing and change with it. (A keyboard is heard through its sound's
-  effects first and its own last, a microphone or a guitar through its own
-  first.) With the sound's instruments shown, a sound's one instrument has
-  the same list; where there are several, each lists what is **ONLY ON THIS
-  ONE**, which is also at the top of the sound's. Click a name to open the
+- **INPUT EFFECTS** (*every sound*) and **SOUND EFFECTS** (*this sound*). The
+  input's stay whatever sound it is on; the sound's belong to the sound that is
+  playing and change with it. (A keyboard is heard through its sound's effects
+  first and its own last, a microphone or a guitar through its own first.) With
+  the sound's instruments shown, a sound's one instrument has the same list;
+  where there are several, each lists its **INSTRUMENT EFFECTS** (*this one
+  only*), which are also at the top of the sound's. Click a name to open the
   effect, and its light to bypass it. **+ Effect** adds one of your plugins.
-  Right-click for the order, removing it, and
-  all of them in one window, where a pedal can be taught to switch one;
-- **SEND TO**, a knob for each send effect: how much of this channel is copied
-  to it. The effect itself is on its own strip (see below);
+  Right-click for the order, removing it, and all of them in one window, where a
+  pedal can be taught to switch one;
+- **SHARED EFFECTS**, a knob for each: how much of it this input gets. The
+  effect itself is on its own strip (see below);
 - **Groups**, the groups it is in, once there are any;
 - **Pan**, where it sits from left to right. Double-click for the centre;
-- **the fader**, how loud the input is in the house. What it sends to the send
-  effects follows it, so pulling a singer down pulls their reverb down too. The
-  monitor mixes do not follow it: turning the guitar down out front leaves it
-  where the drummer had it;
-- **Mute**, the house's too: it silences the input out front and in what it
-  sends to the send effects. The monitor mixes keep it, so a singer muted
-  between songs still hears themselves;
+- **the fader**, how loud the input is in the main mix. Its shared effects
+  follow it, so pulling a singer down pulls their reverb down too. The monitor
+  mixes do not follow it: turning the guitar down out front leaves it where the
+  drummer had it;
+- **Mute**, for the main mix too: it silences the input out front, and its
+  shared effects with it. The monitor mixes keep it, so a singer muted between
+  songs still hears themselves;
 - **Solo** (see below).
 
-A low mixer has no room for all that, and puts the effects and the sends behind
-a button each: press **Full size** to have them on the channels.
+A low mixer has no room for all that, and puts the effects and the shared
+effects behind a button each: press **Full size** to have them on the strips.
 
-**An effect of its own, or a send?** An effect on the channel is for that input
-alone, and all of its sound goes through it: an EQ, a compressor, a gate. A send
-is for an effect the whole band shares, a reverb or a delay: each channel gives
-it as much as it wants, there is one to set instead of eight, and the band
-sounds as if it were in one room.
+**An effect of its own, or a shared one?** An effect on the input is for that
+input alone, and all of its sound goes through it: an EQ, a compressor, a gate.
+A shared effect is one the whole band uses, a reverb or a delay: each input
+takes as much of it as it wants, there is one to set instead of eight, and the
+band sounds as if it were in one room.
 
-**The channel's sends.** Each channel has a knob for every
-[send effect](#send-effects-one-reverb-for-every-sound), with the effect's name
-and how much goes there. Drag it up or down; double-click for off. It belongs
-to the channel, so a singer keeps their reverb whatever sound they are on, and
-a sound's own **SENDS** come on top of it. It is taken after the fader, so the
-reverb goes down with the singer, and it follows the pan. Right-click it for
-**Ahead of the fader**, and the effect stays as it is when the fader moves,
-in the centre; the knob then says *(pre)*. **Mute** silences both kinds. With
-no send effect made yet, **+ Send** asks which effect you want, makes the first
-one and sends this channel to it. A send with no effect on it has no knob here
-and makes no sound; its strip under **Send effects** is where to give it one.
-Switching a send's effect off with its light silences the send, and only the
-channels' own sound is left.
+**An input's shared effects.** Each input has a knob for every
+[shared effect](#shared-effects-one-reverb-for-every-sound), with the effect's
+name and how much of it there is. Drag it up or down; double-click for off. It
+belongs to the input, so a singer keeps their reverb whatever sound they are on,
+and what a sound uses under its own **SHARED EFFECTS** comes on top of it. It
+follows the fader, so the reverb goes down with the singer, and it follows the
+pan. Right-click it and choose **Fixed**, and the effect stays as it is when the
+fader moves, in the centre; the knob then says *(fixed)*. **Mute** silences both
+kinds. With no shared effect made yet, **+ Shared effect** asks which effect you
+want, makes the first one and puts some of it on this input. One with no plugin
+has no knob here and makes no sound; its strip under **Shared effects** is where
+to give it one. Switching the effect off with its light silences it, and only
+the inputs' own sound is left.
 
-To set one effect for the whole band, press its tab under **Sends to:**. The
-first fader is what comes back, and the others are how much of each channel
-goes there, with **Pre** under each. The sends are the same in every song.
+To set one effect for the whole band, press **Each input...** on its strip. The
+first fader is how loud the effect is, and the others are how much of it each
+input gets, with **Fixed** under each. **Back to Main** returns to the mix. The
+amounts are the same in every song.
 
 **The monitor mixes on the faders.** Every output that is a monitor mix (see
 [Monitor mixes](#monitor-mixes-each-players-own-mix-for-in-ears)) has a tab.
-Press the drummer's and the console becomes the drummer's ears: the mix's own
-level first, then a fader for every input, the backing track, each send effect
+Press the drummer's and the faders become the drummer's ears: the mix's own
+level first, then a fader for every input, the backing track, each shared effect
 and the **Click** as they are heard there. Nothing moved in that view changes
-the house. The click starts at off in every mix: bring it up for whoever wants
-it, as loud as they want it. (The output a song already sends its click to goes
-on getting it at the **Click** fader's level.) Each fader is the input's level
-in those ears against how it sounds after its own effects and ahead of its
-house fader: 0 dB is as it arrives. The meter beside it shows what reaches the
-mix. A monitor mix is the same in every song.
+the main mix. The click starts at off in every mix: bring it up for whoever
+wants it, as loud as they want it. (The output a song already plays its click on
+goes on getting it at the **Click** fader's level.) Each fader is the input's
+level in those ears against how it sounds after its own effects and ahead of its
+fader in the main mix: 0 dB is as it arrives. The meter beside it shows what
+reaches the mix. A monitor mix is the same in every song.
 
-**Hear the house**, under the mix's own level, puts those ears on the house:
-while it is on they play exactly what leaves the first output, master effects
-and all, at their own volume, and not their mix. It is for checking the house
-sound from the stage, it is never saved, and switching it off brings the mix
-back. A tablet with its own monitor mix has the same switch at the top of
-**My mix**.
+**Hear the main mix**, under the monitor mix's own level, puts the main mix in
+those ears: while it is on they play exactly what leaves the first output,
+master effects and all, at their own volume, and not their mix. It is for
+checking the sound out front from the stage, it is never saved, and switching it
+off brings the mix back. A tablet with its own monitor mix has the same switch
+at the top of **My mix**.
 
-**Solo.** **Solo** on a channel lets you hear it alone, and several can be
-soloed at once. Where you hear it is **Solo to:** at the bottom. Left at
-*the house*, soloing is in place: every other channel goes quiet in the
-house for as long as the solo is on, which is for a soundcheck and not for
-a show. (The backing track and the monitor mixes carry on.) Pointed at an
-output instead -- one you have made for your headphones -- that output plays
-the soloed channels by themselves, as they sound ahead of their faders, and
-the house hears no change at all; with nothing soloed it goes back to what
-it normally plays. **Clear solos** appears while anything is soloed. Solos
-are never saved, so a setup cannot open with half the band silent.
+**Solo.** **Solo** on an input lets you hear it alone, and several can be soloed
+at once. Where you hear it is under **More...**, at the bottom right, in
+**Solo to**. Left at the main mix, every other input goes quiet there for as
+long as the solo is on, which is for a soundcheck and not for a show. (The
+backing track and the monitor mixes carry on.) Pointed at an output instead --
+one you have made for your headphones -- that output plays the soloed inputs by
+themselves, as they sound ahead of their faders, and the main mix does not
+change at all; with nothing soloed it goes back to what it normally plays, and
+**Solo to:** at the bottom says which output it is. **Clear solos** appears
+while anything is soloed. Solos are never saved, so a setup cannot open with
+half the band silent.
 
 **Groups.** **+ Add**, beside the tabs, then **Group** makes one fader and one
-**Mute** over several channels: the vocals, the drums, everyone but the singer
-for the talk between songs. It asks at once for a name and which channels are
-in it. Its strip lists them, and **Channels...** there changes them; so does
-**Groups** on each channel. A channel can be in several. A group's fader comes on top of the channels' own, and its mute
-silences all of them at once, in the house. Right-click a group's name to remove it. There
-is room for eight.
+**Mute** over several inputs: the vocals, the drums, everyone but the singer for
+the talk between songs. It asks at once for a name and which inputs are in it.
+Its strip lists them, and **Inputs...** there changes them; so does **Groups**
+on each input. An input can be in several. A group's fader comes on top of the
+inputs' own, and its mute silences all of them at once, in the main mix.
+Right-click a group's name to remove it. There is room for eight.
 
-**A song's own mix.** The house faders and mutes are one mix for the whole
+**A song's own mix.** The main mix's faders and mutes are the same for the whole
 show, until a song needs its own: someone else takes the lead, the acoustic
 number wants the drums down. Choose the song, tick **This song's own mix**
-beside the tabs, and set the channels and groups for it. The line there then
-says that the faders are for that song only. From then on the desk goes
-there each time that song is chosen, and returns to the show's mix at the next
-song without one. What you move while the song is up is kept for that song
-alone; untick it and the song plays on the show's mix again. Pans, the monitor
-mixes and the click's level stay as they are for every song. A song shared as
-a file leaves its mix behind, since it names this setup's inputs.
+beside the tabs, and set the inputs and groups for it. The line there then says
+that the faders are for that song only. From then on the mixer goes there each
+time that song is chosen, and returns to the show's mix at the next song without
+one. What you move while the song is up is kept for that song alone; untick it
+and the song plays on the show's mix again. Pans, the monitor mixes and the
+click's level stay as they are for every song. A song shared as a file leaves
+its mix behind, since it names this setup's inputs.
 
-**Find feedback**, at the bottom, listens to every microphone and audio input
+**More...**, at the bottom right, has what is needed only now and then:
+**Solo to**, **Find feedback** and **Record each input too**. What is switched
+on stands beside it, to see and to switch off.
+
+**Find feedback**, under **More...**, listens to every microphone and audio input
 for a ring: one steady, narrow tone standing clear of everything around it,
 which is what feedback is as it starts. When it hears one, a red button says
 where -- *Vocals rings at 2.51 kHz: cut it* -- and pressing it puts a narrow
 12 dB cut at that frequency on that input, ahead of its effects, so the
-house and every monitor mix are rid of it. If it still rings there, pressing
+main mix and every monitor mix are rid of it. If it still rings there, pressing
 again makes the same cut 6 dB deeper. To ring out a room before the show,
 switch it on and bring the microphones up slowly, cutting each ring as it is
 named. **cuts...** lists the cuts made, each to take out again; an input
@@ -2373,7 +2385,7 @@ holds up to six, and they are saved with the setup. A held note from a
 flute, a whistle or a pure synth can look like a ring: nothing is cut until
 you press the button.
 
-**Record each input too**, at the bottom, makes a recording a multitrack: see
+**Record each input too**, under **More...**, makes a recording a multitrack: see
 [Recording the gig](#recording-the-gig).
 
 The instruments' faders are the same levels as everywhere else, so nothing
@@ -2383,9 +2395,9 @@ window. The window follows you as you change sounds. Double-click a fader
 for 0 dB, or type a number under it. A meter is green, amber from -9 dB and
 red in the last decibel, with marks at -6, -12, -24 and -48 dB. A line holds
 the loudest it has been for a second and a half, and the small light over
-it comes on when it reaches the top and stays on until you click it, so a
-channel that clipped while you looked away still shows. A group's meter is
-the loudest of its channels.
+it comes on when it reaches the top and stays on until you click it, so an
+input that clipped while you looked away still shows. A group's meter is
+the loudest of its inputs.
 
 ## Songs and set lists
 
@@ -2545,7 +2557,7 @@ tablet*.
 file to send...**, which keeps the selected song as one file: the sounds each keyboard plays, the song's parts, tempo, key and
 notes, and every chart on it. Say something about it if you like, and which
 keyboard carries the song. The dialog lists what goes in, and says what
-cannot: the backing track's recordings, the setup's send effects, an audio
+cannot: the backing track's recordings, the setup's shared effects, an audio
 input's sounds, and messages to your own MIDI devices.
 
 **Share... ▸ Open a song file...** opens one, or drop the file on the songs
@@ -3443,33 +3455,32 @@ page moves.
 
 ### The Mixer tab
 
-The **Mixer** tab is the laptop's [mixer](#the-mixer) on the stand: the same
-desk, with its strips side by side. Drag it sideways to see the rest of it. A
-**channel** for each input has, from the top, the sound it is playing (tap it
-for that sound's instruments beside the channel, and an audio input's **Input
-level**), its **INPUT EFFECTS** and **SOUND EFFECTS**, each to tap on and off, its **SEND TO** knobs, its **Pan**,
-the fader, and **Mute** and **Solo**. After the channels come the **Groups**,
-the **Click**, the **Send effects** in the colours of the knobs that feed
-them (each says which channels it hears and where it goes), and the **Outputs**. Effects are added and opened, and groups made, at
-the laptop.
+The **Mixer** tab is the laptop's [mixer](#the-mixer) on the stand, with its
+strips side by side. Drag it sideways to see the rest of it. Each of your
+**Inputs** has, from the top, the sound it is playing (tap it for that sound's
+instruments beside the input, and an audio input's **Input level**), its
+**INPUT EFFECTS** and **SOUND EFFECTS**, each to tap on and off, its **SHARED
+EFFECTS** knobs, its **Pan**, the fader, and **Mute** and **Solo**. After the
+inputs come the **Groups**, the **Click**, the **Shared effects** in the colours
+of their knobs (each says which inputs use it and which output it plays on), and
+the **Outputs**. Effects are added and opened, and groups made, at the laptop.
 
-The faders are always on the screen. On a tall tablet the effects and sends
-are over them; where there is no room for both, **Effects and sends** over the
-desk shows them in the faders' place, and a second tap brings the faders back.
+The faders are always on the screen. On a tall tablet the effects are over
+them; where there is no room for both, **Effects** over the strips shows them in the faders' place, and a second tap brings the faders back.
 
 A fader or a knob moves by as much as your finger does, and never jumps to it.
-Two taps put a fader at 0 dB, a send at off and a pan in the centre. The meter
+Two taps put a fader at 0 dB, a shared effect at off and a pan in the centre. The meter
 beside a fader turns amber near the top and red when it is about to clip. These
 are the same levels as on the laptop, so a move here is saved with the setup,
 and an instrument's is for the part when a song with parts is up.
 
 A tablet that has not been given a monitor mix of its own -- the engineer's --
-has a row of buttons over the desk that say whose mix the faders are:
-**House**, one for each monitor mix and one for each send effect. Tap a player's
-and the faders are that player's ears, to set for them; tap **Sends to Reverb**
-and they are how much of each channel goes there; tap **House** to come back.
-The line under them says what you are changing. With a song up, **Give (the
-song) its own mix** keeps the house faders and mutes for that song, as **This
+has a row of buttons at the top that say whose mix the faders are: **Main**, and
+one for each monitor mix. Tap a player's and the faders are that player's ears,
+to set for them; tap **Main** to come back. **Each input...** on a shared effect
+turns the faders into how much of it each input gets, and **Back to Main**
+returns. The line under them says what you are changing. With a song up, **Give (the
+song) its own mix** keeps the main mix's faders and mutes for that song, as **This
 song's own mix** does at the laptop. **Find feedback** listens for a ring as the
 laptop's does: the red button that appears cuts it, and each cut made is listed
 beside it to tap away again. Where a solo is heard is chosen at the laptop.
@@ -3477,22 +3488,22 @@ beside it to tap away again. Where a solo is heard is chosen at the laptop.
 **Your own inputs only.** With several players, each tablet can show only
 its own: tap the setup's name at the top and, under **This tablet**, tick
 your inputs. The Sounds tab and the mixer then show those and nothing else,
-and the mixer leaves out the send effects and the outputs, which are the
+and the mixer leaves out the shared effects and the outputs, which are the
 whole band's. With none ticked, the tablet shows every input. The choice is
 kept on the tablet, so each player's can differ.
 
 **My mix.** When the setup has a [monitor mix](#monitor-mixes-each-players-own-mix-for-in-ears),
 the same place offers **Your monitor mix**. Pick yours and the Mixer tab opens
 with **My mix**: **My level**, then a fader for every input as you hear it,
-your own inputs first, then the **Backing track** and each send effect.
-Nothing here changes what the house hears. The level bar along the top then
+your own inputs first, then the **Backing track** and each shared effect.
+Nothing here changes what the audience hears. The level bar along the top then
 shows your mix instead of the main output.
 
 A link can carry both choices, to set a tablet up in one go: add
 `&mine=Upper,Vocal mic` and `&mix=Ears` (your inputs' and your mix's names) to
 the address the tablet opens.
 
-An audio input's channel has a **Tuner** button. Tap it and play one string:
+An audio input has a **Tuner** button. Tap it and play one string:
 the note shows large, with a mark that sits in the middle and turns green
 when the string is in tune. The input is silent while the tuner is open, so
 the audience hears nothing; **Done** brings the sound back. If the tablet
@@ -3708,7 +3719,7 @@ rehearsal, or keep the night that went well.
 
 With **Record each input too** ticked in the mixer, a take also holds a file
 for every input -- *Input - Vocals.wav*, *Input - Guitar.wav* -- as it sounded
-after its own effects and before its fader on the desk: a multitrack of the
+after its own effects and before its fader in the mixer: a multitrack of the
 night, to mix again at home. It takes effect from the next recording started.
 
 ### Ableton Link
@@ -4725,7 +4736,7 @@ tempo and first beat and quits.
 
 | Action | Where |
 |---|---|
-| Double-click a level, pan, transpose or curve bar | Resets it to its neutral value. So do a master volume, a return level and an input trim (0 dB), the on-screen pitch wheel (centre) and a sound's send (-12 dB). |
+| Double-click a level, pan, transpose or curve bar | Resets it to its neutral value. So do a master volume, a shared effect's level and an input trim (0 dB), the on-screen pitch wheel (centre) and how much of a shared effect a sound uses (-12 dB). |
 | Click a bar without dragging | Opens its number for typing, a moment later (a second click in that moment is a double-click, which resets it instead). |
 | Drag a range slider's handles | Sets the low and high ends of a key or velocity range. |
 | Type in the parameter picker | Filters thousands of parameters; arrows and Page keys move, Return picks, Escape cancels. Return, Space or Down opens it from the keyboard. |

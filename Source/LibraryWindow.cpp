@@ -1155,7 +1155,7 @@ private:
                            tr ("The effects you are on take the place of {name} in the library, for everyone; its stars and downloads stay.", { { "name", entry.name } }),
                            tr ("Your song takes the place of {name} in the library, for everyone; its stars and downloads stay.", { { "name", entry.name } })));
         else
-            said.add (say (tr ("Every player with StageRig will see it and can play it."), tr ("Every player with StageRig will see it and can add it to a sound, an input, a send or an output."),
+            said.add (say (tr ("Every player with StageRig will see it and can play it."), tr ("Every player with StageRig will see it and can add it to a sound, an input, a shared effect or an output."),
                            tr ("Every player with StageRig, and anyone on the library's web page, will see it and can fetch it.")));
         if (plays.isNotEmpty())
             said.add (fx() ? tr ("To use it they need {plugins}.", { { "plugins", plays } }) : tr ("To play it they need {plugins}.", { { "plugins", plays } }));

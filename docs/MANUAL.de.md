@@ -30,7 +30,7 @@ Quellcode baut und wie der Klang im Inneren entsteht, steht in der
 - [Splits und Layer](#splits-und-layer)
 - [Effekte](#effekte)
   - [Eingangseffekte: dieselben bei jedem Sound](#eingangseffekte-dieselben-bei-jedem-sound)
-  - [Send-Effekte: ein Hall für alle Sounds](#send-effekte-ein-hall-für-alle-sounds)
+    - [Geteilte Effekte: ein Hall für alle Sounds](#geteilte-effekte-ein-hall-für-alle-sounds)
 - [MIDI-Zuordnungen: Regler und Pedale](#midi-zuordnungen-regler-und-pedale)
 - [Keyboards: Drehregler, Tasten, Displays und Lichter](#keyboards-drehregler-tasten-displays-und-lichter)
 - [Ausgänge und Master-Effekte](#ausgänge-und-master-effekte)
@@ -177,7 +177,7 @@ auswählen** (Strg+A).
 | **Songs** (ganz links, von Anfang an sichtbar) | Oben alle Songs, darunter die Reihenfolge der gewählten Setlist und **Play** für den Backing-Track. |
 | **Eingänge** (links) | Ihre Keyboards und Audioeingänge. Wählen Sie einen aus, um seine Sounds zu bearbeiten; sein Name, sein Gerät, sein Kanal und seine Einstellungen für Programmwechsel stehen unter der Liste. |
 | **Sounds** (Mitte) | Die 128 Sounds des ausgewählten Eingangs. Ein Klick macht einen Sound aktiv. Das Namensfeld, das Gruppenfeld, **Kopieren**, **Einfügen**, **Platz...** und **Leeren** sind darunter. |
-| **Instrumente** (rechts oben) | Die Instrumente des aktuellen Sounds, jedes mit seinen Reglern, seiner MIDI-Kette und seinen Effekten, dann **EFFEKTE AUF DEM GANZEN SOUND** und **SENDS**. |
+| **Instrumente** (rechts oben) | Die Instrumente des aktuellen Sounds, jedes mit seinen Reglern, seiner MIDI-Kette und seinen Effekten, dann **EFFEKTE AUF DEM GANZEN SOUND** und **GETEILTE EFFEKTE**. |
 | **Regler** (rechts unten) | Drei Tabs. **Dieser Sound**: Regler und Pedale, die in diesem Sound Plugin-Parametern zugeordnet sind, mit Lernen und Vorschlagen. **Überall, und jedes Keyboard**: alle Aufgaben für Pedale und Tasten und die Drehregler jedes Keyboards. **Gelernt**: alles, was ein Bedienelement zu tun bekam. |
 | **Tasten** (unten, bei Bedarf) | Eine Bildschirmtastatur, um Sounds ohne Controller auszuprobieren. |
 | **Statusleiste** | Aktuelle Datei, CPU, Abtastrate, Puffergröße und Latenz sowie Warnungen wie *N Aussetzer* (ein Plugin hat zu spät geantwortet), *N Unterläufe* (dem Audio-Interface gingen die Daten aus: ein Knacksen oder eine Lücke) oder *Takt von anderer App vorgegeben*. Steigt eine der beiden Zahlen, ist der Puffer für den Sound zu klein: Stellen Sie ihn in **Audio...** eine Stufe höher. |
@@ -200,7 +200,7 @@ unten, dort, wo es wichtig ist.
 | --- | --- |
 | **Sounds und Plugins** (damit öffnet es sich) | **Sounds und Plugins herunterladen...** (die kostenlosen Sounds und Plugins von StageRig), **Windows-Plugins...** (installiert oder öffnet VST Environment), **Demo öffnen**, **Melden, wenn StageRig Sounds neue Sounds hat**; Ihre eigenen Sample-Bibliotheken (**Zip-Datei hinzufügen...**, **Ordner hinzufügen...**, **Entfernen** bei jeder); **Plugins...**; die Soundfont des General-MIDI-Players (**Soundfont wählen...**) |
 | **Eingänge** | **Ihre Keyboards...**, **Pedale und Tasten...**, **MIDI-Monitor...**, **MIDI-Geräte neu suchen**; wie Sounds wechseln: **Gehaltene Noten beim Programmwechsel ausklingen lassen**, was **Programmwechsel wählen** (einen Sound, den Teil oder den Song), **Speicher freigeben** |
-| **Audio und Sync** | **Audio-Interface...**, **Ausgänge und Master-Effekte...**, **Mixer...**, **Send-Effekte...**, MIDI-Clock an jedes MIDI-Gerät, **Einer MIDI-Clock folgen**, **Ableton Link** |
+| **Audio und Sync** | **Audio-Interface...**, **Ausgänge und Master-Effekte...**, **Mixer...**, **Geteilte Effekte...**, MIDI-Clock an jedes MIDI-Gerät, **Einer MIDI-Clock folgen**, **Ableton Link** |
 | **Der Auftritt** | **Check vor dem Auftritt...**, **Soundliste drucken...**, **Gig aufnehmen** |
 | **StageRig** | **StageRig beim Start des Computers starten**, **Größe**, **Sprache**, **Farben**, **Einmal am Tag nach Updates suchen** |
 
@@ -965,7 +965,7 @@ hineinkommen. Von links nach rechts:
 | **TRANSP.** | Verschiebt die eingehenden Noten dieses Instruments in Halbtönen, bis zu drei Oktaven in beide Richtungen; `+12 st` ist eine Oktave höher. (Die **Transponierung** eines Songs ist etwas anderes: Sie verschiebt alle Keyboards für diese Nummer. Siehe *Einen Song anlegen*.) |
 | **VON KANAL** | Von welchen MIDI-Kanälen dieses Instrument Noten nimmt: normalerweise *Alle Kanäle*, oder eine beliebige Auswahl davon: Der erste Kanal, den Sie wählen, bedeutet diesen allein, jede weitere Wahl fügt einen hinzu oder nimmt einen weg, und nehmen Sie beim letzten das Häkchen weg, gelten wieder alle. Steht der Eingang auf *Alle Kanäle*, kann ein Sound jedem Kanal eigene Instrumente geben -- siehe *Nach Kanal verteilen* weiter unten. |
 | **ZU KANAL** | Auf welchem Kanal das Instrument selbst ist: normalerweise *Gleicher Kanal* wie der, auf dem die Noten hereinkamen. Stellen Sie einen für einen Hardware-Synth ein oder für ein multitimbrales Plugin wie Kontakt mit einem Sound je Kanal. Ein geteiltes Instrument ist immer auf einem eigenen Kanal. |
-| **ZU AUSGANG** | Erscheint, wenn das Setup mehr als einen Ausgang hat. Auf welchem Ausgang das Instrument spielt: normalerweise *Der des Keyboards*, oder ein eigener -- das Klavier auf 1-2 und die Orgel auf 3-4 von einem Keyboard, sodass sie am Mischpult ausbalanciert werden. Auf einem eigenen Ausgang geht es direkt nach seinen eigenen Effekten, Pegel und Panorama dorthin: Die Effekte des Sounds und die Eingangseffekte des Keyboards liegen nicht darauf, seine Sends erreichen die Send-Effekte aber weiterhin. |
+| **ZU AUSGANG** | Erscheint, wenn das Setup mehr als einen Ausgang hat. Auf welchem Ausgang das Instrument spielt: normalerweise *Der des Keyboards*, oder ein eigener -- das Klavier auf 1-2 und die Orgel auf 3-4 von einem Keyboard, sodass sie am Mischpult ausbalanciert werden. Auf einem eigenen Ausgang geht es direkt nach seinen eigenen Effekten, Pegel und Panorama dorthin: Die Effekte des Sounds und die Eingangseffekte des Keyboards liegen nicht darauf, die geteilten Effekte erreicht es aber weiterhin. |
 | **TASTENBEREICH** | Zwei Anfasser: die tiefste und die höchste Taste, die dieses Instrument erreichen. Die Beschriftung nennt den Bereich. |
 | **VELOCITY** | Zwei Anfasser: der leiseste und der lauteste Anschlag, der dieses Instrument erreicht. |
 | **VELOCITY-KURVE** | Formt um, wie kräftig Ihr Spiel dem Plugin erscheint, von *100 % weicher* über *linear* bis *+100 % lauter*. **Zeichnen...** daneben zeichnet die Kurve Punkt für Punkt (siehe unten); der Balken biegt dann diese Zeichnung, für ein schnelles Weicher oder Härter, und in seiner Mitte steht *gezeichnete Kurve* statt *linear*. |
@@ -1653,9 +1653,9 @@ Für Effekte gibt es vier Plätze:
   Effekte, die zum Eingang gehören, nicht zu einem Sound; ein Soundwechsel rührt
   sie also nie an. Siehe
   [Eingangseffekte](#eingangseffekte-dieselben-bei-jedem-sound).
-- **Von allen Sounds geteilt** -- die Zeile **SENDS**: ein Hall oder Delay,
-  einmal geladen, an das jeder Sound mit eigenem Pegel sendet. Siehe
-  [Send-Effekte](#send-effekte-ein-hall-für-alle-sounds).
+- **Von allen Sounds geteilt** -- die Zeile **GETEILTE EFFEKTE**: ein Hall
+  oder Delay, einmal geladen, von dem jeder Sound so viel nutzt, wie er will. Siehe
+  [Geteilte Effekte](#geteilte-effekte-ein-hall-für-alle-sounds).
 
 Jeder Effekt hat ein Kontrollkästchen zum Umgehen, **▲** und **▼** zum Umordnen,
 **Fenster** und **X**. Effekte empfangen dasselbe MIDI wie ihr Instrument,
@@ -1821,7 +1821,8 @@ und teilt sie.
 - **Verwenden:** **+ Effekt hinzufügen... ▸ Fertige Effekte**, unter der Art,
   die Sie gewählt haben. Sie werden hinter dem hinzugefügt, was die Kette schon
   enthält; nichts wird ersetzt. Das geht an allen fünf Plätzen gleich: bei einem
-  Instrument, einem ganzen Sound, einem Eingang, einem Send und einem Ausgang.
+  Instrument, einem ganzen Sound, einem Eingang, einem geteilten
+  Effekt und einem Ausgang.
 
 Ein Regler oder Pedal, das an diesem Platz schon eine Aufgabe hat, behält sie;
 die Statuszeile sagt es, und Sie können unter **MIDI-Zuordnungen** ein anderes
@@ -1881,7 +1882,7 @@ hat es, sobald er ein Instrument-Plugin hat, mit oder ohne Effekte:
    echter Regler ihn dreht: Drücken Sie **Lernen...** und bewegen Sie das
    Bedienelement, oder wählen Sie seine Nummer. Bei den Effekten eines Sounds
    oder Eingangs ist es der Controller dieses Eingangs; bei den Effekten eines
-   Ausgangs oder Sends funktioniert er von jedem Keyboard aus, wie die
+   Ausgangs oder geteilten Effekts funktioniert er von jedem Keyboard aus, wie die
    Lautstärke eines Ausgangs.
 5. Bei einem Schalter ist **Jeder Druck schaltet es um** für einen Fußschalter
    oder eine Taste, die von selbst wieder hochkommt: ein Druck an, der nächste
@@ -1950,8 +1951,8 @@ Die Regler im Bedienfeld eines Sounds sind auch auf dem Tablet: unter
 
 Weitere Schieber auf dem Notenständer kommen von den Effekten rund um den Sound:
 
-- **Sends.** Jeder Send-Effekt hat einen Schieber neben Pegel und Panorama, nach
-  ihm benannt (*Reverb-Send*): wie viel von diesem Sound dorthin geht. Das „mehr
+- **Geteilte Effekte.** Jeder hat einen Schieber neben Pegel und Panorama, nach
+  ihm benannt (*Anteil von Reverb*): wie viel dieser Sound davon nutzt. Das „mehr
   Hall“ beim Gesang.
 - **Eingangseffekte.** Die Regler der eigenen Effekte eines Eingangs (Gate,
   Compress, De-ess eines Gesangskanals) stehen unter diesem Eingang, mit der
@@ -1959,7 +1960,7 @@ Weitere Schieber auf dem Notenständer kommen von den Effekten rund um den Sound
   tippen: Sie werden beim Soundcheck eingestellt und dann in Ruhe gelassen.
   Eingeklappt sagt die Überschrift, wie viele ihrer Schalter aus sind; so
   versteckt sich nichts Ausgeschaltetes unbemerkt.
-- **Die eigenen Regler eines Sends** (die Länge eines Halls) gehören der ganzen
+- **Die eigenen Regler eines geteilten Effekts** (die Länge eines Halls) gehören der ganzen
   Band, deshalb stehen sie nur einmal da, unter allen Eingängen, und nur, wenn
   Sie es verlangen.
 
@@ -1967,7 +1968,8 @@ Jede Überschrift klappt ihre Regler mit einem Antippen weg, und jedes Tablet
 merkt sich seinen eigenen Stand. Um einen Satz Regler ganz von den Tablets
 fernzuhalten, entfernen Sie das Häkchen bei **Diese Regler auf dem Tablet
 zeigen** in dem Fenster, in dem die Regler gemacht werden (**Bildschirm-Regler...**).
-Bei einem Sound und einem Eingang ist es anfangs gesetzt, bei einem Send nicht.
+Bei einem Sound und einem Eingang ist es anfangs gesetzt, bei einem geteilten
+Effekt nicht.
 Die Regler eines Ausgangs sind nie auf dem Tablet: Niemand soll vom Notenständer
 aus an den Master-Limiter kommen.
 
@@ -2003,54 +2005,52 @@ Pedale und Regler dieser Effekte in einer Tabelle, und wie weit jeder seine
 Einstellung bewegt. Was diese aufnehmen, ist dort verbraucht (außer **Durchlassen** ist
 angehakt); ein Pedal, das das Gate umgeht, erreicht also nicht auch noch den Sound.
 
-### Send-Effekte: ein Hall für alle Sounds
+### Geteilte Effekte: ein Hall für alle Sounds
 
 *Im Video:* [Guitar and Vocals](https://youtu.be/382Ot36g-9M) richtet einen Hall
 für eine Gitarre und ein Klavier ein.
 
 Ein Hall in jedem Sound heißt: ein für jeden Sound geladener Hall, und einer,
-der abrupt abbricht, wenn Sie den Sound wechseln. Ein **Send-Effekt** wird für
-das ganze Setup einmal geladen: Jeder Sound sagt, wie viel von ihm dorthin geht.
+der abrupt abbricht, wenn Sie den Sound wechseln. Ein **geteilter Effekt** wird
+für das ganze Setup einmal geladen, und jeder Sound sagt, wie viel er davon nutzt.
 
-1. Unter den Effekten eines Sounds hat die Zeile **SENDS** den Eintrag **+
-   Send-Effekt hinzufügen...**. Wählen Sie den Effekt, für den er ist: einen
-   Hall, ein Delay oder jeden anderen, den Sie haben. Der Send wird mit diesem
-   Effekt angelegt und nach ihm benannt.
-2. **Send-Effekte...** in derselben Zeile (auch unter **Optionen ▸ Audio und
-   Sync**) enthält seine Einstellungen und weitere Sends. StageRig stellt den
-   Effekt auf 100 % Effekt (seinen
-   Dry-Pegel aus oder seinen Mix auf 100 %): Der trockene Klang kommt weiterhin
-   vom Sound selbst, und ein Send-Effekt, der ihn durchreicht, macht den Sound
-   nur lauter. Die Zeile unten im Fenster sagt es; steht dort, dass der
-   Dry-Pegel des Plugins nicht zu finden war, stellen Sie ihn im **Fenster** des
-   Plugins ein. **Spielt auf** wählt den einen Ausgang, auf dem er zurückkommt;
-   **Return-Pegel** ist der Pegel des Effekts dort, für alle Sounds. Die meisten Halleffekte halten ihren eigenen
-   Effektpegel niedrig, deshalb beginnt StageRig bei ausgeschaltetem Dry-Anteil
-   den **Return-Pegel** bei 12 dB, um das auszugleichen; drehen Sie ihn
-   herunter, wenn der Effekt überall zu viel ist.
-3. Der Sound, auf dem Sie waren, sendet sofort an den neuen Effekt, Sie hören
-   ihn also, sobald Sie spielen. Jeder andere Sound sendet nichts, bis Sie es
-   sagen: In jedem Sound hat die Zeile **SENDS** für jeden Send-Effekt ein
-   Häkchen und einen Schieber. Haken Sie das Kästchen an, und dieser Sound geht
-   dorthin; der Schieber ist, wie viel. Das Häkchen schaltet den Send auch
-   wieder aus und behält den Pegel.
+1. Unter den Effekten eines Sounds hat die Zeile **GETEILTE EFFEKTE** den Eintrag
+   **+ Geteilten Effekt hinzufügen...**. Wählen Sie den Effekt: einen Hall, ein
+   Delay oder jeden anderen, den Sie haben. Er bekommt den Namen des Effekts.
+2. **Geteilte Effekte...** in derselben Zeile (auch unter **Optionen ▸ Audio und
+   Sync**) enthält seine Einstellungen und weitere davon. StageRig stellt den
+   Effekt auf 100 % Effekt (seinen Dry-Pegel aus oder seinen Mix auf 100 %): Der
+   trockene Klang kommt weiterhin vom Sound selbst, und ein geteilter Effekt, der
+   ihn durchreicht, macht den Sound nur lauter. Die Zeile unten im Fenster sagt es;
+   steht dort, dass der Dry-Pegel des Plugins nicht zu finden war, stellen Sie ihn
+   im **Fenster** des Plugins ein. **Spielt auf** wählt den einen Ausgang, auf dem
+   er spielt; **Pegel** ist, wie laut der Effekt dort ist, für alle Sounds. Die
+   meisten Halleffekte halten ihren eigenen Effektpegel niedrig, deshalb beginnt
+   StageRig bei ausgeschaltetem Dry-Anteil den **Pegel** bei 12 dB, um das
+   auszugleichen; drehen Sie ihn herunter, wenn der Effekt überall zu viel ist.
+3. Der Sound, auf dem Sie waren, nutzt den neuen Effekt sofort, Sie hören ihn also,
+   sobald Sie spielen. Kein anderer Sound nutzt ihn, bis Sie es sagen: In jedem
+   Sound hat die Zeile **GETEILTE EFFEKTE** für jeden ein Häkchen und einen
+   Schieber. Haken Sie das Kästchen an, und dieser Sound nutzt ihn; der Schieber
+   ist, wie viel. Ohne Häkchen kommt der Sound ohne ihn aus und behält die Menge
+   fürs nächste Mal.
 
-Kein Hall auf einem Sound? Sehen Sie zuerst in seine Zeile **SENDS**: Ein leeres
-Kästchen heißt, dass dieser Sound nichts dorthin sendet. Haken Sie es an.
-Ein Send ohne Effekt steht nicht in der Zeile: Er ist im [Mixer](#der-mixer), mit
-**Effekt wählen** und **Entfernen...**.
+Kein Hall auf einem Sound? Sehen Sie zuerst in seine Zeile **GETEILTE EFFEKTE**:
+Ein leeres Kästchen heißt, dass dieser Sound ihn nicht nutzt. Haken Sie es an.
+Einer, der noch kein Plugin hat, steht nicht in der Zeile: Er ist im
+[Mixer](#der-mixer), mit **Effekt wählen** und **Entfernen...**.
 
 Beim Soundwechsel wird nichts geladen, und die Hallfahne klingt unter dem
-nächsten Sound weiter. Bis zu acht Send-Effekte -- ein Hall, eine Plate, ein
+nächsten Sound weiter. Bis zu acht geteilte Effekte -- ein Hall, eine Plate, ein
 Tempo-Delay.
 
-Soll ein Eingang immer dorthin gehen, egal auf welchem Sound er ist -- eine
-Stimme, die immer den Hall will --, nehmen Sie den Send seines Kanals im
-[Mixer](#der-mixer).
+Soll er immer auf einem Eingang liegen, egal auf welchem Sound der ist -- eine
+Stimme, die immer den Hall will --, drehen Sie seinen Regler an diesem Eingang im
+[Mixer](#der-mixer) auf.
 
-Ein Pedal oder Regler bedient den Send eines Sounds über **REGLER ▸ Dieser
-Sound**: In der Liste der Ziele steht **An Reverb senden**, mit **An / aus** für
-ein Pedal und **Pegel** für einen Regler.
+Ein Pedal oder Regler ändert über **REGLER ▸ Dieser Sound**, wie viel ein Sound
+davon nutzt: In der Liste der Ziele steht **Anteil von Reverb**, mit **An / aus**
+für ein Pedal und **Pegel** für einen Regler.
 
 ## MIDI-Zuordnungen: Regler und Pedale
 
@@ -2289,8 +2289,8 @@ stattdessen passiert:
 Jedes Keyboard kann seine eigene Einstellung haben (**Sein Regler steht nicht
 beim Wert**, unter seinem Namen) oder der des Rigs folgen. Sie gilt für die acht
 Drehregler eines Keyboards, für MIDI-Zuordnungen von einem Regler oder Fader zu
-einem Parameter, dem Pegel eines Instruments oder dem Pegel eines Sends und für
-das Lautstärkepedal eines Ausgangs. Schalter (langsam und schnell eines Leslie,
+einem Parameter, dem Pegel eines Instruments oder der Menge eines geteilten
+Effekts und für das Lautstärkepedal eines Ausgangs. Schalter (langsam und schnell eines Leslie,
 ein Effekt an oder aus), die Räder und Aftertouch gehen immer direkt durch. Die
 Regler und Drehknöpfe auf dem Bildschirm werden nie zurückgehalten. Ein Regler,
 der den Wert hat, gibt ihn ab, wenn etwas anderes ihn bewegt, und wartet wieder.
@@ -2382,7 +2382,7 @@ Komplete Kontrol MK2 und MK3 werden noch nicht angesteuert.
 
 ## Ausgänge und Master-Effekte
 
-Alles, was ein Eingang erzeugt -- und jeder Send-Effekt --, landet auf einem
+Alles, was ein Eingang erzeugt -- und jeder geteilte Effekt --, landet auf einem
 **Ausgang**: einem Kanalpaar des Audio-Interface. Ein neues Setup hat einen,
 *Main*, auf den Kanälen 1-2, und mehr brauchen die meisten Rigs nicht. Unter
 **Optionen ▸ Audio und Sync ▸ Ausgänge und Master-Effekte...** können es mehr
@@ -2403,8 +2403,8 @@ werden:
   Sie das Klavier auf 1-2 und die Orgel auf 3-4, und wer am Saalmischpult sitzt,
   regelt beide getrennt, ohne dass Sie einen zweiten Keyboard-Eingang einrichten
   müssen. Ein Instrument auf eigenem Ausgang umgeht die Effekte des Sounds und
-  die Eingangseffekte des Keyboards (seine eigenen Effekte und die Sends gelten
-  weiterhin); setzen Sie einen Effekt, den es braucht, auf das Instrument
+  die Eingangseffekte des Keyboards (seine eigenen Effekte und die
+  geteilten Effekte gelten weiterhin); setzen Sie einen Effekt, den es braucht, auf das Instrument
   selbst. Ein fertiger Sound, der von anderswo hereingeholt wurde, spielt jedes
   Instrument auf dem Ausgang seines Keyboards.
 - Jeder Ausgang hat eine **Master-Lautstärke** und **MASTER-EFFEKTE**, die auf
@@ -2425,30 +2425,30 @@ werden:
 
 Die Auswahl **GUI** auf dem Tablet führt die Master-Effekte eines Ausgangs unter
 jedem Eingang auf, der auf ihm landet, zusammen mit den eigenen Effekten des
-Eingangs und den Send-Effekten, an die sein Sound sendet.
+Eingangs und den geteilten Effekten, die sein Sound nutzt.
 
 ### Monitormixe: für jeden der eigene Mix auf den In-Ears
 
 Ein Ausgang kann ein **Monitormix** sein: Neben allem, was ihm geschickt wird,
-hört er jeden Eingang, den Backing-Track und jeden Send-Effekt, jeweils mit einem
-eigenen Pegel in diesem Mix. Der erste Ausgang bleibt der Saalmix und hört keine
-Änderung; man kann sich also auf den eigenen Ohren lauter machen, ohne dass der
-Saal es merkt.
+hört er jeden Eingang, den Backing-Track und jeden geteilten Effekt, jeweils mit
+einem eigenen Pegel in diesem Mix. Der erste Ausgang bleibt der Hauptmix und
+ändert sich nicht; man kann sich also auf den eigenen Ohren lauter machen, ohne
+dass das Publikum es merkt.
 
 1. Fügen Sie einen Ausgang auf den Kanälen hinzu, an denen die In-Ears (oder ein
    Bodenmonitor) hängen.
 2. Wählen Sie ihn aus und haken Sie **Ein Monitormix (In-Ears): Er hört jeden
-   Eingang** an. Er beginnt als Kopie des Saals: alles auf 0 dB, und jeder
-   Send-Effekt so laut wie sein Return.
-3. **Sein Mix...** öffnet seine Pegel: ein Balken für jeden Eingang, einer für
+   Eingang** an. Er beginnt als Kopie des Hauptmix: alles auf 0 dB, und
+   jeder geteilte Effekt so laut wie dort.
+3. **Mix öffnen** öffnet seine Pegel: ein Balken für jeden Eingang, einer für
    den **Backing-Track** (mit etwaigen geteilten Instrumenten) und einer für
-   jeden Send-Effekt, mit seinem Namen. Ganz unten ist aus; ein Doppelklick setzt auf 0 dB. Die
+   jeden geteilten Effekt, mit seinem Namen. Ganz unten ist aus; ein Doppelklick setzt auf 0 dB. Die
    eigene **Master-Lautstärke** des Ausgangs bestimmt, wie laut der ganze Mix
    ist.
 
 Die Pegel werden mit dem Setup gespeichert. Jeder Mix braucht ein eigenes
-Kanalpaar: Ein Interface mit vier Ausgängen reicht also für den Saal und einen
-Monitormix, eines mit acht für drei. Ein Instrument oder eine
+Kanalpaar: Ein Interface mit vier Ausgängen reicht also für den Hauptmix
+und einen Monitormix, eines mit acht für drei. Ein Instrument oder eine
 Backing-Track-Datei, die direkt auf den Monitorausgang geht (ein Klick, den nur
 das Schlagzeug hört), spielt dort wie bisher. Auf dem Tablet wählt man den Mix
 als den eigenen aus und bewegt diese Pegel vom Notenständer aus: siehe [Der Tab
@@ -2489,178 +2489,182 @@ und einen Teil, der ein- und ausblendet.
 **Mixer** in der Symbolleiste legt den Mixer an den unteren Rand des
 Hauptfensters, so wie **Tasten** die Tastatur. **Volle Größe** oben rechts gibt
 ihm das ganze Fenster, mit den Songs daneben; **Optionen ▸ Audio und Sync ▸
-Mixer...** öffnet ihn in einem eigenen Fenster. Er ist das Rig als Mischpult,
+Mixer...** öffnet ihn in einem eigenen Fenster. Er zeigt das ganze Rig nebeneinander,
 jeder Pegel mit einer Anzeige.
 
 **Wessen Mix es ist**, steht in der Reihe ganz oben. Die Fader sind immer ein
 Mix, und die Zeile neben den Reitern sagt, welcher, und ob er für jeden Sound
 und Song gilt:
 
-- **Saal** ist, was das Publikum hört. Damit öffnet sich der Mixer;
+- **Main** ist, was das Publikum hört: Ihr erster Ausgang, mit dem Namen, den er
+  unter **Ausgänge** hat. Damit öffnet sich der Mixer;
 - danach ein Reiter für jeden Monitormix, mit seinem Namen: Die Fader werden zu
   dem, was diese Person hört;
-- unter **Sends an:** ein Reiter für jeden Send-Effekt: Die Fader werden dazu,
-  wie viel von jedem Kanal dorthin geht;
-- **+ Hinzufügen** bringt etwas Neues aufs Pult: einen **Kanal** (ein Keyboard,
-  ein Mikrofon oder ein Instrument), eine **Gruppe**, einen **Send-Effekt**, für
-  den Sie das Plugin wählen, oder einen **Monitormix** auf zwei freien
-  Ausgängen des Interfaces.
+- **+ Hinzufügen** bringt etwas Neues in den Mixer: einen **Eingang** (ein
+  Keyboard, ein Mikrofon oder ein Instrument), eine **Gruppe**, einen **geteilten
+  Effekt**, für den Sie das Plugin wählen, oder einen **Monitormix** auf zwei
+  freien Ausgängen des Interfaces.
 
 In einem schmalen Fenster sind die Reiter eine Schaltfläche mit einem Menü.
 
-**Auf den Fadern des Saals** liest sich das Pult von links nach rechts, so wie
-der Klang hindurchgeht:
+**Was ist das?** Zeigen Sie im Mixer auf etwas, und die Zeile ganz unten sagt in
+einem Satz, was es tut.
 
-- **Kanäle**, einer für jeden Eingang. Der Kanal gehört zum Eingang, nicht zum
-  Sound; er bleibt also, wo Sie ihn hinstellen, während Sounds und Songs
-  wechseln;
+**Der Hauptmix** liest sich von links nach rechts, so wie der Klang
+hindurchgeht:
+
+- **Eingänge**, dieselben wie in Ihrer Liste EINGÄNGE. Ein Kanalzug gehört zum
+  Eingang, nicht zum Sound; er bleibt also, wo Sie ihn hinstellen, während Sounds
+  und Songs wechseln;
 - **Gruppen**, die Gruppen, die Sie angelegt haben (siehe unten);
 - **Klick**, der Pegel des Klicks und des Einzählers;
-- **Send-Effekte**, die Returns. Hier wird der Hall oder das Delay berechnet,
-  einmal für alle, und der Kanalzug liest sich von oben nach unten so, wie der
-  Klang läuft: **Von:** nennt die Kanäle, die gerade dorthin senden, über ihren
-  eigenen Regler oder über den Sound, den sie spielen; darunter der Effekt selbst
-  in seinen Plätzen; dann der Fader, wie laut er zurückkommt; und ganz unten
-  **Auf Main**, der Ausgang, auf dem er zurückkommt: Drücken Sie ihn, um einen
-  anderen zu wählen. Der Fader ist sein Pegel dort und sonst nirgends: Jeder
-  Monitormix hört den Effekt auch, mit einem eigenen Pegel. Ein Send ohne Effekt
-  hat nur **Effekt wählen** und **Entfernen...**, und kein Kanal bietet ihn an.
-  Jeder hat eine Farbe, dieselbe an seinem
-  Reiter und an jedem Regler, der ihn speist, und wer auf einen Regler zeigt,
-  sieht dessen Kanalzug aufleuchten;
-- **Ausgänge**, die Lautstärke jedes Ausgangs, mit seinen Master-Effekten in
-  seinen Plätzen. Unter seinem Namen steht, wofür er da ist und auf welchen
-  Kanälen des Interfaces er spielt: **Saal**, der erste, ist, was das Publikum
-  hört; ein **Monitormix** hört jeden Eingang mit eigenen Pegeln; ein
-  **Zusatzausgang** spielt nur, was an ihn geschickt wird. In Bernstein: Ein
-  anderer Ausgang spielt auf denselben Kanälen, und man hört beide zusammen. Die
-  Schaltfläche ganz unten ist **Sein Mix...** bei einem Monitormix, die zu
-  seinem Reiter führt, oder **Einrichten...** für die Kanäle des Ausgangs, sein
-  Lautstärkepedal, und um ihn zu einem Monitormix zu machen.
+- **Geteilte Effekte**, zum Beispiel ein Hall, den jeder Eingang nutzen kann.
+  **Genutzt von:** nennt die Eingänge, die ihn gerade nutzen, über ihren eigenen
+  Regler oder über den Sound, den sie spielen; darunter der Effekt selbst; **Je
+  Eingang...** zeigt nebeneinander, wie viel jeder Eingang davon bekommt; dann
+  der Fader, wie laut der Effekt ist; und ganz unten **Auf Main**, der Ausgang,
+  auf dem er spielt: Drücken Sie ihn, um einen anderen zu wählen. Der Fader ist
+  sein Pegel dort und sonst nirgends: Jeder Monitormix hört den Effekt auch, mit
+  einem eigenen Pegel. Einer, der noch kein Plugin hat, zeigt nur **Effekt
+  wählen** und **Entfernen...**, und kein Eingang bietet ihn an. Jeder hat eine
+  Farbe, dieselbe an jedem Regler für ihn, und wer auf einen Regler zeigt, sieht
+  dessen Kanalzug aufleuchten;
+- **Ausgänge**, die Lautstärke jedes Ausgangs, mit seinen Master-Effekten. Unter
+  seinem Namen steht, wofür er da ist und auf welchen Kanälen des Interfaces er
+  spielt: **Hauptmix**, der erste, ist, was das Publikum hört; ein **Monitormix**
+  hört jeden Eingang mit eigenen Pegeln; ein **Zusatzausgang** spielt nur, was an
+  ihn geschickt wird. In Bernstein: Ein anderer Ausgang spielt auf denselben
+  Kanälen, und man hört beide zusammen. Die Schaltfläche ganz unten ist **Mix
+  öffnen** bei einem Monitormix, die zu seinem Reiter führt, oder **Einrichten** für die Kanäle des Ausgangs, sein Lautstärkepedal, und um ihn zu
+  einem Monitormix zu machen.
 
-**Ein Kanal**, von oben nach unten:
+**Der Kanalzug eines Eingangs**, von oben nach unten:
 
 - **der Sound, den er spielt.** Drücken Sie darauf, und die Instrumente dieses
-  Sounds stehen neben dem Kanal, jedes mit einem Fader, einem Schalter **An**
+  Sounds stehen neben dem Eingang, jedes mit einem Fader, einem Schalter **An**
   und **Öffnen** (und bei einem Audioeingang sein **Eingangspegel**). Noch
   einmal drücken räumt sie weg. Sie wechseln mit dem Sound;
-- **EINGANGSEFFEKTE** und **SOUND-EFFEKTE**. Die des Eingangs bleiben auf jedem Sound; die des Sounds gehören
-  zu dem, der gerade spielt, und wechseln mit ihm. (Ein Keyboard geht zuerst
-  durch die Effekte seines Sounds und zuletzt durch seine eigenen, ein Mikrofon
-  oder eine Gitarre zuerst durch die eigenen.) Werden die Instrumente des Sounds gezeigt, hat das einzige
-  Instrument eines Sounds dieselbe Liste; bei mehreren zeigt jedes, was **NUR
-  AUF DIESEM** ist, und das steht auch oben bei denen des Sounds. Ein Klick auf
-  den Namen öffnet den Effekt, ein Klick auf sein Licht umgeht ihn.
-  **+ Effekt** fügt eines Ihrer Plugins hinzu. Ein
-  Rechtsklick hat die Reihenfolge, das Entfernen und alle Effekte in einem
-  Fenster, wo ein Pedal lernen kann, einen zu schalten;
-- **SENDEN AN**, ein Regler für jeden Send-Effekt: wie viel von diesem Kanal
-  dorthin kopiert wird. Der Effekt selbst sitzt auf seinem eigenen Kanalzug (siehe
-  unten);
+- **EINGANGSEFFEKTE** (*jeder Sound*) und **SOUND-EFFEKTE** (*dieser Sound*). Die
+  des Eingangs bleiben auf jedem Sound; die des Sounds gehören zu dem, der gerade
+  spielt, und wechseln mit ihm. (Ein Keyboard geht zuerst durch die Effekte
+  seines Sounds und zuletzt durch seine eigenen, ein Mikrofon oder eine Gitarre
+  zuerst durch die eigenen.) Werden die Instrumente des Sounds gezeigt, hat das
+  einzige Instrument eines Sounds dieselbe Liste; bei mehreren zeigt jedes seine
+  **INSTRUMENTEFFEKTE** (*nur dieses*), und die stehen auch oben bei denen des
+  Sounds. Ein Klick auf den Namen öffnet den Effekt, ein Klick auf sein Licht
+  umgeht ihn. **+ Effekt** fügt eines Ihrer Plugins hinzu. Ein Rechtsklick hat die
+  Reihenfolge, das Entfernen und alle Effekte in einem Fenster, wo ein Pedal
+  lernen kann, einen zu schalten;
+- **GETEILTE EFFEKTE**, ein Regler für jeden: wie viel dieser Eingang davon
+  bekommt. Der Effekt selbst sitzt auf seinem eigenen Kanalzug (siehe unten);
 - **Gruppen**, in denen er ist, sobald es welche gibt;
 - **Pan**, sein Platz von links nach rechts. Doppelklick für die Mitte;
-- **der Fader**, wie laut der Eingang im Saal ist. Was er an die Send-Effekte
-  schickt, folgt ihm: Wer eine Gesangsstimme herunterzieht, zieht also auch
-  ihren Hall herunter. Die Monitormixe folgen ihm nicht: Die Gitarre im Saal
-  leiser zu machen, lässt sie am Schlagzeug, wo sie war;
-- **Mute**, ebenfalls für den Saal: Es schaltet den Eingang im Saal stumm und in
-  dem, was er an die Send-Effekte schickt. Die Monitormixe behalten ihn; wer
-  singt und zwischen den Songs stummgeschaltet ist, hört sich also weiterhin;
+- **der Fader**, wie laut der Eingang im Hauptmix ist. Seine geteilten Effekte
+  folgen ihm: Wer eine Gesangsstimme herunterzieht, zieht also auch ihren Hall
+  herunter. Die Monitormixe folgen ihm nicht: Die Gitarre für das Publikum leiser
+  zu machen, lässt sie am Schlagzeug, wo sie war;
+- **Mute**, ebenfalls für den Hauptmix: Es schaltet den Eingang dort stumm, und
+  seine geteilten Effekte mit ihm. Die Monitormixe behalten ihn; wer singt und
+  zwischen den Songs stummgeschaltet ist, hört sich also weiterhin;
 - **Solo** (siehe unten).
 
-Ein niedriger Mixer hat dafür keinen Platz und legt die Effekte und die Sends
-hinter je eine Schaltfläche: Drücken Sie **Volle Größe**, um sie an den Kanälen
-zu haben.
+Ein niedriger Mixer hat dafür keinen Platz und legt die Effekte und die geteilten
+Effekte hinter je eine Schaltfläche: Drücken Sie **Volle Größe**, um sie an den
+Kanalzügen zu haben.
 
-**Ein eigener Effekt oder ein Send?** Ein Effekt am Kanal ist für diesen Eingang
+**Ein eigener Effekt oder ein geteilter?** Ein Effekt am Eingang ist für diesen
 allein, und sein ganzer Klang geht hindurch: ein EQ, ein Kompressor, ein Gate.
-Ein Send ist für einen Effekt, den sich die ganze Band teilt, einen Hall oder
-ein Delay: Jeder Kanal gibt ihm so viel, wie er will, es gibt einen einzustellen
-statt acht, und die Band klingt, als wäre sie in einem Raum.
+Einen geteilten Effekt nutzt die ganze Band, einen Hall oder ein Delay: Jeder
+Eingang nimmt davon so viel, wie er will, es gibt einen einzustellen statt acht,
+und die Band klingt, als wäre sie in einem Raum.
 
-**Die Sends des Kanals.** Jeder Kanal hat für jeden
-[Send-Effekt](#send-effekte-ein-hall-für-alle-sounds) einen Regler,
-mit dem Namen des Effekts und der Menge, die dorthin geht. Ziehen Sie ihn nach
-oben oder unten; ein Doppelklick schaltet ihn aus. Er gehört zum Kanal, eine
-Stimme behält ihren Hall also auf jedem Sound, und die eigenen Sends eines
-Sounds kommen dazu. Er wird nach dem Fader abgenommen, der Hall geht also mit
-der Stimme herunter, und er folgt dem Panorama. Mit einem Rechtsklick wählen Sie
-**Vor dem Fader**: Dann bleibt der Effekt, wie er ist, wenn sich der Fader
-bewegt, in der Mitte, und der Regler zeigt *(pre)*. **Mute** schaltet beide
-stumm. Gibt es noch keinen Send-Effekt, fragt **+ Send**, welchen Effekt Sie
-wollen, legt den ersten an und sendet diesen Kanal dorthin. Ein Send ohne
-Effekt hat hier keinen Regler und ist nicht zu hören; auf seinem Kanalzug unter
-**Send-Effekte** geben Sie ihm einen. Schalten Sie den Effekt eines Sends mit
-seinem Lämpchen aus, verstummt der Send, und nur der eigene Klang der Kanäle
-bleibt.
+**Die geteilten Effekte eines Eingangs.** Jeder Eingang hat für jeden
+[geteilten Effekt](#geteilte-effekte-ein-hall-für-alle-sounds) einen Regler, mit
+dem Namen des Effekts und seiner Menge. Ziehen Sie ihn nach oben oder unten; ein
+Doppelklick schaltet ihn aus. Er gehört zum Eingang, eine Stimme behält ihren
+Hall also auf jedem Sound, und was ein Sound unter seinen eigenen **GETEILTEN
+EFFEKTEN** nutzt, kommt dazu. Er folgt dem Fader, der Hall geht also mit der
+Stimme herunter, und er folgt dem Panorama. Mit einem Rechtsklick wählen Sie
+**Fest**: Dann bleibt der Effekt, wie er ist, wenn sich der Fader bewegt, in der
+Mitte, und der Regler zeigt *(fest)*. **Mute** schaltet beide stumm. Gibt es noch
+keinen geteilten Effekt, fragt **+ Geteilter Effekt**, welchen Effekt Sie wollen,
+legt den ersten an und gibt diesem Eingang etwas davon. Einer ohne Plugin hat
+hier keinen Regler und ist nicht zu hören; auf seinem Kanalzug unter **Geteilte
+Effekte** geben Sie ihm eines. Schalten Sie den Effekt mit seinem Lämpchen aus,
+verstummt er, und nur der eigene Klang der Eingänge bleibt.
 
-Um einen Effekt für die ganze Band einzustellen, drücken Sie seinen Reiter unter
-**Sends an:**. Der erste Fader ist das, was zurückkommt, die anderen sind, wie
-viel von jedem Kanal dorthin geht, mit **Pre** unter jedem. Die Sends sind in
-jedem Song dieselben.
+Um einen Effekt für die ganze Band einzustellen, drücken Sie **Je Eingang...** auf
+seinem Kanalzug. Der erste Fader ist, wie laut der Effekt ist, die anderen sind,
+wie viel jeder Eingang davon bekommt, mit **Fest** unter jedem. **Zurück zu Main**
+führt wieder zum Mix. Die Mengen sind in jedem Song dieselben.
 
 **Die Monitormixe auf den Fadern.** Jeder Ausgang, der ein Monitormix ist (siehe
 [Monitormixe](#monitormixe-für-jeden-der-eigene-mix-auf-den-in-ears)), hat einen
-Reiter. Drücken Sie den fürs Schlagzeug, und das Pult wird zu den Ohren am
+Reiter. Drücken Sie den fürs Schlagzeug, und die Fader werden zu den Ohren am
 Schlagzeug: zuerst der eigene Pegel des Mixes, dann ein Fader für jeden Eingang,
-den Backing-Track, jeden Send-Effekt und den **Klick**, so wie sie dort zu hören
-sind. Nichts, was Sie in dieser Ansicht bewegen, ändert den Saal. Der Klick
-steht in jedem Mix anfangs auf aus: Ziehen Sie ihn für alle hoch, die ihn
-wollen, so laut, wie sie ihn wollen. (Der Ausgang, an den ein Song seinen Klick
-schon schickt, bekommt ihn weiterhin mit dem Pegel des Faders **Klick**.) Jeder
+den Backing-Track, jeden geteilten Effekt und den **Klick**, so wie sie dort zu
+hören sind. Nichts, was Sie in dieser Ansicht bewegen, ändert den Hauptmix. Der
+Klick steht in jedem Mix anfangs auf aus: Ziehen Sie ihn für alle hoch, die ihn
+wollen, so laut, wie sie ihn wollen. (Der Ausgang, auf dem ein Song seinen Klick
+schon spielt, bekommt ihn weiterhin mit dem Pegel des Faders **Klick**.) Jeder
 Fader ist der Pegel des Eingangs auf diesen Ohren, gemessen daran, wie er nach
-seinen eigenen Effekten und vor seinem Saal-Fader klingt: 0 dB heißt, so wie er
-ankommt. Die Anzeige daneben zeigt, was den Mix erreicht. Ein Monitormix ist in
-jedem Song derselbe.
+seinen eigenen Effekten und vor seinem Fader im Hauptmix klingt: 0 dB heißt, so
+wie er ankommt. Die Anzeige daneben zeigt, was den Mix erreicht. Ein Monitormix
+ist in jedem Song derselbe.
 
-**Den Saal hören**, unter dem eigenen Pegel des Mixes, legt diese Ohren auf den
-Saal: Solange es an ist, spielen sie genau das, was den ersten Ausgang verlässt,
-samt Master-Effekten, in ihrer eigenen Lautstärke, und nicht ihren Mix. Damit
-prüfen Sie den Saalklang von der Bühne aus; es wird nie gespeichert, und
-Ausschalten bringt den Mix zurück. Ein Tablet mit eigenem Monitormix hat
-denselben Schalter oben in **Mein Mix**.
+**Hauptmix hören**, unter dem eigenen Pegel des Monitormixes, legt den Hauptmix
+auf diese Ohren: Solange es an ist, spielen sie genau das, was den ersten Ausgang
+verlässt, samt Master-Effekten, in ihrer eigenen Lautstärke, und nicht ihren Mix.
+Damit prüfen Sie von der Bühne aus, was das Publikum hört; es wird nie
+gespeichert, und Ausschalten bringt den Mix zurück. Ein Tablet mit eigenem
+Monitormix hat denselben Schalter oben in **Mein Mix**.
 
-**Solo.** Mit **Solo** an einem Kanal hören Sie ihn allein, und mehrere können
-gleichzeitig auf Solo stehen. Wo Sie ihn hören, bestimmt **Solo auf:** ganz
-unten. Bleibt es auf *Saal*, wirkt das Solo an Ort und Stelle: Jeder andere
-Kanal verstummt im Saal, solange das Solo an ist; das ist etwas für den
-Soundcheck und nicht für einen Auftritt. (Der Backing-Track und die Monitormixe
-laufen weiter.) Zeigt es stattdessen auf einen Ausgang -- einen, den Sie für
-Ihren Kopfhörer angelegt haben --, spielt dieser Ausgang die Solo-Kanäle für
-sich, so wie sie vor ihren Fadern klingen, und der Saal hört überhaupt keine
-Änderung; steht nichts auf Solo, spielt er wieder, was er normalerweise spielt.
-**Solos aufheben** erscheint, solange etwas auf Solo steht. Solos werden nie
-gespeichert, ein Setup kann sich also nicht mit einer halb stummen Band öffnen.
+**Solo.** Mit **Solo** an einem Eingang hören Sie ihn allein, und mehrere können
+gleichzeitig auf Solo stehen. Wo Sie ihn hören, wählen Sie unter **Mehr...**
+unten rechts, in **Solo auf**. Bleibt es beim Hauptmix, verstummt dort jeder
+andere Eingang, solange das Solo an ist; das ist etwas für den Soundcheck und
+nicht für einen Auftritt. (Der Backing-Track und die Monitormixe laufen weiter.)
+Zeigt es stattdessen auf einen Ausgang -- einen, den Sie für Ihren Kopfhörer
+angelegt haben --, spielt dieser Ausgang die Solo-Eingänge für sich, so wie sie
+vor ihren Fadern klingen, und der Hauptmix ändert sich überhaupt nicht; steht
+nichts auf Solo, spielt er wieder, was er normalerweise spielt, und **Solo auf:**
+ganz unten sagt, welcher Ausgang es ist. **Solos aufheben** erscheint, solange
+etwas auf Solo steht. Solos werden nie gespeichert, ein Setup kann sich also nicht
+mit einer halb stummen Band öffnen.
 
-**Gruppen.** **+ Hinzufügen** neben den Reitern, dann **Gruppe** legt einen Fader und ein **Mute** über
-mehrere Kanäle: die Stimmen, das Schlagzeug, alle außer dem Gesang für die
-Ansagen zwischen den Songs. Sie fragt gleich nach einem Namen und
-welche Kanäle dazugehören. Ihr Kanalzug listet sie auf, und **Kanäle...** dort
-ändert sie; ebenso **Gruppen** an jedem Kanal.
-Ein Kanal kann in mehreren sein. Der Fader einer Gruppe kommt zu den eigenen der
-Kanäle hinzu, und ihr Mute schaltet sie alle auf einmal stumm, im Saal.
-Rechtsklick auf den Namen einer Gruppe entfernt sie. Es ist Platz für acht.
+**Gruppen.** **+ Hinzufügen** neben den Reitern, dann **Gruppe** legt einen Fader
+und ein **Mute** über mehrere Eingänge: die Stimmen, das Schlagzeug, alle außer
+dem Gesang für die Ansagen zwischen den Songs. Sie fragt gleich nach einem Namen
+und welche Eingänge dazugehören. Ihr Kanalzug listet sie auf, und **Eingänge...**
+dort ändert sie; ebenso **Gruppen** an jedem Eingang. Ein Eingang kann in mehreren
+sein. Der Fader einer Gruppe kommt zu den eigenen der Eingänge hinzu, und ihr Mute
+schaltet sie alle auf einmal stumm, im Hauptmix. Rechtsklick auf den Namen einer
+Gruppe entfernt sie. Es ist Platz für acht.
 
-**Der eigene Mix eines Songs.** Die Saal-Fader und Mutes sind ein einziger Mix
-für den ganzen Auftritt, bis ein Song einen eigenen braucht: Jemand anderes
-singt die Hauptstimme, die Akustiknummer braucht leisere Drums. Wählen Sie den
-Song, haken Sie neben den Reitern **Eigener Mix dieses Songs** an und stellen Sie
-die Kanäle und Gruppen dafür ein. Die Zeile dort sagt dann, dass die Fader nur
-für diesen Song gelten. Von da an fährt das Pult jedes Mal dorthin, wenn dieser
-Song gewählt wird, und kehrt beim nächsten Song ohne eigenen Mix zum Mix des
-Auftritts zurück. Was Sie bewegen, während der Song aktiv ist, wird nur für
-diesen Song behalten; nehmen Sie das Häkchen weg, und der Song spielt wieder auf
-dem Mix des Auftritts. Panorama, Monitormixe und der Pegel des Klicks bleiben
-für jeden Song, wie sie sind. Ein als Datei geteilter Song lässt seinen Mix
-zurück, weil der die Eingänge dieses Setups benennt.
+**Der eigene Mix eines Songs.** Die Fader und Mutes des Hauptmix sind für den
+ganzen Auftritt dieselben, bis ein Song eigene braucht: Jemand anderes singt die
+Hauptstimme, die Akustiknummer braucht leisere Drums. Wählen Sie den Song, haken
+Sie neben den Reitern **Eigener Mix dieses Songs** an und stellen Sie die Eingänge
+und Gruppen dafür ein. Die Zeile dort sagt dann, dass die Fader nur für diesen
+Song gelten. Von da an fährt der Mixer jedes Mal dorthin, wenn dieser Song gewählt
+wird, und kehrt beim nächsten Song ohne eigenen Mix zum Mix des Auftritts zurück.
+Was Sie bewegen, während der Song aktiv ist, wird nur für diesen Song behalten;
+nehmen Sie das Häkchen weg, und der Song spielt wieder auf dem Mix des Auftritts.
+Panorama, Monitormixe und der Pegel des Klicks bleiben für jeden Song, wie sie
+sind. Ein als Datei geteilter Song lässt seinen Mix zurück, weil der die Eingänge
+dieses Setups benennt.
 
-**Rückkopplung suchen**, ganz unten, hört jedes Mikrofon und jeden Audioeingang
+**Mehr...** unten rechts enthält, was man nur ab und zu braucht: **Solo auf**,
+**Rückkopplung suchen** und **Auch jeden Eingang aufnehmen**. Was eingeschaltet
+ist, steht daneben, zum Sehen und zum Ausschalten.
+
+**Rückkopplung suchen**, unter **Mehr...**, hört jedes Mikrofon und jeden Audioeingang
 auf ein Pfeifen ab: einen gleichmäßigen, schmalen Ton, der sich klar von allem
 ringsum abhebt -- denn so klingt eine Rückkopplung, wenn sie beginnt. Hört es
 eine, sagt eine rote Schaltfläche, wo -- *Vocals pfeift bei 2.51 kHz: absenken* --,
 und ein Druck darauf setzt an diesem Eingang eine schmale Absenkung von 12 dB
-auf diese Frequenz, vor seinen Effekten, sodass der Saal und jeder Monitormix
-davon befreit sind. Pfeift es dort immer noch, macht ein weiterer Druck dieselbe
+auf diese Frequenz, vor seinen Effekten, sodass der Hauptmix und jeder
+Monitormix davon befreit sind. Pfeift es dort immer noch, macht ein weiterer Druck dieselbe
 Absenkung 6 dB tiefer. Um einen Raum vor dem Auftritt einzupfeifen, schalten Sie
 es ein, ziehen Sie die Mikrofone langsam hoch und senken Sie jedes Pfeifen ab,
 sobald es gemeldet wird. **Absenkungen...** führt die gemachten Absenkungen auf,
@@ -2669,7 +2673,7 @@ werden mit dem Setup gespeichert. Ein gehaltener Ton einer Flöte, ein Pfiff ode
 ein reiner Synth-Ton kann wie eine Rückkopplung aussehen: Abgesenkt wird nichts,
 bevor Sie die Schaltfläche drücken.
 
-**Auch jeden Eingang aufnehmen**, ganz unten, macht aus einer Aufnahme eine
+**Auch jeden Eingang aufnehmen**, unter **Mehr...**, macht aus einer Aufnahme eine
 Mehrspuraufnahme: siehe [Den Gig aufnehmen](#den-gig-aufnehmen).
 
 Die Fader der Instrumente sind dieselben Pegel wie überall sonst, es gibt dort
@@ -2680,9 +2684,9 @@ Sounds wechseln. Doppelklicken Sie auf einen Fader für 0 dB, oder tippen Sie
 darunter eine Zahl ein. Eine Anzeige ist grün, ab -9 dB gelb und im letzten
 Dezibel rot, mit Marken bei -6, -12, -24 und -48 dB. Ein Strich hält anderthalb
 Sekunden lang den lautesten Wert, und das kleine Licht darüber geht an, wenn die
-Anzeige oben anstößt, und bleibt an, bis Sie darauf klicken; ein Kanal, der
+Anzeige oben anstößt, und bleibt an, bis Sie darauf klicken; ein Eingang, der
 übersteuert hat, während Sie wegsahen, ist also noch zu erkennen. Die Anzeige
-einer Gruppe ist der lauteste ihrer Kanäle.
+einer Gruppe ist der lauteste ihrer Eingänge.
 
 ## Songs und Setlists
 
@@ -2863,7 +2867,7 @@ Datei: die Sounds, die jedes Keyboard spielt, die Teile, das Tempo, die Tonart
 und die Notizen des Songs und jedes Notenblatt darin. Schreiben Sie etwas dazu,
 wenn Sie mögen, und welches Keyboard den Song trägt. Der Dialog führt auf, was
 hineinkommt, und sagt, was nicht mitkann: die Aufnahmen des Backing-Tracks, die
-Send-Effekte des Setups, die Sounds eines Audioeingangs und Nachrichten an Ihre
+geteilten Effekte des Setups, die Sounds eines Audioeingangs und Nachrichten an Ihre
 eigenen MIDI-Geräte.
 
 **Teilen... ▸ Song-Datei öffnen...** öffnet eine, oder ziehen Sie die Datei auf
@@ -3879,37 +3883,37 @@ geschrieben; sonst bewegt sich auf der Seite nichts.
 
 ### Der Tab Mixer
 
-Der Tab **Mixer** ist der [Mixer](#der-mixer) des Laptops auf dem Notenständer:
-dasselbe Pult, mit seinen Kanalzügen nebeneinander. Ziehen Sie es seitwärts, um
-den Rest zu sehen. Der **Kanal** jedes Eingangs hat von oben den Sound, den er
-spielt (antippen, und die Instrumente dieses Sounds stehen neben dem Kanal, bei
-einem Audioeingang auch sein **Eingangspegel**), seine **EINGANGSEFFEKTE** und **SOUND-EFFEKTE**, jeder mit
-einem Tipp an und aus, seine Regler **SENDEN AN**, sein **Pan**, den Fader sowie **Mute**
-und **Solo**. Nach den Kanälen kommen die **Gruppen**, der **Klick**, die
-**Send-Effekte** in den Farben der Regler, die sie speisen (jeder sagt, welche
-Kanäle er hört und wohin er geht), und die
+Der Tab **Mixer** ist der [Mixer](#der-mixer) des Laptops auf dem Notenständer,
+mit seinen Kanalzügen nebeneinander. Ziehen Sie ihn seitwärts, um den Rest zu
+sehen. Jeder Ihrer **Eingänge** hat von oben den Sound, den er spielt (antippen,
+und die Instrumente dieses Sounds stehen neben dem Eingang, bei einem Audioeingang
+auch sein **Eingangspegel**), seine **EINGANGSEFFEKTE** und **SOUND-EFFEKTE**,
+jeder mit einem Tipp an und aus, seine Regler **GETEILTE EFFEKTE**, sein **Pan**,
+den Fader sowie **Mute** und **Solo**. Nach den Eingängen kommen die **Gruppen**,
+der **Klick**, die **Geteilten Effekte** in den Farben ihrer Regler (jeder sagt,
+welche Eingänge ihn nutzen und auf welchem Ausgang er spielt), und die
 **Ausgänge**. Effekte hinzufügen und öffnen und Gruppen anlegen geht am Laptop.
 
 Die Fader sind immer auf dem Bildschirm. Auf einem hochkant stehenden Tablet
-sind Effekte und Sends darüber; wo der Platz nicht für beides reicht, zeigt
-**Effekte und Sends** über dem Pult sie anstelle der Fader, und ein zweiter Tipp
+sind die Effekte darüber; wo der Platz nicht für beides reicht, zeigt **Effekte**
+über den Kanalzügen sie anstelle der Fader, und ein zweiter Tipp
 holt die Fader zurück.
 
 Ein Fader oder ein Regler bewegt sich so weit wie Ihr Finger und springt nie zu
-ihm hin. Zweimal tippen stellt einen Fader auf 0 dB, einen Send auf aus und ein
+ihm hin. Zweimal tippen stellt einen Fader auf 0 dB, einen geteilten Effekt auf aus und ein
 Panorama in die Mitte. Die Anzeige neben einem Fader wird oben gelb und rot,
 kurz bevor es übersteuert. Es sind dieselben Pegel wie am Laptop: Eine Bewegung
 hier wird mit dem Setup gespeichert, und die eines Instruments gilt für den
 Teil, wenn ein Song mit Teilen läuft.
 
-Ein Tablet ohne eigenen Monitormix -- das am Mischpult -- hat über dem Pult eine
-Reihe von Schaltflächen, die sagen, wessen Mix die Fader sind: **Saal**, eine
-für jeden Monitormix und eine für jeden Send-Effekt. Tippen Sie auf die von
-jemandem aus der Band, und die Fader sind diese Ohren, zum Einstellen; tippen
-Sie auf **Sends an Reverb**, und sie sind, wie viel von jedem Kanal dorthin
-geht; tippen Sie auf **Saal**, um zurückzukommen. Die Zeile darunter sagt, was
+Ein Tablet ohne eigenen Monitormix -- das der Person am Ton -- hat oben eine
+Reihe von Schaltflächen, die sagen, wessen Mix die Fader sind: **Main** und eine
+für jeden Monitormix. Tippen Sie auf die von jemandem aus der Band, und die Fader
+sind diese Ohren, zum Einstellen; tippen Sie auf **Main**, um zurückzukommen.
+**Je Eingang...** an einem geteilten Effekt macht aus den Fadern, wie viel jeder
+Eingang davon bekommt, und **Zurück zu Main** führt wieder zum Mix. Die Zeile darunter sagt, was
 Sie ändern. Läuft ein Song, behält **(Dem Song) einen eigenen Mix geben** die
-Saal-Fader und Mutes für diesen Song, wie **Eigener Mix dieses Songs** am
+Fader und Mutes des Hauptmix für diesen Song, wie **Eigener Mix dieses Songs** am
 Laptop. **Rückkopplung suchen** horcht wie am Laptop auf ein Pfeifen: Die rote
 Schaltfläche, die dann erscheint, senkt es ab, und jede Absenkung steht daneben,
 zum Wegtippen. Wo ein Solo zu hören ist, wird am Laptop gewählt.
@@ -3917,8 +3921,8 @@ zum Wegtippen. Wo ein Solo zu hören ist, wird am Laptop gewählt.
 **Nur Ihre eigenen Eingänge.** Bei mehreren Musizierenden kann jedes Tablet nur
 seine eigenen zeigen: Tippen Sie oben auf den Namen des Setups und haken Sie
 unter **Dieses Tablet** Ihre Eingänge an. Der Tab Sounds und der Mixer zeigen
-dann diese und sonst nichts, und der Mixer lässt die Send-Effekte und die Ausgänge
-weg, die der ganzen Band gehören. Ist keiner angehakt, zeigt das Tablet alle
+dann diese und sonst nichts, und der Mixer lässt die geteilten Effekte und die
+Ausgänge weg, die der ganzen Band gehören. Ist keiner angehakt, zeigt das Tablet alle
 Eingänge. Die Wahl bleibt auf dem Tablet gespeichert, sodass sie bei jedem
 anders sein kann.
 
@@ -3926,8 +3930,8 @@ anders sein kann.
 bietet dieselbe Stelle **Ihr Monitormix** an. Wählen Sie Ihren, und der Tab Mixer
 öffnet sich mit **Mein Mix**: **Mein Pegel**, dann ein Schieber für jeden
 Eingang, wie Sie ihn hören, Ihre eigenen Eingänge zuerst, dann der
-**Backing-Track** und jeder Send-Effekt. Nichts hier ändert, was der Saal
-hört. Die Pegelleiste ganz oben zeigt dann Ihren Mix statt des Hauptausgangs.
+**Backing-Track** und jeder geteilte Effekt. Nichts hier ändert, was das
+Publikum hört. Die Pegelleiste ganz oben zeigt dann Ihren Mix statt des Hauptausgangs.
 
 Ein Link kann beides mitbringen, um ein Tablet in einem Rutsch einzurichten:
 Hängen Sie `&mine=Upper,Vocal mic` und `&mix=Ears` (die Namen Ihrer Eingänge und
@@ -5267,7 +5271,7 @@ Aufnahme aus und beendet sich.
 
 | Aktion | Wo |
 |---|---|
-| Doppelklick auf einen Balken für Pegel, Panorama, Transposition oder Kurve | Setzt ihn auf seinen neutralen Wert zurück. Ebenso eine Master-Lautstärke, einen Return-Pegel und einen Eingangspegel (0 dB), das Pitch-Rad auf dem Bildschirm (Mitte) und den Send eines Sounds (-12 dB). |
+| Doppelklick auf einen Balken für Pegel, Panorama, Transposition oder Kurve | Setzt ihn auf seinen neutralen Wert zurück. Ebenso eine Master-Lautstärke, den Pegel eines geteilten Effekts und einen Eingangspegel (0 dB), das Pitch-Rad auf dem Bildschirm (Mitte) und wie viel ein Sound von einem geteilten Effekt nutzt (-12 dB). |
 | Klick auf einen Balken, ohne zu ziehen | Öffnet einen Moment später seine Zahl zum Eintippen (ein zweiter Klick in diesem Moment ist ein Doppelklick, der ihn stattdessen zurücksetzt). |
 | Ziehen an den Griffen eines Bereichsschiebers | Legt das untere und obere Ende eines Tasten- oder Anschlagsbereichs fest. |
 | Tippen in der Parameterauswahl | Filtert Tausende von Parametern; Pfeil- und Bildtasten bewegen, die Eingabetaste wählt, Escape bricht ab. Eingabetaste, Leertaste oder Pfeil nach unten öffnet sie von der Tastatur aus. |

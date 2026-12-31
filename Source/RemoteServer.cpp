@@ -423,6 +423,7 @@ static const char* kIndexHtml = R"HTML(<!DOCTYPE html>
   #desk .nm { font-size:14px; font-weight:700; line-height:1.2; height:2.4em; text-align:center; overflow:hidden; overflow-wrap:anywhere; }
   #desk button { background:var(--raise); color:var(--text); border:0; border-radius:8px; padding:8px 2px; font-size:12px; font-weight:700; width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #desk .cap { font-size:10px; font-weight:800; letter-spacing:.06em; color:var(--dim); margin:2px 0 -3px; }
+  #desk .cap i { display:block; font-style:normal; font-weight:400; letter-spacing:0; }
   #desk .fx { text-align:left; padding:8px 5px; color:var(--dim); }
   #desk .fx::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px; border:1px solid var(--dim); }
   #desk .fx.lit { color:var(--text); }
@@ -1041,19 +1042,19 @@ function showFeedback(d) {
   const bar = () => { const b = document.createElement("div"); b.className = "bar"; box.appendChild(b); return b; };
   const picks = bar();
   const post = q => api("/api/feedback?" + q, { method: "POST" }).catch(e => { if (!e.gate) show(e.message); });
-  if ((d.mixes || []).length || (d.sendPicks || []).length) {
-    // Which mix the page is: the house, or one of the monitor mixes
-    const pick = (label, o) => { const b = document.createElement("button"); b.textContent = label; b.className = d.viewMix === o ? "lit" : ""; if (o >= 1000 && d.viewMix !== o) b.style.color = sendColour(o - 1000); b.onclick = () => { viewMix = o; mixKey = ""; pollMixer(); }; picks.appendChild(b); };
-    pick(T("House"), -1);
-    d.mixes.forEach(m => pick(m.name, m.output));
-    (d.sendPicks || []).forEach((name, k) => (d.busEmpty || [])[k] || pick(T("Sends to {name}", { name: name }), 1000 + k));       // one send effect on the faders
+  if ((d.mixes || []).length || d.viewMix >= 1000) {
+    // Which mix the page is: the main one, or a monitor mix; or, with one shared effect on the faders, the way back
+    const pick = (label, o) => { const b = document.createElement("button"); b.textContent = label; b.className = d.viewMix === o ? "lit" : ""; b.onclick = () => { viewMix = o; mixKey = ""; pollMixer(); }; picks.appendChild(b); };
+    const main = d.main || T("Main mix");
+    if (d.viewMix >= 1000) pick(T("Back to {name}", { name: main }), -1);
+    else { pick(main, -1); d.mixes.forEach(m => pick(m.name, m.output)); }
   }
   {
     // What the faders are now, in a line, as over the computer's
     const say = document.createElement("div"); say.id = "mixsay";
     const mix = (d.mixes || []).find(m => m.output === d.viewMix);
-    say.textContent = d.viewMix >= 1000 ? T("How much of each channel goes to {name}. The same for every sound and song.", { name: (d.sendPicks || [])[d.viewMix - 1000] || "" })
-                    : mix ? T("What {name} hears. The house hears no change. The same for every sound and song.", { name: mix.name })
+    say.textContent = d.viewMix >= 1000 ? T("How much {name} each input gets. The same for every sound and song.", { name: (d.sendPicks || [])[d.viewMix - 1000] || "" })
+                    : mix ? T("What {name} hears. The main mix does not change. The same for every sound and song.", { name: mix.name })
                     : d.song && d.song.own ? T("What the audience hears, in {song} only.", { song: d.song.name })
                     : T("What the audience hears. The same for every sound and song.");
     box.appendChild(say);
@@ -1095,7 +1096,7 @@ function fitDesk() {
   if (!btn && some && !whole) {
     let bar = fb.querySelectorAll(".bar"); bar = bar[bar.length - 1];
     if (!bar) { bar = document.createElement("div"); bar.className = "bar"; fb.appendChild(bar); }
-    btn = document.createElement("button"); btn.id = "deskKnobs"; btn.textContent = T("Effects and sends");
+    btn = document.createElement("button"); btn.id = "deskKnobs"; btn.textContent = T("Effects");
     btn.onclick = () => { deskKnobs = !deskKnobs; try { localStorage.setItem("deskKnobs", deskKnobs ? "1" : "0"); } catch (e) {} fitDesk(); };
     bar.insertBefore(btn, bar.firstChild);
   }
@@ -1179,7 +1180,7 @@ function deskGroups(d) {
     if (!g.input || !g.strips.some(s => s.k === "c")) { run = null; out.push(g); return; }
     const chan = g.strips.filter(s => s.k === "c").map(s => Object.assign({}, s, { name: g.input, of: g.input, sound: g.sound || "", tuner: g.tuner }));
     if (soundOpen(g.input)) { run = null; out.push(Object.assign({}, g, { strips: chan.concat(g.strips.filter(s => s.k !== "c")) })); return; }
-    if (!run) { run = { title: T("Channels"), strips: [] }; out.push(run); }
+    if (!run) { run = { title: T("Inputs"), strips: [] }; out.push(run); }
     run.strips = run.strips.concat(chan);
   });
   return out;
@@ -1192,6 +1193,7 @@ function buildMixer(d) {
   const desk = make("div"); desk.id = "desk"; root.appendChild(desk);
   const strips = d.groups.reduce((all, g) => all.concat(g.strips), []);
   const sounds = strips.some(s => s.k === "c"), tuners = strips.some(s => s.tuner !== undefined);
+  const eachRow = d.viewMix === -1 && (d.sendPicks || []).length > 0 && strips.some(s => s.k === "s" && !(d.busEmpty || [])[s.a]);
   d.groups.forEach(g => {
     const box = make("div", "grp"), row = make("div", "row");
     box.appendChild(make("h3", "", g.title)); box.appendChild(row);
@@ -1211,26 +1213,28 @@ function buildMixer(d) {
         if (st.shares) { was.title = st.shares; was.onclick = () => show(st.shares); }
         else if (st.k === "s") { was.title = st.kind; was.onclick = () => show(st.kind); }       // every channel, where the strip has room for a few
       }
-      slot(tuners, st.tuner !== undefined ? T("Tuner") : "", () => openTuner(st.tuner));
+      // On a shared effect, in the tuner's row: the faders become how much of it each input gets
+      const each = st.k === "s" && !(d.busEmpty || [])[st.a];
+      slot(tuners || eachRow, st.tuner !== undefined ? T("Tuner") : each && eachRow ? T("Each input...") : "", () => { if (each) { viewMix = 1000 + st.a; mixKey = ""; pollMixer(); } else openTuner(st.tuner); });
       const tops = make("div", "tops");
-      const effects = (list, title, into, at) => {
+      const effects = (list, title, when, into, at) => {
         if (!(list || []).length) return;
-        tops.appendChild(make("div", "cap", title));
+        const cap = tops.appendChild(make("div", "cap", title)); if (when) cap.appendChild(make("i", "", when));
         list.forEach((f, k) => {
           const b = make("button", "fx" + (f.on ? " lit" : ""), shortFx(f.name)); b.title = f.name;
           b.onclick = () => { const next = !b.classList.contains("lit"), to = at(f, k); b.classList.toggle("lit", next); mixSet(to[0], "fx=" + to[1] + "&on=" + (next ? 1 : 0)); };
           into.push(b); tops.appendChild(b);
         });
       };
-      const own = () => effects(st.fx, st.k === "c" ? T("INPUT EFFECTS") : T("EFFECTS"), el.fx, (f, k) => [st, k]);
+      const own = () => effects(st.fx, st.k === "c" ? T("INPUT EFFECTS") : T("EFFECTS"), st.k === "c" ? T("every sound") : "", el.fx, (f, k) => [st, k]);
       own();
-      effects(st.soundFx, st.k === "c" || st.only ? T("SOUND EFFECTS") : T("ONLY ON THIS ONE"), el.soundFx, f => [{ k: "e", a: st.a, b: f.p, c: f.s }, f.n]);
+      effects(st.soundFx, st.k === "c" || st.only ? T("SOUND EFFECTS") : T("INSTRUMENT EFFECTS"), st.k === "c" || st.only ? T("this sound") : T("this one only"), el.soundFx, f => [{ k: "e", a: st.a, b: f.p, c: f.s }, f.n]);
       if ((st.sends || []).length) {
-        if (st.sends.some((sd, k) => !(d.busEmpty || [])[k])) tops.appendChild(make("div", "cap", T("SEND TO")));
+        if (st.sends.some((sd, k) => !(d.busEmpty || [])[k])) tops.appendChild(make("div", "cap", T("SHARED EFFECTS")));
         st.sends.forEach((sd, k) => {
           if ((d.busEmpty || [])[k]) { el.sends.push(null); return; }
-          const text = p => mixDb(posToDb(p)).replace(" dB", "") + (st.sends[k].pre ? " " + T("(pre)") : "");
-          const kn = deskKnob((d.buses || [])[k] || "", sendColour(k), false, dbToPos(sd.db), text, p => mixSet({ k: "x", a: st.a, b: k, c: 0 }, "db=" + posToDb(p)), 0);
+          const text = p => mixDb(posToDb(p)).replace(" dB", "") + (st.sends[k].pre ? " " + T("(fixed)") : "");
+          const kn = deskKnob(shortFx((d.buses || [])[k] || ""), sendColour(k), false, dbToPos(sd.db), text, p => mixSet({ k: "x", a: st.a, b: k, c: 0 }, "db=" + posToDb(p)), 0);
           kn.text = text; el.sends.push(kn); tops.appendChild(kn.box);
         });
       }
@@ -1260,10 +1264,10 @@ function buildMixer(d) {
       if (st.k === "i") el.on = flip(T("On"), "lit", st.on, "on");
       if (st.k === "c" || st.k === "g") el.mute = flip(T("Mute"), "muted", st.mute, "mute");
       if (st.k === "c") el.solo = flip(T("Solo"), "solo", st.solo, "solo");
-      if (st.k === "x") el.pre = flip(T("Pre"), "lit", st.pre, "pre");
+      if (st.k === "x") el.pre = flip(T("Fixed"), "lit", st.pre, "pre");
       if (st.k === "o" && d.myMix === st.a && d.viewMix < 0) {
         // This tablet's ears on the house, to check it from the stage
-        const b = make("button", "on" + (d.hearsHouse ? " solo" : ""), T("Hear the house")); b.id = "hearHouse"; b.style.whiteSpace = "normal";
+        const b = make("button", "on" + (d.hearsHouse ? " solo" : ""), T("Hear the main mix")); b.id = "hearHouse"; b.style.whiteSpace = "normal";
         b.onclick = () => { const next = !b.classList.contains("solo"); b.classList.toggle("solo", next); mixSet({ k: "h", a: d.myMix, b: 0, c: 0 }, "on=" + (next ? 1 : 0)); };
         pair.appendChild(b);
       }
@@ -4059,7 +4063,7 @@ String RemoteServer::panelJson (int input) const
     {
         if (engine.getSetup().sends[(size_t) k].chain.effects.empty()) continue;        // nothing on it yet: a slider that does nothing
         const auto sl = prog.sendLevel (k);
-        knob ("s:" + String (k), tr ("{name} send", { { "name", engine.getSetup().sends[(size_t) k].name } }), (sl.gainDb + 60.0) / 72.0,
+        knob ("s:" + String (k), tr ("{name} amount", { { "name", engine.getSetup().sends[(size_t) k].name } }), (sl.gainDb + 60.0) / 72.0,
               sl.gainDb <= -59.9f ? tr ("off") : (sl.gainDb >= 0.0f ? "+" : "") + String (sl.gainDb, 1) + " dB");
     }
     if (hasPage)
@@ -4362,6 +4366,7 @@ String RemoteServer::mixerJson (int myMix)
         Array<var> buses, empty;
         for (const auto& sd : setup.sends) { buses.add (sd.name); empty.add (sd.chain.effects.empty()); }
         root->setProperty ("buses", buses);
+        if (! setup.outputs.empty()) root->setProperty ("main", setup.outputs[0].name);
         root->setProperty ("busEmpty", empty);          // no effect on it yet: words, not a knob that does nothing
     }
     if (toSend >= 0)
@@ -4377,7 +4382,7 @@ String RemoteServer::mixerJson (int myMix)
             o->setProperty ("pre", cs.pre);
             strips.add (var (o.get()));
         }
-        group (tr ("Sends to {name}", { { "name", setup.sends[(size_t) toSend].name } }), strips, -1);
+        group (tr ("{name} on each input", { { "name", setup.sends[(size_t) toSend].name } }), strips, -1);
     }
     float groupPeak[Setup::maxMixGroups] = {};     // a group's meter: the loudest of its channels
     for (int i = 0; toSend < 0 && i < (int) setup.inputs.size(); ++i)
@@ -4438,7 +4443,7 @@ String RemoteServer::mixerJson (int myMix)
             o->setProperty ("mute", setup.mixGroups[(size_t) k].muted);
             StringArray in;                 // who is in it, as on the computer's strip
             for (const auto& input : setup.inputs) if ((input.groups >> k) & 1) in.add (input.name);
-            o->setProperty ("kind", in.isEmpty() ? tr ("No channels yet") : in.joinIntoString (", "));
+            o->setProperty ("kind", in.isEmpty() ? tr ("No inputs yet") : in.joinIntoString (", "));
             strips.add (var (o.get()));
         }
         group (tr ("Groups"), strips, -1, {}, true);
@@ -4460,11 +4465,11 @@ String RemoteServer::mixerJson (int myMix)
             if (setup.sends[(size_t) k].chain.effects.empty()) { strips.add (var (o.get())); continue; }
             // What feeds it, and where it comes back: above its effect and under its fader, as the sound goes
             const auto from = setup.feeding (k).joinIntoString (", ");
-            o->setProperty ("kind", from.isEmpty() ? tr ("From: no channel yet") : tr ("From: {names}", { { "names", from } }));
+            o->setProperty ("kind", from.isEmpty() ? tr ("Used by: nothing yet") : tr ("Used by: {names}", { { "names", from } }));
             o->setProperty ("to", tr ("To {name}", { { "name", out < (int) setup.outputs.size() ? setup.outputs[(size_t) out].name : String() } }));
             strips.add (var (o.get()));
         }
-        group (tr ("Send effects  (returns)"), strips, -1, {}, true);
+        group (tr ("Shared effects"), strips, -1, {}, true);
     }
     if (toSend < 0)
     {
@@ -4474,7 +4479,7 @@ String RemoteServer::mixerJson (int myMix)
             auto o = strip ("o", k, 0, 0, setup.outputs[(size_t) k].name, setup.outputs[(size_t) k].gainDb, engine.takeOutputPeak (k));
             o->setProperty ("fx", effectsOf (Engine::outputAddress (k)));
             const auto& out = setup.outputs[(size_t) k];
-            o->setProperty ("kind", (k == 0 ? tr ("House") : out.monitor ? tr ("Monitor mix") : tr ("Extra output")) + ", " + String (out.left + 1) + (out.right >= 0 ? "+" + String (out.right + 1) : String()));
+            o->setProperty ("kind", (k == 0 ? tr ("Main mix") : out.monitor ? tr ("Monitor mix") : tr ("Extra output")) + ", " + String (out.left + 1) + (out.right >= 0 ? "+" + String (out.right + 1) : String()));
             if (const auto same = setup.outputsSharing (k); ! same.empty())
             {
                 StringArray names;
@@ -4628,7 +4633,7 @@ String RemoteServer::slotsJson (int inputIndex) const
         for (int k = 0; k < (int) setup.sends.size(); ++k)
             if (const auto sl = def.sendLevel (k); sl.isUsed() && sl.on)
                 for (int e = 0; e < (int) setup.sends[(size_t) k].chain.effects.size(); ++e)
-                    addChain (2000 + k, e, setup.sends[(size_t) k].chain.effects[(size_t) e], tr ("send effect {name}", { { "name", setup.sends[(size_t) k].name } }));
+                    addChain (2000 + k, e, setup.sends[(size_t) k].chain.effects[(size_t) e], tr ("shared effect {name}", { { "name", setup.sends[(size_t) k].name } }));
         // And the master chain of the output this input lands on.
         if (in.output >= 0 && in.output < (int) setup.outputs.size())
         {

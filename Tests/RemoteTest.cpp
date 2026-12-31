@@ -420,7 +420,7 @@ int main()
                     const int extra = engine.addOutput ("Joel", 0, 1);
                     const auto all = JSON::parse (ask ("/api/mixer?t=LAYERS"))["groups"];
                     const auto outs = all[all.size() - 1]["strips"];
-                    check (outs[0]["kind"].toString() == "House, 1+2" && outs[extra]["kind"].toString() == "Extra output, 1+2", "an output says what it is for and its channels");
+                    check (outs[0]["kind"].toString() == "Main mix, 1+2" && outs[extra]["kind"].toString() == "Extra output, 1+2", "an output says what it is for and its channels");
                     check (outs[0]["shares"].toString().contains ("Joel") && outs[extra].hasProperty ("shares"), "...and when another plays on them too");
                     engine.removeOutput (extra);
                 }
@@ -445,9 +445,9 @@ int main()
                     String error;
                     check (engine.addEffect (perf::Engine::sendAddress (fx), 0, -1, perf::BuiltInEffectsFormat::describe ("stagerig:vocoder"), error), "an effect on the send");
                     check (returns()["to"].toString() == "To " + engine.getSetup().outputs[0].name, "a send effect says which output it comes back on");
-                    check (returns()["kind"].toString() == "From: " + engine.getSetup().inputs[0].name, "...and which channels feed it");
+                    check (returns()["kind"].toString() == "Used by: " + engine.getSetup().inputs[0].name, "...and which channels feed it");
                     engine.setInputSendDb (0, fx, -60.0f);
-                    check (returns()["kind"].toString() == "From: no channel yet", "...as they come and go");
+                    check (returns()["kind"].toString() == "Used by: nothing yet", "...as they come and go");
                     engine.setInputSendDb (0, fx, -9.0f);
                     check (inMix()["name"].toString() == engine.getSetup().sends[(size_t) fx].name, "...and with one it has, by its name");
                     const float house = engine.getSetup().sends[(size_t) fx].returnDb;
@@ -488,7 +488,7 @@ int main()
                     check (engine.addEffect (perf::Engine::sendAddress (send), 0, -1, perf::BuiltInEffectsFormat::describe ("stagerig:vocoder"), error), "an effect goes on it");
                     check (! (bool) JSON::parse (ask ("/api/mixer?t=LAYERS"))["busEmpty"][0], "...and it is empty no more");
                     engine.removeEffect (perf::Engine::sendAddress (send), 0, -1, 0);
-                    check (engine.getSetup().sends[0].name == "Send 1", "its effect taken off, it is not called a reverb any more");
+                    check (engine.getSetup().sends[0].name == "Shared effect 1", "its effect taken off, it is not called a reverb any more");
                     engine.setSendName (send, "Reverb");
                     check (engine.addEffect (perf::Engine::sendAddress (send), 0, -1, perf::BuiltInEffectsFormat::describe ("stagerig:vocoder"), error), "...and it takes an effect again");
                 }
@@ -498,7 +498,7 @@ int main()
                 perf::PanelKnob len; len.name = "Length"; len.value = 0.5f;
                 engine.setPanel (sendAt, 0, -1, { len });
                 auto ks = knobsNow ("0");
-                check (find (ks, "s:0")["name"].toString() == "Reverb send" && find (ks, "s:0")["text"].toString() == "off", "each send has its slider on the input, off to begin with");
+                check (find (ks, "s:0")["name"].toString() == "Reverb amount" && find (ks, "s:0")["text"].toString() == "off", "each send has its slider on the input, off to begin with");
                 check (find (ks, "r:0")["name"].toString() == "Gate" && find (ks, "r:0")["group"].toString() == "Input effects", "the input's own effects' knobs are there, under their own heading");
                 check (std::abs ((double) find (ks, "r:0")["value"] - 0.3) < 0.01, "...where they stand");
                 ask ("/api/knob?input=0&program=4&slot=0&id=s:0&value=0.75&t=LAYERS");

@@ -231,7 +231,7 @@ bool SongFiles::take (Engine& engine, int songIndex, const File& settingsFolder,
             }
             withoutPaths (p, instruments);
         }
-    if (sends) notes.add (tr ("The setup's send effects stay with the setup: a sound that goes to one is drier in the file."));
+    if (sends) notes.add (tr ("The setup's shared effects stay with the setup: a sound that uses one is drier in the file."));
     if (others) notes.add (tr ("An instrument that plays another keyboard's sounds is in the file, but plays nothing until it is pointed at a keyboard there."));
     for (const auto& d : devices) notes.add (tr ("It plays \"{device}\", a MIDI device: whoever opens it needs the same one.", { { "device", d } }));
     if (cues) notes.add (tr ("Messages its parts send to MIDI devices are left out."));
