@@ -4569,19 +4569,22 @@ Ein Puffer unter 128 Samples klingt dort wie ein kaputtes Kabel (256 ist sicher,
 128 geht oft), und die Statuszeile warnt davor. Das eingebaute USB-Audio eines
 Keyboards ist die Sorte, die am wenigsten verzeiht: Fangen Sie dort bei 256 an.
 
-**JACK oder ALSA?** Wählen Sie **JACK** für die geringste Verzögerung. Es spielt
+**JACK oder ALSA?** Beginnen Sie mit **JACK**. Es spielt
 über das Soundsystem des Computers (PipeWire), das wenig Ton auf Vorrat hält und
 das Interface mit anderen Apps teilt. **ALSA** gibt StageRig das Interface ganz
-für sich, ohne etwas dazwischen, es kann also weniger schiefgehen; dafür hält es
-vier Puffer Ton auf Vorrat, was bei einem Puffer von 256 Samples etwa 16 ms mehr
-zwischen einer Taste und ihrem Ton ausmacht. Nehmen Sie ALSA, wenn das Soundsystem
-selbst das Problem ist, und halbieren Sie dort den Puffer, wenn das Interface es
-verträgt. Bei ALSA zeigt die Liste jedes Interface einmal unter einem klaren Namen
+für sich, ohne etwas dazwischen, es kann also weniger schiefgehen. Wie viel Ton es
+auf Vorrat hält, hängt vom Eingang ab. Ist ein Eingang am selben Interface wie der
+Ausgang gewählt, sind es zwei Puffer (drei unter 128 Samples), und die Verzögerung
+ändert sich den ganzen Abend um höchstens eine Millisekunde: an dem Interface, das wir gemessen haben, vom
+Mikrofon bis zu den Lautsprechern 17 ms bei einem Puffer von 256 und 12 ms bei 128,
+etwas weniger als über JACK. Ohne gewählten Eingang sind es vier Puffer, bei 256
+etwa 10 ms mehr. Nehmen Sie ALSA für Mikrofone, die die geringste Verzögerung
+brauchen, oder wenn das Soundsystem selbst das Problem ist. Bei ALSA zeigt die Liste jedes Interface einmal unter einem klaren Namen
 (das SL73 ist **SL — USB Audio**) und öffnet es immer direkt; der HDMI-Ton von
 Monitoren und digitale S/PDIF-Buchsen sind weggelassen, und ein USB-Interface
 steht zuerst. Wenn Sie auf ALSA umschalten, steht der Eingang zunächst auf keinem:
-Wählen Sie nur einen, wenn Sie einen Mikrofon- oder Line-Eingang benutzen, und zwar
-am selben Interface wie den Ausgang. StageRig bittet das Soundsystem des Desktops
+Wählen Sie einen am selben Interface wie den Ausgang, falls es einen hat -- für die
+kürzere Verzögerung, auch wenn nichts daran angeschlossen ist. StageRig bittet das Soundsystem des Desktops
 um das Interface, und dieses gibt es frei: Andere Apps können darüber nicht
 spielen, solange StageRig läuft, und es wird zurückgegeben, wenn Sie auf JACK
 umschalten oder StageRig beenden. In beiden Fällen wird ein aus- und wieder

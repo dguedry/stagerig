@@ -4084,19 +4084,22 @@ below 128 samples sounds like a broken cable there (256 is safe, 128 often
 works), and the status line warns about it. A keyboard's built-in USB audio
 is the least forgiving kind: start it at 256.
 
-**JACK or ALSA?** Choose **JACK** for the least delay. It plays through the
+**JACK or ALSA?** Start with **JACK**. It plays through the
 computer's sound system (PipeWire), which keeps little sound waiting to be
 played and shares the interface with other apps. **ALSA** gives StageRig the
 interface to itself, with nothing in between, so there is less that can go
-wrong; but it keeps four buffers of sound waiting, which at a buffer of 256
-samples is about 16 ms more between a key and its note. Use ALSA when the
-sound system itself is the trouble, and halve the buffer there if the
-interface can take it. On ALSA the list shows each interface once by
+wrong. How much sound it keeps waiting depends on the input. With an input
+chosen on the same interface as the output, it is two buffers (three below 128
+samples), and the delay stays within a millisecond all night: on the interface we measured,
+from a microphone to the speakers, 17 ms at a buffer of 256 and 12 ms at 128, a
+little less than through JACK. With no input chosen it is four buffers, about
+10 ms more at 256. Use ALSA for microphones that need the least delay, or when
+the sound system itself is the trouble. On ALSA the list shows each interface once by
 a plain name (the SL73 is **SL — USB Audio**) and always opens it directly;
 monitors' HDMI sound and digital S/PDIF sockets are left out, and a USB
 interface comes first. When you switch to ALSA the input starts as none:
-choose one only if you use a mic or line input, and on the same interface as
-the output. StageRig asks the desktop's sound system for the interface, which
+choose one on the same interface as the output, if it has one -- for the
+shorter delay, even with nothing plugged into it. StageRig asks the desktop's sound system for the interface, which
 lets go of it: other apps can't play through it while StageRig runs, and it is
 handed back when you switch to JACK or quit. Either way a device switched
 off and on is reconnected, and a choice saved under one of ALSA's older names

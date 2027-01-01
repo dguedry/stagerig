@@ -153,6 +153,37 @@ static void fixEffectActions (Setup& setup, int inputIndex, int program, Fix&& f
         }
 }
 
+/* Audio thread: one chain of effects on its way through a block. Every effect is a
+   process of its own, so chains that do not feed each other are taken through side
+   by side (runWave): each waits only for its own effect, never for another chain's. */
+struct Engine::ChainRun
+{
+    std::vector<std::unique_ptr<EffectRuntime>>* effects = nullptr;
+    const MidiBuffer* midi = nullptr;
+    AudioBuffer<float>* sound = nullptr;
+    size_t at = 0;
+    EffectRuntime* waiting = nullptr;            // handed the block, not back yet
+
+    void start (std::vector<std::unique_ptr<EffectRuntime>>& fx, const MidiBuffer& m, AudioBuffer<float>& buffer)
+    {
+        effects = &fx; midi = &m; sound = &buffer; at = 0; waiting = nullptr;
+    }
+};
+
+/** Audio thread: one turn round everything that is being taken through a block together. */
+struct Engine::Wave
+{
+    int numSamples = 0;
+    timespec deadline {};                        // the effects'
+    bool first = true;                           // the first turn: what the plugins can start on goes out before anything is worked out here
+    bool moved = false;                          // something got further this turn
+    bool instrumentsLate = false, effectsLate = false;      // their deadlines have passed
+    static constexpr int room = 64;
+    RemotePlugin* pending[room] = {};            // who is being waited for
+    int numPending = 0;
+    void waitFor (RemotePlugin& p) { if (numPending < room) pending[numPending++] = &p; }
+};
+
 /** Audio thread: keeps the loudest level seen until the mixer takes it. */
 static inline void notePeak (std::atomic<float>& peak, float level)
 {
@@ -264,6 +295,27 @@ struct Engine::SlotRuntime : public PluginNode
     std::vector<std::unique_ptr<EffectRuntime>> midiEffects;   // before the sound: processors and sends
     std::vector<std::unique_ptr<EffectRuntime>> effects;
     AudioBuffer<float> stereo;     // the slot's signal as it travels down the chain
+    /* Audio thread, within one block: how far it has got, and what mixProgram worked out
+       for finishProgram -- its level and pan at the block's start and end, and the output
+       of its own it goes to (-1: it is in its sound's mix). */
+    enum class Stage { instrument, render, chain, done };
+    Stage stage = Stage::done;
+    bool sounds = false;
+    ChainRun run;
+    float levelFrom = 0.0f, levelTo = 0.0f, panFrom[2] = { 1.0f, 1.0f }, panTo[2] = { 1.0f, 1.0f };
+    int goesTo = -1;
+
+    /** Its sound into `dest`, at its level and pan; `scale` at the block's start, `scaleTo` at its end, and a channel's pan over both. */
+    void addInto (AudioBuffer<float>& dest, int numSamples, float scale, float scaleTo, const float* alsoPanFrom = nullptr, const float* alsoPanTo = nullptr) const
+    {
+        for (int c = 0; c < 2; ++c)
+        {
+            const float a = levelFrom * panFrom[c] * scale   * (alsoPanFrom != nullptr ? alsoPanFrom[c] : 1.0f),
+                        b = levelTo   * panTo[c]   * scaleTo * (alsoPanTo != nullptr ? alsoPanTo[c] : 1.0f);
+            if (a == b) dest.addFrom (c, 0, stereo, c, 0, numSamples, b);
+            else        dest.addFromWithRamp (c, 0, stereo.getReadPointer (c), numSamples, a, b);
+        }
+    }
 };
 
 /* A panel knob's setting in its plugin: by its id, and by its name when the
@@ -368,7 +420,17 @@ struct Glide
 struct Engine::ProgramRuntime
 {
     int program = 0;
-    bool begun = false;                    // audio thread: beginProgram has run this block, processProgram has not yet
+    bool begun = false;                    // audio thread: beginProgram has run this block, startProgram has not yet
+    /* Audio thread, within one block: how far it has got (startProgram, stepProgram), and
+       the signal an audio input gives it -- which may still be in the input's own effects. */
+    enum class Stage { slots, chain, done };
+    Stage stage = Stage::done;
+    bool signalReady = true;
+    const float* signalL = nullptr;
+    const float* signalR = nullptr;
+    ChainRun run;
+    AudioBuffer<float> view;               // `mix`, as long as this block
+    Glide::Step sendStep[Setup::maxSends] = {};
     std::atomic<int> address { 0 };        // the input it belongs to (or its address): kept up as inputs are removed
     const ExactValues* exact = nullptr;    // its input's, for its mappings; none for an output's chain
     std::vector<std::unique_ptr<SlotRuntime>> slots;
@@ -445,9 +507,15 @@ struct Engine::ProgramRuntime
 
 struct Engine::InputRuntime
 {
-    /* Audio thread, between beginInput and processInput in one block: that it
+    /* Audio thread, between beginInput and startInput in one block: that it
        was begun, and an audio input's signal as its sound will get it. */
     bool begun = false;
+    /* ...and from there to processInput: the sounds playing, and where its own effects
+       are -- ahead of them on an audio input, after them on a keyboard. */
+    std::vector<ProgramRuntime*> playing;
+    enum class Rack { none, first, last };
+    Rack rackPlace = Rack::none;
+    bool rackStarted = false;
     const float* sigL = nullptr;
     const float* sigR = nullptr;
     String deviceIdentifier;                  // guarded by Engine::lock
@@ -571,6 +639,8 @@ struct Engine::InputRuntime
 struct Engine::OutputRuntime
 {
     ProgramRuntime chain;                        // only its effects are used
+    ChainRun run;                                // audio thread
+    AudioBuffer<float> view;                     // `mix`, as long as this block
     std::atomic<float> gain { 1.0f };
     std::atomic<float> peak { 0.0f };            // for the mixer's meter
     std::atomic<float> levelL { 0.0f }, levelR { 0.0f };     // the main window's meter (getOutputLevel)
@@ -592,6 +662,8 @@ struct Engine::OutputRuntime
 struct Engine::SendRuntime
 {
     ProgramRuntime chain;                        // only its effects are used
+    ChainRun run;                                // audio thread
+    AudioBuffer<float> view;                     // `mix`, as long as this block
     std::atomic<float> gain { 1.0f };            // the return level
     std::atomic<float> peak { 0.0f };            // for the mixer's meter
     std::atomic<int> output { 0 };
@@ -2328,6 +2400,7 @@ std::unique_ptr<Engine::InputRuntime> Engine::makeInputRuntime (const InputDef& 
     // The one way an input's runtime is made, at load and when one is added
     // while running: everything the audio thread needs is sized here, never there.
     auto rt = std::make_unique<InputRuntime>();
+    rt->playing.reserve ((size_t) InputDef::numPrograms + 8);
     rt->loop.events.reserve (16384);          // a few minutes of playing
     rt->collector.reset (sampleRate);
     // Room enough that the audio thread never has to ask for more: a backing track's
@@ -9898,7 +9971,10 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
        for it. The instruments, which all work at once, have until 65 % of the
        block; the effects after them until 85 %: an instrument that is late then
        costs its own sound, and not also every effect and every other input after
-       it, which used to find the time already spent. And when the rest of
+       it, which used to find the time already spent. Where shared effects or an
+       output's own come after the inputs' effects, those keep a twentieth of the
+       block each: one input's effect that is stuck must not use up the time of
+       the whole band's reverb and limiter. And when the rest of
        StageRig held this thread up on its way in (a song being changed), the
        time is counted from here, or that one block would have had none at all. */
     {
@@ -9906,7 +9982,18 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
         const int us = (int) (waited * 1.0e6);
         if (us > lockWaitMaxUs.load (std::memory_order_relaxed)) lockWaitMaxUs.store (us, std::memory_order_relaxed);
         instrumentDeadline = ipc::monotonicDeadline (jmax (0.001, jmax (0.65 * periodSecs - waited, 0.45 * periodSecs)));
-        blockDeadline      = ipc::monotonicDeadline (jmax (0.001, jmax (0.85 * periodSecs - waited, 0.65 * periodSecs)));
+        auto by = [&] (double part) { return ipc::monotonicDeadline (jmax (0.001, jmax (part * periodSecs - waited, (part - 0.2) * periodSecs))); };
+        auto works = [] (const auto& list)
+        {
+            for (auto& one : list)
+                for (auto& fx : one->chain.effects)
+                    if (fx->alive() && ! fx->bypassed.load (std::memory_order_relaxed)) return true;
+            return false;
+        };
+        const double forOutputs = works (outputs) ? 0.05 : 0.0, forSends = works (sends) ? 0.05 : 0.0;
+        inputsDeadline = by (0.85 - forOutputs - forSends);
+        sendsDeadline  = by (0.85 - forOutputs);
+        blockDeadline  = by (0.85);
     }
     if (longGap)
         for (auto& rt : runtimes) rt->deviceLost.store (true, std::memory_order_release);
@@ -10095,9 +10182,15 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
                 beginProgram (*sh, nothing, &sh->received, n, panicNow, false);
             }
         }
+        size_t inputsRun = 0;            // those whose plugins have all played this block (runInputs)
+        bool sharedRun = false;
         for (auto& rt : runtimes)
         {
             if (outputs.empty()) break;
+            /* Its plugins, and those of every input after it that can go along: a band's
+               effects take as long as its longest chain, not as long as all of them. */
+            if (const auto index = (size_t) (&rt - runtimes.data()); index >= inputsRun)
+                inputsRun = runInputs (index, inChunk, numIn, n, panicNow, oneAtATime, sharedRun);
             int idx = rt->output.load (std::memory_order_relaxed);
             if (idx < 0 || idx >= (int) outputs.size()) idx = 0;
             /* The desk's channel: its level (with its groups' and its mute) and the mute
@@ -10150,7 +10243,7 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
                 tapping = monitors;
                 collectDirect = directMix.getNumSamples() >= n;
                 directUsed = false;
-                processInput (*rt, inChunk, numIn, ownOut, 2, n, panicNow);
+                processInput (*rt, ownOut, 2, n, panicNow);
                 tapping = collectDirect = false;
                 auto& home = *outputs[(size_t) idx];
                 // A monitor mix hears the input ahead of its fader, at its level there; the house, at the fader.
@@ -10192,7 +10285,7 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
                 continue;
             }
             float* busOut[2] = { outputs[(size_t) idx]->mix.getWritePointer (0), outputs[(size_t) idx]->mix.getWritePointer (1) };
-            processInput (*rt, inChunk, numIn, busOut, 2, n, panicNow);
+            processInput (*rt, busOut, 2, n, panicNow);
             deskFrom = deskTo = deskPreFrom = deskPreTo = 1.0f;
             for (int k = 0; k < Setup::maxSends; ++k) chanSendFrom[k] = chanSendTo[k] = 0.0f;
         }
@@ -10204,13 +10297,21 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
         {
             static const MidiBuffer none;
             const bool apart = tapMix.getNumSamples() >= n;
+            if (! sharedRun && ! sharedRuntimes.empty())
+            {
+                for (auto& sh : sharedRuntimes)
+                {
+                    if (! sh->begun)
+                    {
+                        sh->received.clear();
+                        sh->received.swapWith (sh->sentMidi);
+                    }
+                    startProgram (*sh, none, &sh->received, nullptr, nullptr, n, panicNow, false);
+                }
+                runWave (n, inputsDeadline, [this] (Wave& w) { bool all = true; for (auto& sh : sharedRuntimes) all = stepProgram (*sh, w) && all; return all; });
+            }
             for (auto& sh : sharedRuntimes)
             {
-                if (! sh->begun)
-                {
-                    sh->received.clear();
-                    sh->received.swapWith (sh->sentMidi);
-                }
                 // At the level of the channels playing it; with none of them playing (a tail), where it was
                 const auto desk = sh->deskGlide.to (sh->feedGain >= 0.0f ? sh->feedGain : sh->deskGlide.was >= 0.0f ? sh->deskGlide.was : 1.0f);
                 deskFrom = desk.from; deskTo = desk.to;
@@ -10222,7 +10323,7 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
                 tapping = monitors;
                 float* busOut[2] = { outputs[0]->mix.getWritePointer (0), outputs[0]->mix.getWritePointer (1) };
                 if (apart) { tapMix.clear (0, n); busOut[0] = tapMix.getWritePointer (0); busOut[1] = tapMix.getWritePointer (1); }
-                processProgram (*sh, none, &sh->received, nullptr, nullptr, busOut, 2, n, panicNow, false);
+                finishProgram (*sh, busOut, 2, n);
                 tapping = false;
                 deskFrom = deskTo = 1.0f;
                 if (! apart) continue;
@@ -10236,7 +10337,24 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
 
         static const MidiBuffer noMidi;
         /* The send effects, once every sound has sent them this block: each
-           through its chain onto its output, ahead of the master effects. */
+           through its chain onto its output, ahead of the master effects. All
+           their chains at once, and then they are mixed in their order. */
+        if (! outputs.empty() && ! sends.empty())
+        {
+            for (auto& sd : sends)
+            {
+                sd->view.setDataToReferTo (sd->mix.getArrayOfWritePointers(), 2, n);
+                sd->run.start (sd->chain.effects, noMidi, sd->view);
+            }
+            const size_t count = jmin (sends.size(), (size_t) Setup::maxSends), together = oneAtATime ? 1 : count;
+            for (size_t from = 0; from < count; from += together)
+                runWave (n, sendsDeadline, [this, from, together] (Wave& w)
+                {
+                    bool all = true;
+                    for (size_t k = from; k < from + together; ++k) all = stepChain (sends[k]->run, w) && all;
+                    return all;
+                });
+        }
         for (size_t k = 0; k < sends.size() && k < (size_t) Setup::maxSends; ++k)
         {
             auto& sd = sends[k];
@@ -10247,8 +10365,7 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
             const bool sounds = std::any_of (own.begin(), own.end(), [] (const auto& fx) { return fx->alive() && ! fx->bypassed.load (std::memory_order_relaxed); });
             const auto on = sd->onGlide.to (sounds ? 1.0f : 0.0f);      // back on, it comes up over a block
             if (! sounds) continue;
-            AudioBuffer<float> view (sd->mix.getArrayOfWritePointers(), 2, n);
-            runChain (sd->chain.effects, noMidi, view, n);
+            auto& view = sd->view;
             int o = sd->output.load (std::memory_order_relaxed);
             if (o < 0 || o >= (int) outputs.size()) o = 0;
             auto g = sd->gainGlide.to (sd->gain.load (std::memory_order_relaxed));
@@ -10259,10 +10376,15 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
             // The monitor mixes ahead of the return's fader, each at its own level: moving it in the house moves nobody's ears
             if (monitors) toMonitors (view, o, [k] (OutputRuntime& mon, int) { return mon.monSendGlide[k].to (mon.monSend[k].load (std::memory_order_relaxed)); }, on.from, on.to);
         }
-        for (auto& o : outputs)
+        /* The outputs' own effects, all at once as well -- but the first output ahead of the
+           others while one of them plays the house: it is the first one's finished sound. */
+        const bool houseHeard = std::any_of (outputs.begin(), outputs.end(), [] (const auto& o)
+            { return o->houseGlide.was > 0.0f || (o->hearsHouse.load (std::memory_order_relaxed) && o->monitor.load (std::memory_order_relaxed)); });
+        auto startOutput = [&] (int outIndex)
         {
-            AudioBuffer<float> view (o->mix.getArrayOfWritePointers(), 2, n);
-            const int outIndex = (int) (&o - outputs.data());
+            auto& out = *outputs[(size_t) outIndex];
+            auto& view = out.view;
+            view.setDataToReferTo (out.mix.getArrayOfWritePointers(), 2, n);
             // In place of what it holds, crossed over within the block so the switch is not a click
             auto instead = [&] (Glide& fade, bool on, const AudioBuffer<float>* what)
             {
@@ -10273,10 +10395,28 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
                 if (what != nullptr) for (int c = 0; c < 2; ++c) view.addFromWithRamp (c, 0, what->getReadPointer (c), n, f.from, f.to);
             };
             // A monitor mix listening to the house: what the first output just sent, in place of its own mix
-            instead (o->houseGlide, outIndex > 0 && o->hearsHouse.load (std::memory_order_relaxed) && o->monitor.load (std::memory_order_relaxed) && houseMix.getNumSamples() >= n, &houseMix);
+            instead (out.houseGlide, outIndex > 0 && out.hearsHouse.load (std::memory_order_relaxed) && out.monitor.load (std::memory_order_relaxed) && houseMix.getNumSamples() >= n, &houseMix);
             // The listening output, while anything is soloed: those channels and nothing else, the house included
-            instead (o->soloGlide, soloListen && outIndex == soloTo, soloListen ? &soloMix : nullptr);
-            runChain (o->chain.effects, noMidi, view, n);
+            instead (out.soloGlide, soloListen && outIndex == soloTo, soloListen ? &soloMix : nullptr);
+            out.run.start (out.chain.effects, noMidi, view);
+        };
+        size_t outputsRun = 0;
+        for (auto& o : outputs)
+        {
+            const int outIndex = (int) (&o - outputs.data());
+            if ((size_t) outIndex >= outputsRun)
+            {
+                const auto from = outputsRun;
+                outputsRun = (houseHeard && from == 0) || oneAtATime ? from + 1 : outputs.size();
+                for (size_t k = from; k < outputsRun; ++k) startOutput ((int) k);
+                runWave (n, blockDeadline, [this, from, outputsRun] (Wave& w)
+                {
+                    bool all = true;
+                    for (size_t k = from; k < outputsRun; ++k) all = stepChain (outputs[k]->run, w) && all;
+                    return all;
+                });
+            }
+            auto& view = o->view;
             const auto volume = o->gainGlide.to (o->gain.load (std::memory_order_relaxed));
             if (volume.from == volume.to) view.applyGain (volume.to); else view.applyGainRamp (0, n, volume.from, volume.to);
             constexpr float g = 1.0f;               // the view is at its volume from here on
@@ -10373,12 +10513,12 @@ void Engine::guardOutputs (float* const* out, int numOut, int numSamples)
     if (silenced) guardSilenced.fetch_add (1, std::memory_order_relaxed);
 }
 
-/* An input's block in two steps, so that every input's instruments work at the
+/* An input's block in three steps, so that every input's plugins work at the
    same time, each in its own process: beginInput gathers its MIDI, hears an
-   audio input's signal and starts its sound's instruments; processInput
-   collects them, runs the effects and mixes. The callback begins every input
-   before it finishes the first. Nothing in the first step waits for a plugin
-   but a sound's MIDI effects. */
+   audio input's signal and starts its sound's instruments; runInputs takes all
+   the inputs' instruments and effects through together; processInput mixes what
+   came out, one input after another. Nothing in the first step waits for a
+   plugin but a sound's MIDI effects. */
 void Engine::beginInput (InputRuntime& in, const float* const* audioIn, int numIn, int numSamples, bool panicNow)
 {
     in.block.clear();
@@ -10653,54 +10793,180 @@ void Engine::beginInput (InputRuntime& in, const float* const* audioIn, int numI
     }
 }
 
-void Engine::processInput (InputRuntime& in, const float* const* audioIn, int numIn,
-                           float* const* out, int numOut, int numSamples, bool panicNow)
+/** Audio thread: the input's plugins given this block's work: its sounds, and its own effects where they come first. */
+void Engine::startInput (InputRuntime& in, const float* const* audioIn, int numIn, int numSamples, bool panicNow)
 {
     if (! in.begun) beginInput (in, audioIn, numIn, numSamples, panicNow);
     in.begun = false;
-    const float* inL = in.sigL;
-    const float* inR = in.sigR;
-    ProgramRuntime* rack = in.rack != nullptr && (! in.rack->effects.empty() || ! in.rack->mappings.empty()) ? in.rack.get() : nullptr;
-    const bool rackEffects = rack != nullptr && ! rack->effects.empty() && in.rackSound.getNumSamples() >= numSamples;
+    in.playing.clear();
     static const MidiBuffer emptyMidi;
 
     /* The input's effects: an audio input's signal goes through them first,
        and the sound gets what comes out (a gate before the amp). A keyboard's
        sounds are gathered instead, and go through them at the end. */
-    float* rackOut[2] = { nullptr, nullptr };
-    float* const* sound = out;
-    int numSound = numOut;
-    if (rackEffects)
+    const bool rackEffects = in.rack != nullptr && ! in.rack->effects.empty() && in.rackSound.getNumSamples() >= numSamples;
+    in.rackStarted = false;
+    in.rackPlace = ! rackEffects ? InputRuntime::Rack::none
+                 : ! in.audio.load (std::memory_order_relaxed) ? InputRuntime::Rack::last
+                 : in.sigL != nullptr ? InputRuntime::Rack::first : InputRuntime::Rack::none;
+    if (in.rackPlace == InputRuntime::Rack::first)
     {
-        rackOut[0] = in.rackSound.getWritePointer (0);
-        rackOut[1] = in.rackSound.getWritePointer (1);
-        FloatVectorOperations::clear (rackOut[0], numSamples);
-        FloatVectorOperations::clear (rackOut[1], numSamples);
-        if (in.audio.load (std::memory_order_relaxed))
-        {
-            if (inL != nullptr)
-            {
-                processProgram (*rack, in.heardNotes, nullptr, inL, inR, rackOut, 2, numSamples, panicNow, false);
-                inL = rackOut[0];
-                inR = rackOut[1];
-            }
-        }
-        else
-        {
-            sound = rackOut;
-            numSound = 2;
-        }
+        startProgram (*in.rack, in.heardNotes, nullptr, in.sigL, in.sigR, numSamples, panicNow, false);
+        in.rackStarted = true;
     }
 
     const bool fromTrack = in.track.load (std::memory_order_relaxed);
     if (in.active != nullptr)
-        processProgram (*in.active, in.block, &in.received, inL, inR, sound, numSound, numSamples, panicNow, fromTrack);
+    {
+        startProgram (*in.active, in.block, &in.received, in.sigL, in.sigR, numSamples, panicNow, fromTrack);
+        in.active->signalReady = in.rackPlace != InputRuntime::Rack::first;
+        in.playing.push_back (in.active);
+    }
+    for (auto* p : in.releasing)
+    {
+        startProgram (*p, emptyMidi, &p->received, nullptr, nullptr, numSamples, panicNow, fromTrack);
+        in.playing.push_back (p);
+    }
+    /* The programs lent to other inputs play on, beside the current one,
+       hearing only what was sent to them: a MIDI file's part on "Upper:
+       Strings" while Upper's keys are on the piano. */
+    for (auto& [p, rt] : in.loaded)
+        if (rt->lent && rt.get() != in.active && ! in.isReleasing (rt.get()))
+        {
+            startProgram (*rt, emptyMidi, &rt->received, nullptr, nullptr, numSamples, panicNow, false);
+            in.playing.push_back (rt.get());
+        }
+}
+
+/** Audio thread: takes the input as far as it can go without waiting. True when all its plugins have played. */
+bool Engine::stepInput (InputRuntime& in, Wave& w)
+{
+    if (in.rackPlace == InputRuntime::Rack::first && in.active != nullptr && ! in.active->signalReady)
+    {
+        if (stepProgram (*in.rack, w))
+        {
+            in.active->signalL = in.rack->view.getReadPointer (0);
+            in.active->signalR = in.rack->view.getReadPointer (1);
+            in.active->signalReady = true;
+        }
+    }
+    else if (in.rackPlace == InputRuntime::Rack::first && ! stepProgram (*in.rack, w)) return false;
+
+    bool all = true;
+    for (auto* p : in.playing) all = stepProgram (*p, w) && all;
+    if (! all) return false;
+    if (in.rackPlace != InputRuntime::Rack::last) return true;
+    if (! in.rackStarted)
+    {
+        static const MidiBuffer emptyMidi;
+        for (int c = 0; c < 2; ++c)
+        {
+            FloatVectorOperations::clear (in.rackSound.getWritePointer (c), w.numSamples);
+            for (auto* p : in.playing) in.rackSound.addFrom (c, 0, p->view, c, 0, w.numSamples);
+        }
+        startProgram (*in.rack, emptyMidi, nullptr, in.rackSound.getReadPointer (0), in.rackSound.getReadPointer (1), w.numSamples, panicThisBlock, false);
+        in.rackStarted = w.moved = true;
+    }
+    return stepProgram (*in.rack, w);
+}
+
+/* An input whose effects listen (sidechain) to one before it has to wait for that one's
+   finished sound: it, and whoever follows it, go in the next round. Listening to one
+   after it, it hears the block before, as it always did. */
+bool Engine::hearsInput (const ProgramRuntime& prog, int from, int to)
+{
+    auto any = [from, to] (const std::vector<std::unique_ptr<EffectRuntime>>& chain)
+    {
+        for (auto& fx : chain)
+            if (const int source = fx->sidechain.load (std::memory_order_relaxed); source >= from && source < to) return true;
+        return false;
+    };
+    if (any (prog.effects)) return true;
+    for (auto& slot : prog.slots) if (any (slot->effects)) return true;
+    return false;
+}
+
+/** Audio thread: plays the plugins of input `first` and of as many after it as can go side by side -- and, when that is
+    all of them, the shared instruments' (`sharedToo`). Returns the first input that was not played. */
+size_t Engine::runInputs (size_t first, const float* const* audioIn, int numIn, int numSamples, bool panicNow, bool oneAtATime, bool& sharedToo)
+{
+    panicThisBlock = panicNow;
+    size_t last = first;
+    do startInput (*runtimes[last++], audioIn, numIn, numSamples, panicNow);
+    while (last < runtimes.size() && ! oneAtATime && ! inputHearsInput (*runtimes[last], (int) first, (int) last));
+
+    sharedToo = last == runtimes.size() && ! oneAtATime && ! sharedRuntimes.empty();
+    for (auto& sh : sharedRuntimes) sharedToo = sharedToo && sh->begun && ! hearsInput (*sh, (int) first, (int) last);
+    if (sharedToo)
+    {
+        static const MidiBuffer none;
+        for (auto& sh : sharedRuntimes) startProgram (*sh, none, &sh->received, nullptr, nullptr, numSamples, panicNow, false);
+    }
+    const bool withShared = sharedToo;
+    runWave (numSamples, inputsDeadline, [this, first, last, withShared] (Wave& w)
+    {
+        bool all = true;
+        for (size_t i = first; i < last; ++i) all = stepInput (*runtimes[i], w) && all;
+        if (withShared) for (auto& sh : sharedRuntimes) all = stepProgram (*sh, w) && all;
+        return all;
+    });
+    return last;
+}
+
+bool Engine::inputHearsInput (const InputRuntime& in, int from, int to)
+{
+    if (in.rack != nullptr && hearsInput (*in.rack, from, to)) return true;
+    for (auto& [p, rt] : in.loaded)
+        if ((rt.get() == in.active || rt->lent || in.isReleasing (rt.get())) && hearsInput (*rt, from, to)) return true;
+    return false;
+}
+
+/* Goes round everything in `step` until all of it is through. A turn in which nothing got
+   further waits for the plugin that was asked first; should that one take its time, a
+   moment on each in turn, so one stuck plugin holds up its own chain and no other. */
+template <typename Step>
+void Engine::runWave (int numSamples, const timespec& deadline, Step&& step)
+{
+    Wave w;
+    w.numSamples = numSamples;
+    w.deadline = deadline;
+    auto passed = [] (const timespec& now, const timespec& t) { return now.tv_sec > t.tv_sec || (now.tv_sec == t.tv_sec && now.tv_nsec >= t.tv_nsec); };
+    int turn = 0;
+    for (;;)
+    {
+        timespec now {};
+        ::clock_gettime (CLOCK_MONOTONIC, &now);
+        w.instrumentsLate = passed (now, instrumentDeadline);
+        w.effectsLate = passed (now, deadline);
+        w.moved = false;
+        w.numPending = 0;
+        if (step (w)) return;
+        w.first = false;
+        if (w.moved) continue;
+        if (w.numPending == 0) return;           // cannot be: nobody to wait for, and not through
+        auto until = w.instrumentsLate ? deadline : instrumentDeadline;
+        if (w.numPending > 1)
+        {
+            constexpr long moment = 50000;       // nanoseconds
+            timespec soon = now;
+            if ((soon.tv_nsec += moment) >= 1000000000L) { soon.tv_nsec -= 1000000000L; ++soon.tv_sec; }
+            if (! passed (soon, until)) until = soon;
+        }
+        if (w.pending[turn % w.numPending]->waitForBlock (until)) turn = 0; else ++turn;
+    }
+}
+
+/** Audio thread: an input whose plugins have played: its sounds to where they go, in the order the inputs are in. */
+void Engine::processInput (InputRuntime& in, float* const* out, int numOut, int numSamples, bool panicNow)
+{
+    const bool gathered = in.rackPlace == InputRuntime::Rack::last;
+    if (in.rackPlace == InputRuntime::Rack::first) finishProgram (*in.rack, nullptr, 0, numSamples);
+    for (auto* p : in.playing) finishProgram (*p, out, gathered ? 0 : numOut, numSamples);
+    if (gathered) finishProgram (*in.rack, out, numOut, numSamples);
 
     for (auto it = in.releasing.begin(); it != in.releasing.end();)
     {
         auto* p = *it;
-        processProgram (*p, emptyMidi, &p->received, nullptr, nullptr, sound, numSound, numSamples, panicNow, fromTrack);
-
         if (p->holding && ! panicNow && p->anythingHeld()) { ++it; continue; }    // still held: the tail waits
         p->holding = false;
         p->releaseSamplesLeft -= numSamples;
@@ -10709,16 +10975,6 @@ void Engine::processInput (InputRuntime& in, const float* const* audioIn, int nu
         else
             ++it;
     }
-
-    /* The programs lent to other inputs play on, beside the current one,
-       hearing only what was sent to them: a MIDI file's part on "Upper:
-       Strings" while Upper's keys are on the piano. */
-    for (auto& [p, rt] : in.loaded)
-        if (rt->lent && rt.get() != in.active && ! in.isReleasing (rt.get()))
-            processProgram (*rt, emptyMidi, &rt->received, nullptr, nullptr, sound, numSound, numSamples, panicNow, false);
-
-    if (rackEffects && ! in.audio.load (std::memory_order_relaxed))
-        processProgram (*rack, emptyMidi, nullptr, rackOut[0], rackOut[1], out, numOut, numSamples, panicNow, false);
 }
 
 static inline float normalisedValueOf (const MidiMessage& m, MappingDef::Source s, const ExactValues* exact)
@@ -10774,21 +11030,33 @@ bool Engine::sidechainFor (int source, int numSamples, const float*& left, const
     return true;
 }
 
-void Engine::runChain (std::vector<std::unique_ptr<EffectRuntime>>& chain, const MidiBuffer& midi, AudioBuffer<float>& stereo, int numSamples)
+/** Audio thread: takes a chain as far as it can go without waiting. True at its end. */
+bool Engine::stepChain (ChainRun& run, Wave& w)
 {
-    for (auto& fx : chain)
+    for (;;)
     {
-        if (! fx->alive() || fx->bypassed.load()) continue;
+        if (run.waiting != nullptr)
+        {
+            auto& plugin = *run.waiting->plugin;
+            if (! w.effectsLate && ! plugin.blockReady()) { w.waitFor (plugin); return false; }
+            /* Late, or stuck: the sound goes past it as it came, for this block.
+               Silence here was every instrument behind an output's effect gone
+               quiet for as long as one effect took to be found dead. */
+            if (! plugin.finishProcess (run.sound->getWritePointer (0), run.sound->getWritePointer (1), w.deadline))
+                lateBlocks.fetch_add (1);
+            run.waiting = nullptr;
+            w.moved = true;
+        }
+        if (run.at >= run.effects->size()) return true;
+        auto& fx = *(*run.effects)[run.at++];
+        if (! fx.alive() || fx.bypassed.load()) continue;
         const float* scL = nullptr;
         const float* scR = nullptr;
-        if (const int source = fx->sidechain.load (std::memory_order_relaxed); source != EffectDef::sidechainNone)
-            if (! sidechainFor (source, numSamples, scL, scR)) scL = scR = nullptr;
-        fx->plugin->beginProcess (stereo.getReadPointer (0), stereo.getReadPointer (1), midi, numSamples, scL, scR);
-        /* Late, or stuck: the sound goes past it as it came, for this block.
-           Silence here was every instrument behind an output's effect gone
-           quiet for as long as one effect took to be found dead. */
-        if (! fx->plugin->finishProcess (stereo.getWritePointer (0), stereo.getWritePointer (1), blockDeadline))
-            lateBlocks.fetch_add (1);
+        if (const int source = fx.sidechain.load (std::memory_order_relaxed); source != EffectDef::sidechainNone)
+            if (! sidechainFor (source, w.numSamples, scL, scR)) scL = scR = nullptr;
+        fx.plugin->beginProcess (run.sound->getReadPointer (0), run.sound->getReadPointer (1), *run.midi, w.numSamples, scL, scR);
+        run.waiting = &fx;
+        w.moved = true;
     }
 }
 
@@ -11288,73 +11556,130 @@ void Engine::beginProgram (ProgramRuntime& prog, const MidiBuffer& in, const Mid
     }
 }
 
-void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const MidiBuffer* received, const float* inL, const float* inR,
-                             float* const* out, int numOut, int numSamples, bool panicNow, bool fromTrack)
+/** Audio thread: a sound's block started: its instruments have their notes (beginProgram), the rest waits for stepProgram. */
+void Engine::startProgram (ProgramRuntime& prog, const MidiBuffer& in, const MidiBuffer* received, const float* inL, const float* inR,
+                           int numSamples, bool panicNow, bool fromTrack)
 {
     if (! prog.begun) beginProgram (prog, in, received, numSamples, panicNow, fromTrack);
     prog.begun = false;
-
-    // Render each slot through its chain and sum into the program mix. Instruments run
-    // in parallel (one process each); each slot's effect chain then runs in order.
     if (prog.mix.getNumSamples() < numSamples) prog.mix.setSize (2, numSamples, false, false, true);
-    AudioBuffer<float> mix (prog.mix.getArrayOfWritePointers(), 2, numSamples);
-    mix.clear();
-
-    // An audio input: the signal, trimmed, is what the program's chain works on.
-    if (inL != nullptr)
-    {
-        const auto g = prog.trimGlide.to (prog.inputGain.load (std::memory_order_relaxed));
-        mix.addFromWithRamp (0, 0, inL, numSamples, g.from, g.to);
-        mix.addFromWithRamp (1, 0, inR != nullptr ? inR : inL, numSamples, g.from, g.to);
-    }
+    prog.view.setDataToReferTo (prog.mix.getArrayOfWritePointers(), 2, numSamples);
+    prog.signalL = inL;
+    prog.signalR = inR;
+    prog.signalReady = true;
+    prog.stage = ProgramRuntime::Stage::slots;
 
     // What it sends to the send effects this block: a level moved, or a pedal's on and off, glides
-    Glide::Step sendStep[Setup::maxSends];
     for (int k = 0; k < Setup::maxSends; ++k)
-        sendStep[k] = prog.sendGlide[(size_t) k].to (prog.sendOn[(size_t) k].load (std::memory_order_relaxed) ? prog.sendGain[(size_t) k].load (std::memory_order_relaxed) : 0.0f);
+        prog.sendStep[k] = prog.sendGlide[(size_t) k].to (prog.sendOn[(size_t) k].load (std::memory_order_relaxed) ? prog.sendGain[(size_t) k].load (std::memory_order_relaxed) : 0.0f);
 
-    const uint32 mixNowMs = callbackCount;       // which callback this is: a slot not mixed in the last one was not playing
     for (auto& slot : prog.slots)
     {
-        AudioBuffer<float> stereo (slot->stereo.getArrayOfWritePointers(), 2, numSamples);
+        slot->sounds = false;
+        slot->goesTo = -1;
+        // Another input's sounds, a shared instrument: its notes went out as the block began (sendToInput, sendToShared)
+        slot->stage = slot->isGm || slot->external ? SlotRuntime::Stage::render
+                    : slot->isInputSlot || slot->isSharedSlot || ! slot->alive() ? SlotRuntime::Stage::done
+                    : SlotRuntime::Stage::instrument;
+    }
+}
 
-        if (slot->isGm)
+/** Audio thread: an instrument and its effects, as far as they go without waiting. True when they have played. */
+bool Engine::stepSlot (SlotRuntime& slot, Wave& w)
+{
+    using Stage = SlotRuntime::Stage;
+    const int n = w.numSamples;
+    auto end = [&] { slot.stage = Stage::done; return true; };
+    auto& stereo = slot.stereo;
+    if (slot.stage == Stage::instrument)
+    {
+        if (! w.instrumentsLate && ! slot.plugin->blockReady()) { w.waitFor (*slot.plugin); return false; }
+        w.moved = true;
+        if (! slot.plugin->finishProcess (stereo.getWritePointer (0), stereo.getWritePointer (1), instrumentDeadline))
         {
-            if (slot->gm == nullptr) continue;
-            prepareGmMidi (*slot, numSamples);
-            stereo.clear();
-            slot->gm->renderAdding (slot->gmMidi, stereo.getWritePointer (0), stereo.getWritePointer (1), numSamples, 1.0f, 1.0f);
+            lateBlocks.fetch_add (1);
+            return end();
         }
-        else if (slot->isInputSlot) continue;        // its notes went out as the block began (sendToInput)
-        else if (slot->isSharedSlot) continue;       // its notes went out as the block began (sendToShared)
-        else if (slot->external)
+        slot.stage = Stage::chain;
+        slot.run.start (slot.effects, slot.midi, stereo);
+    }
+    else if (slot.stage == Stage::render)
+    {
+        if (w.first) { w.moved = true; return false; }       // worked out here, once everyone else has something to do
+        w.moved = true;
+        if (slot.isGm)
+        {
+            if (slot.gm == nullptr) return end();
+            prepareGmMidi (slot, n);
+            stereo.clear();
+            slot.gm->renderAdding (slot.gmMidi, stereo.getWritePointer (0), stereo.getWritePointer (1), n, 1.0f, 1.0f);
+        }
+        else
         {
             /* Its notes leave for the port, each at the moment its sample
                will be heard; its sound, if it comes back on interface
                inputs, joins the mix from here like a plugin's would. */
-            if (const int port = slot->outPort.load (std::memory_order_relaxed); port >= 0)
-                for (const auto meta : slot->midi)
+            if (const int port = slot.outPort.load (std::memory_order_relaxed); port >= 0)
+                for (const auto meta : slot.midi)
                     midiOuts.push (port, meta.getMessage(), chunkStartMs + meta.samplePosition * 1000.0 / sampleRate);
 
             stereo.clear();
-            const int l = slot->returnLeft.load (std::memory_order_relaxed);
-            const int r = slot->returnRight.load (std::memory_order_relaxed);
-            if (l < 0 || l >= chunkNumIn || chunkIn == nullptr || chunkIn[l] == nullptr) continue;
-            stereo.copyFrom (0, 0, chunkIn[l], numSamples);
-            stereo.copyFrom (1, 0, (r >= 0 && r < chunkNumIn && chunkIn[r] != nullptr) ? chunkIn[r] : chunkIn[l], numSamples);
+            const int l = slot.returnLeft.load (std::memory_order_relaxed);
+            const int r = slot.returnRight.load (std::memory_order_relaxed);
+            if (l < 0 || l >= chunkNumIn || chunkIn == nullptr || chunkIn[l] == nullptr) return end();
+            stereo.copyFrom (0, 0, chunkIn[l], n);
+            stereo.copyFrom (1, 0, (r >= 0 && r < chunkNumIn && chunkIn[r] != nullptr) ? chunkIn[r] : chunkIn[l], n);
         }
-        else
-        {
-            if (! slot->alive()) continue;
-            if (! slot->plugin->finishProcess (stereo.getWritePointer (0), stereo.getWritePointer (1), instrumentDeadline))
-            {
-                stereo.clear();
-                lateBlocks.fetch_add (1);
-                continue;
-            }
-        }
-        runChain (slot->effects, slot->midi, stereo, numSamples);
+        slot.stage = Stage::chain;
+        slot.run.start (slot.effects, slot.midi, stereo);
+    }
+    if (slot.stage == Stage::chain)
+    {
+        if (! stepChain (slot.run, w)) return false;
+        slot.sounds = true;
+        return end();
+    }
+    return true;
+}
 
+/** Audio thread: a sound as far as it goes without waiting: each instrument through its effects, all of them mixed, and the sound's own effects. */
+bool Engine::stepProgram (ProgramRuntime& prog, Wave& w)
+{
+    if (prog.stage == ProgramRuntime::Stage::slots)
+    {
+        bool all = true;
+        for (auto& slot : prog.slots) all = stepSlot (*slot, w) && all;
+        if (! all || ! prog.signalReady) return false;
+        mixProgram (prog, w.numSamples);
+        prog.run.start (prog.effects, prog.programMidi, prog.view);
+        prog.stage = ProgramRuntime::Stage::chain;
+        w.moved = true;
+    }
+    if (prog.stage == ProgramRuntime::Stage::chain)
+    {
+        if (! stepChain (prog.run, w)) return false;
+        prog.stage = ProgramRuntime::Stage::done;
+    }
+    return true;
+}
+
+/** Audio thread: an audio input's signal and the instruments that have played, at their levels, into the sound's mix. */
+void Engine::mixProgram (ProgramRuntime& prog, int n)
+{
+    auto& mix = prog.view;
+    mix.clear();
+    // An audio input: the signal, trimmed, is what the program's chain works on.
+    if (prog.signalL != nullptr)
+    {
+        const auto g = prog.trimGlide.to (prog.inputGain.load (std::memory_order_relaxed));
+        mix.addFromWithRamp (0, 0, prog.signalL, n, g.from, g.to);
+        mix.addFromWithRamp (1, 0, prog.signalR != nullptr ? prog.signalR : prog.signalL, n, g.from, g.to);
+    }
+
+    const uint32 mixNowMs = callbackCount;       // which callback this is: a slot not mixed in the last one was not playing
+    for (auto& slot : prog.slots)
+    {
+        if (! slot->sounds) continue;
         /* Its level moves to where it should be instead of jumping there:
            in a moment for an ordinary change (no click), over the part's
            fade time when a part asked for one. A sound that was not playing
@@ -11367,7 +11692,7 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
                 int was = SlotRuntime::asked;
                 slot->listening.compare_exchange_strong (was, SlotRuntime::on);
             }
-            slot->heard.add (stereo.getReadPointer (0), stereo.getReadPointer (1), numSamples);
+            slot->heard.add (slot->stereo.getReadPointer (0), slot->stereo.getReadPointer (1), n);
             slot->listenedTenths.store (slot->heard.tenthsHeard(), std::memory_order_relaxed);
             if (slot->heard.tenthsHeard() >= matchTenths)
             {
@@ -11389,65 +11714,63 @@ void Engine::processProgram (ProgramRuntime& prog, const MidiBuffer& in, const M
         float to = from;
         if (from != target)
         {
-            const float d = slot->glideStep * (float) numSamples;
+            const float d = slot->glideStep * (float) n;
             to = target > from ? jmin (target, from + d) : jmax (target, from - d);
             if (d <= 0.0f) to = target;
         }
         slot->shownGain = to;
-        if (from <= 0.0f && to <= 0.0f) continue;
-        notePeak (slot->peak, stereo.getMagnitude (0, numSamples) * jmax (from, to));
+        if (from <= 0.0f && to <= 0.0f) { slot->sounds = false; continue; }
+        notePeak (slot->peak, slot->stereo.getMagnitude (0, n) * jmax (from, to));
         float pl = 1.0f, pr = 1.0f;
         panGains (slot->pan.load(), pl, pr);
         const float plFrom = slot->panLWas < 0.0f ? pl : slot->panLWas, prFrom = slot->panRWas < 0.0f ? pr : slot->panRWas;
         slot->panLWas = pl; slot->panRWas = pr;
-        // scale: at the start of the block; scaleTo: at its end (the same, when not given). Panned: by its channel's pan too.
-        auto addInto = [&] (AudioBuffer<float>& dest, float scale, float scaleTo = -1.0f, bool panned = false)
-        {
-            if (scaleTo < 0.0f) scaleTo = scale;
-            for (int c = 0; c < 2; ++c)
-            {
-                const float a = from * (c == 0 ? plFrom : prFrom) * scale   * (panned ? deskPanFrom[c] : 1.0f),
-                            b = to   * (c == 0 ? pl : pr)         * scaleTo * (panned ? deskPanTo[c] : 1.0f);
-                if (a == b) dest.addFrom (c, 0, stereo, c, 0, numSamples, b);
-                else        dest.addFromWithRamp (c, 0, stereo.getReadPointer (c), numSamples, a, b);
-            }
-        };
-        /* On an output of its own it goes there now, past the sound's and the
-           keyboard's effects, and to the sound's sends from here: the piano on
-           1-2, the organ on 3-4, both in the one reverb. */
+        slot->levelFrom = from; slot->levelTo = to;
+        slot->panFrom[0] = plFrom; slot->panFrom[1] = prFrom;
+        slot->panTo[0] = pl; slot->panTo[1] = pr;
+        /* On an output of its own it goes there past the sound's and the keyboard's effects (finishProgram). */
         if (const int own = slot->output.load (std::memory_order_relaxed); own >= 0 && own < (int) outputs.size()
-                && outputs[(size_t) own]->mix.getNumSamples() >= numSamples)
+                && outputs[(size_t) own]->mix.getNumSamples() >= n)
+            slot->goesTo = own;
+        else
+            slot->addInto (mix, n, 1.0f, 1.0f);
+    }
+}
+
+/** Audio thread: a sound that has played, sent where it goes -- at the levels of the channel whose turn it is on the desk. */
+void Engine::finishProgram (ProgramRuntime& prog, float* const* out, int numOut, int numSamples)
+{
+    /* The instruments on an output of their own go there now, and to the sound's sends
+       from here: the piano on 1-2, the organ on 3-4, both in the one reverb. */
+    for (auto& s : prog.slots)
+    {
+        const auto& slot = *s;
+        if (! slot.sounds || slot.goesTo < 0) continue;
+        slot.addInto (outputs[(size_t) slot.goesTo]->mix, numSamples, deskFrom, deskTo, deskPanFrom, deskPanTo);      // at its channel's level and pan on the desk
+        if (collectDirect)
         {
-            addInto (outputs[(size_t) own]->mix, deskFrom, deskTo, true);      // at its channel's level and pan on the desk
-            if (collectDirect)
-            {
-                if (! directUsed) directMix.clear (0, numSamples);
-                directUsed = true;
-                addInto (directMix, 1.0f);
-            }
-            if (tapping)        // and into the monitor mixes, at its input's level there
-                for (int m = 1; m < (int) outputs.size() && m < maxMonitorOutputs; ++m)
-                    if (m != own && outputs[(size_t) m]->monitor.load (std::memory_order_relaxed))
-                        if (tapFrom[m] > 0.0f || tapTo[m] > 0.0f) addInto (outputs[(size_t) m]->mix, tapFrom[m] * deskPreFrom, tapTo[m] * deskPreTo);
-            for (int k = 0; k < (int) sends.size() && k < Setup::maxSends; ++k)
-            {
-                const auto g = sendStep[k];
-                if ((g.from > 0.0f || g.to > 0.0f) && sends[(size_t) k]->mix.getNumSamples() >= numSamples) addInto (sends[(size_t) k]->mix, g.from * deskFrom, g.to * deskTo);
-            }
-            for (int k = 0; k < (int) sends.size() && k < Setup::maxSends; ++k)      // and its channel's own sends
-                if ((chanSendFrom[k] > 0.0f || chanSendTo[k] > 0.0f) && sends[(size_t) k]->mix.getNumSamples() >= numSamples)
-                    addInto (sends[(size_t) k]->mix, chanSendFrom[k], chanSendTo[k]);
-            continue;
+            if (! directUsed) directMix.clear (0, numSamples);
+            directUsed = true;
+            slot.addInto (directMix, numSamples, 1.0f, 1.0f);
         }
-        addInto (mix, 1.0f);
+        if (tapping)        // and into the monitor mixes, at its input's level there
+            for (int m = 1; m < (int) outputs.size() && m < maxMonitorOutputs; ++m)
+                if (m != slot.goesTo && outputs[(size_t) m]->monitor.load (std::memory_order_relaxed))
+                    if (tapFrom[m] > 0.0f || tapTo[m] > 0.0f) slot.addInto (outputs[(size_t) m]->mix, numSamples, tapFrom[m] * deskPreFrom, tapTo[m] * deskPreTo);
+        for (int k = 0; k < (int) sends.size() && k < Setup::maxSends; ++k)
+        {
+            if (sends[(size_t) k]->mix.getNumSamples() < numSamples) continue;
+            if (const auto g = prog.sendStep[k]; g.from > 0.0f || g.to > 0.0f) slot.addInto (sends[(size_t) k]->mix, numSamples, g.from * deskFrom, g.to * deskTo);
+            // and its channel's own sends
+            if (chanSendFrom[k] > 0.0f || chanSendTo[k] > 0.0f) slot.addInto (sends[(size_t) k]->mix, numSamples, chanSendFrom[k], chanSendTo[k]);
+        }
     }
 
-    runChain (prog.effects, prog.programMidi, mix, numSamples);
-
+    const auto& mix = prog.view;
     // What the sound sends to the send effects: all of it, after its own effects.
     for (int k = 0; k < (int) sends.size() && k < Setup::maxSends; ++k)
     {
-        const auto g = sendStep[k];
+        const auto g = prog.sendStep[k];
         if (g.from <= 0.0f && g.to <= 0.0f) continue;
         auto& bus = sends[(size_t) k]->mix;
         if (bus.getNumSamples() < numSamples) continue;

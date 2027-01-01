@@ -5011,12 +5011,129 @@ static void testSidechain (PluginHost& host, PropertiesFile& settings)
     if (const char* keep = std::getenv ("STAGERIG_TEST_SIDECHAIN_SETUP"); keep != nullptr && *keep != 0)
         File (String (keep)).replaceWithText (engine.getSetup().toText());
 
+    /* An input before this one is heard in the same block, one after it from the block before --
+       whatever plays side by side. From silence, which block of the kick is the first to push the pads down? */
+    engine.setInputAudioChannels (spare, 1, -1);
+    auto duckedFrom = [&] (int source)
+    {
+        engine.setEffectSidechain (pads, 0, -1, 0, source);
+        level (0.0f);
+        const double open = level (0.0f);
+        AudioBuffer<float> in (3, kBlock), out (4, kBlock);
+        for (int b = 0; b < 6; ++b)
+        {
+            double sum = 0.0;
+            for (int i = 0; i < kBlock; ++i)
+            {
+                in.setSample (0, i, 0.25f * (float) std::sin (phase));
+                in.setSample (1, i, 0.9f);
+                in.setSample (2, i, 0.0f);
+                phase += 2.0 * MathConstants<double>::pi * 440.0 / sr;
+            }
+            out.clear();
+            const float* inp[3] = { in.getReadPointer (0), in.getReadPointer (1), in.getReadPointer (2) };
+            engine.renderBlockForTesting (inp, 3, out.getArrayOfWritePointers(), 4, kBlock);
+            for (int i = 0; i < kBlock; ++i) sum += out.getSample (0, i) * out.getSample (0, i);
+            if (std::sqrt (sum / kBlock) < open * 0.85) return b;
+        }
+        return -1;
+    };
+    const int afterIt = duckedFrom (kick), beforeIt = duckedFrom (spare);
+    std::printf ("     the kick is heard in its own block +%d when it is a later input, +%d when an earlier one\n", afterIt, beforeIt);
+    CHECK (beforeIt >= 0 && afterIt == beforeIt + 1);
+    engine.setEffectSidechain (pads, 0, -1, 0, kick);
+
     engine.removeInput (spare);
     CHECK (engine.getSetup().inputs[(size_t) pads - 1].programs[0].effects[0].sidechain == kick - 1);
     const double afterRemove = level (0.9f);
     CHECK (afterRemove < plain * 0.6);                       // still the kick, under its new number
     engine.removeInput (kick - 1);
     CHECK (engine.getSetup().inputs[(size_t) pads - 1].programs[0].effects[0].sidechain == EffectDef::sidechainNone);
+}
+
+/* Many effects at once. Eight audio inputs, each through an effect of its own
+   (the input's) and two in its sound, and the output with one: 25 effects of
+   0.6 ms each, 15 ms of work one after another, in a block of 11.6. Side by side
+   they are four deep. The sound is worked out here as well, to the last digit.
+   Then one effect sticks, and no other effect is late for it. */
+static void testEffectsSideBySide (PluginHost& host, PropertiesFile& settings)
+{
+    std::printf ("--- effects side by side\n");
+    perf::ClapPluginFormat clapFmt;
+    OwnedArray<PluginDescription> found;
+    clapFmt.findAllTypesForFile (found, STAGERIG_TEST_SLOW_EFFECT);
+    CHECK (found.size() == 1);
+    if (found.size() != 1) return;
+    const auto& slow = *found[0];
+
+    Engine engine (host, settings, /*startAudioDevice*/ false);
+    auto settle = [&engine] { pump (30); for (const auto t0 = Time::getMillisecondCounterHiRes(); engine.hasPendingLoads() && Time::getMillisecondCounterHiRes() - t0 < 60000.0;) pump (20); };
+    constexpr int count = 8, stuck = 4;
+    String error;
+    std::vector<int> ins;
+    for (int i = 0; i < count; ++i)
+    {
+        ins.push_back (engine.addInput ("In " + String (i + 1), InputDef::Kind::audio));
+        engine.setInputAudioChannels (ins.back(), i, -1);
+        CHECK (engine.addEffect (Engine::inputRackAddress (ins.back()), 0, -1, slow, error));
+        for (int k = 0; k < 2; ++k) CHECK (engine.addEffect (ins.back(), 0, -1, slow, error));
+    }
+    CHECK (engine.addEffect (Engine::outputAddress (0), 0, -1, slow, error));
+    settle();
+
+    constexpr int n = kBlock;
+    const double period = n / engine.getSampleRate();
+    AudioBuffer<float> in (count, n), out (2, n);
+    int block = 0;
+    double worst = 0.0, error2 = 0.0;
+    // One block, every input at a level of its own that is new each time
+    auto play = [&] (bool check)
+    {
+        ++block;
+        float expected = 0.0f;
+        for (int i = 0; i < count; ++i)
+        {
+            const float v = 0.02f * (float) (1 + (block * (i + 3)) % 7);
+            FloatVectorOperations::fill (in.getWritePointer (i), v, n);
+            expected += 0.0625f * v;                         // four halvings
+        }
+        out.clear();
+        const auto t0 = Time::getMillisecondCounterHiRes();
+        engine.renderBlockForTesting (in.getArrayOfReadPointers(), count, out.getArrayOfWritePointers(), 2, n);
+        const double took = Time::getMillisecondCounterHiRes() - t0;
+        if (check)
+        {
+            worst = jmax (worst, took);
+            for (const int at : { 0, n / 2, n - 1 }) for (int c = 0; c < 2; ++c) error2 = jmax (error2, (double) std::abs (out.getSample (c, at) - expected));
+        }
+        std::this_thread::sleep_for (std::chrono::duration<double, std::milli> (jmax (0.0, period * 1000.0 - took)));
+    };
+    for (int b = 0; b < 20; ++b) play (false);
+    const int lateBefore = engine.getLateBlockCount();
+    for (int b = 0; b < 60; ++b) play (true);
+    std::printf ("     %d effects of 0.6 ms in a block of %.1f ms: worst %.1f ms, furthest from the sum %.7f, late %d\n",
+                 count * 3 + 1, period * 1000.0, worst, error2, engine.getLateBlockCount() - lateBefore);
+    CHECK (error2 < 1.0e-5);
+    CHECK (engine.getLateBlockCount() == lateBefore);
+
+    auto* victim = engine.getPlugin (ins[stuck], 0, -1, 0);
+    CHECK (victim != nullptr);
+    if (victim == nullptr) return;
+    if (auto* p = engine.getPlugin (Engine::outputAddress (0), 0, -1, 0)) p->setParameterValue (0, 0.001f, 2000);      // a light one: 0.1 ms
+    victim->setParameterValue (0, 1.0f, 2000);               // 100 ms a block: never in time
+    for (int b = 0; b < 10; ++b) play (false);
+    const int lateThen = engine.getLateBlockCount();
+    for (int b = 0; b < 20; ++b) play (false);
+    std::printf ("     one stuck: %d late in 20 blocks\n", engine.getLateBlockCount() - lateThen);
+    int othersLate = 0;
+    for (int i = 0; i < count; ++i)
+        for (const int at : { Engine::inputRackAddress (ins[(size_t) i]), ins[(size_t) i] })
+            for (int k = 0; k < (at < 0 ? 1 : 2); ++k)
+                if (auto* p = engine.getPlugin (at, 0, -1, k); p != nullptr && i != stuck) othersLate += p->getMissedBlocks();
+    CHECK (othersLate == 0);
+    auto* master = engine.getPlugin (Engine::outputAddress (0), 0, -1, 0);
+    CHECK (master != nullptr && master->getMissedBlocks() == 0);      // nor is the output's effect, which comes last
+    CHECK (engine.getLateBlockCount() > lateThen);           // and the stuck one was
 }
 
 /* A keyboard swapped for another: its pedal sends 30 where the setup's pedal
@@ -5544,6 +5661,22 @@ int main()
         std::fflush (stdout);
         std::_Exit (failures == 0 ? 0 : 1);
     }
+    if (const char* n = std::getenv ("STAGERIG_TEST_SIDE_BY_SIDE"); n != nullptr && *n != 0)
+    {
+        const File dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("StageRigSideBySide-" + String (Time::currentTimeMillis()));
+        dir.createDirectory();
+        PropertiesFile::Options o; o.applicationName = "StageRigEngineTest"; o.filenameSuffix = "settings"; o.storageFormat = PropertiesFile::storeAsXML;
+        {
+            PropertiesFile st (dir.getChildFile ("test.settings"), o);
+            PluginHost h (st);
+            testSidechain (h, st);
+            testEffectsSideBySide (h, st);
+        }
+        dir.deleteRecursively();
+        std::printf (failures == 0 ? "EngineTest: side by side checks passed\n" : "EngineTest: %d failure(s)\n", failures);
+        std::fflush (stdout);
+        std::_Exit (failures == 0 ? 0 : 1);
+    }
     if (const char* m = std::getenv ("STAGERIG_TEST_MIDI2"); m != nullptr && *m != 0)
         return probeMidi2();
     if (const char* m = std::getenv ("STAGERIG_TEST_MIDICI"); m != nullptr && *m != 0)
@@ -5657,6 +5790,7 @@ int main()
         testSongPlaces (host, settings, places);
         places.deleteRecursively();
         testSidechain (host, settings);
+        testEffectsSideBySide (host, settings);
         if (onlyPart == "setup") return finished();
     }
 

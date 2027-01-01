@@ -4411,19 +4411,22 @@ de moins de 128 échantillons y sonne comme un câble cassé (256 est sûr, 128 
 souvent), et la ligne d'état vous en avertit. L'audio USB intégré d'un clavier
 est le moins tolérant de tous : commencez à 256.
 
-**JACK ou ALSA ?** Choisissez **JACK** pour le moins de retard. Il passe par le
+**JACK ou ALSA ?** Commencez par **JACK**. Il passe par le
 système audio de l'ordinateur (PipeWire), qui garde peu de son en attente
 et partage l'interface avec les autres applications. **ALSA** donne à StageRig
 l'interface pour lui seul, sans rien entre les deux : il y a donc moins de choses qui peuvent mal
-tourner ; mais il garde quatre tampons de son en attente, ce qui, avec un tampon de 256
-échantillons, fait environ 16 ms de plus entre une touche et sa note. Utilisez ALSA quand c'est le
-système audio lui-même qui pose problème, et réduisez-y le tampon de moitié si
-l'interface le supporte. Sur ALSA, la liste montre chaque interface une seule fois, sous
+tourner. La quantité de son gardée en attente dépend de l'entrée. Avec une entrée
+choisie sur la même interface que la sortie, c'est deux tampons (trois au-dessous de 128
+échantillons), et le retard ne bouge pas de plus d'une milliseconde de la soirée : sur l'interface que nous avons mesurée,
+d'un micro aux enceintes, 17 ms avec un tampon de 256 et 12 ms avec 128, un peu
+moins que par JACK. Sans entrée choisie, c'est quatre tampons, environ 10 ms de
+plus à 256. Utilisez ALSA pour des micros qui demandent le moins de retard, ou quand
+c'est le système audio lui-même qui pose problème. Sur ALSA, la liste montre chaque interface une seule fois, sous
 un nom simple (le SL73 est **SL — USB Audio**), et l'ouvre toujours directement ;
 le son HDMI des écrans et les prises numériques S/PDIF sont écartés, et une interface
 USB vient en premier. Quand vous passez à ALSA, l'entrée est d'abord sur aucune :
-n'en choisissez une que si vous utilisez une entrée micro ou ligne, et sur la même interface que
-la sortie. StageRig demande l'interface au système audio du bureau, qui
+choisissez-en une sur la même interface que la sortie, si elle en a une : le retard
+est plus court, même si rien n'y est branché. StageRig demande l'interface au système audio du bureau, qui
 la libère : les autres applications ne peuvent pas jouer par elle tant que StageRig tourne, et elle est
 rendue quand vous passez à JACK ou que vous quittez. Dans les deux cas, un appareil
 éteint puis rallumé est reconnecté, et un choix enregistré sous l'un des anciens noms d'ALSA

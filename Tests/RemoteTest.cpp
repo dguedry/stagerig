@@ -324,6 +324,7 @@ int main()
                 });
                 for (int i = 0; i < 300 && ! done; ++i) MessageManager::getInstance()->runDispatchLoopUntil (10);
                 t.join();
+                MessageManager::getInstance()->runDispatchLoopUntil (10);      // what it asked for is done on this thread, and may have been posted as the loop ended
                 return got;
             };
             auto layersNow = [&]

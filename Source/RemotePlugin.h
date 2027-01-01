@@ -150,6 +150,10 @@ public:
         plugin is late or dead; the caller must then treat the output as silence.
         `midiOut`, when given, is replaced by the MIDI the plugin played. */
     bool finishProcess (float* outL, float* outR, const timespec& deadline, juce::MidiBuffer* midiOut = nullptr);
+    /** Whether finishProcess would return at once: the block is back, or none is out. */
+    bool blockReady() const;
+    /** Waits for the block, but no longer than `until`. True if it came. */
+    bool waitForBlock (const timespec& until);
     int getMissedBlocks() const                             { return missedBlocks.load(); }
 
     /** The watchdog, from the message thread a few times a second. A host

@@ -424,6 +424,13 @@ set_target_properties(StageRigTestNoteEffect PROPERTIES PREFIX "" SUFFIX ".clap"
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/test-plugins")
 add_dependencies(EngineTest StageRigTestNoteEffect)
 target_compile_definitions(EngineTest PRIVATE STAGERIG_TEST_NOTE_EFFECT="$<TARGET_FILE:StageRigTestNoteEffect>")
+# ...and a slow audio effect, for the checks of many effects at once.
+add_library(StageRigTestSlowEffect MODULE Tests/TestSlowEffect.cpp)
+target_link_libraries(StageRigTestSlowEffect PRIVATE ClapHeaders)
+set_target_properties(StageRigTestSlowEffect PROPERTIES PREFIX "" SUFFIX ".clap"
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/test-plugins")
+add_dependencies(EngineTest StageRigTestSlowEffect)
+target_compile_definitions(EngineTest PRIVATE STAGERIG_TEST_SLOW_EFFECT="$<TARGET_FILE:StageRigTestSlowEffect>")
 add_test(NAME EngineTest COMMAND EngineTest)
 # Without an LV2 instrument to play (Calf Monosynth) the engine test has nothing
 # to drive: it exits 77 and counts as skipped, so a distribution build without

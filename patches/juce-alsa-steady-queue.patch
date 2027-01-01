@@ -1,0 +1,224 @@
+diff --git a/modules/juce_audio_devices/native/juce_ALSA_linux.cpp b/modules/juce_audio_devices/native/juce_ALSA_linux.cpp
+index 84e06961f1..2b60b7194d 100644
+--- a/modules/juce_audio_devices/native/juce_ALSA_linux.cpp
++++ b/modules/juce_audio_devices/native/juce_ALSA_linux.cpp
+@@ -319,6 +319,52 @@ public:
+         return true;
+     }
+ 
++    //==============================================================================
++    int getCard() const
++    {
++        snd_pcm_info_t* info;
++        snd_pcm_info_alloca (&info);
++        return handle != nullptr && snd_pcm_info (handle, info) >= 0 ? snd_pcm_info_get_card (info) : -1;
++    }
++
++    /* StageRig: the device stops when it runs dry (or over) instead of playing on round its
++       buffer, and is started by hand. See ALSAThread::startPaced. */
++    bool setPaced()
++    {
++        snd_pcm_uframes_t boundary = 0, size = 0, period = 0;
++        snd_pcm_sw_params_t* swParams;
++        snd_pcm_sw_params_alloca (&swParams);
++
++        if (JUCE_ALSA_FAILED (snd_pcm_get_params (handle, &size, &period))
++            || JUCE_ALSA_FAILED (snd_pcm_sw_params_current (handle, swParams))
++            || JUCE_ALSA_FAILED (snd_pcm_sw_params_get_boundary (swParams, &boundary))
++            || JUCE_ALSA_FAILED (snd_pcm_sw_params_set_silence_size (handle, swParams, 0))
++            || JUCE_ALSA_FAILED (snd_pcm_sw_params_set_start_threshold (handle, swParams, boundary))
++            || JUCE_ALSA_FAILED (snd_pcm_sw_params_set_stop_threshold (handle, swParams, size))
++            || JUCE_ALSA_FAILED (snd_pcm_sw_params (handle, swParams)))
++            return false;
++
++        paced = true;
++        return true;
++    }
++
++    int getBufferFrames() const
++    {
++        snd_pcm_uframes_t size = 0, period = 0;
++        return handle != nullptr && snd_pcm_get_params (handle, &size, &period) >= 0 ? (int) size : 0;
++    }
++
++    /** In place of snd_pcm_recover: a stream that stopped is for the thread to start again, with the other one. */
++    bool stoppedWhilePaced (snd_pcm_sframes_t result, int& count)
++    {
++        if (! paced || (result != -(EPIPE) && result != -(ESTRPIPE)))
++            return false;
++
++        ++count;
++        needsRestart = true;
++        return true;
++    }
++
+     //==============================================================================
+     bool writeToOutputDevice (AudioBuffer<float>& outputChannelBuffer, const int numSamples)
+     {
+@@ -343,6 +389,9 @@ public:
+             numDone = snd_pcm_writen (handle, (void**) data, (snd_pcm_uframes_t) numSamples);
+         }
+ 
++        if (stoppedWhilePaced (numDone, underrunCount))
++            return true;
++
+         if (numDone < 0)
+         {
+             if (numDone == -(EPIPE))
+@@ -370,7 +419,7 @@ public:
+ 
+             auto num = snd_pcm_readi (handle, scratch.getData(), (snd_pcm_uframes_t) numSamples);
+ 
+-            if (num < 0)
++            if (num < 0 && ! stoppedWhilePaced (num, overrunCount))
+             {
+                 if (num == -(EPIPE))
+                     overrunCount++;
+@@ -390,7 +439,7 @@ public:
+         {
+             auto num = snd_pcm_readn (handle, (void**) data, (snd_pcm_uframes_t) numSamples);
+ 
+-            if (num < 0)
++            if (num < 0 && ! stoppedWhilePaced (num, overrunCount))
+             {
+                 if (num == -(EPIPE))
+                     overrunCount++;
+@@ -414,6 +463,7 @@ public:
+     String error;
+     int bitDepth, numChannelsRunning, latency;
+     int underrunCount = 0, overrunCount = 0;
++    bool paced = false, needsRestart = false;
+ 
+ private:
+     //==============================================================================
+@@ -630,6 +680,41 @@ public:
+         if (outputDevice != nullptr && JUCE_ALSA_FAILED (snd_pcm_prepare (outputDevice->handle)))
+             return;
+ 
++        /* StageRig: input and output on one card share a clock, so how much is queued on the way out
++           can be chosen, and kept. Two cards drift apart, and an output alone is paced by its
++           buffer: those play as JUCE has them. */
++        queuedPeriods = 0;
++
++        if (outputDevice != nullptr && inputDevice != nullptr
++            && inputDevice->getCard() >= 0 && inputDevice->getCard() == outputDevice->getCard())
++        {
++            // Two blocks leave a whole block's time to work in; a small block is too short to cover the system's own hold-ups, so three
++            int wanted = bufferSize >= 128 ? 2 : 3;
++            if (const char* q = std::getenv ("STAGERIG_ALSA_QUEUE"))    // for comparing: 2 to 4, or 0 for JUCE's own way
++                wanted = String (q).getIntValue();
++
++            wanted = jmin (wanted, outputDevice->getBufferFrames() / jmax (1, bufferSize));
++
++            if (wanted >= 2)
++            {
++                if (! inputDevice->setPaced() || ! outputDevice->setPaced())
++                {
++                    error = "the device would not take its settings";
++                    return;
++                }
++
++                queuedPeriods = wanted;
++                outputLatency = (queuedPeriods - 1) * bufferSize;
++                inputLatency = bufferSize;
++
++                if (! startPaced())
++                {
++                    error = outputDevice->error.isNotEmpty() ? outputDevice->error : String ("device didn't start");
++                    return;
++                }
++            }
++        }
++
+         startThread (Priority::high);
+ 
+         int count = 1000;
+@@ -684,10 +769,51 @@ public:
+         callback = newCallback;
+     }
+ 
++    /* StageRig: both streams started together with queuedPeriods of silence ahead of the first
++       block. From then on each block read makes room for the one written, so what is queued never
++       changes: the delay is the same from one minute to the next, and a block that comes
++       too late is an underrun that is counted, after which this is done again. */
++    bool startPaced()
++    {
++        snd_pcm_drop (outputDevice->handle);
++        snd_pcm_drop (inputDevice->handle);
++
++        if (snd_pcm_prepare (outputDevice->handle) < 0 || snd_pcm_prepare (inputDevice->handle) < 0)
++            return false;
++
++        inputDevice->needsRestart = outputDevice->needsRestart = false;
++        outputChannelBuffer.clear();
++
++        for (int i = 0; i < queuedPeriods; ++i)
++            if (! outputDevice->writeToOutputDevice (outputChannelBuffer, bufferSize) || outputDevice->needsRestart)
++                return false;
++
++        if (snd_pcm_start (outputDevice->handle) < 0)
++            return false;
++
++        // Linked, the input started with it
++        return snd_pcm_state (inputDevice->handle) == SND_PCM_STATE_RUNNING
++            || snd_pcm_start (inputDevice->handle) >= 0;
++    }
++
++    bool restartIfStopped()
++    {
++        if (queuedPeriods == 0 || ! (inputDevice->needsRestart || outputDevice->needsRestart))
++            return true;
++
++        return startPaced();
++    }
++
+     void run() override
+     {
+         while (! threadShouldExit())
+         {
++            if (! restartIfStopped())
++            {
++                JUCE_ALSA_LOG ("restart failure");
++                break;
++            }
++
+             if (inputDevice != nullptr && inputDevice->handle != nullptr)
+             {
+                 if (outputDevice == nullptr || outputDevice->handle == nullptr)
+@@ -712,6 +838,9 @@ public:
+                 }
+ 
+                 audioIoInProgress = false;
++
++                if (inputDevice->needsRestart)
++                    continue;
+             }
+ 
+             if (threadShouldExit())
+@@ -737,7 +866,17 @@ public:
+                 }
+             }
+ 
+-            if (outputDevice != nullptr && outputDevice->handle != nullptr)
++            if (queuedPeriods > 0)
++            {
++                // There is room: it was made by the block just read
++                audioIoInProgress = true;
++
++                if (! outputDevice->writeToOutputDevice (outputChannelBuffer, bufferSize))
++                    break;
++
++                audioIoInProgress = false;
++            }
++            else if (outputDevice != nullptr && outputDevice->handle != nullptr)
+             {
+                 JUCE_ALSA_FAILED (snd_pcm_wait (outputDevice->handle, 2000));
+ 
+@@ -804,6 +943,7 @@ private:
+     std::unique_ptr<ALSADevice> outputDevice, inputDevice;
+     std::atomic<int> numCallbacks { 0 };
+     std::atomic<bool> audioIoInProgress { false };
++    int queuedPeriods = 0;      // StageRig: startPaced; 0 is JUCE's own way
+ 
+     CriticalSection callbackLock;
+ 

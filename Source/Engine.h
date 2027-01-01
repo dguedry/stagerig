@@ -1215,6 +1215,8 @@ private:
     struct MappingRuntime;
     struct ProgramRuntime;
     struct InputRuntime;
+    struct ChainRun;
+    struct Wave;
     struct OutputRuntime;
     static constexpr int maxMonitorOutputs = 16;
     /** The monitor mixes' levels, from the setup onto the runtimes. */
@@ -1384,7 +1386,17 @@ private:
     void warmIdleSounds (int numSamples);
     int warmSamples = 0, warmCursor = 0;            // audio thread
     void beginInput (InputRuntime&, const float* const* in, int numIn, int numSamples, bool panic);
-    void processInput (InputRuntime&, const float* const* in, int numIn, float* const* out, int numOut, int numSamples, bool panic);
+    /* A block's plugins are played in rounds (runInputs), every input's side by side: started
+       (startInput), then taken on step by step as each comes back (stepInput), and only then mixed,
+       one input after another (processInput). The same for the sends' effects and the outputs'. */
+    size_t runInputs (size_t first, const float* const* in, int numIn, int numSamples, bool panic, bool oneAtATime, bool& sharedToo);
+    template <typename Step> void runWave (int numSamples, const timespec& deadline, Step&&);
+    void startInput (InputRuntime&, const float* const* in, int numIn, int numSamples, bool panic);
+    bool stepInput (InputRuntime&, Wave&);
+    void processInput (InputRuntime&, float* const* out, int numOut, int numSamples, bool panic);
+    static bool hearsInput (const ProgramRuntime&, int from, int to);
+    static bool inputHearsInput (const InputRuntime&, int from, int to);
+    bool panicThisBlock = false;
     /** `inL`/`inR` carry an audio input's signal into the program; null for a keyboard. */
     /** `fromTrack`: the input is the backing track, whose files' program
         changes are for the GM player only. */
@@ -1395,8 +1407,12 @@ private:
     void beginProgram (ProgramRuntime&, const juce::MidiBuffer& in, const juce::MidiBuffer* received, int numSamples, bool panic, bool fromTrack);
     void sendToInput (SlotRuntime&);
     void sendToShared (SlotRuntime&);
-    void processProgram (ProgramRuntime&, const juce::MidiBuffer& in, const juce::MidiBuffer* received, const float* inL, const float* inR,
-                         float* const* out, int numOut, int numSamples, bool panic, bool fromTrack);
+    void startProgram (ProgramRuntime&, const juce::MidiBuffer& in, const juce::MidiBuffer* received, const float* inL, const float* inR,
+                       int numSamples, bool panic, bool fromTrack);
+    bool stepProgram (ProgramRuntime&, Wave&);
+    bool stepSlot (SlotRuntime&, Wave&);
+    void mixProgram (ProgramRuntime&, int numSamples);
+    void finishProgram (ProgramRuntime&, float* const* out, int numOut, int numSamples);
     /** The GM player's view of a slot's MIDI: its mixer's choices over the file's. */
     void prepareGmMidi (SlotRuntime&, int numSamples);
     static void applyInputDef (InputRuntime&, const InputDef&);
@@ -1405,7 +1421,7 @@ private:
     ProgramDef* defFor (int inputIndex, int program);
     const ProgramDef* defFor (int inputIndex, int program) const { return const_cast<Engine*> (this)->defFor (inputIndex, program); }
     void buildOutputs();
-    void runChain (std::vector<std::unique_ptr<EffectRuntime>>&, const juce::MidiBuffer& midi, juce::AudioBuffer<float>& stereo, int numSamples);
+    bool stepChain (ChainRun&, Wave&);
 
     bool validInput (int i) const     { return i >= 0 && i < (int) setup.inputs.size(); }
     bool validProgram (int p) const   { return p >= 0 && p < InputDef::numPrograms; }
@@ -1582,7 +1598,7 @@ private:
     std::atomic<int> lateBlocks { 0 };
     juce::uint32 callbackCount = 0;       // audio thread: counts the callbacks
     std::atomic<int> lastBlockSamples { 0 };
-    timespec blockDeadline {}, instrumentDeadline {};
+    timespec blockDeadline {}, instrumentDeadline {}, inputsDeadline {}, sendsDeadline {};
     TouchedParam lastTouched;
 
     juce::ListenerList<Listener> listeners;

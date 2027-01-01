@@ -945,6 +945,17 @@ void RemotePlugin::beginProcess (const float* inL, const float* inR, const MidiB
     inFlightSamples = n;
 }
 
+bool RemotePlugin::blockReady() const
+{
+    return ! blockInFlight || ! alive.load()
+        || shm->completedSeq.load (std::memory_order_acquire) == shm->requestSeq.load (std::memory_order_relaxed);
+}
+
+bool RemotePlugin::waitForBlock (const timespec& until)
+{
+    return blockReady() || (ipc::waitSemaphoreUntil (shm->done, until) && blockReady());
+}
+
 bool RemotePlugin::finishProcess (float* outL, float* outR, const timespec& deadline, MidiBuffer* midiOut)
 {
     if (! blockInFlight) return false;
