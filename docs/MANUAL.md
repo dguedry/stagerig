@@ -128,6 +128,10 @@ words onto these.
 
 ## What computer you need
 
+You need a PC with a 64-bit Intel or AMD processor (x86-64). Computers with ARM
+processors, such as Macs with Apple silicon, Snapdragon laptops and the
+Raspberry Pi, will not run the StageRig packages.
+
 The mixing takes very little; the instruments you load decide. The table is
 one rig that grows: each step includes everything above it, so go down to the
 last thing you use and read that row.

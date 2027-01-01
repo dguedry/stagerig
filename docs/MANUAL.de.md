@@ -134,6 +134,10 @@ Wenn Sie Ableton Live kennen: Der [Anhang](#anhang-wenn-sie-ableton-live-kennen)
 
 ## Welchen Computer Sie brauchen
 
+Sie brauchen einen PC mit einem 64-Bit-Prozessor von Intel oder AMD (x86-64).
+Auf Computern mit ARM-Prozessor, etwa Macs mit Apple-Chip, Snapdragon-Notebooks
+und dem Raspberry Pi, laufen die StageRig-Pakete nicht.
+
 Das Mischen braucht sehr wenig; entscheidend sind die Instrumente, die Sie
 laden. Die Tabelle zeigt ein einziges Rig, das wächst: Jeder Schritt enthält
 alles, was darüber steht. Gehen Sie also bis zum Letzten hinunter, das Sie

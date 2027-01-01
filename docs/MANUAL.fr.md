@@ -133,6 +133,10 @@ fait correspondre ses mots à ceux-ci.
 
 ## Quel ordinateur il vous faut
 
+Il vous faut un PC avec un processeur Intel ou AMD 64 bits (x86-64). Les
+ordinateurs à processeur ARM, comme les Mac à puce Apple, les portables
+Snapdragon et le Raspberry Pi, ne font pas tourner les paquets de StageRig.
+
 Le mixage demande très peu ; ce sont les instruments que vous chargez qui
 décident. Le tableau montre une seule installation qui grandit : chaque étape
 comprend tout ce qui est au-dessus. Descendez jusqu'à la dernière chose que
