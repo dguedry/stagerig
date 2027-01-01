@@ -2413,7 +2413,8 @@ mais les deux autres raisons demeurent.
 
 ### La table de mixage
 
-*En vidéo :* [Guitar and Vocals](https://youtu.be/382Ot36g-9M) montre la table de mixage et une partie qui entre en fondu.
+*En vidéo :* [Mix the Whole Band](https://youtu.be/utrDvdshOQQ) fait le tour de la table de mixage en moins de trois minutes, et
+[Guitar and Vocals](https://youtu.be/382Ot36g-9M) montre une partie qui entre en fondu.
 
 **Mixage**, dans la barre d'outils, met la table de mixage en bas de la fenêtre
 principale, comme **Clavier** le fait pour le clavier. **Plein écran**, en haut

@@ -2483,8 +2483,8 @@ entfällt das Auseinanderlaufen, aber die beiden anderen Gründe bleiben.
 
 ### Der Mixer
 
-*Im Video:* [Guitar and Vocals](https://youtu.be/382Ot36g-9M) zeigt den Mixer
-und einen Teil, der ein- und ausblendet.
+*Im Video:* [Mix the Whole Band](https://youtu.be/utrDvdshOQQ) führt in knapp drei Minuten
+durch den Mixer, und [Guitar and Vocals](https://youtu.be/382Ot36g-9M) zeigt einen Teil, der ein- und ausblendet.
 
 **Mixer** in der Symbolleiste legt den Mixer an den unteren Rand des
 Hauptfensters, so wie **Tasten** die Tastatur. **Volle Größe** oben rechts gibt

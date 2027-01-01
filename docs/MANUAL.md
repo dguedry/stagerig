@@ -2210,7 +2210,8 @@ the other two reasons remain.
 
 ### The mixer
 
-*On video:* [Guitar and Vocals](https://youtu.be/382Ot36g-9M) shows the mixer and a part that fades.
+*On video:* [Mix the Whole Band](https://youtu.be/utrDvdshOQQ) goes through the mixer in under three minutes, and
+[Guitar and Vocals](https://youtu.be/382Ot36g-9M) shows a part that fades.
 
 **Mixer** in the toolbar puts the mixer along the bottom of the main window,
 as **Keys** does the keyboard. **Full size**, at its top right, gives it the
