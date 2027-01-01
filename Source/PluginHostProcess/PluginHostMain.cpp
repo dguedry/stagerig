@@ -857,7 +857,28 @@ private:
             const auto real = realWindowSize (peer);
             if (real.isEmpty() || (real.getWidth() == w && real.getHeight() == h)) return;
 
+            /* A plugin whose smallest size is bigger than the screen: the window
+               manager cuts the window to the screen, the plugin refuses that
+               size, and asking again went round four times a second for as long
+               as the window was open. Refused once, it stays as it is. Only for
+               a size that cannot fit: while a corner is dragged everything is
+               refused, and there it is asked again until the corner is let go. */
+            const Rectangle<int> wanted (w, h);
+            if (wanted == refusedSize && real == refusedFrom && tooBigForScreen (*peer, wanted, scale)) return;
+            refusedSize = wanted;
+            refusedFrom = real;
+
             resizeRealWindow (peer, w, h);
+        }
+
+        bool tooBigForScreen (ComponentPeer& peer, Rectangle<int> physical, double scale) const
+        {
+            const auto* display = Desktop::getInstance().getDisplays().getDisplayForRect (getScreenBounds());
+            if (display == nullptr) return false;
+            const auto frame = peer.getFrameSizeIfPresent();
+            const auto sides = frame ? frame->getLeftAndRight() : 0, ends = frame ? frame->getTopAndBottom() : 0;
+            return physical.getWidth()  > roundToInt ((display->userArea.getWidth()  - sides) * scale)
+                || physical.getHeight() > roundToInt ((display->userArea.getHeight() - ends)  * scale);
         }
 
         void closeButtonPressed() override
@@ -879,7 +900,7 @@ private:
         }
 
         PluginServer& server;
-        Rectangle<int> lastBounds;
+        Rectangle<int> lastBounds, refusedSize, refusedFrom;   // the last two: see timerCallback
     };
 
     //==============================================================================
