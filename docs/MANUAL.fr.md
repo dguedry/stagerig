@@ -4271,7 +4271,9 @@ LATENCE** :
   cela, une autre application peut imposer un grand tampon, et StageRig ne peut pas en obtenir un petit.
 - **Garder le processeur à pleine vitesse tant que StageRig tourne** -- activé par défaut.
   Maintient l'ordinateur dans son mode d'alimentation hautes performances, pour que le processeur ne
-  ralentisse pas entre les notes et ne réponde pas en retard, cause fréquente de craquements. L'ordinateur
+  ralentisse pas entre les notes et ne réponde pas en retard, cause fréquente de craquements. Garde
+  aussi le processeur hors du sommeil profond entre les tampons, ce qui consomme un peu plus : sur un
+  portable, jouez branché sur le secteur. L'ordinateur
   revient à son mode habituel quand StageRig se ferme ou plante. Nécessite
   le service power-profiles du système, présent dans Ubuntu, Mint et Fedora.
   Le décocher demande d'abord confirmation. Tant qu'il est désactivé, la barre d'état affiche

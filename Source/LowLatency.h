@@ -49,8 +49,17 @@ bool restoreClock (const ClockState& previous);
     StageRig runs, so the processor does not slow down between notes and wake late.
     The hold belongs to a helper that ends with StageRig, a crash included, and the
     computer then goes back to the mode it was in. False when there is no such
-    service (no powerprofilesctl, or no performance mode on this machine). */
+    service (no powerprofilesctl, or no performance mode on this machine).
+    Holds the processor awake too (below), whether or not there is such a service. */
 bool holdPerformanceMode (bool hold);
 bool performanceModeHeld();
+
+/** Keeps the processor out of its deep sleep states, which take longer to wake from
+    (100 us and more) than a small buffer can spare. Linux keeps to it for as long as
+    /dev/cpu_dma_latency is held open, so it ends with StageRig, a crash included.
+    False when the device may not be opened: 70-stagerig-processor-awake.rules is not
+    installed, or this is not the session at the computer's own screen. */
+bool holdProcessorAwake (bool hold);
+bool processorHeldAwake();
 
 } // namespace perf::LowLatency

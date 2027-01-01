@@ -251,7 +251,8 @@ private:
         txt << "\n" << LowLatency::realtimeSchedulingHint();
         if (settings.getBoolValue ("performanceMode", true))
             txt << "\n" << (LowLatency::performanceModeHeld() ? tr ("Processor held at full speed (performance power mode)")
-                                                               : tr ("WARNING: the processor could not be held at full speed: no performance power mode here"));
+                                                               : tr ("WARNING: the processor could not be held at full speed: no performance power mode here"))
+                << (LowLatency::processorHeldAwake() ? "\n" + tr ("Processor kept out of deep sleep") : juce::String());
         else
             txt << "\n" << tr ("WARNING: performance power mode is off, so the processor can slow down between notes and the sound crackle");
         // The rest is the computer's sound system's, which StageRig does not play through on ALSA.

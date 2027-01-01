@@ -1827,6 +1827,7 @@ countries: de at ch li lu
 "Pre-show check..." = "Check vor dem Auftritt..."
 "Print the sound list..." = "Soundliste drucken..."
 "Processor held at full speed (performance power mode)" = "Prozessor wird auf voller Geschwindigkeit gehalten (Energiemodus Leistung)"
+"Processor kept out of deep sleep" = "Prozessor wird vom Tiefschlaf abgehalten"
 "Program change {n}" = "Programmwechsel {n}"
 "Rate the selected plugin, 1 to 5, for other players: shared without your name. The Rating column's heading puts the best rated first" = "Das ausgewählte Plugin von 1 bis 5 bewerten, für andere Musiker: geteilt ohne Ihren Namen. Der Kopf der Spalte Bewertung ordnet die am besten bewerteten zuerst"
 "Rate..." = "Bewerten..."

@@ -1,0 +1,5 @@
+# Lets the person at the computer's own screen ask Linux to keep the processor
+# out of its deep sleep states. StageRig asks while it runs ("Keep the processor
+# at full speed while StageRig runs", in Audio...), so that a small buffer is
+# not late because a core was waking up.
+KERNEL=="cpu_dma_latency", SUBSYSTEM=="misc", TAG+="uaccess"

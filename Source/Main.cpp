@@ -172,6 +172,8 @@ public:
                           perf::LowLatency::holdPerformanceMode (true) ? "held while StageRig runs" : "not available");
         else
             std::fprintf (stderr, "[audio] performance power mode is OFF (Audio... > Keep the processor at full speed): the processor may slow down and answer late\n");
+        std::fprintf (stderr, "[audio] processor %s\n", perf::LowLatency::processorHeldAwake() ? "kept out of deep sleep while StageRig runs"
+                                                                                                : "may go into deep sleep between buffers");
         std::fprintf (stderr, "[audio] pipewire-jack %s, requested quantum %d @ 48 kHz, clock takeover %s%s\n",
                       pwJack ? "loaded" : "not found", quantum, takeover ? (clockTakenOver ? "applied" : "FAILED") : "off",
                       takeover ? (" (was force-quantum '" + previousClock.forceQuantum + "')").toRawUTF8() : "");

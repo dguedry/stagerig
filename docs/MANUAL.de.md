@@ -4420,7 +4420,9 @@ Abschnitt von StageRig, **PEGEL UND LATENZ**:
 - **Prozessor auf voller Geschwindigkeit halten, solange StageRig läuft** -- von
   Anfang an eingeschaltet. Hält den Computer in seinem Leistungsmodus, damit der
   Prozessor zwischen den Tönen nicht langsamer wird und zu spät antwortet, eine
-  häufige Ursache für Knistern. Der Computer kehrt in seinen üblichen Modus
+  häufige Ursache für Knistern. Hält den Prozessor außerdem zwischen den Puffern
+  vom Tiefschlaf ab, was etwas mehr Strom braucht: Spielen Sie am Laptop mit
+  Netzteil. Der Computer kehrt in seinen üblichen Modus
   zurück, wenn StageRig beendet wird oder abstürzt. Braucht den Dienst des Systems
   für Energieprofile, den Ubuntu, Mint und Fedora haben.
   Beim Abhaken wird erst nachgefragt. Solange er aus ist, zeigt die Statusleiste

@@ -3,6 +3,8 @@
 #include <pthread.h>
 #include <sched.h>
 #include <dirent.h>
+#include <fcntl.h>
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <dlfcn.h>
@@ -178,8 +180,35 @@ bool restoreClock (const ClockState& previous)
 
 static std::unique_ptr<ChildProcess> performanceHold;
 
+static int awakeHold = -1;
+
+bool holdProcessorAwake (bool hold)
+{
+    if (! hold)
+    {
+        if (awakeHold >= 0) ::close (awakeHold);   // closing it is what releases the hold
+        awakeHold = -1;
+        return true;
+    }
+    if (awakeHold >= 0) return true;
+
+    // Close-on-exec: a plugin host or the browser started from here must not keep the hold after StageRig.
+    const int fd = ::open ("/dev/cpu_dma_latency", O_WRONLY | O_CLOEXEC);
+    if (fd < 0) return false;
+    /* The longest wake-up allowed, in microseconds. Not 0: that forbids even the
+       lightest sleep, and every idle core then spins, which heats the processor
+       and takes speed from the cores that are working. */
+    const int32_t longestWake = 5;
+    if (::write (fd, &longestWake, sizeof (longestWake)) != (ssize_t) sizeof (longestWake)) { ::close (fd); return false; }
+    awakeHold = fd;
+    return true;
+}
+
+bool processorHeldAwake() { return awakeHold >= 0; }
+
 bool holdPerformanceMode (bool hold)
 {
+    holdProcessorAwake (hold);
     if (! hold)
     {
         if (performanceHold != nullptr) performanceHold->kill();   // ending it releases the hold

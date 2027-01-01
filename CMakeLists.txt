@@ -440,6 +440,8 @@ install(FILES Resources/io.github.dguedry.StageRig.metainfo.xml DESTINATION shar
 install(FILES docs/StageRig.1 docs/stagerig-plugin-host.1 DESTINATION share/man/man1)
 # Lets the logged-in user reach a Komplete Kontrol MK1's lights and knobs (hidraw).
 install(FILES Resources/70-stagerig-komplete-kontrol.rules DESTINATION lib/udev/rules.d)
+# Lets StageRig keep the processor out of deep sleep while it runs (LowLatency.cpp, holdProcessorAwake).
+install(FILES Resources/70-stagerig-processor-awake.rules DESTINATION lib/udev/rules.d)
 # The built-in phrases for the Phrase effect (StageRig finds them in share/stagerig beside its bin).
 install(DIRECTORY Resources/phrases/ DESTINATION share/stagerig/phrases FILES_MATCHING PATTERN "*.mid")
 # The fonts Verovio draws written music with (MusicXML charts): the two it always loads, and its text metrics.

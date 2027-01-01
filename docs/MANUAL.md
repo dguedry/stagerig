@@ -3945,8 +3945,9 @@ LATENCY** section:
   it another app can force a big buffer and StageRig cannot get a small one.
 - **Keep the processor at full speed while StageRig runs** -- on by default.
   Holds the computer in its performance power mode, so the processor does not
-  slow down between notes and answer late, a common cause of crackle. The
-  computer goes back to its usual mode when StageRig quits, or crashes. Needs
+  slow down between notes and answer late, a common cause of crackle. It also
+  keeps the processor out of deep sleep between buffers, which takes a little
+  more power: on a laptop, play plugged in. The computer goes back to its usual mode when StageRig quits, or crashes. Needs
   the system's power-profiles service, which Ubuntu, Mint and Fedora have.
   Unticking it asks first. While it is off the status bar says *performance mode
   off* in orange, the pre-show check lists it as a problem, and the log notes
