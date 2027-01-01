@@ -136,7 +136,7 @@ last thing you use and read that row.
 |---|---|---|---|
 | **1. The system and StageRig** | 2.3 GB | 2.3 GB | 2 cores, 4 GB memory |
 | **2. + A 5-piece band**, with effects and a monitor mix each | 0.2 GB | 2.5 GB | 4 cores, 8 GB memory |
-| **3. + 10 free sounds** (pianos, organs, strings) | 2 GB | 4.5 GB | 4 cores, 8 GB memory |
+| **3. + 10 StageRig library sounds** (pianos, organs, strings) | 2 GB | 4.5 GB | 4 cores, 8 GB memory |
 | **4. + 10 Windows synths** | 4 GB | 8.5 GB | 6 cores, 16 GB memory |
 | **5. + 10 big sampled instruments**, the kind with huge sound libraries | 12.5 GB | 21 GB | 8 cores, 32 GB memory, 1 TB SSD |
 
