@@ -11,6 +11,7 @@ Ce manuel couvre l'usage de tous les jours. Pour compiler depuis les sources et
 savoir comment le son fonctionne à l'intérieur, voyez le [README](../README.md).
 
 - [L'idée en une minute](#lidée-en-une-minute)
+- [Quel ordinateur il vous faut](#quel-ordinateur-il-vous-faut)
 - [Premier lancement](#premier-lancement)
 - [La fenêtre principale](#la-fenêtre-principale)
 - [Entrées : claviers et audio](#entrées--claviers-et-audio)
@@ -129,6 +130,30 @@ des instruments et des effets ; un morceau, c'est le son sur lequel se trouve
 chaque clavier, en parties qui peuvent les changer ; une set list, ce sont les
 morceaux dans l'ordre.* Si vous connaissez Ableton Live, l'[annexe](#annexe--si-vous-connaissez-ableton-live)
 fait correspondre ses mots à ceux-ci.
+
+## Quel ordinateur il vous faut
+
+Le mixage demande très peu ; ce sont les instruments que vous chargez qui
+décident. Le tableau montre une seule installation qui grandit : chaque étape
+comprend tout ce qui est au-dessus. Descendez jusqu'à la dernière chose que
+vous utilisez et lisez cette ligne.
+
+| Votre installation, étape par étape | Ce que cela ajoute | Mémoire utilisée | Ordinateur à acheter |
+|---|---|---|---|
+| **1. Le système et StageRig** | 2,3 Go | 2,3 Go | 2 cœurs, 4 Go de mémoire |
+| **2. + Un groupe de 5 musiciens**, avec des effets et un mix de retour chacun | 0,2 Go | 2,5 Go | 4 cœurs, 8 Go de mémoire |
+| **3. + 10 sons gratuits** (pianos, orgues, cordes) | 2 Go | 4,5 Go | 4 cœurs, 8 Go de mémoire |
+| **4. + 10 synthés Windows** | 4 Go | 8,5 Go | 6 cœurs, 16 Go de mémoire |
+| **5. + 10 gros instruments échantillonnés**, ceux aux énormes banques de sons | 12,5 Go | 21 Go | 8 cœurs, 32 Go de mémoire, SSD de 1 To |
+
+Vous n'utilisez pas l'une des étapes ? Retirez ce qu'elle ajoute.
+
+Ce sont des estimations. Les plugins varient beaucoup : vérifiez ceux que vous
+utilisez le plus.
+
+Chaque mix de retour stéréo demande aussi deux sorties sur votre interface
+audio. Laissez un ordinateur portable branché pendant que vous jouez : sur
+batterie, il ralentit.
 
 ## Premier lancement
 

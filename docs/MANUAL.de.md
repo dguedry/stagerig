@@ -12,6 +12,7 @@ Quellcode baut und wie der Klang im Inneren entsteht, steht in der
 [README](../README.md).
 
 - [Die Idee in einer Minute](#die-idee-in-einer-minute)
+- [Welchen Computer Sie brauchen](#welchen-computer-sie-brauchen)
 - [Der erste Start](#der-erste-start)
 - [Das Hauptfenster](#das-hauptfenster)
 - [Eingänge: Keyboards und Audio](#eingänge-keyboards-und-audio)
@@ -130,6 +131,29 @@ Instrumente und Effekte; ein Song ist, auf welchem Sound jedes Keyboard steht,
 in Teilen, die das ändern können; eine Setlist ist die Songs der Reihe nach.*
 Wenn Sie Ableton Live kennen: Der [Anhang](#anhang-wenn-sie-ableton-live-kennen)
 übersetzt dessen Begriffe in diese hier.
+
+## Welchen Computer Sie brauchen
+
+Das Mischen braucht sehr wenig; entscheidend sind die Instrumente, die Sie
+laden. Die Tabelle zeigt ein einziges Rig, das wächst: Jeder Schritt enthält
+alles, was darüber steht. Gehen Sie also bis zum Letzten hinunter, das Sie
+benutzen, und lesen Sie diese Zeile.
+
+| Ihr Rig, Schritt für Schritt | Das kommt dazu | Belegter Speicher | Passender Computer |
+|---|---|---|---|
+| **1. Das System und StageRig** | 2,3 GB | 2,3 GB | 2 Kerne, 4 GB Arbeitsspeicher |
+| **2. + Eine fünfköpfige Band**, mit Effekten und je einem Monitormix | 0,2 GB | 2,5 GB | 4 Kerne, 8 GB Arbeitsspeicher |
+| **3. + 10 kostenlose Sounds** (Klaviere, Orgeln, Streicher) | 2 GB | 4,5 GB | 4 Kerne, 8 GB Arbeitsspeicher |
+| **4. + 10 Windows-Synthesizer** | 4 GB | 8,5 GB | 6 Kerne, 16 GB Arbeitsspeicher |
+| **5. + 10 große Sample-Instrumente**, die mit riesigen Klangbibliotheken | 12,5 GB | 21 GB | 8 Kerne, 32 GB Arbeitsspeicher, SSD mit 1 TB |
+
+Sie benutzen einen der Schritte nicht? Lassen Sie weg, was er hinzufügt.
+
+Das sind Schätzungen. Plugins sind sehr verschieden; prüfen Sie die, die Sie am
+meisten benutzen.
+
+Jeder Stereo-Monitormix braucht außerdem zwei Ausgänge an Ihrem Audio-Interface.
+Lassen Sie ein Notebook beim Spielen am Netz: Im Akkubetrieb wird es langsamer.
 
 ## Der erste Start
 

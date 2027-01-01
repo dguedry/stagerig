@@ -10,6 +10,7 @@ This manual covers everyday use. For building from source and how the sound
 works inside, see the [README](../README.md).
 
 - [The idea in one minute](#the-idea-in-one-minute)
+- [What computer you need](#what-computer-you-need)
 - [First run](#first-run)
 - [The main window](#the-main-window)
 - [Inputs: keyboards, and audio](#inputs-keyboards-and-audio)
@@ -124,6 +125,27 @@ and effects; a song is which sound every keyboard is on, in parts that can
 change them; a set list is the songs in order.* If you
 know Ableton Live, the [appendix](#appendix-if-you-know-ableton-live) maps its
 words onto these.
+
+## What computer you need
+
+The mixing takes very little; the instruments you load decide. The table is
+one rig that grows: each step includes everything above it, so go down to the
+last thing you use and read that row.
+
+| Your rig, step by step | This adds | Memory in use | Computer to buy |
+|---|---|---|---|
+| **1. The system and StageRig** | 2.3 GB | 2.3 GB | 2 cores, 4 GB memory |
+| **2. + A 5-piece band**, with effects and a monitor mix each | 0.2 GB | 2.5 GB | 4 cores, 8 GB memory |
+| **3. + 10 free sounds** (pianos, organs, strings) | 2 GB | 4.5 GB | 4 cores, 8 GB memory |
+| **4. + 10 Windows synths** | 4 GB | 8.5 GB | 6 cores, 16 GB memory |
+| **5. + 10 big sampled instruments**, the kind with huge sound libraries | 12.5 GB | 21 GB | 8 cores, 32 GB memory, 1 TB SSD |
+
+Not using one of the steps? Leave out what it adds.
+
+These are estimates. Plugins vary a lot, so check the ones you use most.
+
+Each stereo monitor mix also needs two outputs on your audio interface. Keep a
+laptop plugged in while you play: on battery it slows down.
 
 ## First run
 
