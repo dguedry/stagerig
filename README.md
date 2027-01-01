@@ -25,8 +25,8 @@ open source, with no licence, no dongle and no account.
 </p>
 
 <p align="center">
-  <a href="https://youtu.be/SSCcOTr5KkA"><img src="docs/images/getting-started-video.jpg" alt="StageRig, the basics: a 6-minute video on YouTube" width="640"></a><br>
-  <b>New here?</b> <a href="https://youtu.be/SSCcOTr5KkA">Watch the basics in 6 minutes</a>: an input, a sound, layers, a guitar and its effects, outputs.<br>
+  <a href="https://youtu.be/FDBtxX58P40"><img src="docs/images/getting-started-video.jpg" alt="StageRig, the basics: a 6-minute video on YouTube" width="640"></a><br>
+  <b>New here?</b> <a href="https://youtu.be/FDBtxX58P40">Watch the basics in 6 minutes</a>: a first sound, layers, a guitar and its effects, outputs, the mixer.<br>
   <b>Then:</b> <a href="https://youtu.be/382Ot36g-9M">Guitar and Vocals</a>: the tuner, input effects, a shared reverb and a mixer.<br>
   <b>More, in order:</b> <a href="https://youtu.be/vR5yD0FFda8">Songs Deep Dive</a> · <a href="https://youtu.be/IduFAPcfQls">Program Changes: a Sound, the Part, or the Song</a> · <a href="https://youtu.be/2Etb9X7BH9E">More Inputs, Footswitches, Knobs and MIDI Out</a> · <a href="https://youtu.be/utrDvdshOQQ">Mix the Whole Band</a> · <a href="https://youtu.be/C7c99W8Hcuc">StageRig on a Tablet</a> · <a href="https://youtu.be/4nIGup4UY14">A Chart for Every Player</a> · <a href="https://youtu.be/uqAeEp8-8nw">Backing Tracks and Vamps</a> · <a href="https://youtu.be/_MVvn1iuYhE">Play a Song in Another Key Tonight</a> · <a href="https://youtu.be/pmDhu2iIB2w">Your Own Effects Rack</a> · <a href="https://youtu.be/ZuyXexgpQEY">One Kontakt, Many Sounds</a> · <a href="https://youtu.be/poY9cXuzvSQ">Velocity Curves</a> · <a href="https://www.youtube.com/playlist?list=PLOYzvuJDQU0g">all of them in one list</a>
 </p>
