@@ -142,7 +142,7 @@ vous utilisez et lisez cette ligne.
 |---|---|---|---|
 | **1. Le système et StageRig** | 2,3 Go | 2,3 Go | 2 cœurs, 4 Go de mémoire |
 | **2. + Un groupe de 5 musiciens**, avec des effets et un mix de retour chacun | 0,2 Go | 2,5 Go | 4 cœurs, 8 Go de mémoire |
-| **3. + 10 sons de la bibliothèque StageRig** (pianos, orgues, cordes) | 2 Go | 4,5 Go | 4 cœurs, 8 Go de mémoire |
+| **3. + 10 sons de la bibliothèque StageRig** (pianos, orgues, cordes, etc.) | 2 Go | 4,5 Go | 4 cœurs, 8 Go de mémoire |
 | **4. + 10 synthés Windows** | 4 Go | 8,5 Go | 6 cœurs, 16 Go de mémoire |
 | **5. + 10 gros instruments échantillonnés**, ceux aux énormes banques de sons | 12,5 Go | 21 Go | 8 cœurs, 32 Go de mémoire, SSD de 1 To |
 

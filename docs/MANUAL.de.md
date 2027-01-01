@@ -143,7 +143,7 @@ benutzen, und lesen Sie diese Zeile.
 |---|---|---|---|
 | **1. Das System und StageRig** | 2,3 GB | 2,3 GB | 2 Kerne, 4 GB Arbeitsspeicher |
 | **2. + Eine fünfköpfige Band**, mit Effekten und je einem Monitormix | 0,2 GB | 2,5 GB | 4 Kerne, 8 GB Arbeitsspeicher |
-| **3. + 10 Sounds aus der StageRig-Bibliothek** (Klaviere, Orgeln, Streicher) | 2 GB | 4,5 GB | 4 Kerne, 8 GB Arbeitsspeicher |
+| **3. + 10 Sounds aus der StageRig-Bibliothek** (Klaviere, Orgeln, Streicher usw.) | 2 GB | 4,5 GB | 4 Kerne, 8 GB Arbeitsspeicher |
 | **4. + 10 Windows-Synthesizer** | 4 GB | 8,5 GB | 6 Kerne, 16 GB Arbeitsspeicher |
 | **5. + 10 große Sample-Instrumente**, die mit riesigen Klangbibliotheken | 12,5 GB | 21 GB | 8 Kerne, 32 GB Arbeitsspeicher, SSD mit 1 TB |
 
