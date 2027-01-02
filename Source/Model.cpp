@@ -1861,6 +1861,44 @@ void Setup::migrateMidiFiles()
 
 File Setup::backupOf (const File& f) { return f.getSiblingFile (f.getFileName() + ".bak"); }
 
+File Setup::historyFolderOf (const File& f) { return f.getSiblingFile (f.getFileName() + ".history"); }
+
+bool Setup::keepHistory (const File& f, int keep, int minutesApart, int64 maxBytes)
+{
+    if (! f.existsAsFile() || f.getSize() <= 2) return false;
+    const auto folder = historyFolderOf (f);
+    // Only what this made: anything else someone put in the folder is theirs.
+    auto copies = folder.findChildFiles (File::findFiles, false, "????-??-?? ??.??.??.stagerig.json");
+    std::sort (copies.begin(), copies.end(), [] (const File& a, const File& b) { return a.getFileName() < b.getFileName(); });   // dated names: oldest first
+
+    const auto now = Time::getCurrentTime();
+    if (! copies.isEmpty())
+    {
+        // A copy from the future is a clock put right since: no reason to wait for it.
+        const auto age = now - copies.getLast().getLastModificationTime();
+        if (age >= RelativeTime() && age < RelativeTime::minutes (minutesApart)) return false;
+    }
+
+    // A file cut short is no version worth keeping, and must not push a good one out.
+    var parsed;
+    if (JSON::parse (f.loadFileAsString(), parsed).failed() || ! parsed.isObject()) return false;
+
+    if (! folder.createDirectory()) return false;
+    const auto copy = folder.getChildFile (now.formatted ("%Y-%m-%d %H.%M.%S") + ".stagerig.json");
+    if (! f.copyFileTo (copy)) { copy.deleteFile(); return false; }      // a full disk: no half copy left behind
+    copy.setLastModificationTime (now);
+
+    copies.removeFirstMatchingValue (copy);
+    int kept = 1;
+    int64 bytes = copy.getSize();
+    for (int i = copies.size(); --i >= 0;)
+    {
+        bytes += copies[i].getSize();
+        if (++kept > jmax (1, keep) || bytes > maxBytes) { for (int k = 0; k <= i; ++k) copies[k].deleteFile(); break; }
+    }
+    return true;
+}
+
 Result Setup::saveToFile (const File& f) const { return writeText (f, toText()); }
 
 String Setup::toText() const { return JSON::toString (toVar()); }

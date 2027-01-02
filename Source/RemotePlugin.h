@@ -67,6 +67,9 @@ public:
     juce::String getName() const                            { return name; }
     bool isInstrument() const                               { return instrument; }
     bool hasEditor() const                                  { return editorAvailable; }
+    /** The delay the plugin says it adds of its own (a limiter looking ahead,
+        a linear-phase equaliser), in samples, as reported when it loaded. */
+    int getLatencySamples() const                           { return latencySamples; }
     /** Whether the plugin has a sidechain input (EffectDef::sidechain): known once loaded. */
     bool hasSidechain() const                               { return sidechainInput; }
     bool isAlive() const                                    { return alive.load(); }
@@ -202,6 +205,7 @@ private:
     juce::PluginDescription description;
     juce::String name, shmName;
     bool instrument = false, editorAvailable = false, sidechainInput = false;
+    int latencySamples = 0;
     ParamInfoList params;
     std::unique_ptr<std::atomic<float>[]> paramValues;   // sized after load
 

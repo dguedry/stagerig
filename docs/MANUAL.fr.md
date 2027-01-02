@@ -4455,7 +4455,14 @@ chaque plugin, ainsi que vos morceaux et vos set lists.
   enregistrée, ou faite par un StageRig plus récent, va plutôt dans
   `~/.config/StageRig/autosave.stagerig.json`. Si l'enregistrement automatique
   est plus récent que la configuration que vous ouvrez, la barre d'état le
-  signale. Appuyez sur **Enregistrer** entre les morceaux, pas en plein morceau.
+  signale.
+- Un plugin peut se taire un instant pendant qu'on lui demande ses réglages :
+  l'enregistrement automatique ne les demande donc que lorsque rien n'a joué
+  depuis deux secondes : aucune touche ni pédale enfoncée, aucun son d'un
+  clavier, aucune piste d'accompagnement. D'ici là, il enregistre tout le
+  reste. Les entrées avec un micro ou une guitare ne le retiennent pas.
+  **Enregistrer** n'attend pas : appuyez dessus entre les morceaux, pas en
+  plein morceau.
 
 - Chaque enregistrement garde le précédent à côté du fichier, sous
   `<name>.bak`. Une configuration illisible (une coupure de courant ou un
@@ -4463,6 +4470,12 @@ chaque plugin, ainsi que vos morceaux et vos set lists.
   et une fenêtre le dit. Si aucun des deux ne se lit, StageRig démarre vide, le
   dit, et met de côté l'enregistrement automatique présent sur le disque avant
   d'en écrire un nouveau : rien n'est supprimé.
+- Les versions antérieures d'une configuration sont gardées aussi, dans un
+  dossier à côté qui porte le nom du fichier suivi de `.history` : une copie
+  datée, au plus toutes les demi-heures où elle est enregistrée, les trente
+  dernières, ou moins si elles dépassent 500 Mo. Pour revenir à l'une d'elles,
+  fermez StageRig, copiez-la par-dessus la configuration, sous le nom de
+  celle-ci, puis relancez StageRig.
 
 Un fichier de configuration est du texte brut : une copie suffit comme
 sauvegarde.
@@ -4482,6 +4495,8 @@ mérite un coup d'œil, et vert pour ce qui va bien :
 - chaque plugin de la configuration : en marche, encore en chargement, en
   échec, ou absent de cet ordinateur -- et combien ne se chargeraient qu'au
   moment d'être choisis si le préchargement est désactivé ;
+- tout plugin qui ajoute 3 ms ou plus de retard de son fait (un limiteur qui
+  anticipe, un égaliseur à phase linéaire), que vous sentez en plus du tampon ;
 - les fichiers d'accompagnement et les partitions des morceaux de la set list ;
 - ce qui s'est passé ce soir : les plugins qui ont planté et ont été relancés,
   et le nombre d'interventions de la protection ;
@@ -4986,7 +5001,7 @@ fois l'installation terminée.
 | *Le système de son de l'ordinateur ne répond plus* | Un appareil audio USB s'est bloqué (le journal du noyau dit *usb_set_interface failed (-110)*), et PipeWire reste coincé à l'attendre. | Éteignez et rallumez cet appareil, ou débranchez-le quelques secondes. StageRig continue de tourner pendant ce temps et reprend l'appareil ensuite. |
 | Avec ALSA, aucun son, et le journal dit *sound card N still in use by another application* | Une autre application, qui ignore le partage de la carte son du bureau (un ancien serveur JACK, ou une application qui parle directement à la carte), tient l'interface ouverte. | Fermez cette application et appuyez sur **Rouvrir l'audio**, ou choisissez JACK. |
 | Des parasites ou des craquements sur une interface USB avec le type ALSA | Le tampon est inférieur à 128 échantillons, ou l'entrée est sur un autre appareil que la sortie. | Réglez 256 (ou 128) dans **Audio...**, et la même interface en entrée et en sortie ; la ligne d'état dit lequel des deux est en cause. |
-| Quelques secondes de parasites environ une fois par minute | L'enregistrement automatique lit l'état d'un plugin. | Appuyez sur **Enregistrer** entre les morceaux plutôt qu'en plein morceau. |
+| De brefs parasites après **Enregistrer** pendant que vous jouez | Un plugin se tait pendant qu'on lui demande ses réglages. L'enregistrement automatique attend deux secondes de silence ; **Enregistrer** n'attend pas. | Appuyez sur **Enregistrer** entre les morceaux plutôt qu'en plein morceau. |
 | Aucun son, plugin chargé | Instrument éteint, zone de clavier ou plage de vélocité qui exclut ce que vous jouez, gain au minimum, ou mauvais canal MIDI. | Vérifiez les contrôles de l'instrument ; le clavier à l'écran permet de mettre le contrôleur hors de cause. |
 | *X a disparu : rebranchez-le et il sera repris.* | Un appareil MIDI s'est déconnecté. Tout ce qu'il tenait a été relâché. | Vérifiez son câble et son alimentation. Il se reconnecte tout seul, et *X est connecté* le dit. |
 | *X : reconnexion faite.* | Un appareil USB a décroché un instant puis est revenu. | Rien : ses ports ont été rouverts. Si cela se répète, changez le câble ou branchez-le sur un port de l'ordinateur lui-même plutôt que sur un hub. |
@@ -5105,6 +5120,7 @@ vous faisiez et à quel moment.
 | `~/.config/StageRig/stagerig.log` | Le journal : ce qui s'est passé, avec les heures (voir *Le journal*). |
 | `~/.config/StageRig/StageRig.settings` | Fenêtre, appareil audio, dossiers à scanner, plugins connus, options de réglage fin. |
 | `~/.config/StageRig/autosave.stagerig.json` | L'enregistrement automatique, réécrit au fil de l'eau. |
+| `<name>.stagerig.json.bak`, `<name>.stagerig.json.history/` | À côté de votre fichier de configuration : l'enregistrement précédent, et des versions antérieures datées. |
 | `~/.config/StageRig/mapping-templates.json` | Vos modèles d'assignations enregistrés pour chaque plugin. |
 | `~/.config/StageRig/Knob layouts/` | Vos dispositions de boutons, un fichier `*.stagerig-controls` chacune : importez-les et exportez-les avec le bouton **Boutons physiques** d'un instrument. |
 | `~/.config/StageRig/icons/` | Les icônes de plugins gardées en cache. |

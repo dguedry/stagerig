@@ -29,11 +29,13 @@ namespace perf
 struct SetupWriter
 {
     std::uint64_t ticket() { return ++next; }
-    juce::Result write (const juce::File& f, const juce::String& text, std::uint64_t snapshot)
+    /** `history`: the file as it was goes into its history first (Setup::keepHistory), every half hour at most. */
+    juce::Result write (const juce::File& f, const juce::String& text, std::uint64_t snapshot, bool history)
     {
         const std::lock_guard<std::mutex> l (mutex);
         auto& newest = written[f.getFullPathName()];
         if (newest > snapshot) return juce::Result::ok();        // a newer one is there already
+        if (history) Setup::keepHistory (f);
         const auto r = Setup::writeText (f, text);
         if (r.wasOk()) newest = snapshot;
         return r;
@@ -395,6 +397,13 @@ private:
     juce::String statusText;
     double statusTime = 0;
     bool dirty = false;
+    /* The autosave reads a plugin's state only when nothing has been playing
+       for this long. `statesWaiting`: one was passed over, and the autosave
+       runs again as soon as it is quiet. Until then the setup is not wholly
+       saved, whatever `dirty` says. */
+    static constexpr int autosaveQuietMs = 2000;
+    bool statesWaiting = false;
+    bool unsavedChanges() const { return dirty || statesWaiting; }
     bool openAnyway = false;        // Open, after the question about a setup never saved under a name
     juce::String lastViewState;      // the input chosen and the knobs' place, as last kept
     double lastAutosaveTime = 0;

@@ -293,7 +293,7 @@ bool RemotePlugin::load (const PluginDescription& desc, double sampleRate, int b
         name = in.readString();
         instrument = in.readBool();
         editorAvailable = in.readBool();
-        in.readInt();                                        // its latency
+        latencySamples = in.isExhausted() ? 0 : jmax (0, in.readInt());
         sidechainInput = ! in.isExhausted() && in.readBool();
     }
 

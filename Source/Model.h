@@ -1118,6 +1118,18 @@ struct Setup
     static juce::Result writeText (const juce::File&, const juce::String& text);
     /** Where the save before the last is kept: <name>.bak, beside the file. */
     static juce::File backupOf (const juce::File&);
+    /** Earlier versions of a setup: <name>.history/, beside the file, one
+        dated copy each. The autosave writes the file every minute, so the
+        .bak beside it is a minute old; a mistake noticed an hour later needs
+        one of these. */
+    static juce::File historyFolderOf (const juce::File&);
+    /** Before `f` is written over: copies it into its history, unless a copy
+        was put there less than `minutesApart` ago, and lets the oldest go:
+        the newest `keep` stay, and no more than `maxBytes` of them (a setup
+        with sampled sounds in it runs to tens of megabytes), the new copy
+        always. Nothing happens for a file that is not there or will not read
+        as a setup. True when a copy was made. Any thread. */
+    static bool keepHistory (const juce::File& f, int keep = 30, int minutesApart = 30, juce::int64 maxBytes = 500000000);
     static juce::Result loadFromFile (const juce::File&, Setup& out);
 
     static Setup makeDefault();

@@ -4614,8 +4614,14 @@ Songs und Setlists.
   es ändern. Ein Setup, das nie gespeichert wurde, oder eines, das mit einem
   neueren StageRig erstellt wurde, geht stattdessen nach
   `~/.config/StageRig/autosave.stagerig.json`. Ist die automatische Sicherung
-  neuer als das Setup, das Sie öffnen, sagt es die Statusleiste. Drücken Sie
-  **Speichern** zwischen den Songs, nicht mitten im Song.
+  neuer als das Setup, das Sie öffnen, sagt es die Statusleiste.
+- Ein Plugin kann für einen Moment verstummen, während es nach seinen
+  Einstellungen gefragt wird. Die automatische Sicherung fragt deshalb erst,
+  wenn zwei Sekunden lang nichts gespielt hat: keine Taste und kein Pedal
+  gedrückt, kein Klang von einem Keyboard, kein Backing-Track. Bis dahin sichert sie
+  alles andere. Eingänge mit Mikrofon oder Gitarre halten sie nicht auf.
+  **Speichern** wartet nicht: Drücken Sie es zwischen den Songs, nicht mitten
+  im Song.
 
 - Bei jedem Speichern bleibt der vorige Stand als `<name>.bak` neben der Datei
   liegen. Lässt sich ein Setup nicht lesen (ein Stromausfall oder eine volle
@@ -4623,6 +4629,12 @@ Songs und Setlists.
   ein Fenster sagt es Ihnen. Ist keine von beiden lesbar, startet StageRig leer,
   sagt es, und legt die automatische Sicherung auf der Platte beiseite, bevor
   es eine neue schreibt: Gelöscht wird nichts.
+- Auch frühere Stände eines Setups bleiben erhalten, in einem Ordner daneben,
+  der wie die Datei heißt, mit `.history` am Ende: eine Kopie mit Datum,
+  höchstens jede halbe Stunde, in der gespeichert wird, die letzten dreißig,
+  oder weniger, wenn sie zusammen mehr als 500 MB belegen. Um zu einem
+  zurückzukehren, schließen Sie StageRig, kopieren Sie ihn unter dem Namen des
+  Setups über das Setup, und starten Sie StageRig wieder.
 
 Eine Setup-Datei ist reiner Text, eine Kopie davon ist also eine Sicherung.
 
@@ -4641,6 +4653,9 @@ ansehen sollten, und mit einem grünen, was in Ordnung ist:
 - jedes Plugin im Setup: läuft, lädt noch, fehlgeschlagen oder auf diesem
   Computer nicht installiert -- und wie viele erst beim ersten Anwählen laden
   würden, falls das Vorausladen ausgeschaltet ist;
+- jedes Plugin, das 3 ms oder mehr eigene Verzögerung hinzufügt (ein
+  vorausschauender Limiter, ein linearphasiger Equalizer): Sie spüren sie
+  zusätzlich zum Puffer;
 - die Backing-Track-Dateien und Notenblätter der Songs im Set;
 - was heute Abend passiert ist: Plugins, die abgestürzt sind und neu gestartet
   wurden, und wie oft der Schutz eingegriffen hat;
@@ -5127,7 +5142,7 @@ Installation fertig ist.
 | *Das Soundsystem des Computers antwortet nicht mehr* | Ein USB-Audiogerät hat sich aufgehängt (im Kernel-Log steht *usb_set_interface failed (-110)*), und PipeWire wartet vergeblich darauf. | Schalten Sie dieses Gerät aus und wieder ein, oder ziehen Sie es für ein paar Sekunden ab. StageRig läuft währenddessen weiter und nimmt das Gerät wieder auf. |
 | Bei ALSA kein Ton, und im Log steht *sound card N still in use by another application* | Eine andere Anwendung, die sich nicht an die gemeinsame Nutzung der Soundkarte durch den Desktop hält (ein alter JACK-Server oder eine App, die direkt mit der Karte spricht), hat das Interface offen. | Schließen Sie diese Anwendung und drücken Sie **Audio neu öffnen**, oder wählen Sie JACK. |
 | Rauschen oder Knistern an einem USB-Interface beim Typ ALSA | Der Puffer liegt unter 128 Samples, oder der Eingang ist auf einem anderen Gerät als der Ausgang. | Stellen Sie in **Audio...** 256 (oder 128) ein und dasselbe Interface für Eingang und Ausgang; die Statuszeile sagt, was von beidem es ist. |
-| Etwa einmal pro Minute ein paar Sekunden Rauschen | Die automatische Sicherung liest den Zustand eines Plugins. | Drücken Sie **Speichern** zwischen den Songs statt mitten im Song. |
+| Ein kurzes Rauschen nach **Speichern** während des Spielens | Ein Plugin verstummt, während es nach seinen Einstellungen gefragt wird. Die automatische Sicherung wartet auf zwei ruhige Sekunden, **Speichern** nicht. | Drücken Sie **Speichern** zwischen den Songs statt mitten im Song. |
 | Kein Ton, Plugin geladen | Das Instrument ist ausgeschaltet, der Tasten- oder Anschlagsbereich schließt aus, was Sie spielen, der Pegel steht auf Minimum, oder der MIDI-Kanal ist falsch. | Prüfen Sie die Regler des Instruments; mit der Bildschirmtastatur schließen Sie den Controller als Ursache aus. |
 | *X ist weg: Stecken Sie es wieder ein, dann wird es wieder erkannt.* | Ein MIDI-Gerät hat die Verbindung verloren. Alles, was es hielt, wurde losgelassen. | Prüfen Sie Kabel und Strom. Es verbindet sich von selbst wieder, und *X ist verbunden* sagt es Ihnen. |
 | *X wieder verbunden.* | Ein USB-Gerät war einen Moment weg und kam zurück. | Nichts: Seine Ports wurden wieder geöffnet. Passiert es öfter, tauschen Sie das Kabel, oder stecken Sie das Gerät an einen Anschluss am Computer selbst statt an einen Hub. |
@@ -5247,6 +5262,7 @@ getan haben und wann.
 | `~/.config/StageRig/stagerig.log` | Das Log: was passiert ist, mit Uhrzeiten (siehe *Das Log*). |
 | `~/.config/StageRig/StageRig.settings` | Fenster, Audiogerät, Scan-Ordner, bekannte Plugins, Optionen zur Feinabstimmung. |
 | `~/.config/StageRig/autosave.stagerig.json` | Die laufende automatische Sicherung. |
+| `<name>.stagerig.json.bak`, `<name>.stagerig.json.history/` | Neben Ihrer Setup-Datei: der vorige Stand und frühere Stände mit Datum. |
 | `~/.config/StageRig/mapping-templates.json` | Ihre gespeicherten Zuordnungsvorlagen für einzelne Plugins. |
 | `~/.config/StageRig/Knob layouts/` | Ihre Reglerbelegungen, je eine `*.stagerig-controls`-Datei: Importieren und exportieren Sie sie über die Schaltfläche **Physische Regler** eines Instruments. |
 | `~/.config/StageRig/icons/` | Zwischengespeicherte Plugin-Symbole. |

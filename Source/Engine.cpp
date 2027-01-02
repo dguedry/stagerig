@@ -21,6 +21,7 @@
 #include <pthread.h>
 #include <cstring>
 #include <climits>
+#include <limits>
 #include <cmath>
 #include <algorithm>
 
@@ -1922,8 +1923,16 @@ void Engine::armCurrentSong()
 thread_local std::vector<Engine::PluginNode*>* Engine::captureGather = nullptr;
 thread_local std::unordered_map<Engine::PluginNode*, MemoryBlock>* Engine::captureFetched = nullptr;
 
-Setup Engine::captureSetup (int budgetMs, bool onlyChanged)
+int Engine::getQuietMs() const
 {
+    const auto last = lastSoundMs.load (std::memory_order_relaxed);
+    if (last == 0) return std::numeric_limits<int>::max();
+    return (int) jmin ((uint32) std::numeric_limits<int>::max(), Time::getMillisecondCounter() - last);
+}
+
+Setup Engine::captureSetup (int budgetMs, bool onlyChanged, int quietMs, bool* waiting)
+{
+    if (waiting != nullptr) *waiting = false;
     auto everything = [&]
     {
         for (int i = 0; i < (int) runtimes.size(); ++i)
@@ -1946,6 +1955,14 @@ Setup Engine::captureSetup (int budgetMs, bool onlyChanged)
     captureGather = nullptr;
     std::sort (asked.begin(), asked.end());
     asked.erase (std::unique (asked.begin(), asked.end()), asked.end());
+
+    /* Someone is playing: the setup as it stands is still worth writing (what
+       was chosen here, the songs), and the plugins' own states wait. */
+    if (quietMs > 0 && ! asked.empty() && getQuietMs() < quietMs)
+    {
+        if (waiting != nullptr) *waiting = true;
+        return setup;
+    }
 
     /* Within the budget (a quit's: a host that has stopped answering must not hold
        the exit), all of them together; one that has not answered by then keeps the
@@ -10065,6 +10082,8 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
             sendClock (n, chunkStartMs, happened == SongPlayer::Happened::stemsStarted,
                        happened == SongPlayer::Happened::ended || happened == SongPlayer::Happened::stopped);
 
+            if (player->getState() == SongPlayer::State::playing) markSounding();
+
             /* Entering a section -- at Play, at a jump, or by playing into it
                -- fires its actions. A vamp going round stays in its section
                and fires nothing more. */
@@ -10324,6 +10343,7 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn
                 float* busOut[2] = { outputs[0]->mix.getWritePointer (0), outputs[0]->mix.getWritePointer (1) };
                 if (apart) { tapMix.clear (0, n); busOut[0] = tapMix.getWritePointer (0); busOut[1] = tapMix.getWritePointer (1); }
                 finishProgram (*sh, busOut, 2, n);
+                noteSounding (*sh, n);
                 tapping = false;
                 deskFrom = deskTo = 1.0f;
                 if (! apart) continue;
@@ -10956,6 +10976,27 @@ void Engine::runWave (int numSamples, const timespec& deadline, Step&& step)
     }
 }
 
+void Engine::markSounding()
+{
+    lastSoundMs.store (jmax ((uint32) 1, Time::getMillisecondCounter()), std::memory_order_relaxed);
+}
+
+/** Audio thread: a sound that has played this block: whether the autosave should wait for it (getQuietMs, countsAsPlaying). */
+void Engine::noteSounding (const ProgramRuntime& prog, int numSamples)
+{
+    const auto now = Time::getMillisecondCounter();
+    if (prog.anythingHeld()) { lastHeldMs = now; markSounding(); return; }
+
+    float peak = 0.0f;
+    auto listen = [&peak, numSamples] (const AudioBuffer<float>& b)
+    {
+        if (b.getNumChannels() > 0 && b.getNumSamples() >= numSamples) peak = jmax (peak, b.getMagnitude (0, numSamples));
+    };
+    listen (prog.view);
+    for (auto& s : prog.slots) if (s->sounds && s->goesTo >= 0) listen (s->stereo);       // on an output of its own: not in the sound's mix
+    if (countsAsPlaying (false, peak, lastHeldMs == 0 ? -1 : (int64) (now - lastHeldMs))) markSounding();
+}
+
 /** Audio thread: an input whose plugins have played: its sounds to where they go, in the order the inputs are in. */
 void Engine::processInput (InputRuntime& in, float* const* out, int numOut, int numSamples, bool panicNow)
 {
@@ -10963,6 +11004,12 @@ void Engine::processInput (InputRuntime& in, float* const* out, int numOut, int 
     if (in.rackPlace == InputRuntime::Rack::first) finishProgram (*in.rack, nullptr, 0, numSamples);
     for (auto* p : in.playing) finishProgram (*p, out, gathered ? 0 : numOut, numSamples);
     if (gathered) finishProgram (*in.rack, out, numOut, numSamples);
+    // Not an audio input's: an open microphone is never silent.
+    if (! in.audio.load (std::memory_order_relaxed))
+    {
+        for (auto* p : in.playing) noteSounding (*p, numSamples);
+        if (gathered) noteSounding (*in.rack, numSamples);
+    }
 
     for (auto it = in.releasing.begin(); it != in.releasing.end();)
     {
@@ -12035,7 +12082,16 @@ std::vector<Engine::CheckItem> Engine::showCheck() const
             if (node->loading.load()) { ++loadingNow; return; }
             const auto err = getPluginLoadError (input, program, slot, effect);
             if (err.isNotEmpty()) add (CheckItem::problem, tr ("{plugin} in {where}: {error}. Press Reload on it.", { { "plugin", d.name }, { "where", where }, { "error", err } }));
-            else if (node->plugin != nullptr) ++pluginsOk;
+            else if (node->plugin != nullptr)
+            {
+                ++pluginsOk;
+                /* A plugin that looks ahead plays late by that much, on top of
+                   the buffer: worth knowing before it is under your hands. */
+                const double ms = node->plugin->getLatencySamples() * 1000.0 / jmax (1.0, sampleRate);
+                if (ms >= 3.0)
+                    add (CheckItem::warning, tr ("{plugin} in {where} adds {ms} ms of delay of its own, on top of the buffer. Look for a low-latency or live mode in it, or keep it for sounds where that is not felt.",
+                                                 { { "plugin", d.name }, { "where", where }, { "ms", String (ms, 1) } }));
+            }
         };
         for (int si = 0; si < (int) def.slots.size(); ++si)
         {

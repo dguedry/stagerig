@@ -4123,14 +4123,24 @@ mapping, including each plugin's own state, and your songs and set lists.
   As...** under a new name before changing it. A setup never saved, or one
   made by a newer StageRig, goes to
   `~/.config/StageRig/autosave.stagerig.json` instead. If the autosave is
-  newer than the setup you open, the status bar says so. Press **Save**
-  between songs, not mid-song.
+  newer than the setup you open, the status bar says so.
+- A plugin can stop its sound for a moment while it is asked for its
+  settings, so the autosave asks only when nothing has been playing for two
+  seconds: no key or pedal down, no sound from a keyboard, no backing track.
+  Until then it saves everything else. Inputs with a microphone or a guitar
+  do not hold it back. **Save** does not wait: press it between songs, not
+  mid-song.
 
 - Every save keeps the save before it beside the file, as `<name>.bak`. A
   setup that cannot be read (a power cut or a full disk can cut a file short)
   is loaded from that copy instead, and a window says so. If neither reads,
   StageRig starts empty, says so, and puts the autosave on disk aside before
   writing a new one: nothing is deleted.
+- Earlier versions of a setup are kept too, in a folder beside it named after
+  the file with `.history` at the end: a dated copy at most every half hour
+  that it is saved, the last thirty, or fewer when they come to more than
+  500 MB. To go back to one, close StageRig, copy it over the setup under the
+  setup's own name, and start StageRig again.
 
 A setup file is plain text, so a copy is a backup.
 
@@ -4147,6 +4157,8 @@ fixed, amber for what to look at, and green for what is fine:
 - every plugin in the setup: running, still loading, failed, or not
   installed on this computer -- and how many would load only when first
   chosen if preloading is off;
+- any plugin that adds 3 ms or more of delay of its own (a limiter that looks
+  ahead, a linear-phase equalizer), which you feel on top of the buffer;
 - the backing-track files and charts of the songs in the set;
 - what has happened tonight: plugins that crashed and were restarted, and
   how often the safety guard stepped in;
@@ -4598,7 +4610,7 @@ switching the plugin off; scan again once the install has finished.
 | *The computer's sound system has stopped answering* | A USB audio device has locked up (the kernel log says *usb_set_interface failed (-110)*), and PipeWire is stuck waiting for it. | Switch that device off and on, or unplug it for a few seconds. StageRig keeps running meanwhile and picks the device up again. |
 | On ALSA, no sound, and the log says *sound card N still in use by another application* | Another application that ignores the desktop's sound-card sharing (an old JACK server, or an app talking to the card directly) has the interface open. | Close that application and press **Reopen audio**, or choose JACK. |
 | Static or crackle on a USB interface under the ALSA type | The buffer is below 128 samples, or the input is on a different device from the output. | Set 256 (or 128) in **Audio...**, and the same interface for input and output; the status line says which it is. |
-| A few seconds of static about once a minute | Autosave reading a plugin's state. | Press **Save** between songs rather than mid-song. |
+| Static for a moment after pressing **Save** while playing | A plugin stops its sound while it is asked for its settings. The autosave waits for two quiet seconds; **Save** does not. | Press **Save** between songs rather than mid-song. |
 | No sound, plugin loaded | Instrument turned off, key or velocity range excludes what you play, gain at minimum, or wrong MIDI channel. | Check the instrument's controls; the on-screen keyboard rules out the controller. |
 | *X has gone: plug it back in and it is picked up.* | A MIDI device disconnected. Anything it was holding has been let go. | Check its cable and power. It reconnects by itself, and *X is connected* says so. |
 | *X reconnected.* | A USB device dropped out for a moment and came back. | Nothing: its ports were opened again. If it keeps happening, change the cable or plug it into a port on the computer itself rather than a hub. |
@@ -4711,6 +4723,7 @@ problem, include the log and say what you were doing and when.
 | `~/.config/StageRig/stagerig.log` | The log: what happened, with times (see *The log*). |
 | `~/.config/StageRig/StageRig.settings` | Window, audio device, scan folders, known plugins, tuning options. |
 | `~/.config/StageRig/autosave.stagerig.json` | The rolling autosave. |
+| `<name>.stagerig.json.bak`, `<name>.stagerig.json.history/` | Beside your setup file: the save before the last, and dated earlier versions. |
 | `~/.config/StageRig/mapping-templates.json` | Your saved per-plugin mapping templates. |
 | `~/.config/StageRig/Knob layouts/` | Your knob layouts, one `*.stagerig-controls` file each: import and export them from an instrument's **Physical knobs** button. |
 | `~/.config/StageRig/icons/` | Cached plugin icons. |

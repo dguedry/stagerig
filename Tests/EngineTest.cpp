@@ -8745,7 +8745,45 @@ int main()
         CHECK (b->stateMayHaveChanged() && ! a->stateMayHaveChanged());
         engine.captureSetup (-1, true);
         CHECK (! b->stateMayHaveChanged());
-        CHECK (b->setParameterValue (idx, 0.8f));
+
+        // What counts as playing: held, or plainly heard; something faint only as the tail of a note.
+        CHECK (Engine::countsAsPlaying (true, 0.0f, 0) && Engine::countsAsPlaying (false, 0.1f, -1) && Engine::countsAsPlaying (false, 0.1f, 600000));
+        CHECK (Engine::countsAsPlaying (false, 5.0e-4f, 3000) && ! Engine::countsAsPlaying (false, 5.0e-4f, 20000) && ! Engine::countsAsPlaying (false, 5.0e-4f, -1));
+        CHECK (! Engine::countsAsPlaying (false, 5.0e-5f, 100));
+
+        /* Mid-phrase the autosave leaves the plugins alone: reading a state is
+           heard. It says one is waiting, and reads it once nothing has been
+           held or heard for as long as asked. */
+        {
+            auto untilQuiet = [&engine] { for (int i = 0; i < 600 && engine.getQuietMs() < 200; ++i) { render (engine, 8); Thread::sleep (10); } return engine.getQuietMs() >= 200; };
+            CHECK (b->setParameterValue (idx, 0.7f));
+            engine.injectMidi (0, MidiMessage::noteOn (1, 60, (uint8) 100));
+            render (engine, 4);
+            CHECK (engine.getQuietMs() < 200);
+            bool waiting = false;
+            engine.captureSetup (-1, true, 200, &waiting);
+            CHECK (waiting && b->stateMayHaveChanged());
+            // Still held, however long and however quiet: still playing.
+            for (int i = 0; i < 30; ++i) { render (engine, 2); Thread::sleep (10); }
+            CHECK (engine.getQuietMs() < 200);
+            engine.injectMidi (0, MidiMessage::noteOff (1, 60));
+            engine.panic();
+            CHECK (untilQuiet());
+            engine.captureSetup (-1, true, 200, &waiting);
+            CHECK (! waiting && ! b->stateMayHaveChanged());
+            // Nothing to read is nothing to wait for; and a save does not wait.
+            engine.injectMidi (0, MidiMessage::noteOn (1, 60, (uint8) 100));
+            render (engine, 4);
+            engine.captureSetup (-1, true, 200, &waiting);
+            CHECK (! waiting);
+            CHECK (b->setParameterValue (idx, 0.72f));
+            engine.captureSetup (-1, true);
+            CHECK (! b->stateMayHaveChanged());
+            engine.injectMidi (0, MidiMessage::noteOff (1, 60));
+            engine.panic(); render (engine, 4);
+        }
+
+        CHECK (b->setParameterValue (idx, 0.8f)); render (engine, 2);
         engine.selectProgram (0, 50); settle(); engine.selectProgram (0, 51); settle();
 
         TemporaryFile two (".stagerig.json");
@@ -10614,6 +10652,7 @@ int main()
         std::printf ("     playing: main %.3f click %.3f\n", playing[0], playing[2]);
         CHECK (playing[0] > 0.4f && playing[1] > 0.4f && playing[2] < 1e-4f);   // mono stem on both sides of Main
         CHECK (engine.getTrackPosition() > 0.05);
+        CHECK (engine.getQuietMs() < 1000);                              // a track playing: the autosave leaves the plugins alone
 
         // A level change takes effect while it plays.
         engine.setSongStem (song, 0, { "stem.wav", "Tone", 0, -6.0f });
@@ -10627,6 +10666,11 @@ int main()
         pump (50);
         CHECK (! engine.isTrackRunning());
         CHECK (levels (4)[0] < 1e-4f);
+        {
+            const int before = engine.getQuietMs();                      // stopped, blocks still going by: quiet, and for longer and longer
+            Thread::sleep (60); levels (4);
+            CHECK (engine.getQuietMs() >= before + 50);
+        }
 
         // Count-in: two beats at 120 bpm on the click output, then the stem on Main.
         engine.setSongTempo (song, 120.0);

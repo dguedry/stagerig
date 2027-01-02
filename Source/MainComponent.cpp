@@ -5568,7 +5568,7 @@ std::shared_ptr<MainComponent::HandOver> MainComponent::handOver()
     keyboardPanel->releaseAll();
     finishAutosaves();
     h->file = currentFile;
-    h->dirty = dirty; h->newerFile = newerFile; h->overwriteWarned = overwriteWarned;
+    h->dirty = unsavedChanges(); h->newerFile = newerFile; h->overwriteWarned = overwriteWarned;
     h->autosaveToKeep = autosaveToKeep; h->updateInstalled = updateInstalled;
     h->selectedInput = selectedInput;
     h->systemVolumeChecked = systemVolumeChecked;
@@ -6106,7 +6106,7 @@ void MainComponent::openDemo (bool welcome)
     // What is open and in no file of its own is kept, so trying the demo never loses work.
     if (! setupIsEmpty() && currentFile == File())
         writeSetupFile (folder.getChildFile ("Before the demo " + Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M") + ".stagerig.json"), 5000);
-    else if (dirty && currentFile != File())
+    else if (unsavedChanges() && currentFile != File())
         writeSetupFile (currentFile, 5000);
     // A fresh copy to play with; the last one, if any, kept beside it.
     const auto copy = folder.getChildFile ("StageRig Demo.stagerig.json");
@@ -7355,15 +7355,24 @@ void MainComponent::timerCallback()
 
        The snapshot is taken here; making its text and writing the files is
        done on the autosave's own thread, so the window never waits for it. */
+    if (statesWaiting && engine.getQuietMs() >= autosaveQuietMs)
+    {
+        // The playing has stopped: the plugins passed over are read now, and not a minute from now.
+        dirty = true;
+        lastAutosaveTime = now - autosaveIntervalMs - 1.0;
+    }
     if (dirty && now - lastAutosaveTime > autosaveIntervalMs && (autosaver == nullptr || autosaver->getNumJobs() == 0))
     {
         lastAutosaveTime = now;
         dirty = false;
 
-        /* Only the plugins that may have changed, and within a budget: this
-           runs mid-set, and a plugin that stalls its audio to serialise, or a
-           host that has stopped answering, must not take the music with it. */
-        auto captured = std::make_shared<Setup> (engine.captureSetup (5000, true));
+        /* Only the plugins that may have changed, within a budget, and only
+           while nothing is playing: this runs mid-set, and a plugin that
+           stalls its audio to serialise, or a host that has stopped
+           answering, must not take the music with it. Mid-phrase, the setup
+           is written with the states it has, and the plugins are read at the
+           next quiet moment. */
+        auto captured = std::make_shared<Setup> (engine.captureSetup (5000, true, autosaveQuietMs, &statesWaiting));
         const auto snapshot = setupWriter->ticket();
         const auto autosaveFile = getAutosaveFile();
         // The open file too -- but never unasked over one a newer StageRig made (Save asks first).
@@ -7379,8 +7388,8 @@ void MainComponent::timerCallback()
                     if (f.existsAsFile() && f.getSize() > 2)
                         f.copyFileTo (f.getSiblingFile (f.getFileName() + ".unread-" + Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S")));
             const auto text = captured->toText();          // once, for both files
-            auto saved = writer->write (autosaveFile, text, snapshot);
-            if (saved.wasOk() && alsoFile != File()) saved = writer->write (alsoFile, text, snapshot);
+            auto saved = writer->write (autosaveFile, text, snapshot, false);
+            if (saved.wasOk() && alsoFile != File()) saved = writer->write (alsoFile, text, snapshot, true);
             MessageManager::callAsync ([self, saved]
             {
                 if (self == nullptr) return;
@@ -7664,13 +7673,14 @@ void MainComponent::newSetup()
     auto start = [this]
     {
         engine.loadSetup (Setup::makeDefault());
+        statesWaiting = false;
         setCurrentFile ({});
         showStatus (tr ("New setup"));
     };
     /* The autosave clears `dirty` every minute, and for a setup never saved
        under a name the autosave is its only copy: asked about all the same. */
-    if (! dirty && ! unnamedWork()) { start(); return; }
-    auto* w = new AlertWindow (tr ("New setup"), dirty ? tr ("Start an empty setup? The current one has unsaved changes.")
+    if (! unsavedChanges() && ! unnamedWork()) { start(); return; }
+    auto* w = new AlertWindow (tr ("New setup"), unsavedChanges() ? tr ("Start an empty setup? The current one has unsaved changes.")
                                                   : tr ("Start an empty setup? The current one has never been saved under a name."), MessageBoxIconType::QuestionIcon);
     w->addButton (tr ("Save first"), 2, KeyPress (KeyPress::returnKey));
     w->addButton (tr ("Discard"), 1);
@@ -7679,7 +7689,7 @@ void MainComponent::newSetup()
     {
         std::unique_ptr<AlertWindow> owned (w);
         if (r == 0) return;
-        if (r == 2) { const bool named = currentFile != File(); saveSetup (false); if (dirty || ! named) return; }      // a cancelled save keeps the setup, and so does one still asking for its name
+        if (r == 2) { const bool named = currentFile != File(); saveSetup (false); if (unsavedChanges() || ! named) return; }      // a cancelled save keeps the setup, and so does one still asking for its name
         start();
     }), false);
 }
@@ -7730,6 +7740,11 @@ bool MainComponent::loadSetupFile (const File& f)
        instruments are looked up here, as a shared sound's are. */
     StringArray changed, missing;
     const int repointed = SoundFiles::resolveSetup (s, getSettings().getFile().getParentDirectory(), engine.getPluginHost(), &changed, &missing);
+    /* A plugin the autosave was still waiting to read goes with the setup
+       that is leaving: into its file first, as the autosave would have. Not
+       when it is the same file opened again -- that is going back to it. */
+    if (statesWaiting && currentFile != File() && currentFile != f && ! (newerFile && ! overwriteWarned)) writeSetupFile (currentFile, 5000);
+    statesWaiting = false;
     engine.loadSetup (std::move (s));
     setCurrentFile (f == getAutosaveFile() ? File() : f);
     if (madeBy > Setup::formatVersion)
@@ -7778,10 +7793,10 @@ bool MainComponent::writeSetupFile (const File& f, int captureBudgetMs)
     }
     if (f == getAutosaveFile()) keepAutosaveAside();
     const auto snapshot = setupWriter->ticket();      // newer than any autosave on its way: that one will not write over this
-    auto r = setupWriter->write (f, engine.captureSetup (captureBudgetMs).toText(), snapshot);
+    auto r = setupWriter->write (f, engine.captureSetup (captureBudgetMs).toText(), snapshot, f != getAutosaveFile());
     if (r.failed()) { showStatus (tr ("Save failed: {errorMessage}", { { "errorMessage", r.getErrorMessage() } })); return false; }
     if (f != getAutosaveFile()) newerFile = false;     // written by this version now: Save no longer asks
-    dirty = false;
+    dirty = statesWaiting = false;
     lastAutosaveTime = Time::getMillisecondCounterHiRes();
     return true;
 }
@@ -7997,7 +8012,7 @@ void MainComponent::showShowCheck()
             using L = Engine::CheckItem;
             if (self->currentFile == File())
                 items.push_back ({ L::warning, tr ("This setup has never been saved to a file of its own. Use Save As... so it can be brought to another computer.") });
-            else if (self->dirty)
+            else if (self->unsavedChanges())
                 items.push_back ({ L::warning, tr ("There are unsaved changes. Save, so a restart comes back to this.") });
             if (self->remote != nullptr && self->remote->isRunning())
                 items.push_back ({ L::good, tr ("Tablet control is on") });

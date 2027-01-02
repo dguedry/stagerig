@@ -155,7 +155,24 @@ public:
         way, because asking nineteen plugins at once stalls the ones that
         lock their audio to serialise -- a few seconds of static every
         minute. A save or a quit asks everything. */
-    Setup captureSetup (int budgetMs = -1, bool onlyChanged = false);
+    Setup captureSetup (int budgetMs = -1, bool onlyChanged = false, int quietMs = 0, bool* waiting = nullptr);
+    /** `quietMs` > 0 makes captureSetup leave every plugin alone unless the
+        keyboards and the backing track have been quiet for that long, because
+        a plugin asked for its state mid-phrase is heard doing it. `waiting`
+        says whether a plugin was passed over, so the caller can come back.
+        This is the time since something was last held, heard or playing. */
+    int getQuietMs() const;
+    /** Whether a sound counts as being played: a key or pedal down does, and so
+        does anything plainly heard, held or not (a latched arpeggio). Something
+        faint does only as a tail, for a while after the last key (`sinceHeldMs`,
+        -1: none yet): a synth's hiss or an amp's hum never stops, and would keep
+        its plugin's state from ever being read. */
+    static bool countsAsPlaying (bool held, float peak, juce::int64 sinceHeldMs)
+    {
+        constexpr float plainlyHeard = 2.0e-3f, faint = 1.0e-4f;       // -54 dB, -80 dB
+        constexpr int longestTailMs = 15000;
+        return held || peak > plainlyHeard || (peak > faint && sinceHeldMs >= 0 && sinceHeldMs < longestTailMs);
+    }
     void setPreloadAllPrograms (bool);
     void setReleaseTailSeconds (double);
     /** Whether a program change leaves the outgoing program's held notes and
@@ -1598,6 +1615,10 @@ private:
     std::atomic<int> lateBlocks { 0 };
     juce::uint32 callbackCount = 0;       // audio thread: counts the callbacks
     std::atomic<int> lastBlockSamples { 0 };
+    std::atomic<juce::uint32> lastSoundMs { 0 };       // when a keyboard's sound or the backing track was last playing (getQuietMs); 0: never
+    juce::uint32 lastHeldMs = 0;                       // audio thread: when a key or pedal was last down
+    void noteSounding (const ProgramRuntime&, int numSamples);
+    void markSounding();
     timespec blockDeadline {}, instrumentDeadline {}, inputsDeadline {}, sendsDeadline {};
     TouchedParam lastTouched;
 

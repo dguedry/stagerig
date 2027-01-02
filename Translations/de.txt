@@ -2003,6 +2003,7 @@ countries: de at ch li lu
 "{percent} downloaded" = "{percent} heruntergeladen"
 "{percent}%  (normal)" = "{percent} %  (normal)"
 "{plugin} in {where}: {error}. Press Reload on it." = "{plugin} in {where}: {error}. Drücken Sie in seiner Zeile Neu laden."
+"{plugin} in {where} adds {ms} ms of delay of its own, on top of the buffer. Look for a low-latency or live mode in it, or keep it for sounds where that is not felt." = "{plugin} in {where} fügt {ms} ms eigene Verzögerung hinzu, zusätzlich zum Puffer. Suchen Sie darin einen Modus mit geringer Latenz oder einen Live-Modus, oder nehmen Sie es für Klänge, bei denen das nicht zu spüren ist."
 "{rating} (players of StageRig and VST Environment)." = "{rating} (von Musikern mit StageRig und VST Environment)."
 "{song}: its backing-track file {file} is missing." = "{song}: Die Backing-Track-Datei {file} fehlt."
 "{song}: its chart {chart} is missing." = "{song}: Das Notenblatt {chart} fehlt."

@@ -645,6 +645,40 @@ int main()
         CHECK (f.replaceWithText ("{"));
         CHECK (second.saveToFile (f).wasOk());
         CHECK (Setup::loadFromFile (Setup::backupOf (f), back).wasOk());
+
+        /* Earlier versions: a dated copy of the file as it was, not more
+           often than asked, the oldest dropped, and never a damaged one. */
+        const auto history = Setup::historyFolderOf (f);
+        auto count = [&history] { return history.findChildFiles (juce::File::findFiles, false, "*.stagerig.json").size(); };
+        CHECK (count() == 0);
+        CHECK (Setup::keepHistory (f, 3, 30) && count() == 1);
+        CHECK (! Setup::keepHistory (f, 3, 30) && count() == 1);          // too soon
+        const auto theirs = history.getChildFile ("before the tour.stagerig.json");
+        CHECK (theirs.replaceWithText ("{}"));                              // someone's own file in there is left alone
+        auto firstKept = history.findChildFiles (juce::File::findFiles, false, "2*.stagerig.json")[0];
+        for (int i = 0; i < 4; ++i)
+        {
+            juce::Thread::sleep (1100);                                    // the names are to the second
+            CHECK (Setup::keepHistory (f, 3, 0));
+        }
+        CHECK (count() == 3 + 1 && theirs.existsAsFile() && ! firstKept.existsAsFile());
+        auto kept = history.findChildFiles (juce::File::findFiles, false, "2*.stagerig.json");
+        kept.sort();
+        CHECK (Setup::loadFromFile (kept[0], back).wasOk() && back.tempoBpm == 133.0);
+        // No more of them than there is room for, whatever their number: the new one always stays.
+        juce::Thread::sleep (1100);
+        CHECK (Setup::keepHistory (f, 30, 0, f.getSize() * 2 + 10) && count() == 2 + 1);
+        juce::Thread::sleep (1100);
+        CHECK (Setup::keepHistory (f, 30, 0, 1) && count() == 1 + 1);
+        // A last copy dated ahead (a clock put right) does not hold the next one up.
+        kept = history.findChildFiles (juce::File::findFiles, false, "2*.stagerig.json");
+        CHECK (kept[0].setLastModificationTime (juce::Time::getCurrentTime() + juce::RelativeTime::hours (5)));
+        juce::Thread::sleep (1100);
+        CHECK (Setup::keepHistory (f, 30, 30) && count() == 2 + 1);
+        CHECK (f.replaceWithText ("{ \"format\": \"stagerig"));
+        juce::Thread::sleep (1100);
+        CHECK (! Setup::keepHistory (f, 3, 0) && count() == 2 + 1);
+        CHECK (! Setup::keepHistory (dir.getChildFile ("not-there.json"), 3, 0));
         dir.deleteRecursively();
     }
 
